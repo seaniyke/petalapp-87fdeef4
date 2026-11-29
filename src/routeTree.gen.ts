@@ -114,6 +114,8 @@ import { Route as LovableEmailAuthWebhookRouteImport } from './routes/lovable/em
 import { Route as LovableEmailQueueProcessRouteImport } from './routes/lovable/email/queue/process'
 import { Route as LovableEmailTransactionalPreviewRouteImport } from './routes/lovable/email/transactional/preview'
 import { Route as LovableEmailTransactionalSendRouteImport } from './routes/lovable/email/transactional/send'
+import { Route as ApiPublicRailsV1SplatRouteImport } from './routes/api/public/rails/v1/$'
+import { Route as ApiPublicRailsWebhooksProviderRouteImport } from './routes/api/public/rails/webhooks/$provider'
 import { Route as ApiPublicSharedOauthGoogleCallbackRouteImport } from './routes/api/public/shared-oauth/google/callback'
 import { Route as ApiPublicSharedOauthGoogleStartRouteImport } from './routes/api/public/shared-oauth/google/start'
 import { Route as ApiPublicV1DomainsSearchRouteImport } from './routes/api/public/v1/domains.search'
@@ -692,6 +694,17 @@ const LovableEmailTransactionalSendRoute =
     path: '/lovable/email/transactional/send',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicRailsV1SplatRoute = ApiPublicRailsV1SplatRouteImport.update({
+  id: '/api/public/rails/v1/$',
+  path: '/api/public/rails/v1/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicRailsWebhooksProviderRoute =
+  ApiPublicRailsWebhooksProviderRouteImport.update({
+    id: '/api/public/rails/webhooks/$provider',
+    path: '/api/public/rails/webhooks/$provider',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicSharedOauthGoogleCallbackRoute =
   ApiPublicSharedOauthGoogleCallbackRouteImport.update({
     id: '/api/public/shared-oauth/google/callback',
@@ -941,6 +954,8 @@ export interface FileRoutesByFullPath {
   '/lovable/email/queue/process': typeof LovableEmailQueueProcessRoute
   '/lovable/email/transactional/preview': typeof LovableEmailTransactionalPreviewRoute
   '/lovable/email/transactional/send': typeof LovableEmailTransactionalSendRoute
+  '/api/public/rails/v1/$': typeof ApiPublicRailsV1SplatRoute
+  '/api/public/rails/webhooks/$provider': typeof ApiPublicRailsWebhooksProviderRoute
   '/api/public/shared-oauth/google/callback': typeof ApiPublicSharedOauthGoogleCallbackRoute
   '/api/public/shared-oauth/google/start': typeof ApiPublicSharedOauthGoogleStartRoute
   '/api/public/v1/domains/search': typeof ApiPublicV1DomainsSearchRoute
@@ -1072,6 +1087,8 @@ export interface FileRoutesByTo {
   '/lovable/email/queue/process': typeof LovableEmailQueueProcessRoute
   '/lovable/email/transactional/preview': typeof LovableEmailTransactionalPreviewRoute
   '/lovable/email/transactional/send': typeof LovableEmailTransactionalSendRoute
+  '/api/public/rails/v1/$': typeof ApiPublicRailsV1SplatRoute
+  '/api/public/rails/webhooks/$provider': typeof ApiPublicRailsWebhooksProviderRoute
   '/api/public/shared-oauth/google/callback': typeof ApiPublicSharedOauthGoogleCallbackRoute
   '/api/public/shared-oauth/google/start': typeof ApiPublicSharedOauthGoogleStartRoute
   '/api/public/v1/domains/search': typeof ApiPublicV1DomainsSearchRoute
@@ -1204,6 +1221,8 @@ export interface FileRoutesById {
   '/lovable/email/queue/process': typeof LovableEmailQueueProcessRoute
   '/lovable/email/transactional/preview': typeof LovableEmailTransactionalPreviewRoute
   '/lovable/email/transactional/send': typeof LovableEmailTransactionalSendRoute
+  '/api/public/rails/v1/$': typeof ApiPublicRailsV1SplatRoute
+  '/api/public/rails/webhooks/$provider': typeof ApiPublicRailsWebhooksProviderRoute
   '/api/public/shared-oauth/google/callback': typeof ApiPublicSharedOauthGoogleCallbackRoute
   '/api/public/shared-oauth/google/start': typeof ApiPublicSharedOauthGoogleStartRoute
   '/api/public/v1/domains/search': typeof ApiPublicV1DomainsSearchRoute
@@ -1337,6 +1356,8 @@ export interface FileRouteTypes {
     | '/lovable/email/queue/process'
     | '/lovable/email/transactional/preview'
     | '/lovable/email/transactional/send'
+    | '/api/public/rails/v1/$'
+    | '/api/public/rails/webhooks/$provider'
     | '/api/public/shared-oauth/google/callback'
     | '/api/public/shared-oauth/google/start'
     | '/api/public/v1/domains/search'
@@ -1468,6 +1489,8 @@ export interface FileRouteTypes {
     | '/lovable/email/queue/process'
     | '/lovable/email/transactional/preview'
     | '/lovable/email/transactional/send'
+    | '/api/public/rails/v1/$'
+    | '/api/public/rails/webhooks/$provider'
     | '/api/public/shared-oauth/google/callback'
     | '/api/public/shared-oauth/google/start'
     | '/api/public/v1/domains/search'
@@ -1599,6 +1622,8 @@ export interface FileRouteTypes {
     | '/lovable/email/queue/process'
     | '/lovable/email/transactional/preview'
     | '/lovable/email/transactional/send'
+    | '/api/public/rails/v1/$'
+    | '/api/public/rails/webhooks/$provider'
     | '/api/public/shared-oauth/google/callback'
     | '/api/public/shared-oauth/google/start'
     | '/api/public/v1/domains/search'
@@ -1729,6 +1754,8 @@ export interface RootRouteChildren {
   LovableEmailQueueProcessRoute: typeof LovableEmailQueueProcessRoute
   LovableEmailTransactionalPreviewRoute: typeof LovableEmailTransactionalPreviewRoute
   LovableEmailTransactionalSendRoute: typeof LovableEmailTransactionalSendRoute
+  ApiPublicRailsV1SplatRoute: typeof ApiPublicRailsV1SplatRoute
+  ApiPublicRailsWebhooksProviderRoute: typeof ApiPublicRailsWebhooksProviderRoute
   ApiPublicSharedOauthGoogleCallbackRoute: typeof ApiPublicSharedOauthGoogleCallbackRoute
   ApiPublicSharedOauthGoogleStartRoute: typeof ApiPublicSharedOauthGoogleStartRoute
   ApiPublicV1DomainsSearchRoute: typeof ApiPublicV1DomainsSearchRoute
@@ -2472,6 +2499,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LovableEmailTransactionalSendRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/rails/v1/$': {
+      id: '/api/public/rails/v1/$'
+      path: '/api/public/rails/v1/$'
+      fullPath: '/api/public/rails/v1/$'
+      preLoaderRoute: typeof ApiPublicRailsV1SplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/rails/webhooks/$provider': {
+      id: '/api/public/rails/webhooks/$provider'
+      path: '/api/public/rails/webhooks/$provider'
+      fullPath: '/api/public/rails/webhooks/$provider'
+      preLoaderRoute: typeof ApiPublicRailsWebhooksProviderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/shared-oauth/google/callback': {
       id: '/api/public/shared-oauth/google/callback'
       path: '/api/public/shared-oauth/google/callback'
@@ -2858,6 +2899,8 @@ const rootRouteChildren: RootRouteChildren = {
   LovableEmailQueueProcessRoute: LovableEmailQueueProcessRoute,
   LovableEmailTransactionalPreviewRoute: LovableEmailTransactionalPreviewRoute,
   LovableEmailTransactionalSendRoute: LovableEmailTransactionalSendRoute,
+  ApiPublicRailsV1SplatRoute: ApiPublicRailsV1SplatRoute,
+  ApiPublicRailsWebhooksProviderRoute: ApiPublicRailsWebhooksProviderRoute,
   ApiPublicSharedOauthGoogleCallbackRoute:
     ApiPublicSharedOauthGoogleCallbackRoute,
   ApiPublicSharedOauthGoogleStartRoute: ApiPublicSharedOauthGoogleStartRoute,

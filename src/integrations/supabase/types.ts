@@ -4787,6 +4787,241 @@ export type Database = {
           },
         ]
       }
+      rails_customers: {
+        Row: {
+          created_at: string
+          email: string
+          external_ref: string
+          first_name: string
+          id: string
+          last_name: string
+          partner_id: string
+          phone: string
+          provider_errors: Json
+          quidax_user_id: string | null
+          safehaven_account_id: string | null
+          safehaven_account_number: string | null
+          status: string
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          external_ref: string
+          first_name: string
+          id?: string
+          last_name: string
+          partner_id: string
+          phone: string
+          provider_errors?: Json
+          quidax_user_id?: string | null
+          safehaven_account_id?: string | null
+          safehaven_account_number?: string | null
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          external_ref?: string
+          first_name?: string
+          id?: string
+          last_name?: string
+          partner_id?: string
+          phone?: string
+          provider_errors?: Json
+          quidax_user_id?: string | null
+          safehaven_account_id?: string | null
+          safehaven_account_number?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_customers_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_partner_keys: {
+        Row: {
+          created_at: string
+          id: string
+          key_hash: string
+          key_prefix: string
+          last_used_at: string | null
+          mode: string
+          partner_id: string
+          revoked_at: string | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          key_hash: string
+          key_prefix: string
+          last_used_at?: string | null
+          mode?: string
+          partner_id: string
+          revoked_at?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          key_hash?: string
+          key_prefix?: string
+          last_used_at?: string | null
+          mode?: string
+          partner_id?: string
+          revoked_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_partner_keys_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_partners: {
+        Row: {
+          created_at: string
+          fee_schedule: Json
+          id: string
+          name: string
+          revenue_share_pct: number
+          status: string
+          updated_at: string
+          webhook_secret: string | null
+          webhook_url: string | null
+        }
+        Insert: {
+          created_at?: string
+          fee_schedule?: Json
+          id?: string
+          name: string
+          revenue_share_pct?: number
+          status?: string
+          updated_at?: string
+          webhook_secret?: string | null
+          webhook_url?: string | null
+        }
+        Update: {
+          created_at?: string
+          fee_schedule?: Json
+          id?: string
+          name?: string
+          revenue_share_pct?: number
+          status?: string
+          updated_at?: string
+          webhook_secret?: string | null
+          webhook_url?: string | null
+        }
+        Relationships: []
+      }
+      rails_transactions: {
+        Row: {
+          amount: number
+          created_at: string
+          currency: string
+          customer_id: string | null
+          details: Json
+          fee: number
+          id: string
+          idempotency_key: string | null
+          kind: string
+          partner_id: string
+          partner_share: number
+          platform_share: number
+          provider: string
+          provider_ref: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          currency: string
+          customer_id?: string | null
+          details?: Json
+          fee?: number
+          id?: string
+          idempotency_key?: string | null
+          kind: string
+          partner_id: string
+          partner_share?: number
+          platform_share?: number
+          provider: string
+          provider_ref?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          currency?: string
+          customer_id?: string | null
+          details?: Json
+          fee?: number
+          id?: string
+          idempotency_key?: string | null
+          kind?: string
+          partner_id?: string
+          partner_share?: number
+          platform_share?: number
+          provider?: string
+          provider_ref?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_transactions_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_transactions_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_webhook_events: {
+        Row: {
+          created_at: string
+          event_id: string
+          event_type: string | null
+          id: string
+          payload: Json
+          processed_at: string | null
+          provider: string
+        }
+        Insert: {
+          created_at?: string
+          event_id: string
+          event_type?: string | null
+          id?: string
+          payload: Json
+          processed_at?: string | null
+          provider: string
+        }
+        Update: {
+          created_at?: string
+          event_id?: string
+          event_type?: string | null
+          id?: string
+          payload?: Json
+          processed_at?: string | null
+          provider?: string
+        }
+        Relationships: []
+      }
       runtime_ledger: {
         Row: {
           created_at: string

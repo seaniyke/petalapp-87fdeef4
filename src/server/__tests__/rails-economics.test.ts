@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+import { applySpread, computeFee, fromUnits, ruleFor, splitFee } from "@/server/rails/economics";
+
+describe("rails economics", () => {
+  it("percent fee is capped", () => {
+    expect(fromUnits(computeFee("100000", { percent: 0.5, cap: "300" }), 2)).toBe("300.00");
+    expect(fromUnits(computeFee("10000", { percent: 0.5, cap: "300" }), 2)).toBe("50.00");
+  });
+  it("min fee applies", () => {
+    expect(fromUnits(computeFee("100", { percent: 1, min: "10" }), 2)).toBe("10.00");
+  });
+  it("partner schedule overrides default per operation", () => {
+    expect(ruleFor("bank_transfer", { bank_transfer: { flat: "50" } }).flat).toBe("50");
+    expect(ruleFor("bank_transfer", {}).flat).toBe("25");
+  });
+  it("splits fee by revenue share and parts sum to fee", () => {
+    const s = splitFee(computeFee("0", { flat: "25" }), 40);
+    expect(s).toEqual({ fee: "25.00", partner_share: "10.00", platform_share: "15.00" });
+  });
+  it("revenue share is clamped to 0..100", () => {
+    expect(splitFee(computeFee("0", { flat: "10" }), 150).platform_share).toBe("0.00");
+  });
+  it("spread of 100 bps takes 1% of the received amount", () => {
+    const { customerReceives, spread } = applySpread("1000", 100);
+    expect(fromUnits(spread, 6)).toBe("10.000000");
+    expect(fromUnits(customerReceives, 6)).toBe("990.000000");
+  });
+});

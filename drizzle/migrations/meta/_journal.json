@@ -71,6 +71,13 @@
       "when": 1794315882867,
       "tag": "0009_project_embeds",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795960101264,
+      "tag": "0010_rails_gateway",
+      "breakpoints": true
     }
   ]
 }

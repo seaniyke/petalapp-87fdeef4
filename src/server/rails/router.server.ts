@@ -1,0 +1,495 @@
+/**
+ * Rails gateway router: one white-label API over Safe Haven MFB (NGN banking)
+ * and Quidax (crypto), billed by our fee schedule and revenue-shared with
+ * partners. Mounted at /api/public/rails/v1/*.
+ *
+ * Auth: partners use `rk_test_…` / `rk_live_…` keys (SHA-256 hash stored).
+ * /admin/* uses the platform master key (verifyServiceKey).
+ */
+import { z } from "zod";
+import { json, verifyServiceKey } from "@/server/service-api.server";
+import {
+  OPERATIONS, applySpread, computeFee, decimalsFor, fromUnits, ruleFor, splitFee, toUnits,
+  type FeeSchedule, type Operation,
+} from "./economics";
+import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenConfigured, sha256Hex } from "./providers.server";
+
+type Partner = { id: string; name: string; status: string; revenue_share_pct: number; fee_schedule: FeeSchedule; webhook_url: string | null };
+
+async function db(): Promise<any> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  return supabaseAdmin;
+}
+
+const err = (status: number, code: string, message?: string) => json({ error: code, ...(message ? { message } : {}) }, status);
+
+async function body<T>(req: Request, schema: z.ZodType<T>): Promise<T | Response> {
+  let raw: unknown;
+  try { raw = await req.json(); } catch { return err(400, "invalid_json"); }
+  const r = schema.safeParse(raw);
+  return r.success ? r.data : json({ error: "invalid_request", issues: r.error.issues }, 422);
+}
+
+async function partnerFromKey(req: Request): Promise<Partner | Response> {
+  const auth = req.headers.get("authorization") ?? "";
+  const key = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  if (!/^rk_(test|live)_[A-Za-z0-9]{40}$/.test(key)) return err(401, "unauthorized");
+  const sb = await db();
+  const { data: k } = await sb.from("rails_partner_keys").select("id, partner_id, revoked_at").eq("key_hash", await sha256Hex(key)).maybeSingle();
+  if (!k || k.revoked_at) return err(401, "unauthorized");
+  const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, webhook_url").eq("id", k.partner_id).maybeSingle();
+  if (!p || p.status !== "active") return err(403, "partner_inactive");
+  void sb.from("rails_partner_keys").update({ last_used_at: new Date().toISOString() }).eq("id", k.id).then(() => undefined, () => undefined);
+  return { ...p, revenue_share_pct: Number(p.revenue_share_pct) };
+}
+
+async function issueKey(partnerId: string, mode: "test" | "live") {
+  const key = randomToken(`rk_${mode}_`);
+  const sb = await db();
+  const { error } = await sb.from("rails_partner_keys").insert({ partner_id: partnerId, key_hash: await sha256Hex(key), key_prefix: key.slice(0, 12), mode });
+  if (error) throw new Error(error.message);
+  return key;
+}
+
+async function customerOf(p: Partner, id: string) {
+  const sb = await db();
+  const { data } = await sb.from("rails_customers").select("*").eq("partner_id", p.id).eq("id", id).maybeSingle();
+  return data as any | null;
+}
+
+/** Records a ledger row with the fee split; returns the existing row on idempotent replay. */
+async function record(p: Partner, row: { kind: Operation; provider: string; customer_id: string | null; currency: string; amount: string; fee: bigint; idempotency_key?: string | undefined; provider_ref?: string | null; status: string; details: unknown }) {
+  const dec = decimalsFor(row.currency);
+  const split = splitFee(row.fee, p.revenue_share_pct, dec);
+  const sb = await db();
+  const { data, error } = await sb.from("rails_transactions").insert({
+    partner_id: p.id, customer_id: row.customer_id, kind: row.kind, provider: row.provider, currency: row.currency.toLowerCase(),
+    amount: row.amount, fee: split.fee, partner_share: split.partner_share, platform_share: split.platform_share,
+    status: row.status, details: row.details, provider_ref: row.provider_ref ?? null, idempotency_key: row.idempotency_key ?? null,
+  }).select("*").single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+async function replay(p: Partner, key: string | undefined) {
+  if (!key) return null;
+  const sb = await db();
+  const { data } = await sb.from("rails_transactions").select("*").eq("partner_id", p.id).eq("idempotency_key", key).maybeSingle();
+  return data;
+}
+
+const providerFail = (name: string, r: { status: number; data: any }) =>
+  json({ error: "provider_error", provider: name, provider_status: r.status, message: typeof r.data?.message === "string" ? r.data.message : undefined }, r.status === 503 ? 503 : 502);
+
+// ───────────────────────────── schemas ─────────────────────────────
+
+const FeeRuleZ = z.object({
+  flat: z.string().regex(/^\d+(\.\d+)?$/).optional(),
+  percent: z.number().min(0).max(100).optional(),
+  min: z.string().regex(/^\d+(\.\d+)?$/).optional(),
+  cap: z.string().regex(/^\d+(\.\d+)?$/).optional(),
+  spread_bps: z.number().int().min(0).max(5000).optional(),
+});
+const ScheduleZ = z.record(z.enum(OPERATIONS), FeeRuleZ);
+const PartnerZ = z.object({
+  name: z.string().min(2).max(120),
+  revenue_share_pct: z.number().min(0).max(100),
+  fee_schedule: ScheduleZ.optional(),
+  webhook_url: z.string().url().max(500).optional(),
+});
+const Amount = z.string().regex(/^\d+(\.\d{1,8})?$/, "decimal string, e.g. \"5000.00\"");
+const Idem = z.string().min(8).max(100).optional();
+
+// ───────────────────────────── handler ─────────────────────────────
+
+export async function handleRails(req: Request, path: string): Promise<Response> {
+  const seg = path.split("/").filter(Boolean);
+  const m = req.method;
+  const at = (...parts: string[]) => seg.length === parts.length && parts.every((x, i) => x === "*" || x === seg[i]);
+
+  if (m === "GET" && at("health")) {
+    return json({ service: "rails", status: "ok", providers: { safehaven: safeHavenConfigured(), quidax: quidaxConfigured() } });
+  }
+
+  // ───── admin (platform master key) ─────
+  if (seg[0] === "admin") {
+    const denied = verifyServiceKey(req);
+    if (denied) return denied;
+    const sb = await db();
+    if (m === "POST" && at("admin", "partners")) {
+      const b = await body(req, PartnerZ.extend({ mode: z.enum(["test", "live"]).default("test") }));
+      if (b instanceof Response) return b;
+      const webhook_secret = randomToken("whsec_", 32);
+      const { data: p, error } = await sb.from("rails_partners").insert({
+        name: b.name, revenue_share_pct: b.revenue_share_pct, fee_schedule: b.fee_schedule ?? {}, webhook_url: b.webhook_url ?? null, webhook_secret,
+      }).select("id, name, revenue_share_pct, fee_schedule, webhook_url, created_at").single();
+      if (error) return err(500, "db_error", error.message);
+      return json({ partner: p, api_key: await issueKey(p.id, b.mode ?? "test"), webhook_secret, note: "Store the key and webhook secret now; they are not shown again." }, 201);
+    }
+    if (m === "GET" && at("admin", "partners")) {
+      const { data } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, webhook_url, created_at").order("created_at", { ascending: false });
+      return json({ data });
+    }
+    if (m === "PATCH" && at("admin", "partners", "*")) {
+      const b = await body(req, PartnerZ.partial().extend({ status: z.enum(["active", "suspended"]).optional() }));
+      if (b instanceof Response) return b;
+      const { data, error } = await sb.from("rails_partners").update({ ...b, updated_at: new Date().toISOString() }).eq("id", seg[2]).select("id, name, status, revenue_share_pct, fee_schedule, webhook_url").maybeSingle();
+      if (error) return err(500, "db_error", error.message);
+      return data ? json({ partner: data }) : err(404, "not_found");
+    }
+    if (m === "POST" && at("admin", "partners", "*", "keys")) {
+      const b = await body(req, z.object({ mode: z.enum(["test", "live"]).default("test") }));
+      if (b instanceof Response) return b;
+      const { data } = await sb.from("rails_partners").select("id").eq("id", seg[2]).maybeSingle();
+      if (!data) return err(404, "not_found");
+      return json({ api_key: await issueKey(data.id, b.mode ?? "test") }, 201);
+    }
+    if (m === "GET" && at("admin", "statement")) {
+      const u = new URL(req.url);
+      let q = sb.from("rails_transactions").select("partner_id, currency, fee, partner_share, platform_share").in("status", ["successful", "pending"]);
+      if (u.searchParams.get("from")) q = q.gte("created_at", u.searchParams.get("from"));
+      if (u.searchParams.get("to")) q = q.lt("created_at", u.searchParams.get("to"));
+      const { data } = await q.limit(10000);
+      return json({ data: summarize(data ?? [], (r) => `${r.partner_id}:${r.currency}`) });
+    }
+    return err(404, "not_found");
+  }
+
+  // ───── partner endpoints ─────
+  const p = await partnerFromKey(req);
+  if (p instanceof Response) return p;
+  const sb = await db();
+
+  if (m === "GET" && at("fees")) {
+    const schedule = Object.fromEntries(OPERATIONS.map((op) => [op, ruleFor(op, p.fee_schedule)]));
+    return json({ revenue_share_pct: p.revenue_share_pct, schedule });
+  }
+
+  if (m === "GET" && at("statement")) {
+    const u = new URL(req.url);
+    let q = sb.from("rails_transactions").select("kind, currency, fee, partner_share, platform_share").eq("partner_id", p.id).eq("status", "successful");
+    if (u.searchParams.get("from")) q = q.gte("created_at", u.searchParams.get("from"));
+    if (u.searchParams.get("to")) q = q.lt("created_at", u.searchParams.get("to"));
+    const { data } = await q.limit(10000);
+    return json({ revenue_share_pct: p.revenue_share_pct, data: summarize(data ?? [], (r) => `${r.kind}:${r.currency}`).map(({ platform_share: _x, ...rest }) => rest) });
+  }
+
+  if (m === "GET" && at("transactions")) {
+    const u = new URL(req.url);
+    const limit = Math.min(100, Math.max(1, Number(u.searchParams.get("limit") ?? 50) || 50));
+    let q = sb.from("rails_transactions").select("id, customer_id, kind, provider, currency, amount, fee, partner_share, status, provider_ref, created_at").eq("partner_id", p.id).order("created_at", { ascending: false }).limit(limit);
+    if (u.searchParams.get("customer_id")) q = q.eq("customer_id", u.searchParams.get("customer_id"));
+    const { data } = await q;
+    return json({ data });
+  }
+
+  // Customers: one call opens both the Quidax sub-account and the Safe Haven sub-account.
+  if (m === "POST" && at("customers")) {
+    const b = await body(req, z.object({
+      external_ref: z.string().min(1).max(100),
+      first_name: z.string().min(1).max(80),
+      last_name: z.string().min(1).max(80),
+      email: z.string().email().max(200),
+      phone: z.string().regex(/^\+?\d{10,15}$/),
+      bvn: z.string().regex(/^\d{11}$/).optional(),
+      identity_id: z.string().max(100).optional(), // Safe Haven verification id from /identity/verify
+      otp: z.string().max(10).optional(),
+    }));
+    if (b instanceof Response) return b;
+    const { data: existing } = await sb.from("rails_customers").select("*").eq("partner_id", p.id).eq("external_ref", b.external_ref).maybeSingle();
+    if (existing) return json({ customer: publicCustomer(existing), replayed: true });
+    const errors: Record<string, unknown> = {};
+    const qx = await quidax("POST", "/users", { email: b.email, first_name: b.first_name, last_name: b.last_name, phone_number: b.phone });
+    if (!qx.ok) errors["quidax"] = qx.data?.message ?? qx.status;
+    let sh: any = null;
+    if (b.bvn && b.identity_id && b.otp) {
+      const r = await safeHaven("POST", "/accounts/v2/subaccount", {
+        phoneNumber: b.phone, emailAddress: b.email, externalReference: `${p.id.slice(0, 8)}-${b.external_ref}`,
+        identityType: "BVN", identityNumber: b.bvn, identityId: b.identity_id, otp: b.otp, autoSweep: false,
+      });
+      if (r.ok) sh = r.data?.data ?? r.data; else errors["safehaven"] = r.data?.message ?? r.status;
+    } else errors["safehaven"] = "skipped: bvn, identity_id and otp are needed to open the bank account";
+    const { data: c, error } = await sb.from("rails_customers").insert({
+      partner_id: p.id, external_ref: b.external_ref, first_name: b.first_name, last_name: b.last_name, email: b.email, phone: b.phone,
+      quidax_user_id: qx.ok ? (qx.data?.data?.id ?? null) : null,
+      safehaven_account_id: sh?._id ?? sh?.id ?? null, safehaven_account_number: sh?.accountNumber ?? null,
+      status: qx.ok && sh ? "active" : qx.ok || sh ? "partial" : "pending", provider_errors: errors,
+    }).select("*").single();
+    if (error) return err(500, "db_error", error.message);
+    return json({ customer: publicCustomer(c) }, 201);
+  }
+
+  // Safe Haven identity check (sends OTP to the BVN phone) — step 1 before opening a bank account.
+  if (m === "POST" && at("identity", "verify")) {
+    const b = await body(req, z.object({ type: z.enum(["BVN", "NIN"]), number: z.string().regex(/^\d{11}$/) }));
+    if (b instanceof Response) return b;
+    const r = await safeHaven("POST", "/identity/v2", { type: b.type, number: b.number, debitAccountNumber: process.env["SAFEHAVEN_DEBIT_ACCOUNT"], async: false });
+    if (!r.ok) return providerFail("safehaven", r);
+    return json({ identity_id: r.data?.data?._id ?? null, status: r.data?.data?.status ?? null });
+  }
+
+  if (m === "GET" && at("customers", "*")) {
+    const c = await customerOf(p, seg[1]!);
+    return c ? json({ customer: publicCustomer(c) }) : err(404, "not_found");
+  }
+
+  if (m === "POST" && at("customers", "*", "virtual-accounts")) {
+    const c = await customerOf(p, seg[1]!);
+    if (!c) return err(404, "not_found");
+    const b = await body(req, z.object({ amount: Amount.optional(), validity_minutes: z.number().int().min(5).max(1440).default(60), idempotency_key: Idem }));
+    if (b instanceof Response) return b;
+    const prev = await replay(p, b.idempotency_key); if (prev) return json({ transaction: prev, replayed: true });
+    const ref = b.idempotency_key ?? crypto.randomUUID();
+    const r = await safeHaven("POST", "/virtual-accounts", {
+      validFor: (b.validity_minutes ?? 60) * 60, amountControl: b.amount ? "Fixed" : "OverPayment", amount: b.amount ? Number(b.amount) : 0,
+      callbackUrl: callbackUrl(req, "safehaven"), externalReference: ref,
+      settlementAccount: { bankCode: "090286", accountNumber: c.safehaven_account_number ?? process.env["SAFEHAVEN_DEBIT_ACCOUNT"] },
+    });
+    if (!r.ok) return providerFail("safehaven", r);
+    const v = r.data?.data ?? r.data;
+    const tx = await record(p, { kind: "virtual_account", provider: "safehaven", customer_id: c.id, currency: "ngn", amount: b.amount ?? "0", fee: computeFee(b.amount ?? "0", ruleFor("virtual_account", p.fee_schedule)), idempotency_key: ref, provider_ref: v?._id ?? ref, status: "successful", details: { account_number: v?.accountNumber, account_name: v?.accountName, bank: "Safe Haven MFB", expires_at: v?.expiryDate } });
+    return json({ virtual_account: { account_number: v?.accountNumber, account_name: v?.accountName, bank: "Safe Haven MFB", expires_at: v?.expiryDate, reference: ref }, transaction: tx }, 201);
+  }
+
+  if (m === "GET" && at("banks")) {
+    const r = await safeHaven("GET", "/transfers/banks");
+    if (!r.ok) return providerFail("safehaven", r);
+    return json({ data: (r.data?.data ?? []).map((x: any) => ({ code: x.bankCode, name: x.name })) });
+  }
+
+  if (m === "POST" && at("transfers", "resolve")) {
+    const b = await body(req, z.object({ bank_code: z.string().min(3).max(10), account_number: z.string().regex(/^\d{10}$/) }));
+    if (b instanceof Response) return b;
+    const r = await safeHaven("POST", "/transfers/name-enquiry", { bankCode: b.bank_code, accountNumber: b.account_number });
+    if (!r.ok) return providerFail("safehaven", r);
+    const d = r.data?.data ?? {};
+    return json({ account_name: d.accountName ?? null, session_id: d.sessionId ?? null, bank_code: b.bank_code, account_number: b.account_number });
+  }
+
+  if (m === "POST" && at("transfers", "bank")) {
+    const b = await body(req, z.object({
+      customer_id: z.string().uuid(), session_id: z.string().min(5), bank_code: z.string(), account_number: z.string().regex(/^\d{10}$/),
+      amount: Amount, narration: z.string().max(100).default("Transfer"), idempotency_key: z.string().min(8).max(100),
+    }));
+    if (b instanceof Response) return b;
+    const prev = await replay(p, b.idempotency_key); if (prev) return json({ transaction: prev, replayed: true });
+    const c = await customerOf(p, b.customer_id);
+    if (!c?.safehaven_account_number) return err(409, "customer_has_no_bank_account");
+    const fee = computeFee(b.amount, ruleFor("bank_transfer", p.fee_schedule));
+    const r = await safeHaven("POST", "/transfers", {
+      nameEnquiryReference: b.session_id, debitAccountNumber: c.safehaven_account_number, beneficiaryBankCode: b.bank_code,
+      beneficiaryAccountNumber: b.account_number, amount: Number(b.amount), saveBeneficiary: false, narration: b.narration, paymentReference: b.idempotency_key,
+    });
+    if (!r.ok) return providerFail("safehaven", r);
+    const d = r.data?.data ?? {};
+    const feeCollection = await collectNgnFee(c.safehaven_account_number, fee, b.idempotency_key);
+    const tx = await record(p, { kind: "bank_transfer", provider: "safehaven", customer_id: c.id, currency: "ngn", amount: b.amount, fee, idempotency_key: b.idempotency_key, provider_ref: d.sessionId ?? null, status: mapStatus(d.status), details: { beneficiary: b.account_number, bank_code: b.bank_code, fee_collection: feeCollection } });
+    return json({ transaction: tx }, 201);
+  }
+
+  if (m === "GET" && at("customers", "*", "wallets", "*", "address")) {
+    const c = await customerOf(p, seg[1]!);
+    if (!c?.quidax_user_id) return err(409, "customer_has_no_crypto_account");
+    const cur = seg[3]!.toLowerCase();
+    if (!/^[a-z0-9]{2,10}$/.test(cur)) return err(422, "invalid_currency");
+    const network = new URL(req.url).searchParams.get("network");
+    let r = await quidax("GET", `/users/${c.quidax_user_id}/wallets/${cur}/address`);
+    if (!r.ok || !r.data?.data?.address) {
+      r = await quidax("POST", `/users/${c.quidax_user_id}/wallets/${cur}/addresses${network ? `?network=${encodeURIComponent(network)}` : ""}`);
+      if (!r.ok) return providerFail("quidax", r);
+    }
+    const a = r.data?.data ?? {};
+    return json({ currency: cur, network: a.network ?? network, address: a.address ?? null, destination_tag: a.destination_tag ?? null });
+  }
+
+  if (m === "GET" && at("customers", "*", "wallets")) {
+    const c = await customerOf(p, seg[1]!);
+    if (!c?.quidax_user_id) return err(409, "customer_has_no_crypto_account");
+    const r = await quidax("GET", `/users/${c.quidax_user_id}/wallets`);
+    if (!r.ok) return providerFail("quidax", r);
+    return json({ data: (r.data?.data ?? []).map((w: any) => ({ currency: w.currency, balance: w.balance, locked: w.locked })) });
+  }
+
+  if (m === "POST" && at("transfers", "crypto")) {
+    const b = await body(req, z.object({
+      customer_id: z.string().uuid(), currency: z.string().regex(/^[a-zA-Z0-9]{2,10}$/), amount: Amount, address: z.string().min(3).max(200),
+      network: z.string().max(20).optional(), destination_tag: z.string().max(50).optional(), idempotency_key: z.string().min(8).max(100),
+    }));
+    if (b instanceof Response) return b;
+    const prev = await replay(p, b.idempotency_key); if (prev) return json({ transaction: prev, replayed: true });
+    const c = await customerOf(p, b.customer_id);
+    if (!c?.quidax_user_id) return err(409, "customer_has_no_crypto_account");
+    const cur = b.currency.toLowerCase();
+    const fee = computeFee(b.amount, ruleFor("crypto_withdrawal", p.fee_schedule));
+    const r = await quidax("POST", `/users/${c.quidax_user_id}/withdraws`, {
+      currency: cur, amount: b.amount, fund_uid: b.address, fund_uid2: b.destination_tag, network: b.network, reference: b.idempotency_key, transaction_note: "withdrawal",
+    });
+    if (!r.ok) return providerFail("quidax", r);
+    const feeCollection = await collectCryptoFee(c.quidax_user_id, cur, fee, `${b.idempotency_key}-fee`);
+    const tx = await record(p, { kind: "crypto_withdrawal", provider: "quidax", customer_id: c.id, currency: cur, amount: b.amount, fee, idempotency_key: b.idempotency_key, provider_ref: r.data?.data?.id ?? null, status: mapStatus(r.data?.data?.status), details: { address: b.address, network: b.network, fee_collection: feeCollection } });
+    return json({ transaction: tx }, 201);
+  }
+
+  // Conversion quote: provider quote minus our spread. The quote id is Quidax's.
+  if (m === "POST" && at("conversions", "quote")) {
+    const b = await body(req, z.object({ customer_id: z.string().uuid(), from_currency: z.string().regex(/^[a-zA-Z0-9]{2,10}$/), to_currency: z.string().regex(/^[a-zA-Z0-9]{2,10}$/), from_amount: Amount }));
+    if (b instanceof Response) return b;
+    const c = await customerOf(p, b.customer_id);
+    if (!c?.quidax_user_id) return err(409, "customer_has_no_crypto_account");
+    const r = await quidax("POST", `/users/${c.quidax_user_id}/swap_quotation`, { from_currency: b.from_currency.toLowerCase(), to_currency: b.to_currency.toLowerCase(), from_amount: b.from_amount });
+    if (!r.ok) return providerFail("quidax", r);
+    const q = r.data?.data ?? {};
+    const to = b.to_currency.toLowerCase();
+    const { customerReceives, spread } = applySpread(String(q.to_amount ?? "0"), ruleFor("conversion", p.fee_schedule).spread_bps ?? 0);
+    const dec = decimalsFor(to);
+    return json({ quote_id: q.id, from_currency: b.from_currency.toLowerCase(), from_amount: b.from_amount, to_currency: to, to_amount: fromUnits(customerReceives, dec), fee: fromUnits(spread, dec), expires_at: q.expires_at ?? null });
+  }
+
+  if (m === "POST" && at("conversions", "*", "execute")) {
+    const b = await body(req, z.object({ customer_id: z.string().uuid(), idempotency_key: z.string().min(8).max(100) }));
+    if (b instanceof Response) return b;
+    const prev = await replay(p, b.idempotency_key); if (prev) return json({ transaction: prev, replayed: true });
+    const c = await customerOf(p, b.customer_id);
+    if (!c?.quidax_user_id) return err(409, "customer_has_no_crypto_account");
+    const r = await quidax("POST", `/users/${c.quidax_user_id}/swap_quotation/${encodeURIComponent(seg[1]!)}/confirm`);
+    if (!r.ok) return providerFail("quidax", r);
+    const s = r.data?.data ?? {};
+    const to = String(s.to_currency ?? "").toLowerCase() || "usdt";
+    const { customerReceives, spread } = applySpread(String(s.received_amount ?? s.to_amount ?? "0"), ruleFor("conversion", p.fee_schedule).spread_bps ?? 0);
+    const feeCollection = await collectCryptoFee(c.quidax_user_id, to, spread, `${b.idempotency_key}-fee`);
+    const tx = await record(p, { kind: "conversion", provider: "quidax", customer_id: c.id, currency: to, amount: fromUnits(customerReceives, decimalsFor(to)), fee: spread, idempotency_key: b.idempotency_key, provider_ref: s.id ?? seg[1]!, status: mapStatus(s.status), details: { from_currency: s.from_currency, from_amount: s.from_amount, fee_collection: feeCollection } });
+    return json({ transaction: tx }, 201);
+  }
+
+  return err(404, "not_found");
+}
+
+// ───────────────────────────── helpers ─────────────────────────────
+
+function publicCustomer(c: any) {
+  return {
+    id: c.id, external_ref: c.external_ref, first_name: c.first_name, last_name: c.last_name, email: c.email, phone: c.phone, status: c.status,
+    bank_account: c.safehaven_account_number ? { account_number: c.safehaven_account_number, bank: "Safe Haven MFB" } : null,
+    crypto_account: Boolean(c.quidax_user_id), setup_issues: c.provider_errors ?? {}, created_at: c.created_at,
+  };
+}
+
+function mapStatus(s: unknown): string {
+  const v = String(s ?? "").toLowerCase();
+  if (/(success|completed|done|confirmed|accepted)/.test(v)) return "successful";
+  if (/(fail|reject|cancel|declin)/.test(v)) return "failed";
+  return "pending";
+}
+
+function callbackUrl(req: Request, provider: string): string {
+  const token = process.env["RAILS_WEBHOOK_TOKEN"] ?? "";
+  return `${new URL(req.url).origin}/api/public/rails/webhooks/${provider}?token=${encodeURIComponent(token)}`;
+}
+
+/** Moves an NGN fee from the customer's account into the platform revenue account, when one is set. */
+async function collectNgnFee(fromAccount: string, fee: bigint, ref: string): Promise<string> {
+  const to = process.env["SAFEHAVEN_REVENUE_ACCOUNT"];
+  if (fee <= 0n) return "none";
+  if (!to) return "owed";
+  const enq = await safeHaven("POST", "/transfers/name-enquiry", { bankCode: "090286", accountNumber: to });
+  const session = enq.data?.data?.sessionId;
+  if (!enq.ok || !session) return "owed";
+  const r = await safeHaven("POST", "/transfers", { nameEnquiryReference: session, debitAccountNumber: fromAccount, beneficiaryBankCode: "090286", beneficiaryAccountNumber: to, amount: Number(fromUnits(fee, 2)), saveBeneficiary: false, narration: "Service fee", paymentReference: `${ref}-fee` });
+  return r.ok ? "collected" : "owed";
+}
+
+/** Moves a crypto fee from the customer's Quidax sub-account to the master account. */
+async function collectCryptoFee(userId: string, currency: string, fee: bigint, ref: string): Promise<string> {
+  if (fee <= 0n) return "none";
+  const master = process.env["QUIDAX_MASTER_USER_ID"];
+  if (!master) return "owed";
+  const r = await quidax("POST", `/users/${userId}/withdraws`, { currency, amount: fromUnits(fee, decimalsFor(currency)), fund_uid: master, reference: ref, transaction_note: "service fee" });
+  return r.ok ? "collected" : "owed";
+}
+
+function summarize(rows: any[], keyOf: (r: any) => string) {
+  const acc = new Map<string, { key: string; count: number; fee: bigint; partner_share: bigint; platform_share: bigint; currency: string }>();
+  for (const r of rows) {
+    const k = keyOf(r);
+    const a = acc.get(k) ?? { key: k, count: 0, fee: 0n, partner_share: 0n, platform_share: 0n, currency: r.currency };
+    a.count++; a.fee += toUnits(String(r.fee)); a.partner_share += toUnits(String(r.partner_share)); a.platform_share += toUnits(String(r.platform_share));
+    acc.set(k, a);
+  }
+  return [...acc.values()].map((a) => {
+    const d = decimalsFor(a.currency);
+    return { group: a.key, currency: a.currency, count: a.count, fee: fromUnits(a.fee, d), partner_share: fromUnits(a.partner_share, d), platform_share: fromUnits(a.platform_share, d) };
+  });
+}
+
+// ───────────────────────────── webhooks ─────────────────────────────
+
+/** Inbound provider events: verify, store once, update the ledger, forward to the partner. */
+export async function handleRailsWebhook(req: Request, provider: string): Promise<Response> {
+  const raw = await req.text();
+  const { hmacHex, safeEqual } = await import("./providers.server");
+  if (provider === "quidax") {
+    const secret = process.env["QUIDAX_WEBHOOK_SECRET"];
+    const sig = req.headers.get("quidax-signature") ?? "";
+    const parts = Object.fromEntries(sig.split(",").map((x) => x.split("=") as [string, string]));
+    if (!secret || !parts["t"] || !parts["s"] || !safeEqual(await hmacHex(secret, `${parts["t"]}.${raw}`), parts["s"])) return err(401, "bad_signature");
+  } else if (provider === "safehaven") {
+    const expected = process.env["RAILS_WEBHOOK_TOKEN"] ?? "";
+    const got = new URL(req.url).searchParams.get("token") ?? "";
+    if (expected.length < 16 || !safeEqual(got, expected)) return err(401, "bad_token");
+  } else return err(404, "not_found");
+
+  let payload: any;
+  try { payload = JSON.parse(raw); } catch { return err(400, "invalid_json"); }
+  const d = payload?.data ?? payload;
+  const eventId = String(d?.id ?? d?._id ?? d?.sessionId ?? d?.paymentReference ?? (await sha256Hex(raw)));
+  const sb = await db();
+  const { error: dup } = await sb.from("rails_webhook_events").insert({ provider, event_id: eventId, event_type: payload?.event ?? payload?.type ?? null, payload });
+  if (dup) return json({ ok: true, duplicate: true });
+
+  const ref = String(d?.reference ?? d?.paymentReference ?? d?.sessionId ?? d?.id ?? "");
+  const status = mapStatus(d?.status);
+  const { data: tx } = ref
+    ? await sb.from("rails_transactions").select("*").eq("provider", provider).or(`provider_ref.eq.${ref},idempotency_key.eq.${ref}`).maybeSingle()
+    : { data: null };
+
+  let partnerId: string | null = tx?.partner_id ?? null;
+  let event: any = null;
+  if (tx) {
+    await sb.from("rails_transactions").update({ status, updated_at: new Date().toISOString() }).eq("id", tx.id);
+    event = { type: `transaction.${status}`, data: { id: tx.id, kind: tx.kind, amount: tx.amount, currency: tx.currency, status } };
+  } else {
+    // Inbound deposit we did not start: find the customer and book it with our deposit fee.
+    const isCrypto = provider === "quidax";
+    const userKey = isCrypto ? String(d?.user?.id ?? d?.user_id ?? "") : String(d?.creditAccountNumber ?? d?.accountNumber ?? "");
+    const col = isCrypto ? "quidax_user_id" : "safehaven_account_number";
+    const { data: c } = userKey ? await sb.from("rails_customers").select("id, partner_id").eq(col, userKey).maybeSingle() : { data: null };
+    if (c && /deposit|credit|inward/i.test(String(payload?.event ?? payload?.type ?? d?.type ?? "deposit"))) {
+      const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, webhook_url").eq("id", c.partner_id).maybeSingle();
+      if (p) {
+        const currency = isCrypto ? String(d?.currency ?? "usdt").toLowerCase() : "ngn";
+        const amount = String(d?.amount ?? "0");
+        const kind: Operation = isCrypto ? "crypto_deposit" : "bank_deposit";
+        const partner = { ...p, revenue_share_pct: Number(p.revenue_share_pct) } as Partner;
+        const fee = computeFee(amount, ruleFor(kind, partner.fee_schedule));
+        const row = await record(partner, { kind, provider, customer_id: c.id, currency, amount, fee, provider_ref: ref || eventId, status, details: { source: "webhook" } });
+        partnerId = p.id;
+        event = { type: `deposit.${status}`, data: { id: row.id, customer_id: c.id, kind, amount, currency, fee: row.fee, status } };
+      }
+    }
+  }
+  await sb.from("rails_webhook_events").update({ processed_at: new Date().toISOString() }).eq("provider", provider).eq("event_id", eventId);
+  if (partnerId && event) await forwardToPartner(partnerId, event);
+  return json({ ok: true });
+}
+
+async function forwardToPartner(partnerId: string, event: unknown) {
+  const sb = await db();
+  const { data: p } = await sb.from("rails_partners").select("webhook_url, webhook_secret").eq("id", partnerId).maybeSingle();
+  if (!p?.webhook_url || !p.webhook_secret) return;
+  const { hmacHex } = await import("./providers.server");
+  const body = JSON.stringify(event);
+  const t = Math.floor(Date.now() / 1000).toString();
+  try {
+    await fetch(p.webhook_url, { method: "POST", headers: { "Content-Type": "application/json", "X-Rails-Signature": `t=${t},s=${await hmacHex(p.webhook_secret, `${t}.${body}`)}` }, body });
+  } catch { /* partner endpoint down; event stays stored */ }
+}

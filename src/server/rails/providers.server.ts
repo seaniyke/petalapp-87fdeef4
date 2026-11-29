@@ -1,0 +1,107 @@
+/**
+ * Thin adapters over Safe Haven MFB and Quidax. Credentials come only from
+ * process.env (read per call — Workers inject env per request). Every call
+ * returns { ok, status, data } and never throws provider details at the
+ * caller; the router decides what partners see.
+ */
+
+export type ProviderResult = { ok: boolean; status: number; data: any };
+
+async function call(url: string, init: RequestInit): Promise<ProviderResult> {
+  try {
+    const res = await fetch(url, init);
+    const text = await res.text();
+    let data: any = text;
+    try { data = JSON.parse(text); } catch { /* keep text */ }
+    return { ok: res.ok, status: res.status, data };
+  } catch (e) {
+    return { ok: false, status: 502, data: { message: e instanceof Error ? e.message : "network error" } };
+  }
+}
+
+// ───────────────────────── Safe Haven MFB ─────────────────────────
+
+export function safeHavenConfigured(): boolean {
+  return Boolean(process.env["SAFEHAVEN_CLIENT_ID"] && process.env["SAFEHAVEN_CLIENT_ASSERTION"]);
+}
+
+const shBase = () => (process.env["SAFEHAVEN_BASE_URL"] || "https://api.sandbox.safehavenmfb.com").replace(/\/$/, "");
+
+let shToken: { token: string; ibsClientId: string; exp: number } | null = null;
+
+async function safeHavenAuth(): Promise<{ token: string; ibsClientId: string } | ProviderResult> {
+  if (shToken && shToken.exp > Date.now() + 30_000) return shToken;
+  const r = await call(`${shBase()}/oauth2/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      grant_type: "client_credentials",
+      client_id: process.env["SAFEHAVEN_CLIENT_ID"],
+      client_assertion: process.env["SAFEHAVEN_CLIENT_ASSERTION"],
+      client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+    }),
+  });
+  if (!r.ok || !r.data?.access_token) return { ok: false, status: r.status || 502, data: { message: "safehaven_auth_failed" } };
+  shToken = {
+    token: r.data.access_token,
+    ibsClientId: r.data.ibs_client_id ?? process.env["SAFEHAVEN_CLIENT_ID"] ?? "",
+    exp: Date.now() + Number(r.data.expires_in ?? 1800) * 1000,
+  };
+  return shToken;
+}
+
+export async function safeHaven(method: string, path: string, body?: unknown): Promise<ProviderResult> {
+  if (!safeHavenConfigured()) return { ok: false, status: 503, data: { message: "safehaven_not_configured" } };
+  const auth = await safeHavenAuth();
+  if ("ok" in auth) return auth;
+  return call(`${shBase()}${path}`, {
+    method,
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth.token}`, ClientID: auth.ibsClientId },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+}
+
+// ───────────────────────────── Quidax ─────────────────────────────
+
+export function quidaxConfigured(): boolean {
+  return Boolean(process.env["QUIDAX_SECRET_KEY"]);
+}
+
+const qxBase = () => (process.env["QUIDAX_BASE_URL"] || "https://www.quidax.com/api/v1").replace(/\/$/, "");
+
+export async function quidax(method: string, path: string, body?: unknown): Promise<ProviderResult> {
+  if (!quidaxConfigured()) return { ok: false, status: 503, data: { message: "quidax_not_configured" } };
+  return call(`${qxBase()}${path}`, {
+    method,
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env["QUIDAX_SECRET_KEY"]}` },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+}
+
+// ───────────────────────────── crypto ─────────────────────────────
+
+export async function sha256Hex(s: string): Promise<string> {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export async function hmacHex(secret: string, msg: string): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(msg));
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export function safeEqual(a: string, b: string): boolean {
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  return diff === 0;
+}
+
+export function randomToken(prefix: string, len = 40): string {
+  const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  const bytes = new Uint8Array(len * 2);
+  crypto.getRandomValues(bytes);
+  let out = "";
+  for (const b of bytes) { if (b < 248 && out.length < len) out += A[b % 62]; }
+  return prefix + out;
+}
