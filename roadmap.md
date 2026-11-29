@@ -1,4 +1,7 @@
 # Execution-engine replacement roadmap
+## Monex Android startup correction (29 Nov)
+- [x] Preserve the previous icon and microphone safeguards; correct the initial native navigation notification. Three isolated native-UA welcome-to-sign-in browser checks and three regression tests passed.
+- [x] Produce and inspect replacement APK `6b0c5718ae6be334d3d1c8b0`; verify packaged correction, icon, audio controls, and public download; provide download link and QR. Real-phone calls remain a device test, not verified here.
 ## Broad scope and structural model scheduling (24 Nov)
 - [x] Make archetype pages/entities/workflows advisory; derive required pages from the request and product surface, never a keyword family; reconcile resumed plans without template expansion.
 - [x] Automatically schedule proven routine secondary pages on Flash inside the existing conversation; preserve Argon ownership of complex work and final review, with no-proof/failed-work fallback.
