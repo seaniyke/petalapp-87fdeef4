@@ -64,12 +64,22 @@ export async function safeHaven(method: string, path: string, body?: unknown): P
 // ───────────────────────────── Quidax ─────────────────────────────
 
 export function quidaxConfigured(): boolean {
-  return Boolean(process.env["QUIDAX_SECRET_KEY"]);
+  return Boolean(process.env["QUIDAX_SECRET_KEY"] || process.env["QUIDAX_RELAY_URL"]);
 }
 
 const qxBase = () => (process.env["QUIDAX_BASE_URL"] || "https://www.quidax.com/api/v1").replace(/\/$/, "");
 
 export async function quidax(method: string, path: string, body?: unknown): Promise<ProviderResult> {
+  // Quidax only accepts allow-listed IPs; Workers have none, so calls go through
+  // the fixed-IP relay (which holds the Quidax key) when one is configured.
+  const relay = process.env["QUIDAX_RELAY_URL"];
+  if (relay) {
+    return call(`${relay.replace(/\/$/, "")}${path}`, {
+      method,
+      headers: { "Content-Type": "application/json", "X-Relay-Token": process.env["QUIDAX_RELAY_TOKEN"] ?? "" },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+  }
   if (!quidaxConfigured()) return { ok: false, status: 503, data: { message: "quidax_not_configured" } };
   return call(`${qxBase()}${path}`, {
     method,
