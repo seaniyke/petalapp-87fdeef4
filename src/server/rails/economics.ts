@@ -24,13 +24,23 @@ export type FeeRule = {
   min?: string;
   cap?: string;
   spread_bps?: number; // conversions only: markup on the provider rate
+  /** Amount bands: the band with the highest `from` <= amount sets a fixed fee and the platform's fixed part of it. */
+  tiers?: { from: string; fee: string; platform: string }[];
 };
+
+/** Agreed NGN bank-transfer bands (30 Nov 2026). */
+export const BANK_TRANSFER_TIERS = [
+  { from: "0", fee: "15", platform: "10" },
+  { from: "5000", fee: "25", platform: "15" },
+  { from: "20000", fee: "50", platform: "30" },
+  { from: "1000000", fee: "100", platform: "50" },
+];
 export type FeeSchedule = Partial<Record<Operation, FeeRule>>;
 
 /** Platform defaults; a partner's own schedule overrides per operation. */
 export const DEFAULT_SCHEDULE: FeeSchedule = {
   virtual_account: { flat: "0" },
-  bank_transfer: { flat: "25" },
+  bank_transfer: { tiers: BANK_TRANSFER_TIERS },
   bank_deposit: { percent: 0.5, cap: "300" },
   crypto_withdrawal: { flat: "0" },
   crypto_deposit: { flat: "0" },
@@ -63,11 +73,28 @@ export function fromUnits(u: bigint, decimals = SCALE): string {
 const pctOf = (u: bigint, pct: number) => (u * BigInt(Math.round(pct * 10_000))) / 1_000_000n;
 
 export function ruleFor(op: Operation, partner: FeeSchedule | null | undefined): FeeRule {
-  return { ...(DEFAULT_SCHEDULE[op] ?? {}), ...((partner ?? {})[op] ?? {}) };
+  // A partner rule replaces the default for that operation (a flat rule must not inherit default tiers).
+  return { ...((partner ?? {})[op] ?? DEFAULT_SCHEDULE[op] ?? {}) };
+}
+
+export function tierFor(amount: string, rule: FeeRule) {
+  const a = toUnits(amount);
+  let hit: { from: string; fee: string; platform: string } | undefined;
+  for (const t of rule.tiers ?? []) if (toUnits(t.from) <= a && (!hit || toUnits(t.from) > toUnits(hit.from))) hit = t;
+  return hit;
+}
+
+/** Fixed split for tiered rules; null means split by revenue share. */
+export function tierSplit(amount: string, rule: FeeRule, decimals = 2): Split | null {
+  const t = tierFor(amount, rule);
+  if (!t) return null;
+  const fee = toUnits(t.fee), platform = toUnits(t.platform);
+  return { fee: fromUnits(fee, decimals), partner_share: fromUnits(fee - platform, decimals), platform_share: fromUnits(platform, decimals) };
 }
 
 export function computeFee(amount: string, rule: FeeRule): bigint {
   const a = toUnits(amount);
+  if (rule.tiers?.length) { const t = tierFor(amount, rule); return t ? toUnits(t.fee) : 0n; }
   let fee = toUnits(rule.flat ?? "0") + (rule.percent ? pctOf(a, rule.percent) : 0n);
   if (rule.min !== undefined && fee < toUnits(rule.min)) fee = toUnits(rule.min);
   if (rule.cap !== undefined && fee > toUnits(rule.cap)) fee = toUnits(rule.cap);

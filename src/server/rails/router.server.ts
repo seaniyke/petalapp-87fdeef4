@@ -10,7 +10,7 @@ import { z } from "zod";
 import { validPartnerKey } from "./partner-key";
 import { json, verifyServiceKey } from "@/server/service-api.server";
 import {
-  OPERATIONS, applySpread, computeFee, decimalsFor, fromUnits, ruleFor, splitFee, toUnits,
+  OPERATIONS, applySpread, computeFee, decimalsFor, fromUnits, ruleFor, splitFee, tierSplit, toUnits,
   type FeeSchedule, type Operation,
 } from "./economics";
 import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenConfigured, sha256Hex } from "./providers.server";
@@ -61,7 +61,7 @@ async function customerOf(p: Partner, id: string) {
 /** Records a ledger row with the fee split; returns the existing row on idempotent replay. */
 async function record(p: Partner, row: { kind: Operation; provider: string; customer_id: string | null; currency: string; amount: string; fee: bigint; idempotency_key?: string | undefined; provider_ref?: string | null; status: string; details: unknown }) {
   const dec = decimalsFor(row.currency);
-  const split = splitFee(row.fee, p.revenue_share_pct, dec);
+  const split = tierSplit(row.amount, ruleFor(row.kind, p.fee_schedule), dec) ?? splitFee(row.fee, p.revenue_share_pct, dec);
   const sb = await db();
   const { data, error } = await sb.from("rails_transactions").insert({
     partner_id: p.id, customer_id: row.customer_id, kind: row.kind, provider: row.provider, currency: row.currency.toLowerCase(),
@@ -90,6 +90,7 @@ const FeeRuleZ = z.object({
   min: z.string().regex(/^\d+(\.\d+)?$/).optional(),
   cap: z.string().regex(/^\d+(\.\d+)?$/).optional(),
   spread_bps: z.number().int().min(0).max(5000).optional(),
+  tiers: z.array(z.object({ from: z.string().regex(/^\d+(\.\d+)?$/), fee: z.string().regex(/^\d+(\.\d+)?$/), platform: z.string().regex(/^\d+(\.\d+)?$/) })).max(20).optional(),
 });
 const ScheduleZ = z.record(z.enum(OPERATIONS), FeeRuleZ);
 const PartnerZ = z.object({

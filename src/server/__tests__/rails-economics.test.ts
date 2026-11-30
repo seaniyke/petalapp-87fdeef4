@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { applySpread, computeFee, fromUnits, ruleFor, splitFee } from "@/server/rails/economics";
+import { applySpread, computeFee, fromUnits, ruleFor, splitFee, tierSplit } from "@/server/rails/economics";
 
 describe("rails economics", () => {
+  const bt = ruleFor("bank_transfer", {});
+  it.each([
+    ["1", "15.00", "5.00", "10.00"], ["4999", "15.00", "5.00", "10.00"], ["4999.99", "15.00", "5.00", "10.00"],
+    ["5000", "25.00", "10.00", "15.00"], ["19999", "25.00", "10.00", "15.00"],
+    ["20000", "50.00", "20.00", "30.00"], ["999999", "50.00", "20.00", "30.00"],
+    ["1000000", "100.00", "50.00", "50.00"], ["50000000", "100.00", "50.00", "50.00"],
+  ])("bank transfer of N%s: fee %s, Monex %s, platform %s", (amt, fee, monex, platform) => {
+    expect(fromUnits(computeFee(amt, bt), 2)).toBe(fee);
+    expect(tierSplit(amt, bt)).toEqual({ fee, partner_share: monex, platform_share: platform });
+  });
   it("allocates Monex 80% and platform 20% of a banking fee", () => {
     expect(splitFee(computeFee("0", { flat: "25" }), 80)).toEqual({
       fee: "25.00", partner_share: "20.00", platform_share: "5.00",
@@ -22,7 +32,7 @@ describe("rails economics", () => {
   });
   it("partner schedule overrides default per operation", () => {
     expect(ruleFor("bank_transfer", { bank_transfer: { flat: "50" } }).flat).toBe("50");
-    expect(ruleFor("bank_transfer", {}).flat).toBe("25");
+    expect(ruleFor("bank_transfer", {}).flat).toBeUndefined();
   });
   it("splits fee by revenue share and parts sum to fee", () => {
     const s = splitFee(computeFee("0", { flat: "25" }), 40);

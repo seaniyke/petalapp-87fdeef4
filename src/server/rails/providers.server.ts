@@ -36,7 +36,7 @@ async function safeHavenAssertion(): Promise<string | undefined> {
   return signClientAssertion({
     privateKeyPem: pem,
     clientId: process.env["SAFEHAVEN_CLIENT_ID"] ?? "",
-    issuer: process.env["SAFEHAVEN_ISSUER"] || issuerFromAssertion(stored) || shBase(),
+    issuer: process.env["SAFEHAVEN_ISSUER"] || shBase(), // confirmed working issuer (30 Nov 2026)
     audience: shBase(),
   });
 }
