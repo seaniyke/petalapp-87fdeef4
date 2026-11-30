@@ -97,6 +97,7 @@ import { Route as ApiPublicEmailResendWebhookRouteImport } from './routes/api/pu
 import { Route as ApiPublicEmailSendRouteImport } from './routes/api/public/email/send'
 import { Route as ApiPublicMobileCallbackRouteImport } from './routes/api/public/mobile/callback'
 import { Route as ApiPublicMobileSourceRouteImport } from './routes/api/public/mobile/source'
+import { Route as ApiPublicMobileWrapperSourceRouteImport } from './routes/api/public/mobile/wrapper-source'
 import { Route as ApiPublicOgImageProjectIdRouteImport } from './routes/api/public/og-image.$projectId'
 import { Route as ApiPublicPaystackWebhookRouteImport } from './routes/api/public/paystack/webhook'
 import { Route as ApiPublicSharedSplatRouteImport } from './routes/api/public/shared/$'
@@ -120,7 +121,9 @@ import { Route as ApiPublicSharedOauthGoogleCallbackRouteImport } from './routes
 import { Route as ApiPublicSharedOauthGoogleStartRouteImport } from './routes/api/public/shared-oauth/google/start'
 import { Route as ApiPublicV1DomainsSearchRouteImport } from './routes/api/public/v1/domains.search'
 import { Route as ApiPublicV1KeysIdRouteImport } from './routes/api/public/v1/keys.$id'
+import { Route as ApiPublicV1MobileBuildsRouteImport } from './routes/api/public/v1/mobile/builds'
 import { Route as ApiPublicV1TurnsIdRouteImport } from './routes/api/public/v1/turns/$id'
+import { Route as ApiPublicV1MobileBuildsBuildIdRouteImport } from './routes/api/public/v1/mobile/builds.$buildId'
 import { Route as ApiPublicV1ProjectsIdBackendRouteImport } from './routes/api/public/v1/projects/$id.backend'
 import { Route as ApiPublicV1ProjectsIdBillingRouteImport } from './routes/api/public/v1/projects/$id.billing'
 import { Route as ApiPublicV1ProjectsIdBrandingRouteImport } from './routes/api/public/v1/projects/$id.branding'
@@ -603,6 +606,12 @@ const ApiPublicMobileSourceRoute = ApiPublicMobileSourceRouteImport.update({
   path: '/api/public/mobile/source',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicMobileWrapperSourceRoute =
+  ApiPublicMobileWrapperSourceRouteImport.update({
+    id: '/api/public/mobile/wrapper-source',
+    path: '/api/public/mobile/wrapper-source',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicOgImageProjectIdRoute =
   ApiPublicOgImageProjectIdRouteImport.update({
     id: '/api/public/og-image/$projectId',
@@ -728,11 +737,22 @@ const ApiPublicV1KeysIdRoute = ApiPublicV1KeysIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => ApiPublicV1KeysRoute,
 } as any)
+const ApiPublicV1MobileBuildsRoute = ApiPublicV1MobileBuildsRouteImport.update({
+  id: '/api/public/v1/mobile/builds',
+  path: '/api/public/v1/mobile/builds',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicV1TurnsIdRoute = ApiPublicV1TurnsIdRouteImport.update({
   id: '/api/public/v1/turns/$id',
   path: '/api/public/v1/turns/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicV1MobileBuildsBuildIdRoute =
+  ApiPublicV1MobileBuildsBuildIdRouteImport.update({
+    id: '/$buildId',
+    path: '/$buildId',
+    getParentRoute: () => ApiPublicV1MobileBuildsRoute,
+  } as any)
 const ApiPublicV1ProjectsIdBackendRoute =
   ApiPublicV1ProjectsIdBackendRouteImport.update({
     id: '/$id/backend',
@@ -937,6 +957,7 @@ export interface FileRoutesByFullPath {
   '/api/public/email/send': typeof ApiPublicEmailSendRoute
   '/api/public/mobile/callback': typeof ApiPublicMobileCallbackRoute
   '/api/public/mobile/source': typeof ApiPublicMobileSourceRoute
+  '/api/public/mobile/wrapper-source': typeof ApiPublicMobileWrapperSourceRoute
   '/api/public/og-image/$projectId': typeof ApiPublicOgImageProjectIdRoute
   '/api/public/paystack/webhook': typeof ApiPublicPaystackWebhookRoute
   '/api/public/shared/$': typeof ApiPublicSharedSplatRoute
@@ -960,7 +981,9 @@ export interface FileRoutesByFullPath {
   '/api/public/shared-oauth/google/start': typeof ApiPublicSharedOauthGoogleStartRoute
   '/api/public/v1/domains/search': typeof ApiPublicV1DomainsSearchRoute
   '/api/public/v1/keys/$id': typeof ApiPublicV1KeysIdRoute
+  '/api/public/v1/mobile/builds': typeof ApiPublicV1MobileBuildsRouteWithChildren
   '/api/public/v1/turns/$id': typeof ApiPublicV1TurnsIdRouteWithChildren
+  '/api/public/v1/mobile/builds/$buildId': typeof ApiPublicV1MobileBuildsBuildIdRoute
   '/api/public/v1/projects/$id/backend': typeof ApiPublicV1ProjectsIdBackendRoute
   '/api/public/v1/projects/$id/billing': typeof ApiPublicV1ProjectsIdBillingRoute
   '/api/public/v1/projects/$id/branding': typeof ApiPublicV1ProjectsIdBrandingRoute
@@ -1070,6 +1093,7 @@ export interface FileRoutesByTo {
   '/api/public/email/send': typeof ApiPublicEmailSendRoute
   '/api/public/mobile/callback': typeof ApiPublicMobileCallbackRoute
   '/api/public/mobile/source': typeof ApiPublicMobileSourceRoute
+  '/api/public/mobile/wrapper-source': typeof ApiPublicMobileWrapperSourceRoute
   '/api/public/og-image/$projectId': typeof ApiPublicOgImageProjectIdRoute
   '/api/public/paystack/webhook': typeof ApiPublicPaystackWebhookRoute
   '/api/public/shared/$': typeof ApiPublicSharedSplatRoute
@@ -1093,7 +1117,9 @@ export interface FileRoutesByTo {
   '/api/public/shared-oauth/google/start': typeof ApiPublicSharedOauthGoogleStartRoute
   '/api/public/v1/domains/search': typeof ApiPublicV1DomainsSearchRoute
   '/api/public/v1/keys/$id': typeof ApiPublicV1KeysIdRoute
+  '/api/public/v1/mobile/builds': typeof ApiPublicV1MobileBuildsRouteWithChildren
   '/api/public/v1/turns/$id': typeof ApiPublicV1TurnsIdRouteWithChildren
+  '/api/public/v1/mobile/builds/$buildId': typeof ApiPublicV1MobileBuildsBuildIdRoute
   '/api/public/v1/projects/$id/backend': typeof ApiPublicV1ProjectsIdBackendRoute
   '/api/public/v1/projects/$id/billing': typeof ApiPublicV1ProjectsIdBillingRoute
   '/api/public/v1/projects/$id/branding': typeof ApiPublicV1ProjectsIdBrandingRoute
@@ -1204,6 +1230,7 @@ export interface FileRoutesById {
   '/api/public/email/send': typeof ApiPublicEmailSendRoute
   '/api/public/mobile/callback': typeof ApiPublicMobileCallbackRoute
   '/api/public/mobile/source': typeof ApiPublicMobileSourceRoute
+  '/api/public/mobile/wrapper-source': typeof ApiPublicMobileWrapperSourceRoute
   '/api/public/og-image/$projectId': typeof ApiPublicOgImageProjectIdRoute
   '/api/public/paystack/webhook': typeof ApiPublicPaystackWebhookRoute
   '/api/public/shared/$': typeof ApiPublicSharedSplatRoute
@@ -1227,7 +1254,9 @@ export interface FileRoutesById {
   '/api/public/shared-oauth/google/start': typeof ApiPublicSharedOauthGoogleStartRoute
   '/api/public/v1/domains/search': typeof ApiPublicV1DomainsSearchRoute
   '/api/public/v1/keys/$id': typeof ApiPublicV1KeysIdRoute
+  '/api/public/v1/mobile/builds': typeof ApiPublicV1MobileBuildsRouteWithChildren
   '/api/public/v1/turns/$id': typeof ApiPublicV1TurnsIdRouteWithChildren
+  '/api/public/v1/mobile/builds/$buildId': typeof ApiPublicV1MobileBuildsBuildIdRoute
   '/api/public/v1/projects/$id/backend': typeof ApiPublicV1ProjectsIdBackendRoute
   '/api/public/v1/projects/$id/billing': typeof ApiPublicV1ProjectsIdBillingRoute
   '/api/public/v1/projects/$id/branding': typeof ApiPublicV1ProjectsIdBrandingRoute
@@ -1339,6 +1368,7 @@ export interface FileRouteTypes {
     | '/api/public/email/send'
     | '/api/public/mobile/callback'
     | '/api/public/mobile/source'
+    | '/api/public/mobile/wrapper-source'
     | '/api/public/og-image/$projectId'
     | '/api/public/paystack/webhook'
     | '/api/public/shared/$'
@@ -1362,7 +1392,9 @@ export interface FileRouteTypes {
     | '/api/public/shared-oauth/google/start'
     | '/api/public/v1/domains/search'
     | '/api/public/v1/keys/$id'
+    | '/api/public/v1/mobile/builds'
     | '/api/public/v1/turns/$id'
+    | '/api/public/v1/mobile/builds/$buildId'
     | '/api/public/v1/projects/$id/backend'
     | '/api/public/v1/projects/$id/billing'
     | '/api/public/v1/projects/$id/branding'
@@ -1472,6 +1504,7 @@ export interface FileRouteTypes {
     | '/api/public/email/send'
     | '/api/public/mobile/callback'
     | '/api/public/mobile/source'
+    | '/api/public/mobile/wrapper-source'
     | '/api/public/og-image/$projectId'
     | '/api/public/paystack/webhook'
     | '/api/public/shared/$'
@@ -1495,7 +1528,9 @@ export interface FileRouteTypes {
     | '/api/public/shared-oauth/google/start'
     | '/api/public/v1/domains/search'
     | '/api/public/v1/keys/$id'
+    | '/api/public/v1/mobile/builds'
     | '/api/public/v1/turns/$id'
+    | '/api/public/v1/mobile/builds/$buildId'
     | '/api/public/v1/projects/$id/backend'
     | '/api/public/v1/projects/$id/billing'
     | '/api/public/v1/projects/$id/branding'
@@ -1605,6 +1640,7 @@ export interface FileRouteTypes {
     | '/api/public/email/send'
     | '/api/public/mobile/callback'
     | '/api/public/mobile/source'
+    | '/api/public/mobile/wrapper-source'
     | '/api/public/og-image/$projectId'
     | '/api/public/paystack/webhook'
     | '/api/public/shared/$'
@@ -1628,7 +1664,9 @@ export interface FileRouteTypes {
     | '/api/public/shared-oauth/google/start'
     | '/api/public/v1/domains/search'
     | '/api/public/v1/keys/$id'
+    | '/api/public/v1/mobile/builds'
     | '/api/public/v1/turns/$id'
+    | '/api/public/v1/mobile/builds/$buildId'
     | '/api/public/v1/projects/$id/backend'
     | '/api/public/v1/projects/$id/billing'
     | '/api/public/v1/projects/$id/branding'
@@ -1737,6 +1775,7 @@ export interface RootRouteChildren {
   ApiPublicEmailSendRoute: typeof ApiPublicEmailSendRoute
   ApiPublicMobileCallbackRoute: typeof ApiPublicMobileCallbackRoute
   ApiPublicMobileSourceRoute: typeof ApiPublicMobileSourceRoute
+  ApiPublicMobileWrapperSourceRoute: typeof ApiPublicMobileWrapperSourceRoute
   ApiPublicOgImageProjectIdRoute: typeof ApiPublicOgImageProjectIdRoute
   ApiPublicPaystackWebhookRoute: typeof ApiPublicPaystackWebhookRoute
   ApiPublicSharedSplatRoute: typeof ApiPublicSharedSplatRoute
@@ -1759,6 +1798,7 @@ export interface RootRouteChildren {
   ApiPublicSharedOauthGoogleCallbackRoute: typeof ApiPublicSharedOauthGoogleCallbackRoute
   ApiPublicSharedOauthGoogleStartRoute: typeof ApiPublicSharedOauthGoogleStartRoute
   ApiPublicV1DomainsSearchRoute: typeof ApiPublicV1DomainsSearchRoute
+  ApiPublicV1MobileBuildsRoute: typeof ApiPublicV1MobileBuildsRouteWithChildren
   ApiPublicV1TurnsIdRoute: typeof ApiPublicV1TurnsIdRouteWithChildren
 }
 
@@ -2380,6 +2420,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicMobileSourceRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/mobile/wrapper-source': {
+      id: '/api/public/mobile/wrapper-source'
+      path: '/api/public/mobile/wrapper-source'
+      fullPath: '/api/public/mobile/wrapper-source'
+      preLoaderRoute: typeof ApiPublicMobileWrapperSourceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/og-image/$projectId': {
       id: '/api/public/og-image/$projectId'
       path: '/api/public/og-image/$projectId'
@@ -2541,12 +2588,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicV1KeysIdRouteImport
       parentRoute: typeof ApiPublicV1KeysRoute
     }
+    '/api/public/v1/mobile/builds': {
+      id: '/api/public/v1/mobile/builds'
+      path: '/api/public/v1/mobile/builds'
+      fullPath: '/api/public/v1/mobile/builds'
+      preLoaderRoute: typeof ApiPublicV1MobileBuildsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/v1/turns/$id': {
       id: '/api/public/v1/turns/$id'
       path: '/api/public/v1/turns/$id'
       fullPath: '/api/public/v1/turns/$id'
       preLoaderRoute: typeof ApiPublicV1TurnsIdRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/api/public/v1/mobile/builds/$buildId': {
+      id: '/api/public/v1/mobile/builds/$buildId'
+      path: '/$buildId'
+      fullPath: '/api/public/v1/mobile/builds/$buildId'
+      preLoaderRoute: typeof ApiPublicV1MobileBuildsBuildIdRouteImport
+      parentRoute: typeof ApiPublicV1MobileBuildsRoute
     }
     '/api/public/v1/projects/$id/backend': {
       id: '/api/public/v1/projects/$id/backend'
@@ -2781,6 +2842,20 @@ const ApiPublicV1ProjectsRouteChildren: ApiPublicV1ProjectsRouteChildren = {
 const ApiPublicV1ProjectsRouteWithChildren =
   ApiPublicV1ProjectsRoute._addFileChildren(ApiPublicV1ProjectsRouteChildren)
 
+interface ApiPublicV1MobileBuildsRouteChildren {
+  ApiPublicV1MobileBuildsBuildIdRoute: typeof ApiPublicV1MobileBuildsBuildIdRoute
+}
+
+const ApiPublicV1MobileBuildsRouteChildren: ApiPublicV1MobileBuildsRouteChildren =
+  {
+    ApiPublicV1MobileBuildsBuildIdRoute: ApiPublicV1MobileBuildsBuildIdRoute,
+  }
+
+const ApiPublicV1MobileBuildsRouteWithChildren =
+  ApiPublicV1MobileBuildsRoute._addFileChildren(
+    ApiPublicV1MobileBuildsRouteChildren,
+  )
+
 interface ApiPublicV1TurnsIdRouteChildren {
   ApiPublicV1TurnsIdCancelRoute: typeof ApiPublicV1TurnsIdCancelRoute
   ApiPublicV1TurnsIdEventsRoute: typeof ApiPublicV1TurnsIdEventsRoute
@@ -2882,6 +2957,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicEmailSendRoute: ApiPublicEmailSendRoute,
   ApiPublicMobileCallbackRoute: ApiPublicMobileCallbackRoute,
   ApiPublicMobileSourceRoute: ApiPublicMobileSourceRoute,
+  ApiPublicMobileWrapperSourceRoute: ApiPublicMobileWrapperSourceRoute,
   ApiPublicOgImageProjectIdRoute: ApiPublicOgImageProjectIdRoute,
   ApiPublicPaystackWebhookRoute: ApiPublicPaystackWebhookRoute,
   ApiPublicSharedSplatRoute: ApiPublicSharedSplatRoute,
@@ -2905,6 +2981,7 @@ const rootRouteChildren: RootRouteChildren = {
     ApiPublicSharedOauthGoogleCallbackRoute,
   ApiPublicSharedOauthGoogleStartRoute: ApiPublicSharedOauthGoogleStartRoute,
   ApiPublicV1DomainsSearchRoute: ApiPublicV1DomainsSearchRoute,
+  ApiPublicV1MobileBuildsRoute: ApiPublicV1MobileBuildsRouteWithChildren,
   ApiPublicV1TurnsIdRoute: ApiPublicV1TurnsIdRouteWithChildren,
 }
 export const routeTree = rootRouteImport

@@ -16,6 +16,13 @@ export const MOBILE_APPS_ENABLED = false;
 export const API_BACKENDS_ENABLED = false;
 export const CHROME_EXTENSIONS_ENABLED = false;
 
+/**
+ * Website → native app builds through the public API (Dev54 and partners).
+ * Separate from MOBILE_APPS_ENABLED: this never puts mobile instructions in
+ * front of the build engine; it only wraps an existing website.
+ */
+export const MOBILE_WRAPPER_API_ENABLED = true;
+
 export function isTargetEnabled(id: string | null | undefined): boolean {
   switch (id) {
     case "mobile":

@@ -43,6 +43,8 @@ export interface MobileBuildRequest {
   signingEnv?: Record<string, string>;
   /** Signed, expiring link the build machine downloads project files from. */
   sourceUrl?: string;
+  /** Extra non-secret runner variables (e.g. PETAL_ICON_URL). */
+  extraEnv?: Record<string, string>;
 }
 
 export interface MobileBuildResult {
@@ -159,9 +161,7 @@ export const codemagicProvider: BuildProvider = {
       PETAL_WEBHOOK_SECRET: process.env.MOBILE_CODEMAGIC_WEBHOOK_SECRET ?? "",
       PETAL_SOURCE_URL: req.sourceUrl ?? "",
     } as Record<string, string>;
-    const variables = req.signingEnv
-      ? { ...baseVars, ...req.signingEnv }
-      : baseVars;
+    const variables = { ...(req.extraEnv ?? {}), ...baseVars, ...(req.signingEnv ?? {}) };
     const res = await codemagicFetch("/builds", {
       method: "POST",
       body: JSON.stringify({
@@ -201,3 +201,23 @@ export const codemagicProvider: BuildProvider = {
     };
   },
 };
+
+/** Best-effort cancel (used when a queued build cannot be paid for). */
+export async function cancelCodemagicBuild(id: string): Promise<void> {
+  await codemagicFetch(`/builds/${id}/cancel`, { method: "POST" }).catch((e) =>
+    console.warn("[mobile] cancel failed", id, e),
+  );
+}
+
+/** Turn a runner artefact link into a public download link that expires. */
+export async function publicArtifactUrl(artifactUrl: string, days = 30): Promise<{ url: string; expiresAt: string } | null> {
+  const m = /\/artifacts\/(.+)$/.exec(artifactUrl);
+  if (!m) return null;
+  const expiresAt = Math.floor(Date.now() / 1000) + days * 86400;
+  const res = await codemagicFetch(`/artifacts/${m[1]}/public-url`, {
+    method: "POST",
+    body: JSON.stringify({ expiresAt }),
+  });
+  const data = (await res.json()) as { url?: string };
+  return data.url ? { url: data.url, expiresAt: new Date(expiresAt * 1000).toISOString() } : null;
+}
