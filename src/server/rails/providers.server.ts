@@ -5,6 +5,8 @@
  * caller; the router decides what partners see.
  */
 
+import { issuerFromAssertion, signClientAssertion } from "./safehaven-assertion";
+
 export type ProviderResult = { ok: boolean; status: number; data: any };
 
 async function call(url: string, init: RequestInit): Promise<ProviderResult> {
@@ -22,22 +24,36 @@ async function call(url: string, init: RequestInit): Promise<ProviderResult> {
 // ───────────────────────── Safe Haven MFB ─────────────────────────
 
 export function safeHavenConfigured(): boolean {
-  return Boolean(process.env["SAFEHAVEN_CLIENT_ID"] && process.env["SAFEHAVEN_CLIENT_ASSERTION"]);
+  return Boolean(process.env["SAFEHAVEN_CLIENT_ID"] && (process.env["SAFEHAVEN_PRIVATE_KEY"] || process.env["SAFEHAVEN_CLIENT_ASSERTION"]));
 }
 
 const shBase = () => (process.env["SAFEHAVEN_BASE_URL"] || "https://api.sandbox.safehavenmfb.com").replace(/\/$/, "");
+
+async function safeHavenAssertion(): Promise<string | undefined> {
+  const pem = process.env["SAFEHAVEN_PRIVATE_KEY"];
+  const stored = process.env["SAFEHAVEN_CLIENT_ASSERTION"];
+  if (!pem) return stored;
+  return signClientAssertion({
+    privateKeyPem: pem,
+    clientId: process.env["SAFEHAVEN_CLIENT_ID"] ?? "",
+    issuer: process.env["SAFEHAVEN_ISSUER"] || issuerFromAssertion(stored) || shBase(),
+    audience: shBase(),
+  });
+}
 
 let shToken: { token: string; ibsClientId: string; exp: number } | null = null;
 
 async function safeHavenAuth(): Promise<{ token: string; ibsClientId: string } | ProviderResult> {
   if (shToken && shToken.exp > Date.now() + 30_000) return shToken;
+  let assertion: string | undefined;
+  try { assertion = await safeHavenAssertion(); } catch { return { ok: false, status: 500, data: { message: "safehaven_key_invalid" } }; }
   const r = await call(`${shBase()}/oauth2/token`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       grant_type: "client_credentials",
       client_id: process.env["SAFEHAVEN_CLIENT_ID"],
-      client_assertion: process.env["SAFEHAVEN_CLIENT_ASSERTION"],
+      client_assertion: assertion,
       client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
     }),
   });
