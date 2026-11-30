@@ -1,4 +1,10 @@
 # Execution-engine replacement roadmap
+## Monex Rails partner delivery (30 Nov)
+- [x] Register Monex with the agreed 80% partner / 20% platform share, preserving the existing fee defaults.
+- [x] Register securely saved partner credentials; local fees/transactions return 200, unregistered credential returns 401; 11 targeted tests pass. Publish the opaque-key compatibility update before live access.
+- [x] Deliver exact endpoint guide, correcting unsupported withdrawal fees and gross-versus-net split claims; fresh Safe Haven OAuth 403 and Quidax IP refusal prevent provider readiness.
+- [ ] Resolve fresh provider refusals and complete financial acceptance — Safe Haven OAuth access and Quidax fixed-IP relay/provider acceptance are required; no customer onboarding or money movement verified.
+- [ ] Activate Monex callbacks — requires Monex's actual webhook receiver URL.
 ## Dev54 standalone delivery kit (30 Nov)
 - [x] Complete iOS native permissions/bridge, camera, push and AppsFlyer integrations, provider authorization/sending and store-evidence clients; 31 passing tests, combined-SDK browser proxy flow and parsed publishing workflows. Deliver inspected v2 source ZIP.
 - [ ] Verify new signed Android/iOS integrations on devices — requires Dev54 runner/store access and devices; Custard AI's existing TestFlight delivery is already working per the user.

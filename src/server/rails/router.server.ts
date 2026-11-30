@@ -7,6 +7,7 @@
  * /admin/* uses the platform master key (verifyServiceKey).
  */
 import { z } from "zod";
+import { validPartnerKey } from "./partner-key";
 import { json, verifyServiceKey } from "@/server/service-api.server";
 import {
   OPERATIONS, applySpread, computeFee, decimalsFor, fromUnits, ruleFor, splitFee, toUnits,
@@ -33,7 +34,7 @@ async function body<T>(req: Request, schema: z.ZodType<T>): Promise<T | Response
 async function partnerFromKey(req: Request): Promise<Partner | Response> {
   const auth = req.headers.get("authorization") ?? "";
   const key = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
-  if (!/^rk_(test|live)_[A-Za-z0-9]{40}$/.test(key)) return err(401, "unauthorized");
+  if (!validPartnerKey(key)) return err(401, "unauthorized");
   const sb = await db();
   const { data: k } = await sb.from("rails_partner_keys").select("id, partner_id, revoked_at").eq("key_hash", await sha256Hex(key)).maybeSingle();
   if (!k || k.revoked_at) return err(401, "unauthorized");

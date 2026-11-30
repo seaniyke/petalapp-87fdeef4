@@ -14,6 +14,7 @@ export default defineConfig({
     // importing scripts that call process.exit at module scope.
     include: [
       "src/server/__tests__/rails-economics.test.ts",
+      "src/server/__tests__/rails-partner-key.test.ts",
       "src/server/__tests__/safehaven-assertion.test.ts",
       "src/server/__tests__/mobile-wrapper.test.ts",
       "src/server/__tests__/graceful-commit-scope.test.ts",
