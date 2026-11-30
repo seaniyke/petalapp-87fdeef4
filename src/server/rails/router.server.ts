@@ -12,6 +12,7 @@ import { json, verifyServiceKey } from "@/server/service-api.server";
 import {
   OPERATIONS, applySpread, computeFee, decimalsFor, fromUnits, ruleFor, splitFee, tierSplit, toUnits,
   type FeeSchedule, type Operation,
+  customerStatus,
 } from "./economics";
 import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenConfigured, sha256Hex } from "./providers.server";
 
@@ -185,7 +186,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     return json({ data });
   }
 
-  // Customers: one call opens both the Quidax sub-account and the Safe Haven sub-account.
+  // Customers: banking first. Crypto (Quidax) opens only when enable_crypto is true or later via /crypto/activate.
   if (m === "POST" && at("customers")) {
     const b = await body(req, z.object({
       external_ref: z.string().min(1).max(100),
@@ -196,13 +197,16 @@ export async function handleRails(req: Request, path: string): Promise<Response>
       bvn: z.string().regex(/^\d{11}$/).optional(),
       identity_id: z.string().max(100).optional(), // Safe Haven verification id from /identity/verify
       otp: z.string().max(10).optional(),
+      enable_crypto: z.boolean().optional().default(false),
     }));
     if (b instanceof Response) return b;
     const { data: existing } = await sb.from("rails_customers").select("*").eq("partner_id", p.id).eq("external_ref", b.external_ref).maybeSingle();
     if (existing) return json({ customer: publicCustomer(existing), replayed: true });
     const errors: Record<string, unknown> = {};
-    const qx = await quidax("POST", "/users", { email: b.email, first_name: b.first_name, last_name: b.last_name, phone_number: b.phone });
-    if (!qx.ok) errors["quidax"] = qx.data?.message ?? qx.status;
+    const qx = b.enable_crypto
+      ? await quidax("POST", "/users", { email: b.email, first_name: b.first_name, last_name: b.last_name, phone_number: b.phone })
+      : null;
+    if (qx && !qx.ok) errors["quidax"] = qx.data?.message ?? qx.status;
     let sh: any = null;
     if (b.bvn && b.identity_id && b.otp) {
       const r = await safeHaven("POST", "/accounts/v2/subaccount", {
@@ -213,9 +217,9 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     } else errors["safehaven"] = "skipped: bvn, identity_id and otp are needed to open the bank account";
     const { data: c, error } = await sb.from("rails_customers").insert({
       partner_id: p.id, external_ref: b.external_ref, first_name: b.first_name, last_name: b.last_name, email: b.email, phone: b.phone,
-      quidax_user_id: qx.ok ? (qx.data?.data?.id ?? null) : null,
+      quidax_user_id: qx?.ok ? (qx.data?.data?.id ?? null) : null,
       safehaven_account_id: sh?._id ?? sh?.id ?? null, safehaven_account_number: sh?.accountNumber ?? null,
-      status: qx.ok && sh ? "active" : qx.ok || sh ? "partial" : "pending", provider_errors: errors,
+      status: customerStatus(Boolean(sh), Boolean(b.enable_crypto), Boolean(qx?.ok)), provider_errors: errors,
     }).select("*").single();
     if (error) return err(500, "db_error", error.message);
     return json({ customer: publicCustomer(c) }, 201);
@@ -228,6 +232,27 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     const r = await safeHaven("POST", "/identity/v2", { type: b.type, number: b.number, debitAccountNumber: process.env["SAFEHAVEN_DEBIT_ACCOUNT"], async: false });
     if (!r.ok) return providerFail("safehaven", r);
     return json({ identity_id: r.data?.data?._id ?? null, status: r.data?.data?.status ?? null });
+  }
+
+  // Opt-in crypto: opens the customer's Quidax sub-account on demand. Idempotent.
+  if (m === "POST" && at("customers", "*", "crypto", "activate")) {
+    const c = await customerOf(p, seg[1]!);
+    if (!c) return err(404, "not_found");
+    if (c.quidax_user_id) return json({ customer: publicCustomer(c), replayed: true });
+    const qx = await quidax("POST", "/users", { email: c.email, first_name: c.first_name, last_name: c.last_name, phone_number: c.phone });
+    const errors = { ...(c.provider_errors ?? {}) } as Record<string, unknown>;
+    if (!qx.ok) {
+      errors["quidax"] = qx.data?.message ?? qx.status;
+      await sb.from("rails_customers").update({ provider_errors: errors }).eq("id", c.id);
+      return providerFail("quidax", qx);
+    }
+    delete errors["quidax"];
+    const { data: u, error } = await sb.from("rails_customers").update({
+      quidax_user_id: qx.data?.data?.id ?? null, provider_errors: errors,
+      status: customerStatus(Boolean(c.safehaven_account_number), true, true),
+    }).eq("id", c.id).select("*").single();
+    if (error) return err(500, "db_error", error.message);
+    return json({ customer: publicCustomer(u) }, 201);
   }
 
   if (m === "GET" && at("customers", "*")) {
@@ -373,8 +398,14 @@ function publicCustomer(c: any) {
     id: c.id, external_ref: c.external_ref, first_name: c.first_name, last_name: c.last_name, email: c.email, phone: c.phone, status: c.status,
     bank_account: c.safehaven_account_number ? { account_number: c.safehaven_account_number, bank: "Safe Haven MFB" } : null,
     crypto_account: Boolean(c.quidax_user_id), setup_issues: c.provider_errors ?? {}, created_at: c.created_at,
+    banking: {
+      status: c.safehaven_account_number ? "active" : c.provider_errors?.safehaven && !String(c.provider_errors.safehaven).startsWith("skipped") ? "failed" : "unactivated",
+      account_number: c.safehaven_account_number ?? null,
+    },
+    crypto: { status: c.quidax_user_id ? "active" : c.provider_errors?.quidax ? "failed" : "unactivated" },
   };
 }
+
 
 function mapStatus(s: unknown): string {
   const v = String(s ?? "").toLowerCase();

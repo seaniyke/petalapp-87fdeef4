@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applySpread, computeFee, fromUnits, ruleFor, splitFee, tierSplit } from "@/server/rails/economics";
+import { applySpread, computeFee, fromUnits, ruleFor, splitFee, tierSplit, customerStatus } from "@/server/rails/economics";
 
 describe("rails economics", () => {
   const bt = ruleFor("bank_transfer", {});
@@ -46,4 +46,11 @@ describe("rails economics", () => {
     expect(fromUnits(spread, 6)).toBe("10.000000");
     expect(fromUnits(customerReceives, 6)).toBe("990.000000");
   });
+});
+
+describe("customerStatus (opt-in crypto)", () => {
+  it("banking-only customer with a bank account is active", () => expect(customerStatus(true, false, false)).toBe("active"));
+  it("banking-only customer without a bank account is pending", () => expect(customerStatus(false, false, false)).toBe("pending"));
+  it("customer who wanted crypto but only got banking is partial", () => expect(customerStatus(true, true, false)).toBe("partial"));
+  it("both products open is active", () => expect(customerStatus(true, true, true)).toBe("active"));
 });

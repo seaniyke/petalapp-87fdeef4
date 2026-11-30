@@ -131,3 +131,10 @@ export function applySpread(receiveAmount: string, spreadBps: number): { custome
   const spread = (r * BigInt(Math.max(0, Math.round(spreadBps)))) / 10_000n;
   return { customerReceives: r - spread, spread };
 }
+
+/** Overall status: only the products the customer asked for count. */
+export function customerStatus(bankOk: boolean, cryptoWanted: boolean, cryptoOk: boolean): string {
+  if (!cryptoWanted) return bankOk ? "active" : "pending";
+  if (bankOk && cryptoOk) return "active";
+  return bankOk || cryptoOk ? "partial" : "pending";
+}
