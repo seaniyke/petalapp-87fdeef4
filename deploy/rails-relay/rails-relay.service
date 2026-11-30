@@ -1,0 +1,23 @@
+[Unit]
+Description=Safe Haven and Quidax unified relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=rails-relay
+Group=rails-relay
+EnvironmentFile=/etc/rails-relay.env
+ExecStart=/usr/bin/node /opt/rails-relay/relay.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+TimeoutStopSec=35
+
+[Install]
+WantedBy=multi-user.target

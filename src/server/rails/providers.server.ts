@@ -29,6 +29,29 @@ export function safeHavenConfigured(): boolean {
 
 const shBase = () => (process.env["SAFEHAVEN_BASE_URL"] || "https://api.sandbox.safehavenmfb.com").replace(/\/$/, "");
 
+// Provider-specific settings override the unified relay; a configured relay
+// never falls back to a direct call (including when its token is missing).
+function relaySettings(provider: "SAFEHAVEN" | "QUIDAX"): { url: string; token: string } | null {
+  const specific = process.env[`${provider}_RELAY_URL`];
+  const unified = process.env["RAILS_RELAY_URL"];
+  if (!specific && !unified) return null;
+  return {
+    url: specific || `${unified?.replace(/\/$/, "")}/${provider.toLowerCase()}`,
+    token: (specific ? process.env[`${provider}_RELAY_TOKEN`] : undefined) || process.env["RAILS_RELAY_TOKEN"] || "",
+  };
+}
+
+async function providerCall(provider: "SAFEHAVEN" | "QUIDAX", base: string, path: string, init: RequestInit): Promise<ProviderResult> {
+  const relay = relaySettings(provider);
+  if (!relay) return call(`${base}${path}`, init);
+  if (!relay.token || !relay.url.startsWith("https://")) return { ok: false, status: 503, data: { message: "relay_not_configured" } };
+  const headers = new Headers(init.headers);
+  headers.set("X-Relay-Token", relay.token);
+  // The relay owns the Quidax credential. Safe Haven's JWT stays in Petal.
+  if (provider === "QUIDAX") headers.delete("Authorization");
+  return call(`${relay.url.replace(/\/$/, "")}${path}`, { ...init, headers, redirect: "manual" });
+}
+
 async function safeHavenAssertion(): Promise<string | undefined> {
   const pem = process.env["SAFEHAVEN_PRIVATE_KEY"];
   const stored = process.env["SAFEHAVEN_CLIENT_ASSERTION"];
@@ -47,7 +70,7 @@ async function safeHavenAuth(): Promise<{ token: string; ibsClientId: string } |
   if (shToken && shToken.exp > Date.now() + 30_000) return shToken;
   let assertion: string | undefined;
   try { assertion = await safeHavenAssertion(); } catch { return { ok: false, status: 500, data: { message: "safehaven_key_invalid" } }; }
-  const r = await call(`${shBase()}/oauth2/token`, {
+  const r = await providerCall("SAFEHAVEN", shBase(), "/oauth2/token", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -70,7 +93,7 @@ export async function safeHaven(method: string, path: string, body?: unknown): P
   if (!safeHavenConfigured()) return { ok: false, status: 503, data: { message: "safehaven_not_configured" } };
   const auth = await safeHavenAuth();
   if ("ok" in auth) return auth;
-  return call(`${shBase()}${path}`, {
+  return providerCall("SAFEHAVEN", shBase(), path, {
     method,
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth.token}`, ClientID: auth.ibsClientId },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
@@ -80,7 +103,7 @@ export async function safeHaven(method: string, path: string, body?: unknown): P
 // ───────────────────────────── Quidax ─────────────────────────────
 
 export function quidaxConfigured(): boolean {
-  return Boolean(process.env["QUIDAX_SECRET_KEY"] || process.env["QUIDAX_RELAY_URL"]);
+  return Boolean(process.env["QUIDAX_SECRET_KEY"] || relaySettings("QUIDAX"));
 }
 
 const qxBase = () => (process.env["QUIDAX_BASE_URL"] || "https://www.quidax.com/api/v1").replace(/\/$/, "");
@@ -88,16 +111,8 @@ const qxBase = () => (process.env["QUIDAX_BASE_URL"] || "https://www.quidax.com/
 export async function quidax(method: string, path: string, body?: unknown): Promise<ProviderResult> {
   // Quidax only accepts allow-listed IPs; Workers have none, so calls go through
   // the fixed-IP relay (which holds the Quidax key) when one is configured.
-  const relay = process.env["QUIDAX_RELAY_URL"];
-  if (relay) {
-    return call(`${relay.replace(/\/$/, "")}${path}`, {
-      method,
-      headers: { "Content-Type": "application/json", "X-Relay-Token": process.env["QUIDAX_RELAY_TOKEN"] ?? "" },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-    });
-  }
   if (!quidaxConfigured()) return { ok: false, status: 503, data: { message: "quidax_not_configured" } };
-  return call(`${qxBase()}${path}`, {
+  return providerCall("QUIDAX", qxBase(), path, {
     method,
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env["QUIDAX_SECRET_KEY"]}` },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),

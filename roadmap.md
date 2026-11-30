@@ -1,5 +1,6 @@
 # Execution-engine replacement roadmap
 ## Monex Rails partner delivery (30 Nov)
+- [x] Unify Safe Haven OAuth/banking and Quidax relay with HTTPS Nginx deployment pack; 7 relay socket tests and 26 provider/economics/security tests pass. Activation waits on VPS installation, DNS/TLS, provider allow-lists and Petal relay secrets/publication; no live money verified.
 - [x] Register Monex with the agreed 80% partner / 20% platform share, preserving the existing fee defaults.
 - [x] Register securely saved partner credentials; local fees/transactions return 200, unregistered credential returns 401; 11 targeted tests pass. Publish the opaque-key compatibility update before live access.
 - [x] Deliver exact endpoint guide, correcting unsupported withdrawal fees and gross-versus-net split claims; fresh Safe Haven OAuth 403 and Quidax IP refusal prevent provider readiness.
