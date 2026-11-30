@@ -124,6 +124,7 @@ import { Route as ApiPublicV1KeysIdRouteImport } from './routes/api/public/v1/ke
 import { Route as ApiPublicV1MobileBuildsRouteImport } from './routes/api/public/v1/mobile/builds'
 import { Route as ApiPublicV1TurnsIdRouteImport } from './routes/api/public/v1/turns/$id'
 import { Route as ApiPublicV1MobileBuildsBuildIdRouteImport } from './routes/api/public/v1/mobile/builds.$buildId'
+import { Route as ApiPublicV1MobileBuildsConnectionCheckRouteImport } from './routes/api/public/v1/mobile/builds.connection-check'
 import { Route as ApiPublicV1ProjectsIdBackendRouteImport } from './routes/api/public/v1/projects/$id.backend'
 import { Route as ApiPublicV1ProjectsIdBillingRouteImport } from './routes/api/public/v1/projects/$id.billing'
 import { Route as ApiPublicV1ProjectsIdBrandingRouteImport } from './routes/api/public/v1/projects/$id.branding'
@@ -753,6 +754,12 @@ const ApiPublicV1MobileBuildsBuildIdRoute =
     path: '/$buildId',
     getParentRoute: () => ApiPublicV1MobileBuildsRoute,
   } as any)
+const ApiPublicV1MobileBuildsConnectionCheckRoute =
+  ApiPublicV1MobileBuildsConnectionCheckRouteImport.update({
+    id: '/connection-check',
+    path: '/connection-check',
+    getParentRoute: () => ApiPublicV1MobileBuildsRoute,
+  } as any)
 const ApiPublicV1ProjectsIdBackendRoute =
   ApiPublicV1ProjectsIdBackendRouteImport.update({
     id: '/$id/backend',
@@ -984,6 +991,7 @@ export interface FileRoutesByFullPath {
   '/api/public/v1/mobile/builds': typeof ApiPublicV1MobileBuildsRouteWithChildren
   '/api/public/v1/turns/$id': typeof ApiPublicV1TurnsIdRouteWithChildren
   '/api/public/v1/mobile/builds/$buildId': typeof ApiPublicV1MobileBuildsBuildIdRoute
+  '/api/public/v1/mobile/builds/connection-check': typeof ApiPublicV1MobileBuildsConnectionCheckRoute
   '/api/public/v1/projects/$id/backend': typeof ApiPublicV1ProjectsIdBackendRoute
   '/api/public/v1/projects/$id/billing': typeof ApiPublicV1ProjectsIdBillingRoute
   '/api/public/v1/projects/$id/branding': typeof ApiPublicV1ProjectsIdBrandingRoute
@@ -1120,6 +1128,7 @@ export interface FileRoutesByTo {
   '/api/public/v1/mobile/builds': typeof ApiPublicV1MobileBuildsRouteWithChildren
   '/api/public/v1/turns/$id': typeof ApiPublicV1TurnsIdRouteWithChildren
   '/api/public/v1/mobile/builds/$buildId': typeof ApiPublicV1MobileBuildsBuildIdRoute
+  '/api/public/v1/mobile/builds/connection-check': typeof ApiPublicV1MobileBuildsConnectionCheckRoute
   '/api/public/v1/projects/$id/backend': typeof ApiPublicV1ProjectsIdBackendRoute
   '/api/public/v1/projects/$id/billing': typeof ApiPublicV1ProjectsIdBillingRoute
   '/api/public/v1/projects/$id/branding': typeof ApiPublicV1ProjectsIdBrandingRoute
@@ -1257,6 +1266,7 @@ export interface FileRoutesById {
   '/api/public/v1/mobile/builds': typeof ApiPublicV1MobileBuildsRouteWithChildren
   '/api/public/v1/turns/$id': typeof ApiPublicV1TurnsIdRouteWithChildren
   '/api/public/v1/mobile/builds/$buildId': typeof ApiPublicV1MobileBuildsBuildIdRoute
+  '/api/public/v1/mobile/builds/connection-check': typeof ApiPublicV1MobileBuildsConnectionCheckRoute
   '/api/public/v1/projects/$id/backend': typeof ApiPublicV1ProjectsIdBackendRoute
   '/api/public/v1/projects/$id/billing': typeof ApiPublicV1ProjectsIdBillingRoute
   '/api/public/v1/projects/$id/branding': typeof ApiPublicV1ProjectsIdBrandingRoute
@@ -1395,6 +1405,7 @@ export interface FileRouteTypes {
     | '/api/public/v1/mobile/builds'
     | '/api/public/v1/turns/$id'
     | '/api/public/v1/mobile/builds/$buildId'
+    | '/api/public/v1/mobile/builds/connection-check'
     | '/api/public/v1/projects/$id/backend'
     | '/api/public/v1/projects/$id/billing'
     | '/api/public/v1/projects/$id/branding'
@@ -1531,6 +1542,7 @@ export interface FileRouteTypes {
     | '/api/public/v1/mobile/builds'
     | '/api/public/v1/turns/$id'
     | '/api/public/v1/mobile/builds/$buildId'
+    | '/api/public/v1/mobile/builds/connection-check'
     | '/api/public/v1/projects/$id/backend'
     | '/api/public/v1/projects/$id/billing'
     | '/api/public/v1/projects/$id/branding'
@@ -1667,6 +1679,7 @@ export interface FileRouteTypes {
     | '/api/public/v1/mobile/builds'
     | '/api/public/v1/turns/$id'
     | '/api/public/v1/mobile/builds/$buildId'
+    | '/api/public/v1/mobile/builds/connection-check'
     | '/api/public/v1/projects/$id/backend'
     | '/api/public/v1/projects/$id/billing'
     | '/api/public/v1/projects/$id/branding'
@@ -2609,6 +2622,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicV1MobileBuildsBuildIdRouteImport
       parentRoute: typeof ApiPublicV1MobileBuildsRoute
     }
+    '/api/public/v1/mobile/builds/connection-check': {
+      id: '/api/public/v1/mobile/builds/connection-check'
+      path: '/connection-check'
+      fullPath: '/api/public/v1/mobile/builds/connection-check'
+      preLoaderRoute: typeof ApiPublicV1MobileBuildsConnectionCheckRouteImport
+      parentRoute: typeof ApiPublicV1MobileBuildsRoute
+    }
     '/api/public/v1/projects/$id/backend': {
       id: '/api/public/v1/projects/$id/backend'
       path: '/$id/backend'
@@ -2844,11 +2864,14 @@ const ApiPublicV1ProjectsRouteWithChildren =
 
 interface ApiPublicV1MobileBuildsRouteChildren {
   ApiPublicV1MobileBuildsBuildIdRoute: typeof ApiPublicV1MobileBuildsBuildIdRoute
+  ApiPublicV1MobileBuildsConnectionCheckRoute: typeof ApiPublicV1MobileBuildsConnectionCheckRoute
 }
 
 const ApiPublicV1MobileBuildsRouteChildren: ApiPublicV1MobileBuildsRouteChildren =
   {
     ApiPublicV1MobileBuildsBuildIdRoute: ApiPublicV1MobileBuildsBuildIdRoute,
+    ApiPublicV1MobileBuildsConnectionCheckRoute:
+      ApiPublicV1MobileBuildsConnectionCheckRoute,
   }
 
 const ApiPublicV1MobileBuildsRouteWithChildren =
