@@ -1,5 +1,7 @@
 # Execution-engine replacement roadmap
 ## Dev54 standalone delivery kit (30 Nov)
+- [x] Complete iOS native permissions/bridge, camera, push and AppsFlyer integrations, provider authorization/sending and store-evidence clients; 31 passing tests, combined-SDK browser proxy flow and parsed publishing workflows. Deliver inspected v2 source ZIP.
+- [ ] Verify new signed Android/iOS integrations on devices — requires Dev54 runner/store access and devices; Custard AI's existing TestFlight delivery is already working per the user.
 - [x] Package configurable Android native shell, Android preview/store and baseline iOS TestFlight recipes, isolated storage schema, encrypted vault helpers, runner client, and installation/acceptance guide. iOS microphone/automatic biometric injection and optional SDKs explicitly refuse unsupported configuration; no production-parity claim.
 - [x] Run 12 passing configuration, permission, vault, runner and generated-shell checks; validate three workflow definitions and schema grants; inspect all 16 archive entries for secrets and excluded files.
 - [ ] Activate and validate inside Dev54 — requires access to the separate Dev54 project, its runner connection, customer store credentials and physical devices.

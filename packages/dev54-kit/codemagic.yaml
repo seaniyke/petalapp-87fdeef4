@@ -57,7 +57,7 @@ workflows:
       google_play:
         credentials: $GOOGLE_PLAY_SERVICE_ACCOUNT_JSON
         track: internal
-        submit_as_draft: true
+        submit_as_draft: false
 
   dev54-testflight:
     name: Dev54 Apple TestFlight
@@ -82,6 +82,15 @@ workflows:
           : "${APP_STORE_CONNECT_KEY_IDENTIFIER:?Missing Apple key ID}"
           : "${APP_STORE_CONNECT_PRIVATE_KEY:?Missing Apple private key}"
           keychain initialize
+          BID=$(app-store-connect bundle-ids list --bundle-id-identifier "$DEV54_BUNDLE_ID" --strict-match-identifier --json | python3 -c "import sys,json;d=json.load(sys.stdin);print(d[0]['id'] if d else '')")
+          if [ -z "$BID" ]; then
+            app-store-connect bundle-ids create "$DEV54_BUNDLE_ID" --name "$DEV54_BUNDLE_ID"
+            BID=$(app-store-connect bundle-ids list --bundle-id-identifier "$DEV54_BUNDLE_ID" --strict-match-identifier --json | python3 -c "import sys,json;d=json.load(sys.stdin);print(d[0]['id'] if d else '')")
+          fi
+          test -n "$BID"
+          if python3 -c "import json,sys;sys.exit(0 if json.load(open('build-shell/dev54.generated.json')).get('push') else 1)"; then
+            app-store-connect bundle-ids enable-capabilities "$BID" --capability PUSH_NOTIFICATIONS
+          fi
           app-store-connect fetch-signing-files "$DEV54_BUNDLE_ID" --type IOS_APP_STORE --create
           keychain add-certificates
           cd build-shell/ios/App
@@ -99,6 +108,7 @@ workflows:
           fi
     artifacts:
       - build-shell/ios/App/build/ios/ipa/*.ipa
+      - build-shell/package-lock.json
     publishing:
       app_store_connect:
         api_key: $APP_STORE_CONNECT_PRIVATE_KEY

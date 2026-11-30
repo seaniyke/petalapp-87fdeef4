@@ -17,19 +17,22 @@ import android.webkit.PermissionRequest;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeWebChromeClient;
+import com.getcapacitor.BridgeWebViewClient;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.WebView;
-import androidx.webkit.WebViewCompat;
-import androidx.webkit.WebViewFeature;
 import com.getcapacitor.BridgeActivity;
 import java.io.InputStream;
-import java.util.HashSet;
-import java.util.Set;
 
 public class MainActivity extends BridgeActivity {
     private static final int MIC_REQUEST = 4242;
     private PermissionRequest pendingMic;
+
+    private void cancelPendingMic() {
+        if (pendingMic != null) { pendingMic.deny(); pendingMic = null; }
+    }
+    @Override public void onStop() { cancelPendingMic(); super.onStop(); }
+    @Override public void onDestroy() { cancelPendingMic(); super.onDestroy(); }
 
     // Capture is restricted to exact customer-verified origins.
     static boolean trusted(Uri o) {
@@ -109,16 +112,28 @@ public class MainActivity extends BridgeActivity {
             byte[] buf = new byte[in.available()];
             int n = in.read(buf); in.close();
             String js = new String(buf, 0, n, "UTF-8");
-            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-                Set<String> origins = new HashSet<>();
-                origins.add("${cfg.origin}");
-                WebViewCompat.addDocumentStartJavaScript(w, js, origins);
-            }
+            // Wait for Capacitor's native headers before registering SDK proxies.
+            // Preserve its navigation client and install only on the exact app origin.
+            w.setWebViewClient(new BridgeWebViewClient(this.bridge) {
+                @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                    cancelPendingMic();
+                    super.onPageStarted(view, url, favicon);
+                }
+                @Override public void onPageFinished(WebView view, String url) {
+                    super.onPageFinished(view, url);
+                    if (trustedTop()) view.evaluateJavascript(js, null);
+                }
+            });
+            if (w.getProgress() == 100 && trustedTop()) w.evaluateJavascript(js, null);
         } catch (Exception ignored) {}
     }
 }
 `);
 const man='android/app/src/main/AndroidManifest.xml';let m=fs.readFileSync(man,'utf8');
-for(const p of ['android.permission.USE_BIOMETRIC','android.permission.VIBRATE','android.permission.ACCESS_NETWORK_STATE',...(cfg.microphone ? ['android.permission.RECORD_AUDIO','android.permission.MODIFY_AUDIO_SETTINGS'] : [])]) if(!m.includes(p)) m=m.replace('</manifest>',`    <uses-permission android:name="${p}" />\n</manifest>`);
+for(const p of ['android.permission.USE_BIOMETRIC','android.permission.VIBRATE','android.permission.ACCESS_NETWORK_STATE',...(cfg.microphone ? ['android.permission.RECORD_AUDIO','android.permission.MODIFY_AUDIO_SETTINGS'] : []),...(cfg.camera ? ['android.permission.CAMERA'] : []),...(cfg.push ? ['android.permission.POST_NOTIFICATIONS'] : [])]) if(!m.includes(p)) m=m.replace('</manifest>',`    <uses-permission android:name="${p}" />\n</manifest>`);
+if (cfg.appsFlyer) {
+  if(!m.includes('xmlns:tools=')) m=m.replace('<manifest','<manifest xmlns:tools="http://schemas.android.com/tools"');
+  m=m.replace('</manifest>','<uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />\n</manifest>');
+}
 fs.writeFileSync(man,m);
-const g='android/app/build.gradle';let gs=fs.readFileSync(g,'utf8');if(!gs.includes('androidx.webkit:webkit'))fs.appendFileSync(g,'\ndependencies { implementation "androidx.webkit:webkit:1.12.1" }\n');console.log('Dev54 native features patched',ma);
+console.log('Dev54 native features patched',ma);

@@ -18,7 +18,23 @@ test('explicit microphone enablement is required', () => assert.deepEqual(audioR
 test('private and insecure launch URLs are refused', () => {
   for (const webUrl of ['http://example.com', 'https://127.0.0.1', 'https://app.local', 'https://user:pass@example.com']) assert.throws(() => validateConfig({ ...base, webUrl }));
 });
-test('unsupported capabilities fail honestly', () => { for (const feature of ['camera', 'push', 'appsFlyer']) assert.throws(() => validateConfig({ ...base, [feature]: true })); });
+test('camera and push are selectable real integrations', () => {
+  const config = validateConfig({ ...base, camera: true, push: true });
+  assert.equal(config.camera, true); assert.equal(config.push, true);
+});
+test('AppsFlyer requires an SDK key and a numeric Apple app ID when supplied', () => {
+  assert.throws(() => validateConfig({ ...base, appsFlyer: true }));
+  assert.throws(() => validateConfig({ ...base, appsFlyer: { devKey: 'test-only-key', appleAppId: 'wrong' } }));
+  assert.equal(validateConfig({ ...base, appsFlyer: { devKey: 'test-only-key', appleAppId: '123456789' } }).appsFlyer.appleAppId, '123456789');
+});
+test('private credentials and unknown fields never enter the native app configuration', () => {
+  const config = validateConfig({ ...base, applePrivateKey:'test-only-value',
+    appsFlyer:{devKey:'test-only-key',apiToken:'test-only-value'},
+    permissionDescriptions:{NSMicrophoneUsageDescription:'Voice calls',privateKey:'test-only-value'} });
+  assert.equal(config.applePrivateKey,undefined);
+  assert.equal(config.appsFlyer.apiToken,undefined);
+  assert.equal(config.permissionDescriptions.privateKey,undefined);
+});
 test('vault decrypts only for the correct app and credential type', async () => {
   const master = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
   const blob = await seal(master, 'app-a', 'apple', 'test-only-credential');

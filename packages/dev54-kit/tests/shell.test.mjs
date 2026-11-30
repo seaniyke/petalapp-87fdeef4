@@ -26,7 +26,8 @@ test('Android generator uses only the selected origin and OS-mediated audio gran
   execFileSync(process.execPath,['native/patch.cjs'],{cwd:out});
   const source=fs.readFileSync(path.join(java,'MainActivity.java'),'utf8');
   assert.match(source,/package dev\.dev54\.example;/);
-  assert.match(source,/origins.add\("https:\/\/example.com"\)/);
+  assert.match(source,/"example.com".equals\(top.getHost\(\)\)/);
+  assert.match(source,/if \(trustedTop\(\)\) view.evaluateJavascript\(js, null\)/);
   assert.match(source,/ActivityCompat.requestPermissions/);
   assert.match(source,/r.grant\(new String\[\] \{ PermissionRequest.RESOURCE_AUDIO_CAPTURE \}\)/);
   assert.doesNotMatch(source,/grant\(.*getResources\(/);
@@ -36,11 +37,13 @@ test('Android generator uses only the selected origin and OS-mediated audio gran
   const asset=fs.readFileSync(path.join(out,'native/dev54-native.js'),'utf8');
   assert.doesNotMatch(asset,/history.replaceState\s*=/);
 }));
-test('iOS refuses unsupported microphone enablement before compilation', () => fixture(dir => {
+test('iOS prepares microphone and biometrics without an unsupported-feature block', () => fixture(dir => {
   const result=prepare(dir,'ios');
-  assert.notEqual(result.status,0);
-  assert.match(result.stderr,/iOS microphone/);
-  assert.equal(fs.existsSync(path.join(dir,'build-shell')),false);
+  assert.equal(result.status,0, result.stderr);
+  const cfg=JSON.parse(fs.readFileSync(path.join(dir,'build-shell/dev54.generated.json'),'utf8'));
+  assert.equal(cfg.microphone,true);
+  const pkg=JSON.parse(fs.readFileSync(path.join(dir,'build-shell/package.json'),'utf8'));
+  assert.equal(pkg.dependencies['@capacitor/ios'],'8.6.3');
 }));
 test('iOS signing identity must match configured app identity', () => fixture(dir => {
   const result=prepare(dir,'ios',{DEV54_CONFIG_JSON:JSON.stringify({...input,microphone:false}),DEV54_BUNDLE_ID:'dev.dev54.other'});

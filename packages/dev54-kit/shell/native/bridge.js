@@ -1,8 +1,8 @@
 (function(){
-if (location.origin !== window.__DEV54_CONFIG__.origin) return;
+if (window.top !== window.self || location.origin !== window.__DEV54_CONFIG__.origin) return;
 if (window.__dev54Native) return; window.__dev54Native = true;
-var ALLOWED = {test:function(host){return host === new URL(location.href).hostname;}};
-function P(){ return (window.Capacitor && window.Capacitor.Plugins) || {}; }
+var ALLOWED = {test:function(url){return url.origin === window.__DEV54_CONFIG__.origin;}};
+function P(){ return window.__DEV54_PLUGINS__ || {}; }
 function ready(fn){ var n=0; (function t(){ if (P().App && document.body) return fn(); if (n++<300) setTimeout(t,100); })(); }
 ready(function(){
   var p=P(), App=p.App, Haptics=p.Haptics, Browser=p.Browser, Share=p.Share, Bio=p.BiometricAuth;
@@ -16,29 +16,35 @@ ready(function(){
     o=document.createElement('div'); o.id='dev54-lock';
     o.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#006B68;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;font-family:system-ui,sans-serif';
     o.innerHTML='<img src="/dev54-touch-icon.png" style="width:72px;height:72px;border-radius:18px;background:#fff" alt=""><div style="font-size:20px;font-weight:600">Dev54App is locked</div><button id="dev54-unlock" style="background:#fff;color:#006B68;border:0;border-radius:10px;padding:12px 24px;font-size:16px;font-weight:600">Unlock</button>';
+    o.querySelector('img').remove();
+    o.querySelector('div').textContent=window.__DEV54_CONFIG__.appName+' is locked';
+    o.style.background=window.__DEV54_CONFIG__.backgroundColor;
     (document.body||document.documentElement).appendChild(o);
     document.getElementById('dev54-unlock').onclick=unlock;
   }
   function unlock(){
     if(!Bio) { locked=false; overlay(false); return; }
-    Bio.authenticate({reason:'Unlock Dev54App',cancelTitle:'Cancel',allowDeviceCredential:true,androidTitle:'Unlock Dev54App',androidSubtitle:'Use your fingerprint, face or phone PIN'})
+    Bio.authenticate({reason:'Unlock '+window.__DEV54_CONFIG__.appName,cancelTitle:'Cancel',allowDeviceCredential:true,androidTitle:'Unlock '+window.__DEV54_CONFIG__.appName,androidSubtitle:'Use your fingerprint, face or phone PIN'})
       .then(function(){ locked=false; overlay(false); if(Haptics) Haptics.notification({type:'SUCCESS'}); })
       .catch(function(){ if(Haptics) Haptics.notification({type:'ERROR'}); });
   }
   function lock(){
     if(!window.__DEV54_CONFIG__.biometrics) return;
+    if(window.__DEV54_CONFIG__.platform === 'ios') { p.Dev54Device.lock().catch(function(){}); return; }
     if(!Bio || bioOff() || locked) return;
     Bio.checkBiometry().then(function(r){
       if(!(r.isAvailable || r.deviceIsSecure)) return;
       locked=true; overlay(true); unlock();
     }).catch(function(){});
   }
-  try{ if(!sessionStorage.getItem('dev54_unlocked_once')){ sessionStorage.setItem('dev54_unlocked_once','1'); lock(); } }catch(e){ lock(); }
+  if(window.__DEV54_CONFIG__.platform !== 'ios') lock();
   App.addListener('appStateChange',function(s){
     if(!s.isActive){ hiddenAt=Date.now(); }
     else if(hiddenAt && Date.now()-hiddenAt>LOCK_AFTER){ lock(); }
   });
-  window.Dev54AppNative={ setBiometricLock:function(on){ try{ on?localStorage.removeItem('dev54_biometric_off'):localStorage.setItem('dev54_biometric_off','1'); }catch(e){} }, lock:lock };
+  window.Dev54AppNative=Object.assign({},window.__DEV54_INTEGRATIONS__,{ setBiometricLock:function(on){
+    if(window.__DEV54_CONFIG__.platform === 'ios') throw new Error('iOS lock is configured in the app settings');
+    try{ on?localStorage.removeItem('dev54_biometric_off'):localStorage.setItem('dev54_biometric_off','1'); }catch(e){} }, lock:lock });
   // Hardware back button
   App.addListener('backButton',function(e){
     if(locked) { App.minimizeApp(); return; }
@@ -58,11 +64,11 @@ ready(function(){
     var a=ev.target && ev.target.closest && ev.target.closest('a[href]'); if(!a||!Browser) return;
     var u; try{ u=new URL(a.href, location.href); }catch(e){ return; }
     if(/^(tel|mailto|sms|whatsapp):/.test(u.protocol)) return;
-    if(!/^https?:$/.test(u.protocol) || ALLOWED.test(u.hostname)) return;
-    ev.preventDefault(); Browser.open({url:u.href, toolbarColor:'#006B68'});
+    if(!/^https?:$/.test(u.protocol) || ALLOWED.test(u)) return;
+    ev.preventDefault(); Browser.open({url:u.href, toolbarColor:window.__DEV54_CONFIG__.backgroundColor});
   },true);
   var wo=window.open; window.open=function(url){
-    try{ var u=new URL(url, location.href); if(Browser && /^https?:$/.test(u.protocol) && !ALLOWED.test(u.hostname)){ Browser.open({url:u.href,toolbarColor:'#006B68'}); return null; } }catch(e){}
+    try{ var u=new URL(url, location.href); if(Browser && /^https?:$/.test(u.protocol) && !ALLOWED.test(u)){ Browser.open({url:u.href,toolbarColor:window.__DEV54_CONFIG__.backgroundColor}); return null; } }catch(e){}
     return wo.apply(window, arguments);
   };
   // Native share sheet (receipts, referral links)

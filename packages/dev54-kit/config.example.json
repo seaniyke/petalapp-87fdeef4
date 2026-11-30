@@ -6,5 +6,8 @@
   "biometrics": false,
   "microphone": false,
   "microphoneOrigins": [],
+  "camera": false,
+  "push": false,
+  "appsFlyer": false,
   "preventScreenshots": false
 }
