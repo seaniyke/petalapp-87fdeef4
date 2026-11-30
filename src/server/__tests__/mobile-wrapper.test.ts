@@ -55,3 +55,29 @@ describe("mobile wrapper API", () => {
     expect(await verifyBuildHandle(h, "key:b", SECRET)).toBeNull();
   });
 });
+
+describe("Dev54 build spec", () => {
+  it("accepts all six native features and drops duplicates", () => {
+    const r = WrapperBuildSchema.safeParse({ ...base, platform: "android", features: ["biometrics", "haptics", "camera", "microphone", "push", "sharing", "haptics"] });
+    expect(r.success && r.data.features).toEqual(["biometrics", "haptics", "camera", "microphone", "push", "sharing"]);
+    expect(WrapperBuildSchema.safeParse({ ...base, platform: "android", features: ["contacts"] }).success).toBe(false);
+  });
+
+  it("watermarks unless the caller sends watermark: false", () => {
+    const free = WrapperBuildSchema.parse({ ...base, platform: "android" });
+    const paid = WrapperBuildSchema.parse({ ...base, platform: "android", watermark: false });
+    expect(free.watermark).toBe(true);
+    expect(paid.watermark).toBe(false);
+    const native = (w: boolean) => JSON.parse(buildWrapperSource({ ...base, features: [], allowedHosts: [], watermark: w }).files.find((f) => f.path === "petal.native.json")!.content);
+    expect(native(true).watermark).toBe(true);
+    expect(native(false).watermark).toBe(false);
+  });
+
+  it("passes url scheme and app-link domains to the shell, rejecting web schemes", () => {
+    const r = WrapperBuildSchema.parse({ ...base, platform: "android", urlScheme: "MyApp", associatedDomains: ["getmonex.app"] });
+    const n = JSON.parse(buildWrapperSource({ ...r }).files.find((f) => f.path === "petal.native.json")!.content);
+    expect(n.linkSchemes).toEqual(["myapp"]);
+    expect(n.linkHosts).toEqual(["getmonex.app"]);
+    expect(WrapperBuildSchema.safeParse({ ...base, platform: "android", urlScheme: "https" }).success).toBe(false);
+  });
+});

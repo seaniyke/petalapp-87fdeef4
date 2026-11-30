@@ -20,6 +20,54 @@
  */
 
 /**
+ * Free preview builds (petal.native.json "watermark": true) get a small native
+ * "Preview" mark that sits above the website, ignores touches, and cannot be
+ * removed by page scripts. Licensed builds omit it.
+ */
+const WATERMARK_STEP = String.raw`      - name: Preview watermark
+        script: |
+          python3 - <<'PY'
+          import json, os, re
+          extra = json.load(open('petal.native.json')) if os.path.isfile('petal.native.json') else {}
+          if extra.get('watermark') is True:
+              plat = os.environ['PETAL_PLATFORM']
+              if plat == 'android':
+                  code = ('        android.widget.TextView pw = new android.widget.TextView(this);\n'
+                          '        pw.setText("PREVIEW"); pw.setTextSize(10); pw.setTextColor(0xFFFFFFFF);\n'
+                          '        pw.setBackgroundColor(0x99000000); pw.setPadding(18, 6, 18, 6);\n'
+                          '        pw.setClickable(false); pw.setFocusable(false); pw.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);\n'
+                          '        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP | android.view.Gravity.END);\n'
+                          '        lp.topMargin = (int) (44 * getResources().getDisplayMetrics().density); lp.rightMargin = 12;\n'
+                          '        ((android.widget.FrameLayout) findViewById(android.R.id.content)).addView(pw, lp);\n'
+                          '        pw.setElevation(1000f);\n')
+                  for root, _, files in os.walk('android/app/src/main/java'):
+                      if 'MainActivity.java' in files:
+                          f = os.path.join(root, 'MainActivity.java'); s = open(f).read()
+                          if 'PREVIEW' not in s:
+                              if 'super.onCreate(savedInstanceState);\n' in s:
+                                  s = s.replace('super.onCreate(savedInstanceState);\n', 'super.onCreate(savedInstanceState);\n' + code, 1)
+                              else:
+                                  s = re.sub(r'\{\s*\}\s*$', '{\n    @Override\n    public void onCreate(android.os.Bundle savedInstanceState) {\n        super.onCreate(savedInstanceState);\n' + code + '    }\n}\n', s.rstrip() + '\n')
+                              open(f, 'w').write(s); print('preview mark added', f)
+              if plat == 'ios':
+                  f = 'ios/App/App/AppDelegate.swift'
+                  if os.path.isfile(f):
+                      s = open(f).read()
+                      if 'PREVIEW' not in s:
+                          hook = ('-> Bool {\n        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {\n'
+                                  '            guard let w = self.window else { return }\n'
+                                  '            let l = UILabel(); l.text = " PREVIEW "; l.font = .systemFont(ofSize: 10, weight: .semibold)\n'
+                                  '            l.textColor = .white; l.backgroundColor = UIColor.black.withAlphaComponent(0.6)\n'
+                                  '            l.layer.cornerRadius = 4; l.clipsToBounds = true; l.isUserInteractionEnabled = false; l.isAccessibilityElement = false\n'
+                                  '            l.layer.zPosition = 10000; l.translatesAutoresizingMaskIntoConstraints = false; w.addSubview(l)\n'
+                                  '            NSLayoutConstraint.activate([l.topAnchor.constraint(equalTo: w.safeAreaLayoutGuide.topAnchor, constant: 6), l.trailingAnchor.constraint(equalTo: w.safeAreaLayoutGuide.trailingAnchor, constant: -10)])\n'
+                                  '        }\n')
+                          s = s.replace('-> Bool {\n', hook, 1)
+                          open(f, 'w').write(s); print('preview mark added', f)
+          PY
+`;
+
+/**
  * Per-app phone settings, read from the optional `petal.native.json` in the
  * project (features from a fixed store-safe list, web/app link handlers) and
  * the launch colour from `capacitor.config.json` `backgroundColor`.
@@ -36,6 +84,9 @@ const APP_SETTINGS_STEP = String.raw`      - name: Apply app settings
               'microphone': (['android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS'], 'NSMicrophoneUsageDescription', 'Uses the microphone for voice calls.'),
               'camera': (['android.permission.CAMERA'], 'NSCameraUsageDescription', 'Uses the camera to take photos.'),
               'push': (['android.permission.POST_NOTIFICATIONS'], '', ''),
+              'biometrics': (['android.permission.USE_BIOMETRIC'], 'NSFaceIDUsageDescription', 'Uses Face ID to unlock the app securely.'),
+              'haptics': (['android.permission.VIBRATE'], '', ''),
+              'sharing': ([], '', ''),
               'apple-signin': ([], '', ''),
               'google-signin': ([], '', ''),
           }
@@ -284,7 +335,7 @@ workflows:
                       size(1024, d + '/' + f)
           print('App icon applied for', plat)
           PY
-${APP_SETTINGS_STEP}      - name: Build native artifact (unsigned)
+${APP_SETTINGS_STEP}${WATERMARK_STEP}      - name: Build native artifact (unsigned)
         script: |
           if [ "$PETAL_PLATFORM" = "ios" ]; then
             cd ios/App
@@ -461,7 +512,7 @@ ${APP_SETTINGS_STEP}      - name: Build native artifact (unsigned)
                       size(1024, d + '/' + f)
           print('App icon applied for', plat)
           PY
-${APP_SETTINGS_STEP}      - name: Decrypt signing materials
+${APP_SETTINGS_STEP}${WATERMARK_STEP}      - name: Decrypt signing materials
         script: |
           if [ "$PETAL_PLATFORM" = "ios" ]; then
             echo "$APPLE_P12_BASE64" | base64 --decode > /tmp/cert.p12
@@ -657,7 +708,7 @@ ${APP_SETTINGS_STEP}      - name: Decrypt signing materials
                       size(1024, d + '/' + f)
           print('App icon applied for', plat)
           PY
-${APP_SETTINGS_STEP}      - name: Set up Apple signing
+${APP_SETTINGS_STEP}${WATERMARK_STEP}      - name: Set up Apple signing
         script: |
           keychain initialize
           CAPS=""

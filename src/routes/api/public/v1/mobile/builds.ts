@@ -49,6 +49,9 @@ export const Route = createFileRoute("/api/public/v1/mobile/builds")({
             backgroundColor: input.backgroundColor,
             features: input.features,
             allowedHosts: input.allowedHosts,
+            watermark: input.watermark,
+            associatedDomains: input.associatedDomains,
+            ...(input.urlScheme ? { urlScheme: input.urlScheme } : {}),
           },
         });
 
@@ -99,7 +102,7 @@ export const Route = createFileRoute("/api/public/v1/mobile/builds")({
 
         const callerTag = caller?.kind === "developer" ? `key:${caller.keyId}` : "service";
         const buildId = await signBuildHandle(runnerId, callerTag, secret);
-        return json({ buildId, status: "queued", platform: input.platform, delivery: input.delivery }, 202);
+        return json({ buildId, status: "queued", platform: input.platform, delivery: input.delivery, watermark: input.watermark, features: input.features }, 202);
       },
     },
   },

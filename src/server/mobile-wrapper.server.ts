@@ -12,6 +12,9 @@ import { z } from "zod";
 const enc = new TextEncoder();
 export const WRAPPER_SOURCE_TTL_SECONDS = 2 * 60 * 60;
 
+/** Native features a caller may switch on; the runner maps each to its permissions. */
+export const WRAPPER_FEATURES = ["biometrics", "haptics", "camera", "microphone", "push", "sharing"] as const;
+
 const HOST = /^(?=.{1,253}$)(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 
 export const WrapperBuildSchema = z
@@ -36,8 +39,23 @@ export const WrapperBuildSchema = z
       .refine((u) => u.startsWith("https://"), "iconUrl must be https")
       .optional(),
     backgroundColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
-    features: z.array(z.enum(["camera", "microphone", "push"])).max(3).default([]),
+    features: z
+      .array(z.enum(WRAPPER_FEATURES))
+      .max(WRAPPER_FEATURES.length * 2)
+      .default([])
+      .transform((f) => Array.from(new Set(f))),
     allowedHosts: z.array(z.string().toLowerCase().regex(HOST)).max(20).default([]),
+    /** true (default) = free preview with a native "Preview" mark; false = licensed build without it. */
+    watermark: z.boolean().default(true),
+    /** Custom app link scheme, e.g. "myapp" opens myapp://… in the app. */
+    urlScheme: z
+      .string()
+      .toLowerCase()
+      .regex(/^[a-z][a-z0-9+.-]{1,31}$/, "urlScheme must be letters/digits, e.g. myapp")
+      .refine((v) => !["http", "https", "file", "javascript", "data"].includes(v), "urlScheme is reserved")
+      .optional(),
+    /** Website hosts whose https links open in the app (Android App Links). */
+    associatedDomains: z.array(z.string().toLowerCase().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/)).max(10).default([]),
     signing: z
       .object({
         android: z.object({
@@ -75,7 +93,8 @@ export type WrapperBuildInput = z.infer<typeof WrapperBuildSchema>;
 export type WrapperSourceConfig = Pick<
   WrapperBuildInput,
   "appName" | "url" | "bundleId" | "backgroundColor" | "features" | "allowedHosts"
->;
+> &
+  Partial<Pick<WrapperBuildInput, "watermark" | "urlScheme" | "associatedDomains">>;
 
 export function workflowFor(input: Pick<WrapperBuildInput, "platform" | "delivery">): string {
   if (input.platform === "ios") return "petal-ios-testflight";
@@ -116,7 +135,15 @@ export function buildWrapperSource(cfg: WrapperSourceConfig): { files: Array<{ p
         content: `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${name}</title></head><body style="margin:0">Loading ${name}…</body></html>`,
       },
       { path: "capacitor.config.json", content: JSON.stringify(capacitor, null, 2) },
-      { path: "petal.native.json", content: JSON.stringify({ features: cfg.features ?? [] }) },
+      {
+        path: "petal.native.json",
+        content: JSON.stringify({
+          features: cfg.features ?? [],
+          watermark: cfg.watermark ?? false,
+          linkHosts: cfg.associatedDomains ?? [],
+          linkSchemes: cfg.urlScheme ? [cfg.urlScheme] : [],
+        }),
+      },
     ],
   };
 }
