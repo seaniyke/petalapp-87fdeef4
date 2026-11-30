@@ -1,0 +1,10 @@
+{
+  "appId": "dev.dev54.example",
+  "appName": "Example App",
+  "webUrl": "https://example.com",
+  "backgroundColor": "#006B68",
+  "biometrics": false,
+  "microphone": false,
+  "microphoneOrigins": [],
+  "preventScreenshots": false
+}

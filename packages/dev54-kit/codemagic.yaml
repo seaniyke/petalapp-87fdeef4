@@ -1,0 +1,108 @@
+workflows:
+  dev54-preview:
+    name: Dev54 Android preview
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      node: 22
+      java: 21
+      vars:
+        DEV54_PREVIEW: "true"
+    scripts:
+      - name: Prepare configured shell
+        script: node scripts/prepare.mjs android
+      - name: Generate app icons
+        script: python3 -m pip install Pillow && python3 scripts/icons.py android
+      - name: Build installable preview
+        script: cd build-shell/android && ./gradlew assembleDebug
+    artifacts:
+      - build-shell/android/app/build/outputs/apk/debug/*.apk
+
+  dev54-android-store:
+    name: Dev54 Google Play internal testing
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      node: 22
+      java: 21
+      vars:
+        DEV54_PREVIEW: "false"
+    scripts:
+      - name: Prepare configured shell
+        script: node scripts/prepare.mjs android
+      - name: Generate app icons
+        script: python3 -m pip install Pillow && python3 scripts/icons.py android
+      - name: Build signed bundle
+        script: |
+          set -eu
+          : "${ANDROID_KEYSTORE_BASE64:?Missing upload key}"
+          : "${ANDROID_KEYSTORE_PASSWORD:?Missing password}"
+          : "${ANDROID_KEY_ALIAS:?Missing alias}"
+          : "${ANDROID_KEY_PASSWORD:?Missing key password}"
+          : "${DEV54_VERSION_CODE:?Missing increasing version code}"
+          umask 077
+          KEY=$(mktemp)
+          trap 'rm -f "$KEY"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEY"
+          python3 scripts/android-version.py
+          cd build-shell/android
+          ./gradlew bundleRelease \
+            -Pandroid.injected.signing.store.file="$KEY" \
+            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+    artifacts:
+      - build-shell/android/app/build/outputs/bundle/release/*.aab
+    publishing:
+      google_play:
+        credentials: $GOOGLE_PLAY_SERVICE_ACCOUNT_JSON
+        track: internal
+        submit_as_draft: true
+
+  dev54-testflight:
+    name: Dev54 Apple TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      node: 22
+      xcode: latest
+      cocoapods: default
+      vars:
+        DEV54_PREVIEW: "false"
+    scripts:
+      - name: Prepare configured shell
+        script: node scripts/prepare.mjs ios
+      - name: Generate app icons
+        script: python3 -m pip install Pillow && python3 scripts/icons.py ios
+      - name: Fetch signing assets
+        script: |
+          set -eu
+          : "${DEV54_BUNDLE_ID:?Missing bundle ID}"
+          : "${APP_STORE_CONNECT_ISSUER_ID:?Missing Apple issuer}"
+          : "${APP_STORE_CONNECT_KEY_IDENTIFIER:?Missing Apple key ID}"
+          : "${APP_STORE_CONNECT_PRIVATE_KEY:?Missing Apple private key}"
+          keychain initialize
+          app-store-connect fetch-signing-files "$DEV54_BUNDLE_ID" --type IOS_APP_STORE --create
+          keychain add-certificates
+          cd build-shell/ios/App
+          xcode-project use-profiles
+      - name: Compile signed IPA
+        script: |
+          set -eu
+          : "${DEV54_VERSION_CODE:?Missing increasing version code}"
+          cd build-shell/ios/App
+          agvtool new-version -all "$DEV54_VERSION_CODE"
+          if [ -d App.xcworkspace ]; then
+            xcode-project build-ipa --workspace App.xcworkspace --scheme App
+          else
+            xcode-project build-ipa --project App.xcodeproj --scheme App
+          fi
+    artifacts:
+      - build-shell/ios/App/build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        api_key: $APP_STORE_CONNECT_PRIVATE_KEY
+        key_id: $APP_STORE_CONNECT_KEY_IDENTIFIER
+        issuer_id: $APP_STORE_CONNECT_ISSUER_ID
+        submit_to_testflight: true
+        submit_to_app_store: false

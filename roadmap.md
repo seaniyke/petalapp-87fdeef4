@@ -1,4 +1,8 @@
 # Execution-engine replacement roadmap
+## Dev54 standalone delivery kit (30 Nov)
+- [x] Package configurable Android native shell, Android preview/store and baseline iOS TestFlight recipes, isolated storage schema, encrypted vault helpers, runner client, and installation/acceptance guide. iOS microphone/automatic biometric injection and optional SDKs explicitly refuse unsupported configuration; no production-parity claim.
+- [x] Run 12 passing configuration, permission, vault, runner and generated-shell checks; validate three workflow definitions and schema grants; inspect all 16 archive entries for secrets and excluded files.
+- [ ] Activate and validate inside Dev54 — requires access to the separate Dev54 project, its runner connection, customer store credentials and physical devices.
 ## Monex Android startup correction (29 Nov)
 - [x] Preserve the previous icon and microphone safeguards; correct the initial native navigation notification. Three isolated native-UA welcome-to-sign-in browser checks and three regression tests passed.
 - [x] Produce and inspect replacement APK `6b0c5718ae6be334d3d1c8b0`; verify packaged correction, icon, audio controls, and public download; provide download link and QR. Real-phone calls remain a device test, not verified here.
