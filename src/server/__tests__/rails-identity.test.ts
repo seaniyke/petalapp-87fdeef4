@@ -1,0 +1,134 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { CustomerInput, customerIdentity, identityResult, providerIdentityType, VerifyIdentity } from "../rails/identity";
+
+const state = vi.hoisted(() => ({
+  partner: "partner-a", sessions: new Map<string, Record<string, unknown>>(), customers: [] as Record<string, unknown>[],
+  provider: vi.fn(), crypto: vi.fn(),
+}));
+vi.mock("@/server/service-api.server", () => ({ json: (data: unknown, status = 200) => Response.json(data, { status }), verifyServiceKey: () => null }));
+vi.mock("../rails/providers.server", () => ({
+  safeHaven: state.provider, quidax: state.crypto,
+  sha256Hex: async (s: string) => {
+    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+    return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join("");
+  },
+  safeHavenConfigured: () => true, quidaxConfigured: () => true, randomToken: () => "unused",
+}));
+vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {
+  from(table: string) {
+    const filters: Record<string, unknown> = {};
+    let inserted: Record<string, unknown> | null = null;
+    const resolve = () => {
+      if (table === "rails_partner_keys") return { data: { id: "key", partner_id: state.partner, revoked_at: null }, error: null };
+      if (table === "rails_partners") return { data: { id: state.partner, status: "active", revenue_share_pct: 80, fee_schedule: {} }, error: null };
+      if (table === "rails_identity_sessions") {
+        if (inserted) {
+          state.sessions.set(String(inserted["identity_id"]), inserted);
+          return { data: inserted, error: null };
+        }
+        const row = state.sessions.get(String(filters["identity_id"]));
+        return { data: row && (!filters["partner_id"] || row["partner_id"] === filters["partner_id"]) ? row : null, error: null };
+      }
+      if (table === "rails_customers" && inserted) { state.customers.push(inserted); return { data: { id: "customer", ...inserted }, error: null }; }
+      return { data: null, error: null };
+    };
+    const query = {
+      select: (_?: string) => query, eq: (k: string, v: unknown) => { filters[k] = v; return query; },
+      update: (_: unknown) => query, insert: (v: Record<string, unknown>) => { inserted = v; return query; },
+      maybeSingle: async () => resolve(), single: async () => resolve(),
+      then: (yes: (v: unknown) => unknown, no?: (e: unknown) => unknown) => Promise.resolve(resolve()).then(yes, no),
+    };
+    return query;
+  },
+} }));
+import { handleRails } from "../rails/router.server";
+
+const customer = { external_ref: "monex-user", first_name: "Ada", last_name: "Okafor", email: "ada@example.com", phone: "+2348000000000" };
+const verified = { statusCode: 200, data: { _id: "identity", status: "SUCCESS", providerResponse: { firstName: "Ada", lastName: "Okafor", gender: "Female", dateOfBirth: "1990-01-01", phoneNumber1: "+2348000000000", imageBase64: "sensitive", bvn: "22200000000" } } };
+async function post(path: string, payload: unknown) {
+  return handleRails(new Request(`https://api.custardai.dev/api/public/rails/v1/${path}`, { method: "POST", headers: { Authorization: `Bearer ${"A".repeat(48)}`, "Content-Type": "application/json" }, body: JSON.stringify(payload) }), path);
+}
+beforeEach(() => {
+  state.partner = "partner-a"; state.sessions.clear(); state.customers = []; state.provider.mockReset(); state.crypto.mockReset();
+  process.env["SAFEHAVEN_DEBIT_ACCOUNT"] = "0000000000";
+});
+
+describe("Monex identity contracts", () => {
+  it.each(["BVN", "NIN", "BVN_USSD"] as const)("requires 11 digits for %s", type => {
+    expect(VerifyIdentity.safeParse({ type, number: "12345678901", otp: "123456" }).success).toBe(true);
+    expect(VerifyIdentity.safeParse({ type, number: "1234567890", otp: "123456" }).success).toBe(false);
+  });
+  it("accepts only 16-character VNIN with a verifier identifier", () => {
+    expect(VerifyIdentity.safeParse({ type: "VNIN", number: "AB123456789012CD", verifier_id: "provider-verifier" }).success).toBe(true);
+    expect(VerifyIdentity.safeParse({ type: "VNIN", number: "AB123456789012CD" }).success).toBe(false);
+    expect(VerifyIdentity.safeParse({ type: "VNIN", number: "AB123456789012C", verifier_id: "v" }).success).toBe(false);
+  });
+  it("requires the USSD code before initiating BVN_USSD", () => expect(VerifyIdentity.safeParse({ type: "BVN_USSD", number: "12345678901" }).success).toBe(false));
+  it("maps partner aliases to Safe Haven's exact identifiers", () => {
+    expect(providerIdentityType("VNIN")).toBe("vNIN"); expect(providerIdentityType("BVN_USSD")).toBe("BVNUSSD");
+  });
+  it.each(["BVN", "NIN"] as const)("accepts generic %s customer identity", type => expect(customerIdentity(CustomerInput.parse({ ...customer, identity_type: type, identity_number: "12345678901", identity_id: "id", otp: "123456" }))).toEqual({ type, number: "12345678901" }));
+  it.each(["bvn", "nin"])("accepts legacy %s input", key => expect(CustomerInput.safeParse({ ...customer, [key]: "12345678901", identity_id: "id", otp: "123456" }).success).toBe(true));
+  it("rejects conflicting identifiers", () => expect(CustomerInput.safeParse({ ...customer, bvn: "12345678901", nin: "12345678901", identity_id: "id", otp: "123456" }).success).toBe(false));
+  it("keeps crypto opt-in", () => expect(CustomerInput.parse(customer).enable_crypto).toBe(false));
+  it("returns no personal record when provider status is not SUCCESS", () => expect(identityResult({ ...verified, data: { ...verified.data, status: "FAILED" } }, "NIN").data).toBeNull());
+  it("normalizes stringified provider records without leaking identifiers or images", () => {
+    const r = identityResult({ ...verified, data: { ...verified.data, providerResponse: JSON.stringify(verified.data.providerResponse) } }, "NIN");
+    expect(r.data?.first_name).toBe("Ada"); expect(r.data?.gender).toBe("female"); expect(r.data?.photo_url).toBeNull();
+    expect(JSON.stringify(r)).not.toContain("22200000000"); expect(JSON.stringify(r)).not.toContain("sensitive");
+  });
+});
+
+describe("partner-scoped Rails identity flows", () => {
+  it("initiates and validates NIN without creating bank or crypto accounts", async () => {
+    state.provider.mockResolvedValue({ ok: true, status: 200, data: verified });
+    expect((await post("identity/verify", { type: "NIN", number: "12345678901" })).status).toBe(200);
+    const response = await post("identity/validate", { identity_id: "identity", otp: "123456" });
+    expect(response.status).toBe(200); expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(await response.json()).toMatchObject({ success: true, status: "verified", identity_type: "NIN", data: { first_name: "Ada" } });
+    expect(state.provider).toHaveBeenLastCalledWith("POST", "/identity/v2/validate", { identityId: "identity", type: "NIN", otp: "123456" });
+    expect(state.customers).toHaveLength(0); expect(state.crypto).not.toHaveBeenCalled();
+    expect(JSON.stringify([...state.sessions.values()])).not.toContain("12345678901");
+    expect(JSON.stringify([...state.sessions.values()])).not.toContain('"otp"');
+  });
+  it("denies another partner's identity reference before calling the provider", async () => {
+    state.sessions.set("other", { partner_id: "partner-b", identity_type: "NIN" });
+    expect((await post("identity/validate", { identity_id: "other", otp: "123456" })).status).toBe(404);
+    expect(state.provider).not.toHaveBeenCalled();
+  });
+  it("does not label an invalid OTP as verified", async () => {
+    state.sessions.set("identity", { partner_id: state.partner, identity_type: "BVN" });
+    state.provider.mockResolvedValue({ ok: false, status: 400, data: { message: "raw private provider data" } });
+    const r = await post("identity/validate", { identity_id: "identity", otp: "123456" });
+    expect(r.status).toBe(422); expect(await r.json()).toMatchObject({ success: false, error: "identity_validation_failed" });
+  });
+  it("sends vNIN and its verifierId without SMS validation", async () => {
+    state.provider.mockResolvedValue({ ok: true, status: 200, data: verified });
+    const r = await post("identity/verify", { type: "VNIN", number: "AB123456789012CD", verifier_id: "v" });
+    expect((await r.json()).requires_validation).toBe(false);
+    expect(state.provider).toHaveBeenCalledWith("POST", "/identity/v2", expect.objectContaining({ type: "vNIN", verifierId: "v" }));
+  });
+  it("passes the USSD consent code at initiation", async () => {
+    state.provider.mockResolvedValue({ ok: true, status: 200, data: verified });
+    await post("identity/verify", { type: "BVN_USSD", number: "12345678901", otp: "123456" });
+    expect(state.provider).toHaveBeenCalledWith("POST", "/identity/v2", expect.objectContaining({ type: "BVNUSSD", otp: "123456" }));
+  });
+  it("opens a NIN bank subaccount using the bound identity without activating crypto", async () => {
+    state.provider.mockResolvedValueOnce({ ok: true, status: 200, data: verified }).mockResolvedValueOnce({ ok: true, status: 200, data: { data: { _id: "bank", accountNumber: "0000000001" } } });
+    await post("identity/verify", { type: "NIN", number: "12345678901" });
+    const r = await post("customers", { ...customer, identity_type: "NIN", identity_number: "12345678901", identity_id: "identity", otp: "123456" });
+    expect(r.status).toBe(201); expect(state.provider).toHaveBeenLastCalledWith("POST", "/accounts/v2/subaccount", expect.objectContaining({ identityType: "NIN", identityNumber: "12345678901", identityId: "identity", otp: "123456" }));
+    expect(state.crypto).not.toHaveBeenCalled();
+  });
+  it("rejects a swapped NIN number before opening an account", async () => {
+    state.provider.mockResolvedValue({ ok: true, status: 200, data: verified });
+    await post("identity/verify", { type: "NIN", number: "12345678901" }); state.provider.mockClear();
+    expect((await post("customers", { ...customer, nin: "12345678902", identity_id: "identity", otp: "123456" })).status).toBe(422);
+    expect(state.provider).not.toHaveBeenCalled();
+  });
+  it("retains historical BVN account input while requiring Rails initiation for NIN", async () => {
+    state.provider.mockResolvedValue({ ok: true, status: 200, data: { data: { _id: "bank", accountNumber: "0000000001" } } });
+    expect((await post("customers", { ...customer, bvn: "12345678901", identity_id: "legacy", otp: "123456" })).status).toBe(201);
+    expect((await post("customers", { ...customer, nin: "12345678901", identity_id: "unknown", otp: "123456" })).status).toBe(404);
+  });
+});

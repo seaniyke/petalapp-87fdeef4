@@ -1,4 +1,8 @@
 # Execution-engine replacement roadmap
+## Monex Safe Haven identity parity (1 Dec)
+- [x] Add partner-scoped OTP validation, four identity initiation types and NIN-compatible customer provisioning; preserve banking-first and legacy BVN input.
+- [x] Verify official provider contracts and 52 regression checks, including mocked NIN initiation/validation/account flows; document schemas and live-testing limits.
+- [ ] Publish and complete real BVN/NIN/VNIN/USSD consent/account acceptance — requires publication and consenting team identities/OTPs; no real identity checks or bank accounts created in this update.
 ## Dev54 modern mobile enhancements (1 Dec)
 - [x] Implement external browser/auth handoff, native back/swipe navigation, offline recovery and file exports in the existing wrapper runtime.
 - [x] Add push permission/token/tap APIs, native store review and lifecycle events without duplicate SDKs.

@@ -45,8 +45,8 @@ export async function saveCreditPause(input: {
     user_id: input.userId,
     required_credits: input.requiredCredits,
     baseline_hash: projectFilesHash(input.baselineFiles),
-    candidate_files: input.candidateFiles as unknown as Json,
-    result_payload: input.resultPayload as Json,
+    candidate_files: input.candidateFiles as unknown as Exclude<Json, null>,
+    result_payload: input.resultPayload as Exclude<Json, null>,
     original_request: input.originalRequest,
   }).select("id").single();
   if (error || !data) throw new Error(error?.message ?? "Could not save the build checkpoint");

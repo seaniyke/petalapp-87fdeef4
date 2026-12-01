@@ -78,6 +78,13 @@
       "when": 1795960101264,
       "tag": "0010_rails_gateway",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796147301618,
+      "tag": "0011_rails_identity_sessions",
+      "breakpoints": true
     }
   ]
 }

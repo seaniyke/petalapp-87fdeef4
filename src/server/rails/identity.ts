@@ -1,0 +1,77 @@
+import { z } from "zod";
+
+export const IdentityType = z.enum(["BVN", "NIN", "VNIN", "BVN_USSD"]);
+export type IdentityKind = z.infer<typeof IdentityType>;
+const Otp = z.string().regex(/^\d{4,10}$/, "OTP must be 4–10 digits");
+const IdentityId = z.string().trim().min(1).max(100);
+const Number11 = z.string().regex(/^\d{11}$/);
+
+export const VerifyIdentity = z.object({
+  type: IdentityType,
+  number: z.string().min(11).max(16),
+  otp: Otp.optional(),
+  verifier_id: z.string().trim().min(1).max(100).optional(),
+}).superRefine((b, ctx) => {
+  if (!(b.type === "VNIN" ? /^[A-Za-z0-9]{16}$/ : /^\d{11}$/).test(b.number))
+    ctx.addIssue({ code: "custom", path: ["number"], message: b.type === "VNIN" ? "VNIN must be 16 alphanumeric characters" : "Identity number must be 11 digits" });
+  if (b.type === "VNIN" && !b.verifier_id) ctx.addIssue({ code: "custom", path: ["verifier_id"], message: "Safe Haven requires verifier_id for VNIN" });
+  if (b.type === "BVN_USSD" && !b.otp) ctx.addIssue({ code: "custom", path: ["otp"], message: "Supply the code obtained through Safe Haven's BVN USSD flow" });
+});
+export const ValidateIdentity = z.object({ identity_id: IdentityId, otp: Otp });
+
+export const CustomerInput = z.object({
+  external_ref: z.string().min(1).max(100),
+  first_name: z.string().min(1).max(80), last_name: z.string().min(1).max(80),
+  email: z.string().email().max(200), phone: z.string().regex(/^\+?\d{10,15}$/),
+  bvn: Number11.optional(), nin: Number11.optional(),
+  identity_type: z.enum(["BVN", "NIN"]).optional(), identity_number: Number11.optional(),
+  identity_id: IdentityId.optional(), otp: Otp.optional(),
+  enable_crypto: z.boolean().default(false),
+}).superRefine((b, ctx) => {
+  const issue = (message: string) => ctx.addIssue({ code: "custom", path: ["identity_type"], message });
+  if (b.bvn && b.nin) issue("Supply either BVN or NIN, not both");
+  if ((b.identity_type && !b.identity_number && !b.bvn && !b.nin) || (b.identity_number && !b.identity_type)) issue("identity_type and identity_number must identify the same document");
+  if ((b.bvn && b.identity_type === "NIN") || (b.nin && b.identity_type === "BVN")) issue("Identity type conflicts with the legacy identifier");
+  if (b.identity_number && (b.bvn || b.nin) && b.identity_number !== (b.bvn ?? b.nin)) issue("Conflicting identity numbers");
+  if ((b.bvn || b.nin || b.identity_number || b.identity_id || b.otp) && !(customerIdentity(b) && b.identity_id && b.otp)) issue("Bank onboarding requires an identity number, identity_id and otp");
+});
+
+export function customerIdentity(b: { identity_type?: "BVN" | "NIN" | undefined; identity_number?: string | undefined; bvn?: string | undefined; nin?: string | undefined }) {
+  const number = b.identity_number ?? b.bvn ?? b.nin;
+  if (!number) return null;
+  return { type: b.identity_type ?? (b.nin ? "NIN" : "BVN"), number };
+}
+export function providerIdentityType(type: IdentityKind): string {
+  return type === "VNIN" ? "vNIN" : type === "BVN_USSD" ? "BVNUSSD" : type;
+}
+
+function object(value: unknown): Record<string, unknown> {
+  if (typeof value === "string") { try { return object(JSON.parse(value)); } catch { return {}; } }
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+export function identityResult(payload: unknown, type: IdentityKind) {
+  const root = object(payload), record = object(root["data"]);
+  const status = String(record["status"] ?? "").toUpperCase();
+  const success = status === "SUCCESS" && (root["statusCode"] === undefined || root["statusCode"] === 200)
+    && (record["type"] === undefined || record["type"] === providerIdentityType(type));
+  const verified = object(record["providerResponse"]);
+  const text = (...keys: string[]) => {
+    for (const key of keys) if (typeof verified[key] === "string") return verified[key] as string;
+    return null;
+  };
+  const gender = text("gender")?.toLowerCase();
+  const photo = text("photoUrl", "photo_url");
+  const birth = text("dateOfBirth", "date_of_birth", "birthdate");
+  const birthDate = birth && /^\d{4}-\d{2}-\d{2}$/.test(birth) && !Number.isNaN(Date.parse(birth))
+    && new Date(birth).toISOString().slice(0, 10) === birth ? birth : null;
+  return {
+    success, status: success ? "verified" : status === "PENDING" ? "pending" : "failed", identity_type: type,
+    data: success ? {
+      first_name: text("firstName", "first_name", "firstname"), last_name: text("lastName", "last_name", "surname"),
+      middle_name: text("middleName", "middle_name", "middlename"), phone_number: text("phoneNumber1", "phoneNumber", "phone_number", "telephoneno"),
+      date_of_birth: birthDate,
+      gender: gender === "male" || gender === "m" ? "male" : gender === "female" || gender === "f" ? "female" : null,
+      photo_url: photo && /^https:\/\//.test(photo) ? photo : null,
+    } : null,
+  };
+}

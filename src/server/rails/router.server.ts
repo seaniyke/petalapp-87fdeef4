@@ -8,7 +8,8 @@
  */
 import { z } from "zod";
 import { validPartnerKey } from "./partner-key";
-import { json, verifyServiceKey } from "@/server/service-api.server";
+import { CustomerInput, customerIdentity, identityResult, providerIdentityType, ValidateIdentity, VerifyIdentity } from "./identity";
+import { json as apiJson, verifyServiceKey } from "@/server/service-api.server";
 import {
   OPERATIONS, applySpread, computeFee, decimalsFor, fromUnits, ruleFor, splitFee, tierSplit, toUnits,
   type FeeSchedule, type Operation,
@@ -17,6 +18,12 @@ import {
 import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenConfigured, sha256Hex } from "./providers.server";
 
 type Partner = { id: string; name: string; status: string; revenue_share_pct: number; fee_schedule: FeeSchedule; webhook_url: string | null };
+
+function json(data: unknown, status = 200): Response {
+  const response = apiJson(data, status);
+  response.headers.set("Cache-Control", "no-store");
+  return response;
+}
 
 async function db(): Promise<any> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -188,18 +195,16 @@ export async function handleRails(req: Request, path: string): Promise<Response>
 
   // Customers: banking first. Crypto (Quidax) opens only when enable_crypto is true or later via /crypto/activate.
   if (m === "POST" && at("customers")) {
-    const b = await body(req, z.object({
-      external_ref: z.string().min(1).max(100),
-      first_name: z.string().min(1).max(80),
-      last_name: z.string().min(1).max(80),
-      email: z.string().email().max(200),
-      phone: z.string().regex(/^\+?\d{10,15}$/),
-      bvn: z.string().regex(/^\d{11}$/).optional(),
-      identity_id: z.string().max(100).optional(), // Safe Haven verification id from /identity/verify
-      otp: z.string().max(10).optional(),
-      enable_crypto: z.boolean().optional().default(false),
-    }));
+    const b = await body(req, CustomerInput);
     if (b instanceof Response) return b;
+    const identity = customerIdentity(b);
+    if (identity && b.identity_id) {
+      const { data: session, error } = await sb.from("rails_identity_sessions").select("partner_id, identity_type, number_hash").eq("identity_id", b.identity_id).maybeSingle();
+      if (error) return err(503, "identity_store_unavailable");
+      // Historical BVN references remain usable for account creation only; never for personal-record reads.
+      if (!session && identity.type !== "BVN") return err(404, "identity_not_found", "Initiate a new identity check through Rails first.");
+      if (session && (session.partner_id !== p.id || session.identity_type !== identity.type || session.number_hash !== await sha256Hex(`${identity.type}:${identity.number}`))) return err(422, "identity_mismatch");
+    }
     const { data: existing } = await sb.from("rails_customers").select("*").eq("partner_id", p.id).eq("external_ref", b.external_ref).maybeSingle();
     if (existing) return json({ customer: publicCustomer(existing), replayed: true });
     const errors: Record<string, unknown> = {};
@@ -208,13 +213,13 @@ export async function handleRails(req: Request, path: string): Promise<Response>
       : null;
     if (qx && !qx.ok) errors["quidax"] = qx.data?.message ?? qx.status;
     let sh: any = null;
-    if (b.bvn && b.identity_id && b.otp) {
+    if (identity && b.identity_id && b.otp) {
       const r = await safeHaven("POST", "/accounts/v2/subaccount", {
         phoneNumber: b.phone, emailAddress: b.email, externalReference: `${p.id.slice(0, 8)}-${b.external_ref}`,
-        identityType: "BVN", identityNumber: b.bvn, identityId: b.identity_id, otp: b.otp, autoSweep: false,
+        identityType: identity.type, identityNumber: identity.number, identityId: b.identity_id, otp: b.otp, autoSweep: false,
       });
       if (r.ok) sh = r.data?.data ?? r.data; else errors["safehaven"] = r.data?.message ?? r.status;
-    } else errors["safehaven"] = "skipped: bvn, identity_id and otp are needed to open the bank account";
+    } else errors["safehaven"] = "skipped: BVN or NIN, identity_id and otp are needed to open the bank account";
     const { data: c, error } = await sb.from("rails_customers").insert({
       partner_id: p.id, external_ref: b.external_ref, first_name: b.first_name, last_name: b.last_name, email: b.email, phone: b.phone,
       quidax_user_id: qx?.ok ? (qx.data?.data?.id ?? null) : null,
@@ -225,13 +230,37 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     return json({ customer: publicCustomer(c) }, 201);
   }
 
-  // Safe Haven identity check (sends OTP to the BVN phone) — step 1 before opening a bank account.
+  // Provider-owned consent flow; retain only partner ownership/type and a hash, never identity numbers or OTPs.
   if (m === "POST" && at("identity", "verify")) {
-    const b = await body(req, z.object({ type: z.enum(["BVN", "NIN"]), number: z.string().regex(/^\d{11}$/) }));
+    const b = await body(req, VerifyIdentity);
     if (b instanceof Response) return b;
-    const r = await safeHaven("POST", "/identity/v2", { type: b.type, number: b.number, debitAccountNumber: process.env["SAFEHAVEN_DEBIT_ACCOUNT"], async: false });
-    if (!r.ok) return providerFail("safehaven", r);
-    return json({ identity_id: r.data?.data?._id ?? null, status: r.data?.data?.status ?? null });
+    if (!process.env["SAFEHAVEN_DEBIT_ACCOUNT"]) return err(503, "identity_not_configured");
+    const r = await safeHaven("POST", "/identity/v2", {
+      type: providerIdentityType(b.type), number: b.number, debitAccountNumber: process.env["SAFEHAVEN_DEBIT_ACCOUNT"], async: false,
+      ...(b.otp ? { otp: b.otp } : {}), ...(b.verifier_id ? { verifierId: b.verifier_id } : {}),
+    });
+    if (!r.ok) return json({ error: "identity_verification_failed", provider: "safehaven", provider_status: r.status, message: "Safe Haven could not initiate this identity check.", success: false }, r.status === 503 ? 503 : r.status >= 400 && r.status < 500 ? 422 : 502);
+    const id = r.data?.data?._id;
+    if (typeof id !== "string" || !id || id.length > 100 || (r.data?.statusCode !== undefined && r.data.statusCode !== 200)) return err(502, "invalid_identity_response");
+    const { error } = await sb.from("rails_identity_sessions").insert({ identity_id: id, partner_id: p.id, identity_type: b.type, number_hash: await sha256Hex(`${b.type}:${b.number}`) });
+    if (error) return err(503, "identity_store_unavailable", "Identity initiation could not be recorded. Do not automatically retry a billable verification.");
+    return json({ identity_id: id, status: r.data?.data?.status ?? null, identity_type: b.type,
+      requires_validation: b.type === "BVN" || b.type === "NIN",
+      ...(b.type === "VNIN" || b.type === "BVN_USSD" ? identityResult(r.data, b.type) : {}),
+    });
+  }
+
+  if (m === "POST" && at("identity", "validate")) {
+    const b = await body(req, ValidateIdentity);
+    if (b instanceof Response) return b;
+    const { data: session, error } = await sb.from("rails_identity_sessions").select("identity_type").eq("partner_id", p.id).eq("identity_id", b.identity_id).maybeSingle();
+    if (error) return err(503, "identity_store_unavailable");
+    if (!session) return err(404, "identity_not_found", "Initiate a new identity check through Rails first.");
+    if (session.identity_type !== "BVN" && session.identity_type !== "NIN") return err(422, "validation_not_required", "VNIN and BVN_USSD complete consent during initiation.");
+    const r = await safeHaven("POST", "/identity/v2/validate", { identityId: b.identity_id, type: session.identity_type, otp: b.otp });
+    if (!r.ok) return json({ error: "identity_validation_failed", provider: "safehaven", provider_status: r.status, message: "Safe Haven could not validate this code. Check the code and identity reference.", success: false }, r.status === 503 ? 503 : r.status >= 400 && r.status < 500 ? 422 : 502);
+    const result = identityResult(r.data, session.identity_type);
+    return json({ ...result, identity_id: b.identity_id }, result.success ? 200 : result.status === "pending" ? 202 : 422);
   }
 
   // Opt-in crypto: opens the customer's Quidax sub-account on demand. Idempotent.

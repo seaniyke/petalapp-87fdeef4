@@ -16,6 +16,7 @@ export default defineConfig({
       "src/server/__tests__/rails-relay.test.ts",
       "src/server/__tests__/rails-economics.test.ts",
       "src/server/__tests__/rails-partner-key.test.ts",
+      "src/server/__tests__/rails-identity.test.ts",
       "src/server/__tests__/safehaven-assertion.test.ts",
       "src/server/__tests__/mobile-wrapper.test.ts",
       "src/server/__tests__/dev54-native-runtime.test.ts",
