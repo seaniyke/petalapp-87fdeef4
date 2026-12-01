@@ -8,6 +8,7 @@
  * a signed, expiring link and the handle is HMAC-bound to the calling key.
  */
 import { z } from "zod";
+import { wrapperRuntimeFiles } from "./mobile-runtime";
 
 const enc = new TextEncoder();
 export const WRAPPER_SOURCE_TTL_SECONDS = 2 * 60 * 60;
@@ -39,6 +40,8 @@ export const WrapperBuildSchema = z
       .refine((u) => u.startsWith("https://"), "iconUrl must be https")
       .optional(),
     backgroundColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+    /** Icon/text brightness, not the website theme. Auto follows theme-color. */
+    statusBarTheme: z.enum(["light", "dark", "auto"]).default("auto"),
     features: z
       .array(z.enum(WRAPPER_FEATURES))
       .max(WRAPPER_FEATURES.length * 2)
@@ -94,7 +97,7 @@ export type WrapperSourceConfig = Pick<
   WrapperBuildInput,
   "appName" | "url" | "bundleId" | "backgroundColor" | "features" | "allowedHosts"
 > &
-  Partial<Pick<WrapperBuildInput, "watermark" | "urlScheme" | "associatedDomains">>;
+  Partial<Pick<WrapperBuildInput, "watermark" | "urlScheme" | "associatedDomains" | "statusBarTheme">>;
 
 export function workflowFor(input: Pick<WrapperBuildInput, "platform" | "delivery">): string {
   if (input.platform === "ios") return "petal-ios-testflight";
@@ -118,7 +121,7 @@ export function buildWrapperSource(cfg: WrapperSourceConfig): { files: Array<{ p
     appendUserAgent: "PetalNative",
     android: { allowMixedContent: false },
   };
-  if (cfg.backgroundColor) capacitor.backgroundColor = cfg.backgroundColor;
+  capacitor.backgroundColor = cfg.backgroundColor ?? "#FFFFFF";
   const name = escapeHtml(cfg.appName);
   return {
     files: [
@@ -142,8 +145,10 @@ export function buildWrapperSource(cfg: WrapperSourceConfig): { files: Array<{ p
           watermark: cfg.watermark ?? false,
           linkHosts: cfg.associatedDomains ?? [],
           linkSchemes: cfg.urlScheme ? [cfg.urlScheme] : [],
+          statusBarTheme: cfg.statusBarTheme ?? "auto",
         }),
       },
+      ...wrapperRuntimeFiles(),
     ],
   };
 }

@@ -53,6 +53,7 @@ export const Route = createFileRoute("/api/public/v1/mobile/builds")({
             allowedHosts: input.allowedHosts,
             watermark: input.watermark,
             associatedDomains: input.associatedDomains,
+            statusBarTheme: input.statusBarTheme,
             ...(input.urlScheme ? { urlScheme: input.urlScheme } : {}),
           },
         });
@@ -115,7 +116,7 @@ export const Route = createFileRoute("/api/public/v1/mobile/builds")({
           return json({ error: charge.reason === "internal_error" ? "billing_unavailable" : "insufficient_credits" }, 402);
         }
 
-        return json({ buildId, status: "queued", platform: input.platform, delivery: input.delivery, watermark: input.watermark, features: input.features }, 202);
+        return json({ buildId, status: "queued", platform: input.platform, delivery: input.delivery, watermark: input.watermark, features: input.features, statusBarTheme: input.statusBarTheme, nativeBridgeVersion: "1.0.0" }, 202);
       },
     },
   },

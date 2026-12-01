@@ -19,6 +19,7 @@
 
 const CODEMAGIC_API = "https://api.codemagic.io";
 import { mobileBuildFailure, type MobileBuildFailure, type RunnerBuildDetails } from "./mobile-build-diagnostics";
+import { parseSigningEvidence, type AndroidSigningEvidence } from "./mobile-runtime";
 
 export type MobilePlatform = "ios" | "android";
 
@@ -54,6 +55,7 @@ export interface MobileBuildResult {
   artifactUrl?: string;
   estimatedCostUsd: number;
   error?: MobileBuildFailure | null;
+  signing?: AndroidSigningEvidence | null;
 }
 
 export interface BuildProvider {
@@ -193,12 +195,40 @@ export const codemagicProvider: BuildProvider = {
     const preferred = build.artefacts?.find((a) =>
       /\.(ipa|aab|apk)$/i.test(a.name ?? ""),
     );
+    const status = normalizeStatus(build.status);
+    let signing: AndroidSigningEvidence | null = null;
+    const evidence = build.artefacts?.find((a) => a.name?.split("/").pop() === "petal-signing.json");
+    if (status === "succeeded" && evidence?.url) {
+      try {
+        const url = new URL(evidence.url);
+        // Never send runner credentials to an arbitrary artifact host or redirect.
+        if (url.origin === CODEMAGIC_API && url.pathname.startsWith("/artifacts/") && !url.username && !url.password) {
+          const response = await codemagicFetch(url.pathname + url.search, { redirect: "manual", signal: AbortSignal.timeout(5000) });
+          if (response.status === 200 && Number(response.headers.get("Content-Length") ?? 0) <= 4096) {
+            const reader = response.body?.getReader();
+            if (reader) {
+              let text = "", size = 0;
+              const decoder = new TextDecoder();
+              while (true) {
+                const part = await reader.read();
+                if (part.done) break;
+                size += part.value.byteLength;
+                if (size > 4096) { await reader.cancel(); throw new Error("Oversized signing evidence"); }
+                text += decoder.decode(part.value, { stream: true });
+              }
+              signing = parseSigningEvidence(JSON.parse(text + decoder.decode()));
+            }
+          }
+        }
+      } catch { console.warn("[mobile] public signing evidence unavailable", id); }
+    }
     return {
       id,
-      status: normalizeStatus(build.status),
+      status,
       artifactUrl: preferred?.url ?? build.artefacts?.[0]?.url,
       estimatedCostUsd: 0,
       error: mobileBuildFailure(build),
+      signing,
     };
   },
 };

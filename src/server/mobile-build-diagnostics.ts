@@ -19,6 +19,7 @@ const SAFE_STEPS = new Set([
   "Fetch Petal project", "Install JS dependencies", "Build web bundle",
   "Add Capacitor shell", "Native scroll polish", "Apply app settings",
   "Build Android APK", "Build Android AAB", "Build iOS", "Set app icon",
+  "Install Dev54 native runtime", "Extract Android signing evidence", "Set up Apple signing", "Build signed iPhone app", "Build native artifact (unsigned)", "Build signed artifact",
 ]);
 
 export function mobileBuildFailure(build: RunnerBuildDetails): MobileBuildFailure | null {

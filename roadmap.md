@@ -1,4 +1,9 @@
 # Execution-engine replacement roadmap
+## Dev54 native runtime parity (1 Dec)
+- [x] Add origin-restricted document-start bridge, native safe-area updates, status-bar theming and matching launch styling; existing native delegates retained.
+- [x] Configure iOS associated domains and expose allow-listed Android certificate metadata, distinguishing installed APK certificates from Play upload keys.
+- [x] Run native-generation, bridge and API regressions; exercise real local credential validation and signed-source delivery, plus browser bridge behavior with explicitly simulated native transport. Versioned agent bundle rebuilt.
+- [ ] Publish API/deploy runner recipe, compile fresh Android/iOS artifacts and validate on physical devices — current runner reads the previously deployed recipe; publication, store access and devices required. No new compiled/native-device parity claimed.
 ## Dev54 silent mobile failure (1 Dec)
 - [x] Correct partner wrapper runner selection and verify repository access: configured runner lists main and has successful prior builds; source/callback base uses the canonical API origin.
 - [x] Return safe, structured failure reasons and failed-step information to Dev54; preserve key-scoped access; 65 targeted mobile/API/key tests pass, including no charge for a pre-start terminal failure and malformed-provider responses.

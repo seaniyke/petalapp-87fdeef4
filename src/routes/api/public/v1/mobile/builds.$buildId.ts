@@ -43,6 +43,7 @@ export const Route = createFileRoute("/api/public/v1/mobile/builds/$buildId")({
           buildId: params.buildId,
           status: build.status,
           error: build.error ?? null,
+          signing: build.signing ?? null,
           downloadUrl: download?.url ?? null,
           downloadExpiresAt: download?.expiresAt ?? null,
         });

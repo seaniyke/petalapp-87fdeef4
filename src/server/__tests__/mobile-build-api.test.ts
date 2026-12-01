@@ -41,6 +41,13 @@ beforeEach(() => {
 });
 
 describe("Dev54 actual mobile API handlers", () => {
+  it("exposes the verified public certificate evidence through the owner's build handle", async () => {
+    const buildId = await signBuildHandle("6b0e5157c3a67ff67b97c09f", "key:dev54-key", secret);
+    const signing = { android: { certificateSha256Fingerprint: Array(32).fill("AB").join(":"), certificateKind: "upload", bundleId: "dev.dev54.creatoros" } };
+    mocks.get.mockResolvedValue({ status: "succeeded", error: null, signing });
+    const response = await get({ request: new Request("https://api.custardai.dev"), params: { buildId } });
+    expect((await response.json()).signing).toEqual(signing);
+  });
   it("selects the verified wrapper runner instead of the inaccessible legacy app", async () => {
     expect((await post({ request: request() })).status).toBe(202);
     expect(mocks.start.mock.calls[0]?.[0]?.codemagicAppId).toBe("verified-wrapper-runner");
