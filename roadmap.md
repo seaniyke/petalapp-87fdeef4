@@ -1,4 +1,9 @@
 # Execution-engine replacement roadmap
+## Dev54 modern mobile enhancements (1 Dec)
+- [x] Implement external browser/auth handoff, native back/swipe navigation, offline recovery and file exports in the existing wrapper runtime.
+- [x] Add push permission/token/tap APIs, native store review and lifecycle events without duplicate SDKs.
+- [x] Run 104 bridge/source-generation/API regressions and real Android compilation; exercise browser exports and notification flow with explicitly simulated native transport; document setup/deployment/device limits.
+- [ ] Compile and validate new Android/iOS features on devices — requires deployed runner recipe, app-specific push/store configuration and devices.
 ## Dev54 native runtime parity (1 Dec)
 - [x] Add origin-restricted document-start bridge, native safe-area updates, status-bar theming and matching launch styling; existing native delegates retained.
 - [x] Configure iOS associated domains and expose allow-listed Android certificate metadata, distinguishing installed APK certificates from Play upload keys.

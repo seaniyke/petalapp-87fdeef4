@@ -54,6 +54,7 @@ export const Route = createFileRoute("/api/public/v1/mobile/builds")({
             watermark: input.watermark,
             associatedDomains: input.associatedDomains,
             statusBarTheme: input.statusBarTheme,
+            ...(input.push ? { push: input.push } : {}),
             ...(input.urlScheme ? { urlScheme: input.urlScheme } : {}),
           },
         });
@@ -116,7 +117,7 @@ export const Route = createFileRoute("/api/public/v1/mobile/builds")({
           return json({ error: charge.reason === "internal_error" ? "billing_unavailable" : "insufficient_credits" }, 402);
         }
 
-        return json({ buildId, status: "queued", platform: input.platform, delivery: input.delivery, watermark: input.watermark, features: input.features, statusBarTheme: input.statusBarTheme, nativeBridgeVersion: "1.0.0" }, 202);
+        return json({ buildId, status: "queued", platform: input.platform, delivery: input.delivery, watermark: input.watermark, features: input.features, statusBarTheme: input.statusBarTheme, nativeBridgeVersion: "1.1.0", configurationWarnings: input.features.includes("push") && input.platform === "android" && !input.push?.android ? [{ code: "push_not_configured", message: "Supply push.android.googleServicesJson to enable Android notification delivery" }] : [] }, 202);
       },
     },
   },

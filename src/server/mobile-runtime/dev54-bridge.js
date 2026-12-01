@@ -49,8 +49,64 @@
     if (options.backgroundColor && !/^#[0-9a-f]{6}$/i.test(options.backgroundColor)) throw new TypeError('Invalid backgroundColor');
     return call('statusBar', options);
   }
+  function nativePlugin(plugin, method, options) {
+    var cap = window.Capacitor;
+    if (!trusted() || !cap || !cap.nativePromise) return Promise.reject(Object.assign(new Error('Native SDK unavailable'), { code: 'sdk_unavailable' }));
+    return cap.nativePromise(plugin, method, options || {});
+  }
+  function httpsURL(value) {
+    var url = new URL(value, location.href);
+    if (url.protocol !== 'https:' || url.username || url.password) throw new TypeError('An HTTPS URL without credentials is required');
+    return url.href;
+  }
+  var pushInstalled = false, pushRegistering = false, pushToken = null, tokenWaiters = [], activeAuthScheme = null;
+  function installPush() {
+    if (config.features.indexOf('push') < 0) return Promise.reject(Object.assign(new Error('Push is not enabled'), { code: 'feature_disabled' }));
+    if (config.pushConfigured === false) return Promise.reject(Object.assign(new Error('Push configuration is missing'), { code: 'push_not_configured' }));
+    var cap = window.Capacitor;
+    if (!cap || !cap.nativeCallback) return Promise.reject(Object.assign(new Error('Push SDK unavailable'), { code: 'sdk_unavailable' }));
+    if (!pushInstalled) {
+      pushInstalled = true;
+      cap.nativeCallback('PushNotifications', 'addListener', { eventName: 'registration' }, function (r) {
+        pushRegistering = false;
+        if (!r || typeof r.value !== 'string' || !r.value) return;
+        pushToken = { token: r.value, provider: config.platform === 'ios' ? 'apns' : 'fcm' };
+        tokenWaiters.splice(0).forEach(function (w) { clearTimeout(w.timer); w.resolve(pushToken); });
+        window.dispatchEvent(new CustomEvent('dev54:pushToken', { detail: pushToken }));
+      });
+      cap.nativeCallback('PushNotifications', 'addListener', { eventName: 'registrationError' }, function () {
+        pushRegistering = false;
+        var pushError = Object.assign(new Error('Push registration failed'), { code: 'push_registration_failed' });
+        tokenWaiters.splice(0).forEach(function (w) { clearTimeout(w.timer); w.reject(pushError); });
+      });
+      cap.nativeCallback('PushNotifications', 'addListener', { eventName: 'pushNotificationActionPerformed' }, function (r) {
+        var data = r.notification && r.notification.data || {};
+        window.dispatchEvent(new CustomEvent('dev54:pushNotificationOpened', { detail: { actionId: r.actionId, data: data } }));
+        // A notification may route only to the website's own origin, never arbitrary external URLs.
+        try { if (data.url && new URL(data.url, config.origin).origin === config.origin) location.assign(new URL(data.url, config.origin).href); } catch (_) {}
+      });
+      cap.nativeCallback('PushNotifications', 'addListener', { eventName: 'pushNotificationReceived' }, function (r) { window.dispatchEvent(new CustomEvent('dev54:pushNotificationReceived', { detail: r })); });
+    }
+    return Promise.resolve();
+  }
+  async function downloadFile(options) {
+    var url = new URL(options.url, location.href);
+    if (url.protocol !== 'https:' && !(url.protocol === 'blob:' && url.origin === config.origin)) throw new TypeError('Download must be HTTPS or an app-owned blob');
+    if (url.username || url.password) throw new TypeError('URL credentials are not allowed');
+    var response = await fetch(url.href, { credentials: 'same-origin' });
+    if (!response.ok) throw Object.assign(new Error('Download failed'), { code: 'download_failed' });
+    var limit = 20 * 1024 * 1024;
+    if (Number(response.headers.get('content-length')) > limit) { if (response.body) await response.body.cancel(); throw Object.assign(new Error('File exceeds 20 MB'), { code: 'file_too_large' }); }
+    if (!response.body) throw Object.assign(new Error('Download body unavailable'), { code: 'download_failed' });
+    var reader = response.body.getReader(), chunks = [], length = 0;
+    while (true) { var part = await reader.read(); if (part.done) break; length += part.value.length; if (length > limit) { await reader.cancel(); throw Object.assign(new Error('File exceeds 20 MB'), { code: 'file_too_large' }); } chunks.push(part.value); }
+    var blob = new Blob(chunks, { type: response.headers.get('content-type') || 'application/octet-stream' });
+    var base64 = await new Promise(function (resolve, reject) { var r = new FileReader(); r.onload = function () { resolve(String(r.result).split(',')[1]); }; r.onerror = reject; r.readAsDataURL(blob); });
+    return call('saveFile', { filename: ('file-' + String(options.filename || url.pathname.split('/').pop() || 'download').replace(/[^a-zA-Z0-9._-]/g, '_')).slice(0, 120), data: base64, mimeType: blob.type });
+  }
+  window.__dev54Event = function (name, detail) { if (trusted()) window.dispatchEvent(new CustomEvent('dev54:' + name, { detail: detail })); };
   window.dev54 = {
-    platform: config.platform, version: '1.0.0',
+    platform: config.platform, version: '1.1.0',
     haptics: {
       impact: function (options) { return call('impact', { style: valid(options.style, ['light', 'medium', 'heavy', 'soft', 'rigid'], 'impact style') }, 'haptics'); },
       notification: function (options) { return call('notification', { type: valid(options.type, ['success', 'warning', 'error'], 'notification type') }, 'haptics'); },
@@ -65,7 +121,60 @@
       writeText: function (text) { return call('clipboardWrite', { text: String(text) }).then(function () {}); },
       readText: function () { return call('clipboardRead').then(function (r) { return r.text; }); }
     },
+    browser: {
+      open: function (options) { return call('browserOpen', { url: httpsURL(options.url) }); },
+      authenticate: function (options) {
+        if ((config.linkSchemes || []).indexOf(options.callbackScheme) < 0) return Promise.reject(Object.assign(new Error('Callback scheme is not configured'), { code: 'invalid_callback_scheme' }));
+        if (activeAuthScheme) return Promise.reject(Object.assign(new Error('Authentication is already open'), { code: 'authentication_busy' }));
+        var authUrl = httpsURL(options.url); activeAuthScheme = options.callbackScheme;
+        return call('browserAuth', { url: authUrl, callbackScheme: options.callbackScheme }).finally(function () { activeAuthScheme = null; });
+      }
+    },
+    network: { getStatus: function () { return call('networkStatus'); } },
+    app: { getState: function () { return call('appState'); } },
+    download: downloadFile,
+    push: {
+      requestPermission: function () { return installPush().then(function () { return nativePlugin('PushNotifications', 'requestPermissions'); }); },
+      getToken: function () { return installPush().then(function () { return nativePlugin('PushNotifications', 'checkPermissions'); }).then(function (permissions) {
+        if (permissions.receive !== 'granted') throw Object.assign(new Error('Notification permission has not been granted'), { code: 'permission_denied' });
+        if (pushToken) return pushToken;
+        return new Promise(function (resolve, reject) {
+          var waiter = { resolve: resolve, reject: reject, timer: null };
+          waiter.timer = setTimeout(function () { tokenWaiters = tokenWaiters.filter(function (w) { return w !== waiter; }); if (tokenWaiters.length === 0) pushRegistering = false; reject(Object.assign(new Error('Push registration timed out'), { code: 'push_timeout' })); }, 30000);
+          tokenWaiters.push(waiter);
+          if (!pushRegistering) {
+            pushRegistering = true;
+            nativePlugin('PushNotifications', 'register').catch(function () {
+              pushRegistering = false;
+              tokenWaiters.splice(0).forEach(function (w) { clearTimeout(w.timer); w.reject(Object.assign(new Error('Push registration failed'), { code: 'push_registration_failed' })); });
+            });
+          }
+        });
+      }); }
+    },
+    review: { request: function () { return call('review'); } },
     statusBar: { setStyle: function (options) { var result = style(options); explicitStyle = true; return result; } }
+  };
+  document.addEventListener('click', function (event) {
+    if (!trusted() || event.defaultPrevented || event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    var anchor = event.target && event.target.closest && event.target.closest('a[href]');
+    if (!anchor) return;
+    try {
+      var url = new URL(anchor.href, location.href);
+      if (anchor.hasAttribute('download') || url.protocol === 'blob:') {
+        event.preventDefault(); downloadFile({ url: url.href, filename: anchor.getAttribute('download') || undefined }).catch(function (error) { window.__dev54Event('downloadError', { code: error.code || 'download_failed' }); });
+      } else if (url.protocol === 'https:' && url.origin !== config.origin && !allowedNavigation(url)) {
+        event.preventDefault(); window.dev54.browser.open({ url: url.href }).catch(function () { window.__dev54Event('browserError', { code: 'browser_unavailable' }); });
+      }
+    } catch (_) {}
+  }, false);
+  function allowedNavigation(url) {
+    return (config.allowedHosts || []).some(function (host) { return host === url.hostname || (host.indexOf('*.') === 0 && url.hostname.endsWith('.' + host.slice(2))); });
+  }
+  var originalOpen = window.open;
+  window.open = function (url, target, features) {
+    try { var u = new URL(url, location.href); if (u.protocol === 'https:' && u.origin !== config.origin && !allowedNavigation(u)) { window.dev54.browser.open({ url: u.href }).catch(function () {}); return null; } } catch (_) {}
+    return originalOpen ? originalOpen.call(window, url, target, features) : null;
   };
   function themeColor(value) {
     if (!value) return null;
@@ -100,6 +209,7 @@
       var allowed = url.protocol === 'https:' && (config.linkHosts || []).indexOf(url.hostname) >= 0;
       var scheme = (config.linkSchemes || []).indexOf(url.protocol.slice(0, -1)) >= 0;
       if (!allowed && !scheme) return;
+      if (activeAuthScheme && url.protocol === activeAuthScheme + ":") return;
       target.pathname = scheme ? '/' + url.host + url.pathname : url.pathname;
       target.search = url.search; target.hash = url.hash;
       if (target.href !== location.href) location.assign(target.href);
@@ -121,5 +231,13 @@
     } else if (++linkAttempts < 100) setTimeout(listenLinks, 50);
   }
   if ((config.linkHosts || []).length || (config.linkSchemes || []).length) listenLinks();
-  window.addEventListener('pagehide', function () { pending.forEach(function (r) { clearTimeout(r.timer); r.reject(new Error('Document closed')); }); pending.clear(); });
+  // Attach retained notification/tap listeners as soon as Capacitor is ready; never prompt on launch.
+  var pushAttempts = 0;
+  function listenPush() {
+    if (config.features.indexOf('push') < 0 || config.pushConfigured === false) return;
+    if (window.Capacitor && window.Capacitor.nativeCallback) { installPush().catch(function () {}); }
+    else if (++pushAttempts < 100) setTimeout(listenPush, 50);
+  }
+  listenPush();
+  window.addEventListener('pagehide', function () { pending.forEach(function (r) { clearTimeout(r.timer); r.reject(new Error('Document closed')); }); pending.clear(); tokenWaiters.splice(0).forEach(function (w) { clearTimeout(w.timer); w.reject(new Error('Document closed')); }); });
 })();

@@ -173,3 +173,137 @@ describe('certificate evidence retrieval', () => {
     expect((await codemagicProvider.getBuild('test-build')).signing).toBeNull(); expect(fetcher).toHaveBeenCalledOnce();
   });
 });
+
+describe('modern mobile bridge behavior', () => {
+  it('opens HTTPS external links and rejects URL credentials and unsafe schemes', async () => {
+    const s = shell();
+    const opened = s.ctx.dev54.browser.open({ url: 'https://accounts.example.com/login' });
+    s.complete('browserOpen', { opened: true }); expect(await opened).toEqual({ opened: true });
+    expect(() => s.ctx.dev54.browser.open({ url: 'javascript:alert(1)' })).toThrow();
+    expect(() => s.ctx.dev54.browser.open({ url: 'https://user:password@example.com' })).toThrow();
+  });
+  it('intercepts external popups but leaves same-origin popups intact', () => {
+    const s = shell(); s.ctx.open('https://external.example.com/support', '_blank');
+    expect(s.sent.filter(m => m.action === 'browserOpen')).toHaveLength(1);
+    s.ctx.open('https://customerapp.com/orders', '_blank');
+    expect(s.sent.filter(m => m.action === 'browserOpen')).toHaveLength(1);
+  });
+  it('does not intercept configured navigation hosts', () => {
+    const s = shell(undefined, undefined, false, { allowedHosts: ['*.customerapp.com'] });
+    s.ctx.open('https://accounts.customerapp.com/signin', '_blank');
+    expect(s.sent.some(m => m.action === 'browserOpen')).toBe(false);
+    s.ctx.open('https://evilcustomerapp.com/signin', '_blank');
+    expect(s.sent.some(m => m.action === 'browserOpen')).toBe(true);
+  });
+  it('requires configured OAuth callbacks and keeps auth callbacks out of ordinary navigation', async () => {
+    let link: ((value: unknown) => void) | undefined;
+    const cap = { nativeCallback: (_p: string, _m: string, _o: unknown, callback: (v: unknown) => void) => { link = callback; }, nativePromise: async () => ({}) };
+    const s = shell(undefined, undefined, false, { linkSchemes: ['customerapp'] }, cap);
+    await expect(s.ctx.dev54.browser.authenticate({ url: 'https://auth.example.com', callbackScheme: 'otherapp' })).rejects.toMatchObject({ code: 'invalid_callback_scheme' });
+    const auth = s.ctx.dev54.browser.authenticate({ url: 'https://auth.example.com', callbackScheme: 'customerapp' });
+    link?.({ url: 'customerapp://callback?code=example' });
+    expect(s.ctx.location.assign).not.toHaveBeenCalled();
+    s.complete('browserAuth', { url: 'customerapp://callback?code=example' });
+    expect(await auth).toEqual({ url: 'customerapp://callback?code=example' });
+  });
+  it('returns native network/state results and preserves safe failure codes for store review', async () => {
+    const s = shell();
+    const network = s.ctx.dev54.network.getStatus(); s.complete('networkStatus', { connected: false }); expect(await network).toEqual({ connected: false });
+    const state = s.ctx.dev54.app.getState(); s.complete('appState', { state: 'background' }); expect(await state).toEqual({ state: 'background' });
+    const review = s.ctx.dev54.review.request(); s.complete('review', null, { code: 'review_unavailable', message: 'Unavailable' }); await expect(review).rejects.toMatchObject({ code: 'review_unavailable' });
+  });
+  it('dispatches lifecycle/network changes only while still on the trusted origin', () => {
+    const s = shell(); s.ctx.__dev54Event('appState', { state: 'background' });
+    expect(s.ctx.dispatchEvent.mock.calls.at(-1)?.[0].type).toBe('dev54:appState');
+    const count = s.ctx.dispatchEvent.mock.calls.length; s.ctx.location.origin = 'https://other.example';
+    s.ctx.__dev54Event('networkChange', { connected: true }); expect(s.ctx.dispatchEvent.mock.calls.length).toBe(count);
+  });
+  it('refuses missing Android push setup explicitly', async () => {
+    const s = shell(['push'], undefined, false, { pushConfigured: false });
+    await expect(s.ctx.dev54.push.getToken()).rejects.toMatchObject({ code: 'push_not_configured' });
+    await expect(shell([]).ctx.dev54.push.requestPermission()).rejects.toMatchObject({ code: 'feature_disabled' });
+  });
+  it('registers once for concurrent token requests, delivers token rotation and routes taps only internally', async () => {
+    const listeners = new Map<string, (value: unknown) => void>();
+    const cap = { nativeCallback: (_p: string, _m: string, options: { eventName: string }, callback: (value: unknown) => void) => listeners.set(options.eventName, callback), nativePromise: vi.fn(async (_p: string, method: string) => method === 'checkPermissions' ? { receive: 'granted' } : {}) };
+    const s = shell(['push'], undefined, false, { pushConfigured: true }, cap);
+    expect(cap.nativePromise).not.toHaveBeenCalled(); // Listener installation never prompts or registers automatically.
+    const first = s.ctx.dev54.push.getToken(), second = s.ctx.dev54.push.getToken();
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    expect(cap.nativePromise.mock.calls.filter(call => call[1] === 'register')).toHaveLength(1);
+    listeners.get('registration')?.({ value: 'example-device-token' });
+    expect(await first).toEqual({ token: 'example-device-token', provider: 'fcm' }); expect(await second).toEqual(await first);
+    listeners.get('registration')?.({ value: 'rotated-token' }); expect(await s.ctx.dev54.push.getToken()).toEqual({ token: 'rotated-token', provider: 'fcm' });
+    listeners.get('pushNotificationActionPerformed')?.({ actionId: 'tap', notification: { data: { url: '/orders/42' } } });
+    expect(s.ctx.location.assign).toHaveBeenCalledWith('https://customerapp.com/orders/42');
+    const count = s.ctx.location.assign.mock.calls.length;
+    listeners.get('pushNotificationActionPerformed')?.({ actionId: 'tap', notification: { data: { url: 'https://attacker.example/steal' } } });
+    expect(s.ctx.location.assign.mock.calls.length).toBe(count);
+  });
+  it('does not register when notification permission is denied', async () => {
+    const cap = { nativeCallback: vi.fn(), nativePromise: vi.fn(async () => ({ receive: 'denied' })) };
+    const s = shell(['push'], undefined, false, { pushConfigured: true }, cap);
+    await expect(s.ctx.dev54.push.getToken()).rejects.toMatchObject({ code: 'permission_denied' });
+    expect(cap.nativePromise.mock.calls).toHaveLength(1);
+  });
+  it('reports registration errors without exposing provider messages', async () => {
+    const listeners = new Map<string, (value: unknown) => void>();
+    const cap = { nativeCallback: (_p: string, _m: string, options: { eventName: string }, callback: (value: unknown) => void) => listeners.set(options.eventName, callback), nativePromise: async () => ({ receive: 'granted' }) };
+    const s = shell(['push'], undefined, false, { pushConfigured: true }, cap);
+    const token = s.ctx.dev54.push.getToken(); const failure = expect(token).rejects.toMatchObject({ code: 'push_registration_failed', message: 'Push registration failed' });
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    listeners.get('registrationError')?.({ error: 'sensitive provider payload' }); await failure;
+  });
+  it('rejects unsafe/foreign blob downloads before fetching', async () => {
+    const s = shell(); s.ctx.fetch = vi.fn();
+    await expect(s.ctx.dev54.download({ url: 'file:///private/data' })).rejects.toThrow();
+    await expect(s.ctx.dev54.download({ url: 'blob:https://other.example/id' })).rejects.toThrow();
+    expect(s.ctx.fetch).not.toHaveBeenCalled();
+  });
+  it('rejects over-limit downloads and cancels the response stream', async () => {
+    const s = shell(); const cancel = vi.fn(); s.ctx.fetch = vi.fn(async () => ({ ok: true, headers: { get: () => String(20 * 1024 * 1024 + 1) }, body: { cancel } }));
+    await expect(s.ctx.dev54.download({ url: 'https://customerapp.com/report.pdf' })).rejects.toMatchObject({ code: 'file_too_large' });
+    expect(cancel).toHaveBeenCalledOnce(); expect(s.ctx.fetch).toHaveBeenCalledWith('https://customerapp.com/report.pdf', { credentials: 'same-origin' });
+  });
+  it('also enforces the size limit on chunked downloads without Content-Length', async () => {
+    const s = shell(); const cancel = vi.fn(); s.ctx.fetch = async () => ({ ok: true, headers: { get: () => null }, body: { getReader: () => ({ read: async () => ({ done: false, value: { length: 20 * 1024 * 1024 + 1 } }), cancel }) } });
+    await expect(s.ctx.dev54.download({ url: 'https://customerapp.com/export' })).rejects.toMatchObject({ code: 'file_too_large' }); expect(cancel).toHaveBeenCalledOnce();
+  });
+});
+
+describe('public Android push configuration delivery', () => {
+  const google = { project_info: { project_number: '12345', project_id: 'example-project' }, client: [{ client_info: { mobilesdk_app_id: '1:12345:android:abc', android_client_info: { package_name: base.bundleId } }, api_key: [{ current_key: 'public-android-api-key' }] }], configuration_version: '1' };
+  it('ships public configuration matching the package identifier', () => {
+    const cfg = WrapperBuildSchema.parse({ ...base, features: ['push'], push: { android: { googleServicesJson: JSON.stringify(google) } } });
+    const file = buildWrapperSource(cfg).files.find(f => f.path === 'google-services.json'); expect(file && JSON.parse(file.content)).toEqual(google);
+  });
+  it('rejects a service-account credential instead of embedding it in the source', () => {
+    expect(WrapperBuildSchema.safeParse({ ...base, push: { android: { googleServicesJson: JSON.stringify({ ...google, private_key: 'must-not-be-shipped' }) } } }).success).toBe(false);
+  });
+  it('rejects configuration for a different app', () => {
+    expect(WrapperBuildSchema.safeParse({ ...base, bundleId: 'com.different.app', push: { android: { googleServicesJson: JSON.stringify(google) } } }).success).toBe(false);
+  });
+});
+
+describe('modern native installation', () => {
+  it('installs into an unmodified Capacitor activity and grants only export-cache access', () => {
+    const dir = directory();
+    for (const file of buildWrapperSource(WrapperBuildSchema.parse(base)).files) put(dir, file.path, file.content);
+    put(dir, 'android/app/src/main/java/dev/dev54/test/MainActivity.java', 'package dev.dev54.test; import com.getcapacitor.BridgeActivity; public class MainActivity extends BridgeActivity {}');
+    put(dir, 'android/app/build.gradle', 'dependencies {}'); put(dir, 'android/app/src/main/res/values/styles.xml', '<resources/>');
+    put(dir, 'android/app/src/main/AndroidManifest.xml', '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application/></manifest>');
+    const run = spawnSync('python3', ['native/dev54-install.py'], { cwd: dir, env: { ...process.env, PETAL_PLATFORM: 'android' }, encoding: 'utf8' }); expect(run.status, run.stderr).toBe(0);
+    const parsed = spawnSync('python3', ['-c', "import json,xml.etree.ElementTree as E;n='{http://schemas.android.com/apk/res/android}';r=E.parse('android/app/src/main/AndroidManifest.xml');p=next(r.iter('provider'));print(json.dumps({'authority':p.get(n+'authorities'),'exported':p.get(n+'exported'),'grants':p.get(n+'grantUriPermissions'),'permissions':[e.get(n+'name') for e in r.iter('uses-permission')],'paths':next(E.parse('android/app/src/main/res/xml/dev54_file_paths.xml').iter('cache-path')).attrib}))"], { cwd: dir, encoding: 'utf8' });
+    expect(JSON.parse(parsed.stdout)).toEqual({ authority: base.bundleId + '.dev54.files', exported: 'false', grants: 'true', permissions: ['android.permission.ACCESS_NETWORK_STATE'], paths: { name: 'exports', path: 'dev54-exports/' } });
+    const config = JSON.parse(readFileSync(join(dir, 'android/app/src/main/assets/dev54-config.json'), 'utf8')); expect(config.startURL).toBe(base.url); expect(config.pushConfigured).toBe(false);
+  });
+  it('adds Firebase Gradle resources when public push configuration is present', () => {
+    const match = /# Firebase's Gradle plugin[\s\S]*?python3 - <<'PY'\n([\s\S]*?)\n          PY/.exec(CODEMAGIC_YAML);
+    if (!match?.[1]) throw new Error('Firebase setup missing');
+    const dir = directory(); put(dir, 'android/build.gradle', 'buildscript { dependencies {} }'); put(dir, 'android/app/build.gradle', "apply plugin: 'com.android.application'");
+    const py = match[1].replace(/^ {10}/gm, '');
+    for (let i = 0; i < 2; i++) { const run = spawnSync('python3', ['-c', py], { cwd: dir, encoding: 'utf8' }); expect(run.status, run.stderr).toBe(0); }
+    expect(readFileSync(join(dir, 'android/build.gradle'), 'utf8').match(/com.google.gms:google-services:4.4.2/g)).toHaveLength(1);
+    expect(readFileSync(join(dir, 'android/app/build.gradle'), 'utf8').match(/apply plugin: 'com.google.gms.google-services'/g)).toHaveLength(1);
+  });
+});

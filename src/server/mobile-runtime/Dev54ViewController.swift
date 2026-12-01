@@ -2,14 +2,74 @@ import UIKit
 import WebKit
 import Capacitor
 import LocalAuthentication
+import SafariServices
+import AuthenticationServices
+import StoreKit
+import Network
 
 // Preserve all Capacitor delegates, navigation, permissions and authentication flows.
 @objc(Dev54ViewController)
-final class Dev54ViewController: CAPBridgeViewController, WKScriptMessageHandler {
+final class Dev54ViewController: CAPBridgeViewController, WKScriptMessageHandler, ASWebAuthenticationPresentationContextProviding {
     private var runtime: [String: Any] = [:]
     private var keyboardHeight: CGFloat = 0
     private var biometricContext: LAContext?
     private var lastInsets = ""
+    private var navigationProxy: Dev54Navigation?
+    private let networkMonitor = NWPathMonitor()
+    private var connected = true
+    private var offlineView: UIStackView?
+    private var lastTrustedURL: URL?
+    private var authSession: ASWebAuthenticationSession?
+    private var currentState = "active"
+
+    func emit(_ name: String, _ detail: Any) {
+        guard trusted else { return }
+        webView?.evaluateJavaScript("window.__dev54Event && window.__dev54Event(" + json(name) + "," + json(detail) + ")", completionHandler: nil)
+    }
+    func loaded() {
+        if trusted { lastTrustedURL = webView?.url }
+        offlineView?.removeFromSuperview(); offlineView = nil
+        emit("networkChange", ["connected": connected]); emit("appState", ["state": currentState])
+    }
+    func loadFailed() {
+        guard offlineView == nil else { return }
+        let stack = UIStackView(); stack.axis = .vertical; stack.spacing = 16; stack.alignment = .center
+        stack.backgroundColor = .systemBackground; stack.isLayoutMarginsRelativeArrangement = true; stack.layoutMargins = UIEdgeInsets(top: 32, left: 24, bottom: 32, right: 24)
+        let name = UILabel(); name.text = runtime["appName"] as? String; name.font = .preferredFont(forTextStyle: .headline)
+        let message = UILabel(); message.text = connected ? "Couldn’t load this page" : "You’re offline"; message.numberOfLines = 0; message.textAlignment = .center
+        let retry = UIButton(type: .system); retry.setTitle("Retry", for: .normal); retry.addTarget(self, action: #selector(retryLoad), for: .touchUpInside)
+        let icon = UIImageView(image: UIImage(named: "AppIcon") ?? UIImage(systemName: "wifi.slash")); icon.contentMode = .scaleAspectFit
+        icon.heightAnchor.constraint(equalToConstant: 64).isActive = true; icon.widthAnchor.constraint(equalToConstant: 64).isActive = true
+        [icon, name, message, retry].forEach { stack.addArrangedSubview($0) }
+        stack.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(stack)
+        NSLayoutConstraint.activate([stack.centerXAnchor.constraint(equalTo: view.centerXAnchor), stack.centerYAnchor.constraint(equalTo: view.centerYAnchor), stack.widthAnchor.constraint(equalTo: view.widthAnchor)])
+        offlineView = stack
+    }
+    @objc private func retryLoad() {
+        guard let url = lastTrustedURL ?? URL(string: runtime["startURL"] as? String ?? "") else { return }
+        webView?.load(URLRequest(url: url))
+    }
+    @objc private func stateChanged(_ note: Notification) {
+        currentState = note.name == UIApplication.didBecomeActiveNotification ? "active" : (note.name == UIApplication.didEnterBackgroundNotification ? "background" : "inactive")
+        emit("appState", ["state": currentState])
+        if currentState == "active" && connected && offlineView != nil { retryLoad() }
+    }
+    func openExternal(_ url: URL) -> Bool {
+        guard url.scheme == "https", url.user == nil, url.password == nil else { return false }
+        if origin(url) == runtime["origin"] as? String { return false }
+        let hosts = runtime["allowedHosts"] as? [String] ?? []
+        if let host = url.host, hosts.contains(where: { $0 == host || ($0.hasPrefix("*.") && host.hasSuffix(String($0.dropFirst()))) }) { return false }
+        present(SFSafariViewController(url: url), animated: true); return true
+    }
+    func presentFile(_ file: URL) {
+        let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceView = view
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        sheet.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        present(sheet, animated: true)
+    }
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { view.window ?? ASPresentationAnchor() }
+
 
     private func origin(_ url: URL?) -> String {
         guard let u = url, u.scheme == "https", let host = u.host, u.user == nil, u.password == nil else { return "" }
@@ -34,6 +94,22 @@ final class Dev54ViewController: CAPBridgeViewController, WKScriptMessageHandler
               let scriptURL = Bundle.main.url(forResource: "dev54-bridge", withExtension: "js"),
               let script = try? String(contentsOf: scriptURL, encoding: .utf8), let webView = webView else { return }
         runtime = cfg
+        lastTrustedURL = URL(string: cfg["startURL"] as? String ?? "")
+        webView.allowsBackForwardNavigationGestures = true
+        navigationProxy = Dev54Navigation(owner: self, downstream: webView.navigationDelegate)
+        webView.navigationDelegate = navigationProxy
+        for name in [UIApplication.didBecomeActiveNotification, UIApplication.willResignActiveNotification, UIApplication.didEnterBackgroundNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(stateChanged(_:)), name: name, object: nil)
+        }
+        networkMonitor.pathUpdateHandler = { [weak self] path in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                let wasConnected = self.connected; self.connected = path.status == .satisfied
+                self.emit("networkChange", ["connected": self.connected])
+                if !wasConnected && self.connected && self.offlineView != nil && self.currentState == "active" { self.retryLoad() }
+            }
+        }
+        networkMonitor.start(queue: DispatchQueue(label: "dev54.network"))
         runtime["platform"] = "ios"
         runtime["insets"] = insets()
         let controller = webView.configuration.userContentController
@@ -85,6 +161,39 @@ final class Dev54ViewController: CAPBridgeViewController, WKScriptMessageHandler
         let feature = ["impact": "haptics", "notification": "haptics", "selection": "haptics", "share": "sharing", "authenticate": "biometrics", "biometricsAvailable": "biometrics"][action]
         if let feature = feature, !features.contains(feature) { reply(id, error: "feature_disabled"); return }
         switch action {
+        case "networkStatus": reply(id, ["connected": connected])
+        case "appState": reply(id, ["state": currentState])
+        case "browserOpen":
+            guard let value = options["url"] as? String, let url = URL(string: value), url.scheme == "https", url.user == nil, url.password == nil else { reply(id, error: "invalid_url"); return }
+            present(SFSafariViewController(url: url), animated: true); reply(id, ["opened": true])
+        case "browserAuth":
+            guard authSession == nil else { reply(id, error: "authentication_busy"); return }
+            guard let value = options["url"] as? String, let url = URL(string: value), url.scheme == "https", url.user == nil, url.password == nil,
+                let scheme = options["callbackScheme"] as? String, (runtime["linkSchemes"] as? [String] ?? []).contains(scheme) else { reply(id, error: "invalid_callback_scheme"); return }
+            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { [weak self] callback, error in
+                DispatchQueue.main.async {
+                    self?.authSession = nil
+                    guard error == nil, let callback = callback, callback.scheme == scheme else { self?.reply(id, error: "authentication_canceled_or_failed"); return }
+                    self?.reply(id, ["url": callback.absoluteString])
+                }
+            }
+            authSession = session; session.presentationContextProvider = self
+            if !session.start() { authSession = nil; reply(id, error: "authentication_unavailable") }
+            else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 115) { [weak self, weak session] in
+                    guard let self = self, let session = session, self.authSession === session else { return }
+                    self.authSession = nil; session.cancel(); self.reply(id, error: "authentication_timeout")
+                }
+            }
+        case "review":
+            guard let scene = view.window?.windowScene else { reply(id, error: "review_unavailable"); return }
+            SKStoreReviewController.requestReview(in: scene); reply(id, ["requested": true])
+        case "saveFile":
+            guard let encoded = options["data"] as? String, encoded.count <= 27962028, let data = Data(base64Encoded: encoded), data.count <= 20 * 1024 * 1024,
+                  let name = options["filename"] as? String, name.range(of: "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$", options: .regularExpression) != nil else { reply(id, error: "invalid_file"); return }
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            do { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true); let file = dir.appendingPathComponent(name); try data.write(to: file); presentFile(file); reply(id, ["opened": true, "filename": name]) }
+            catch { reply(id, error: "download_failed") }
         case "insets": reply(id, insets())
         case "statusBar":
             guard let style = options["style"] as? String, ["light", "dark"].contains(style) else { reply(id, error: "invalid_style"); return }
@@ -126,7 +235,7 @@ final class Dev54ViewController: CAPBridgeViewController, WKScriptMessageHandler
         default: reply(id, error: "unsupported_action")
         }
     }
-    deinit { biometricContext?.invalidate(); NotificationCenter.default.removeObserver(self) }
+    deinit { networkMonitor.cancel(); authSession?.cancel(); biometricContext?.invalidate(); NotificationCenter.default.removeObserver(self) }
 }
 private extension UIColor {
     convenience init?(dev54Hex: String) {

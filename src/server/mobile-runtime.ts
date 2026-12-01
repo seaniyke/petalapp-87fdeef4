@@ -1,6 +1,7 @@
 /** Owned native sources travel in the signed wrapper-source response, never arbitrary caller scripts. */
 import bridge from './mobile-runtime/dev54-bridge.js?raw';
 import android from './mobile-runtime/Dev54Runtime.java?raw';
+import navigation from './mobile-runtime/Dev54Navigation.swift?raw';
 import ios from './mobile-runtime/Dev54ViewController.swift?raw';
 import install from './mobile-runtime/dev54-install.py?raw';
 import signing from './mobile-runtime/dev54-signing.py?raw';
@@ -9,6 +10,7 @@ export function wrapperRuntimeFiles() {
     { path: 'native/dev54-bridge.js', content: bridge },
     { path: 'native/Dev54Runtime.java', content: android },
     { path: 'native/Dev54ViewController.swift', content: ios },
+    { path: 'native/Dev54Navigation.swift', content: navigation },
     { path: 'native/dev54-install.py', content: install },
     { path: 'native/dev54-signing.py', content: signing },
   ];

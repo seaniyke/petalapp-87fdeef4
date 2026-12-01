@@ -7,6 +7,27 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
+import android.webkit.WebView;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceError;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Button;
+import android.widget.ImageView;
+import android.widget.FrameLayout;
+import androidx.activity.OnBackPressedCallback;
+import androidx.browser.customtabs.CustomTabsIntent;
+import androidx.core.content.FileProvider;
+import com.getcapacitor.BridgeWebViewClient;
+import com.google.android.play.core.review.ReviewManager;
+import com.google.android.play.core.review.ReviewManagerFactory;
+import java.io.File;
+import java.io.FileOutputStream;
+import android.util.Base64;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import androidx.biometric.BiometricManager;
@@ -34,6 +55,53 @@ public class Dev54Runtime extends Plugin {
     private boolean authenticating;
     private BiometricPrompt prompt;
     private String lastInsets = "";
+    private LinearLayout offlineView;
+    private String lastTrustedUrl;
+    private String state = "active";
+    private String authId;
+    private String authScheme;
+    private ConnectivityManager connectivity;
+    private ConnectivityManager.NetworkCallback networkCallback;
+    private OnBackPressedCallback backCallback;
+    private boolean pageLoadFailed;
+    private boolean connected() {
+        Network network = connectivity == null ? null : connectivity.getActiveNetwork();
+        NetworkCapabilities caps = network == null ? null : connectivity.getNetworkCapabilities(network);
+        return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+    }
+    private void emit(String name, JSONObject detail) {
+        getActivity().runOnUiThread(() -> { if (trusted()) getBridge().getWebView().evaluateJavascript("window.__dev54Event && window.__dev54Event(" + JSONObject.quote(name) + "," + detail + ")", null); });
+    }
+    private void networkChanged() {
+        try { emit("networkChange", new JSONObject().put("connected", connected())); } catch (Exception ignored) {}
+        getActivity().runOnUiThread(() -> { if (connected() && offlineView != null && state.equals("active")) retryLoad(); });
+    }
+    private void retryLoad() { getBridge().getWebView().loadUrl(lastTrustedUrl == null ? config.optString("startURL", origin) : lastTrustedUrl); }
+    private void showLoadFailure() {
+        if (offlineView != null) return;
+        offlineView = new LinearLayout(getContext()); offlineView.setOrientation(LinearLayout.VERTICAL); offlineView.setGravity(android.view.Gravity.CENTER);
+        android.util.TypedValue background = new android.util.TypedValue(); getContext().getTheme().resolveAttribute(android.R.attr.colorBackground, background, true); offlineView.setBackgroundColor(background.data);
+        ImageView icon = new ImageView(getContext()); icon.setImageDrawable(getContext().getApplicationInfo().loadIcon(getContext().getPackageManager()));
+        int size = (int)(64 * getContext().getResources().getDisplayMetrics().density); offlineView.addView(icon, new LinearLayout.LayoutParams(size, size));
+        TextView name = new TextView(getContext()); name.setText(config.optString("appName")); name.setTextSize(20); offlineView.addView(name);
+        TextView text = new TextView(getContext()); text.setText(connected() ? "Couldn’t load this page" : "You’re offline"); text.setTextSize(18); offlineView.addView(text);
+        Button retry = new Button(getContext()); retry.setText("Retry"); retry.setOnClickListener(v -> retryLoad()); offlineView.addView(retry);
+        ((FrameLayout)getActivity().findViewById(android.R.id.content)).addView(offlineView, new FrameLayout.LayoutParams(-1, -1));
+    }
+    private boolean allowed(Uri url) {
+        if (origin.equals(originOf(url))) return true;
+        org.json.JSONArray hosts = config.optJSONArray("allowedHosts");
+        if (hosts != null) for (int i = 0; i < hosts.length(); i++) { String h = hosts.optString(i); String host = url.getHost(); if (host != null && (h.equals(host) || (h.startsWith("*.") && host.endsWith(h.substring(1))))) return true; }
+        return false;
+    }
+    @Override public Boolean shouldOverrideLoad(Uri url) {
+        if ("https".equals(url.getScheme()) && url.getUserInfo() == null && !allowed(url)) {
+            try { new CustomTabsIntent.Builder().build().launchUrl(getActivity(), url); } catch (Exception ignored) {}
+            return true;
+        }
+        return null;
+    }
+
 
     private String asset(String name) throws Exception {
         try (InputStream input = getContext().getAssets().open(name); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
@@ -75,6 +143,39 @@ public class Dev54Runtime extends Plugin {
         try {
             config = new JSONObject(asset("dev54-config.json"));
             origin = config.getString("origin");
+            lastTrustedUrl = config.optString("startURL", origin);
+            connectivity = (ConnectivityManager)getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+            networkCallback = new ConnectivityManager.NetworkCallback() {
+                @Override public void onAvailable(Network network) { networkChanged(); }
+                @Override public void onLost(Network network) { networkChanged(); }
+                @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) { networkChanged(); }
+            };
+            connectivity.registerDefaultNetworkCallback(networkCallback);
+            // Extend, rather than discard, Capacitor’s navigation/error/reset handling.
+            getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {
+                @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                    super.onReceivedError(view, request, error);
+                    if (request.isForMainFrame()) { pageLoadFailed = true; showLoadFailure(); }
+                }
+                @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) { pageLoadFailed = false; super.onPageStarted(view, url, favicon); }
+                @Override public void onPageFinished(WebView view, String url) {
+                    super.onPageFinished(view, url);
+                    if (!pageLoadFailed && trusted()) { lastTrustedUrl = url; if (offlineView != null) { ((FrameLayout)getActivity().findViewById(android.R.id.content)).removeView(offlineView); offlineView = null; } }
+                }
+            });
+            getBridge().getWebView().setDownloadListener((url, userAgent, disposition, mime, length) -> {
+                if (!trusted()) return;
+                // Fetch inside the app origin: browser cookie/CORS rules stay intact, including redirects.
+                String filename = android.webkit.URLUtil.guessFileName(url, disposition, mime);
+                getBridge().getWebView().evaluateJavascript("window.dev54 && window.dev54.download({url:" + JSONObject.quote(url) + ",filename:" + JSONObject.quote(filename) + "}).catch(function(e){window.__dev54Event('downloadError',{code:e.code||'download_failed'})})", null);
+            });
+            backCallback = new OnBackPressedCallback(true) {
+                @Override public void handleOnBackPressed() {
+                    if (getBridge().getWebView().canGoBack()) getBridge().getWebView().goBack();
+                    else { setEnabled(false); getActivity().getOnBackPressedDispatcher().onBackPressed(); setEnabled(true); }
+                }
+            };
+            getActivity().getOnBackPressedDispatcher().addCallback(getActivity(), backCallback);
             String source = asset("dev54-bridge.js");
             config.put("platform", "android"); config.put("insets", insets());
             int launchColor = Color.parseColor(config.optString("backgroundColor", "#FFFFFF"));
@@ -114,6 +215,46 @@ public class Dev54Runtime extends Plugin {
         String feature = action.equals("share") ? "sharing" : (action.equals("authenticate") || action.equals("biometricsAvailable") ? "biometrics" : (action.equals("impact") || action.equals("notification") || action.equals("selection") ? "haptics" : ""));
         if (!feature.isEmpty() && !enabled(feature)) { reply(id, null, "feature_disabled"); return; }
         try {
+            if (action.equals("networkStatus")) { reply(id, new JSONObject().put("connected", connected()), null); return; }
+            if (action.equals("appState")) { reply(id, new JSONObject().put("state", state), null); return; }
+            if (action.equals("browserOpen") || action.equals("browserAuth")) {
+                Uri url = Uri.parse(options.getString("url"));
+                if (!"https".equals(url.getScheme()) || url.getHost() == null || url.getUserInfo() != null) { reply(id, null, "invalid_url"); return; }
+                if (action.equals("browserAuth")) {
+                    if (authId != null) { reply(id, null, "authentication_busy"); return; }
+                    String scheme = options.optString("callbackScheme");
+                    org.json.JSONArray schemes = config.optJSONArray("linkSchemes"); boolean valid = false;
+                    if (schemes != null) for (int i = 0; i < schemes.length(); i++) if (scheme.equals(schemes.optString(i))) valid = true;
+                    if (!valid) { reply(id, null, "invalid_callback_scheme"); return; }
+                    authId = id; authScheme = scheme;
+                    new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> { if (id.equals(authId)) { authId = null; authScheme = null; reply(id, null, "authentication_timeout"); } }, 115000);
+                }
+                new CustomTabsIntent.Builder().build().launchUrl(getActivity(), url);
+                if (action.equals("browserOpen")) reply(id, new JSONObject().put("opened", true), null);
+                return;
+            }
+            if (action.equals("saveFile")) {
+                String encoded = options.getString("data"), name = options.optString("filename");
+                if (encoded.length() > 27962028 || !name.matches("[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}")) { reply(id, null, "invalid_file"); return; }
+                byte[] data = Base64.decode(encoded, Base64.DEFAULT);
+                if (data.length > 20 * 1024 * 1024) { reply(id, null, "file_too_large"); return; }
+                File dir = new File(getContext().getCacheDir(), "dev54-exports"); dir.mkdirs();
+                File[] old = dir.listFiles(); if (old != null) for (File folder : old) if (System.currentTimeMillis() - folder.lastModified() > 86400000) { File[] files = folder.listFiles(); if (files != null) for (File stale : files) stale.delete(); folder.delete(); }
+                File folder = new File(dir, java.util.UUID.randomUUID().toString()); folder.mkdirs(); File file = new File(folder, name);
+                try (FileOutputStream output = new FileOutputStream(file)) { output.write(data); }
+                Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".dev54.files", file);
+                String mime = options.optString("mimeType", "application/octet-stream").split(";")[0];
+                if (!mime.matches("[a-zA-Z0-9.+-]+/[a-zA-Z0-9.+-]+")) mime = "application/octet-stream";
+                Intent share = new Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                getActivity().startActivity(Intent.createChooser(share, "Save or share")); reply(id, new JSONObject().put("opened", true).put("filename", name), null); return;
+            }
+            if (action.equals("review")) {
+                ReviewManager manager = ReviewManagerFactory.create(getContext());
+                manager.requestReviewFlow().addOnCompleteListener(task -> {
+                    if (!task.isSuccessful()) { reply(id, null, "review_unavailable"); return; }
+                    manager.launchReviewFlow(getActivity(), task.getResult()).addOnCompleteListener(done -> reply(id, "{\"requested\":true}", done.isSuccessful() ? null : "review_unavailable"));
+                }); return;
+            }
             if (action.equals("insets")) { reply(id, insets(), null); return; }
             if (action.equals("statusBar")) {
                 String style = options.getString("style");
@@ -158,7 +299,18 @@ public class Dev54Runtime extends Plugin {
                 }
             } else { reply(id, null, "unsupported_action"); return; }
             reply(id, "{}", null);
-        } catch (Exception ignored) { authenticating = false; reply(id, null, "native_operation_failed"); }
+        } catch (Exception ignored) { authenticating = false; if (action.equals("browserAuth")) { authId = null; authScheme = null; } reply(id, null, "native_operation_failed"); }
     }
-    @Override protected void handleOnStop() { if (prompt != null && authenticating) prompt.cancelAuthentication(); }
+    @Override protected void handleOnNewIntent(Intent intent) {
+        Uri url = intent.getData();
+        if (authId != null && url != null && authScheme.equals(url.getScheme())) {
+            String id = authId; authId = null; authScheme = null;
+            try { reply(id, new JSONObject().put("url", url.toString()), null); } catch (Exception ignored) { reply(id, null, "authentication_failed"); }
+        }
+    }
+    @Override protected void handleOnResume() { state = "active"; try { emit("appState", new JSONObject().put("state", state)); } catch (Exception ignored) {} }
+    @Override protected void handleOnPause() { state = "inactive"; try { emit("appState", new JSONObject().put("state", state)); } catch (Exception ignored) {} }
+    @Override protected void handleOnStop() { state = "background"; try { emit("appState", new JSONObject().put("state", state)); } catch (Exception ignored) {} if (prompt != null && authenticating) prompt.cancelAuthentication(); }
+    @Override protected void handleOnDestroy() { if (connectivity != null && networkCallback != null) connectivity.unregisterNetworkCallback(networkCallback); if (backCallback != null) backCallback.remove(); }
+
 }

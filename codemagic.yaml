@@ -43,6 +43,19 @@ workflows:
           PM=""; if [ "$PETAL_PLATFORM" = "ios" ] && grep -q '"google-signin"' petal.native.json 2>/dev/null; then PM="--packagemanager CocoaPods"; fi
           npx cap add "$PETAL_PLATFORM" $PM
           if [ "$PETAL_PLATFORM" = "android" ] && [ -f google-services.json ]; then cp google-services.json android/app/; fi
+          # Firebase's Gradle plugin is required to generate the FCM resources, not just the JSON file.
+          if [ "$PETAL_PLATFORM" = "android" ] && [ -f google-services.json ]; then
+            python3 - <<'PY'
+          from pathlib import Path
+          root = Path('android/build.gradle'); text = root.read_text()
+          if 'com.google.gms:google-services' not in text:
+              text = text.replace('dependencies {', 'dependencies {\n        classpath "com.google.gms:google-services:4.4.2"', 1)
+          root.write_text(text)
+          app = Path('android/app/build.gradle'); text = app.read_text()
+          if "apply plugin: 'com.google.gms.google-services'" not in text and 'apply plugin: "com.google.gms.google-services"' not in text:
+              app.write_text(text + "\napply plugin: 'com.google.gms.google-services'\n")
+          PY
+          fi
           npx cap sync "$PETAL_PLATFORM"
           if [ "$PETAL_PLATFORM" = "ios" ] && [ -f ios/App/App/Info.plist ]; then
             /usr/libexec/PlistBuddy -c "Add :NSFaceIDUsageDescription string Use Face ID to unlock the app securely." ios/App/App/Info.plist || true
@@ -391,6 +404,19 @@ workflows:
           PM=""; if [ "$PETAL_PLATFORM" = "ios" ] && grep -q '"google-signin"' petal.native.json 2>/dev/null; then PM="--packagemanager CocoaPods"; fi
           npx cap add "$PETAL_PLATFORM" $PM
           if [ "$PETAL_PLATFORM" = "android" ] && [ -f google-services.json ]; then cp google-services.json android/app/; fi
+          # Firebase's Gradle plugin is required to generate the FCM resources, not just the JSON file.
+          if [ "$PETAL_PLATFORM" = "android" ] && [ -f google-services.json ]; then
+            python3 - <<'PY'
+          from pathlib import Path
+          root = Path('android/build.gradle'); text = root.read_text()
+          if 'com.google.gms:google-services' not in text:
+              text = text.replace('dependencies {', 'dependencies {\n        classpath "com.google.gms:google-services:4.4.2"', 1)
+          root.write_text(text)
+          app = Path('android/app/build.gradle'); text = app.read_text()
+          if "apply plugin: 'com.google.gms.google-services'" not in text and 'apply plugin: "com.google.gms.google-services"' not in text:
+              app.write_text(text + "\napply plugin: 'com.google.gms.google-services'\n")
+          PY
+          fi
           npx cap sync "$PETAL_PLATFORM"
           if [ "$PETAL_PLATFORM" = "ios" ] && [ -f ios/App/App/Info.plist ]; then
             /usr/libexec/PlistBuddy -c "Add :NSFaceIDUsageDescription string Use Face ID to unlock the app securely." ios/App/App/Info.plist || true
@@ -758,6 +784,19 @@ workflows:
           PM=""; if [ "$PETAL_PLATFORM" = "ios" ] && grep -q '"google-signin"' petal.native.json 2>/dev/null; then PM="--packagemanager CocoaPods"; fi
           npx cap add "$PETAL_PLATFORM" $PM
           if [ "$PETAL_PLATFORM" = "android" ] && [ -f google-services.json ]; then cp google-services.json android/app/; fi
+          # Firebase's Gradle plugin is required to generate the FCM resources, not just the JSON file.
+          if [ "$PETAL_PLATFORM" = "android" ] && [ -f google-services.json ]; then
+            python3 - <<'PY'
+          from pathlib import Path
+          root = Path('android/build.gradle'); text = root.read_text()
+          if 'com.google.gms:google-services' not in text:
+              text = text.replace('dependencies {', 'dependencies {\n        classpath "com.google.gms:google-services:4.4.2"', 1)
+          root.write_text(text)
+          app = Path('android/app/build.gradle'); text = app.read_text()
+          if "apply plugin: 'com.google.gms.google-services'" not in text and 'apply plugin: "com.google.gms.google-services"' not in text:
+              app.write_text(text + "\napply plugin: 'com.google.gms.google-services'\n")
+          PY
+          fi
           npx cap sync "$PETAL_PLATFORM"
           if [ "$PETAL_PLATFORM" = "ios" ] && [ -f ios/App/App/Info.plist ]; then
             /usr/libexec/PlistBuddy -c "Add :NSFaceIDUsageDescription string Use Face ID to unlock the app securely." ios/App/App/Info.plist || true

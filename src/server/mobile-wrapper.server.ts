@@ -16,6 +16,25 @@ export const WRAPPER_SOURCE_TTL_SECONDS = 2 * 60 * 60;
 /** Native features a caller may switch on; the runner maps each to its permissions. */
 export const WRAPPER_FEATURES = ["biometrics", "haptics", "camera", "microphone", "push", "sharing"] as const;
 
+// Firebase Android configuration is public application metadata, never a service-account key.
+const FirebaseAndroidConfig = z.object({
+  project_info: z.object({ project_number: z.string().regex(/^\d+$/), project_id: z.string().min(1).max(100), storage_bucket: z.string().max(200).optional(), firebase_url: z.string().url().optional() }),
+  client: z.array(z.object({
+    client_info: z.object({ mobilesdk_app_id: z.string().min(1).max(200), android_client_info: z.object({ package_name: z.string().min(1).max(155) }) }),
+    api_key: z.array(z.object({ current_key: z.string().min(1).max(200) })).min(1).max(5),
+    oauth_client: z.array(z.object({ client_id: z.string().max(300), client_type: z.number().int(), android_info: z.object({ package_name: z.string(), certificate_hash: z.string() }).optional() })).max(10).optional(),
+  })).min(1).max(10),
+  configuration_version: z.string().max(10).optional(),
+});
+const GoogleServicesJson = z.string().max(20000).transform((text, ctx) => {
+  try {
+    const raw: unknown = JSON.parse(text);
+    if (/"(?:private_key|private_key_id|client_email)"\s*:/.test(text)) throw new Error('private credentials');
+    const config = FirebaseAndroidConfig.parse(raw);
+    return JSON.stringify(config);
+  } catch { ctx.addIssue({ code: 'custom', message: 'Provide the public Android google-services.json, not a service-account credential' }); return z.NEVER; }
+});
+
 const HOST = /^(?=.{1,253}$)(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 
 export const WrapperBuildSchema = z
@@ -59,6 +78,7 @@ export const WrapperBuildSchema = z
       .optional(),
     /** Website hosts whose https links open in the app (Android App Links). */
     associatedDomains: z.array(z.string().toLowerCase().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/)).max(10).default([]),
+    push: z.object({ android: z.object({ googleServicesJson: GoogleServicesJson }) }).optional(),
     signing: z
       .object({
         android: z.object({
@@ -72,6 +92,10 @@ export const WrapperBuildSchema = z
       .optional(),
   })
   .superRefine((v, ctx) => {
+    if (v.push?.android && typeof v.push.android.googleServicesJson === 'string') {
+      const config = FirebaseAndroidConfig.parse(JSON.parse(v.push.android.googleServicesJson));
+      if (!config.client.some(c => c.client_info.android_client_info.package_name === v.bundleId)) ctx.addIssue({ code: 'custom', path: ['push', 'android'], message: 'Android push configuration must contain this app’s bundleId' });
+    }
     const ok =
       (v.platform === "android" && (v.delivery === "preview" || v.delivery === "signed")) ||
       (v.platform === "ios" && v.delivery === "testflight");
@@ -97,7 +121,7 @@ export type WrapperSourceConfig = Pick<
   WrapperBuildInput,
   "appName" | "url" | "bundleId" | "backgroundColor" | "features" | "allowedHosts"
 > &
-  Partial<Pick<WrapperBuildInput, "watermark" | "urlScheme" | "associatedDomains" | "statusBarTheme">>;
+  Partial<Pick<WrapperBuildInput, "watermark" | "urlScheme" | "associatedDomains" | "statusBarTheme" | "push">>;
 
 export function workflowFor(input: Pick<WrapperBuildInput, "platform" | "delivery">): string {
   if (input.platform === "ios") return "petal-ios-testflight";
@@ -146,8 +170,10 @@ export function buildWrapperSource(cfg: WrapperSourceConfig): { files: Array<{ p
           linkHosts: cfg.associatedDomains ?? [],
           linkSchemes: cfg.urlScheme ? [cfg.urlScheme] : [],
           statusBarTheme: cfg.statusBarTheme ?? "auto",
+          pushConfigured: !!cfg.push?.android,
         }),
       },
+      ...(cfg.push?.android ? [{ path: "google-services.json", content: cfg.push.android.googleServicesJson }] : []),
       ...wrapperRuntimeFiles(),
     ],
   };

@@ -6,7 +6,7 @@ cfg = json.loads(Path('capacitor.config.json').read_text())
 extra = json.loads(Path('petal.native.json').read_text())
 from urllib.parse import urlsplit
 url = urlsplit(cfg['server']['url'])
-config = {'origin': url.scheme + '://' + url.netloc.lower(), 'features': extra.get('features', []), 'backgroundColor': cfg.get('backgroundColor', '#FFFFFF'), 'statusBarTheme': extra.get('statusBarTheme', 'auto'), 'linkHosts': extra.get('linkHosts', []), 'linkSchemes': extra.get('linkSchemes', [])}
+config = {'origin': url.scheme + '://' + url.netloc.lower(), 'features': extra.get('features', []), 'backgroundColor': cfg.get('backgroundColor', '#FFFFFF'), 'statusBarTheme': extra.get('statusBarTheme', 'auto'), 'linkHosts': extra.get('linkHosts', []), 'linkSchemes': extra.get('linkSchemes', []), 'allowedHosts': cfg.get('server', {}).get('allowNavigation', []), 'appName': cfg.get('appName', ''), 'startURL': cfg['server']['url'], 'pushConfigured': 'push' in extra.get('features', []) and (os.environ['PETAL_PLATFORM'] == 'ios' or Path('google-services.json').exists())}
 platform = os.environ['PETAL_PLATFORM']
 if platform == 'android':
     activity = next(Path('android/app/src/main/java').rglob('MainActivity.java'))
@@ -15,15 +15,33 @@ if platform == 'android':
     source = activity.read_text()
     if 'registerPlugin(Dev54Runtime.class)' not in source:
         source = source.replace('super.onCreate(savedInstanceState);', 'registerPlugin(Dev54Runtime.class);\n        super.onCreate(savedInstanceState);', 1)
-        if 'registerPlugin(Dev54Runtime.class)' not in source: raise SystemExit('Could not register Dev54 runtime')
+        if 'registerPlugin(Dev54Runtime.class)' not in source:
+            hook = '\n    @Override public void onCreate(android.os.Bundle savedInstanceState) {\n        registerPlugin(Dev54Runtime.class);\n        super.onCreate(savedInstanceState);\n    }\n'
+            source, count = re.subn(r'(class\s+MainActivity\s+extends\s+BridgeActivity\s*\{)', lambda m: m.group(1) + hook, source, count=1)
+            if count != 1: raise SystemExit('Could not register Dev54 runtime')
         activity.write_text(source)
     assets = Path('android/app/src/main/assets')
     assets.mkdir(parents=True, exist_ok=True)
     (assets / 'dev54-config.json').write_text(json.dumps(config))
     shutil.copy('native/dev54-bridge.js', assets / 'dev54-bridge.js')
     gradle = Path('android/app/build.gradle')
-    gradle.write_text(gradle.read_text() + '\ndependencies { implementation "androidx.webkit:webkit:1.14.0"; implementation "androidx.biometric:biometric:1.1.0" }\n')
+    gradle.write_text(gradle.read_text() + '\ndependencies { implementation "androidx.webkit:webkit:1.14.0"; implementation "androidx.biometric:biometric:1.1.0"; implementation "androidx.browser:browser:1.8.0"; implementation "com.google.android.play:review:2.0.2" }\n')
+    manifest = Path('android/app/src/main/AndroidManifest.xml')
+    if manifest.exists():
+        tree = ET.parse(manifest); root = tree.getroot(); ns = '{http://schemas.android.com/apk/res/android}'
+        ET.register_namespace('android', ns[1:-1])
+        if not any(n.get(ns + 'name') == 'android.permission.ACCESS_NETWORK_STATE' for n in root.findall('uses-permission')):
+            ET.SubElement(root, 'uses-permission', {ns + 'name': 'android.permission.ACCESS_NETWORK_STATE'})
+        app = root.find('application')
+        if app is None: raise SystemExit('Android application declaration missing')
+        authority = cfg['appId'] + '.dev54.files'
+        if not any(n.get(ns + 'authorities') == authority for n in app.findall('provider')):
+            provider = ET.SubElement(app, 'provider', {ns + 'name': 'androidx.core.content.FileProvider', ns + 'authorities': authority, ns + 'exported': 'false', ns + 'grantUriPermissions': 'true'})
+            ET.SubElement(provider, 'meta-data', {ns + 'name': 'android.support.FILE_PROVIDER_PATHS', ns + 'resource': '@xml/dev54_file_paths'})
+        tree.write(manifest, encoding='utf-8', xml_declaration=True)
     res = Path('android/app/src/main/res')
+    (res / 'xml').mkdir(parents=True, exist_ok=True)
+    (res / 'xml/dev54_file_paths.xml').write_text('<paths><cache-path name="exports" path="dev54-exports/"/></paths>')
     (res / 'drawable').mkdir(exist_ok=True)
     (res / 'drawable/dev54_splash.xml').write_text('<layer-list xmlns:android="http://schemas.android.com/apk/res/android"><item android:drawable="@color/petal_launch_bg"/><item><bitmap android:gravity="center" android:src="@mipmap/ic_launcher"/></item></layer-list>')
     styles = res / 'values/styles.xml'
@@ -35,6 +53,7 @@ if platform == 'android':
 else:
     app = Path('ios/App/App')
     shutil.copy('native/Dev54ViewController.swift', app / 'Dev54ViewController.swift')
+    shutil.copy('native/Dev54Navigation.swift', app / 'Dev54Navigation.swift')
     shutil.copy('native/dev54-bridge.js', app / 'dev54-bridge.js')
     (app / 'dev54-config.json').write_text(json.dumps(config))
     storyboard = app / 'Base.lproj/Main.storyboard'
@@ -47,7 +66,7 @@ else:
     tree.write(storyboard, encoding='utf-8', xml_declaration=True)
     ruby = """require 'xcodeproj'
 pr = Xcodeproj::Project.open('ios/App/App.xcodeproj'); t = pr.targets.find { |x| x.name == 'App' }; g = pr.main_group['App']
-['Dev54ViewController.swift','dev54-bridge.js','dev54-config.json'].each do |name|
+['Dev54ViewController.swift','Dev54Navigation.swift','dev54-bridge.js','dev54-config.json'].each do |name|
   ref = g.files.find { |f| f.path == name } || g.new_reference(name)
   phase = name.end_with?('.swift') ? t.source_build_phase : t.resources_build_phase
   phase.add_file_reference(ref) unless phase.files_references.include?(ref)
