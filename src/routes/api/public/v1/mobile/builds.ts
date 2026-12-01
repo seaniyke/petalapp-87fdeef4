@@ -5,6 +5,7 @@
  */
 import { createFileRoute } from "@tanstack/react-router";
 import { MOBILE_WRAPPER_API_ENABLED } from "@/lib/site-flags";
+import { runnerUnavailable } from "@/server/mobile-build-diagnostics";
 import { callerOf, json, preflight, verifyApiCaller } from "@/server/service-api.server";
 import {
   WrapperBuildSchema,
@@ -34,9 +35,10 @@ export const Route = createFileRoute("/api/public/v1/mobile/builds")({
         }
         const input = parsed.data;
         const secret = process.env.MOBILE_CODEMAGIC_WEBHOOK_SECRET;
-        if (!secret || !process.env.CODEMAGIC_API_TOKEN || !process.env.CODEMAGIC_APP_ID) {
+        const codemagicAppId = process.env.MOBILE_WRAPPER_CODEMAGIC_APP_ID || process.env.CODEMAGIC_APP_ID;
+        if (!secret || !process.env.CODEMAGIC_API_TOKEN || !codemagicAppId) {
           console.error("[mobile-wrapper] runner not configured");
-          return json({ error: "builder_unavailable" }, 503);
+          return json({ error: "builder_unavailable", details: runnerUnavailable }, 503);
         }
         const base = process.env.PETAL_PUBLIC_BASE_URL || new URL(request.url).origin;
         const sourceUrl = await signWrapperSourceLink({
@@ -66,7 +68,7 @@ export const Route = createFileRoute("/api/public/v1/mobile/builds")({
             platform: input.platform,
             kind,
             bundleId: input.bundleId,
-            codemagicAppId: process.env.CODEMAGIC_APP_ID,
+            codemagicAppId,
             workflowId: workflowFor(input),
             branch: process.env.CODEMAGIC_BRANCH || "main",
             sourceUrl,
@@ -76,13 +78,26 @@ export const Route = createFileRoute("/api/public/v1/mobile/builds")({
           runnerId = started.id;
         } catch (err) {
           console.error("[mobile-wrapper] start failed", err);
-          return json({ error: "builder_unavailable" }, 502);
+          return json({ error: "builder_unavailable", details: runnerUnavailable }, 502);
         }
-        if (!runnerId) return json({ error: "builder_unavailable" }, 502);
+        if (!runnerId) return json({ error: "builder_unavailable", details: runnerUnavailable }, 502);
+
+        const caller = callerOf(request);
+        const callerTag = caller?.kind === "developer" ? `key:${caller.keyId}` : "service";
+        const buildId = await signBuildHandle(runnerId, callerTag, secret);
+        // Catch pre-start repository/config failures before charging or claiming queued.
+        try {
+          const initial = await codemagicProvider.getBuild(runnerId);
+          if (initial.status === "failed") {
+            return json({ error: initial.error?.code ?? "build_failed", details: initial.error, buildId, status: "failed" }, 502);
+          }
+        } catch {
+          // A status lookup outage is not evidence that the accepted build failed.
+          console.warn("[mobile-wrapper] initial status unavailable");
+        }
 
         const { serviceUserId } = await import("@/server/service-api.server");
         const { chargeRuntime } = await import("@/server/runtime-wallet.server");
-        const caller = callerOf(request);
         const charge = await chargeRuntime({
           userId: await serviceUserId(),
           meter: "mobile_build",
@@ -100,8 +115,6 @@ export const Route = createFileRoute("/api/public/v1/mobile/builds")({
           return json({ error: charge.reason === "internal_error" ? "billing_unavailable" : "insufficient_credits" }, 402);
         }
 
-        const callerTag = caller?.kind === "developer" ? `key:${caller.keyId}` : "service";
-        const buildId = await signBuildHandle(runnerId, callerTag, secret);
         return json({ buildId, status: "queued", platform: input.platform, delivery: input.delivery, watermark: input.watermark, features: input.features }, 202);
       },
     },

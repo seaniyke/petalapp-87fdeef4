@@ -1,0 +1,82 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { mobileBuildFailure } from "../mobile-build-diagnostics";
+
+const mocks = vi.hoisted(() => ({
+  start: vi.fn(), get: vi.fn(), charge: vi.fn(), cancel: vi.fn(), verify: vi.fn(), caller: vi.fn(),
+}));
+vi.mock("@tanstack/react-router", () => ({ createFileRoute: () => (options: unknown) => ({ options }) }));
+vi.mock("@/server/service-api.server", () => ({
+  verifyApiCaller: mocks.verify, callerOf: mocks.caller, serviceUserId: async () => "service-user",
+  json: (body: unknown, status = 200) => Response.json(body, { status }), preflight: () => new Response(null, { status: 204 }),
+}));
+vi.mock("@/server/mobile-service.server", () => ({
+  codemagicProvider: { startBuild: mocks.start, getBuild: mocks.get }, cancelCodemagicBuild: mocks.cancel,
+  ESTIMATED_BUILD_COST_USD: { unsigned: 0.2, signed: 0.4 }, publicArtifactUrl: vi.fn(),
+}));
+vi.mock("@/server/runtime-wallet.server", () => ({ chargeRuntime: mocks.charge }));
+import { Route as postRoute } from "../../routes/api/public/v1/mobile/builds";
+import { Route as getRoute } from "../../routes/api/public/v1/mobile/builds.$buildId";
+import { signBuildHandle } from "../mobile-wrapper.server";
+
+// Router types describe production context; this harness invokes the actual handlers.
+const post = (postRoute.options.server?.handlers as unknown as { POST: (ctx: { request: Request }) => Promise<Response> }).POST;
+const get = (getRoute.options.server?.handlers as unknown as { GET: (ctx: { request: Request; params: { buildId: string } }) => Promise<Response> }).GET;
+const secret = "test-only-signing-secret";
+const request = () => new Request("https://api.custardai.dev/api/public/v1/mobile/builds", {
+  method: "POST", headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ appName: "CreatorOS", url: "https://creatoros.africa", bundleId: "dev.dev54.creatoros", platform: "android" }),
+});
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.stubEnv("MOBILE_CODEMAGIC_WEBHOOK_SECRET", secret);
+  vi.stubEnv("CODEMAGIC_API_TOKEN", "test-runner-token");
+  vi.stubEnv("CODEMAGIC_APP_ID", "legacy-unreachable-runner");
+  vi.stubEnv("MOBILE_WRAPPER_CODEMAGIC_APP_ID", "verified-wrapper-runner");
+  mocks.verify.mockResolvedValue(null);
+  mocks.caller.mockReturnValue({ kind: "developer", keyId: "dev54-key" });
+  mocks.start.mockResolvedValue({ id: "6b0e5157c3a67ff67b97c09f", status: "queued" });
+  mocks.get.mockResolvedValue({ status: "queued", error: null });
+  mocks.charge.mockResolvedValue({ ok: true });
+});
+
+describe("Dev54 actual mobile API handlers", () => {
+  it("selects the verified wrapper runner instead of the inaccessible legacy app", async () => {
+    expect((await post({ request: request() })).status).toBe(202);
+    expect(mocks.start.mock.calls[0]?.[0]?.codemagicAppId).toBe("verified-wrapper-runner");
+  });
+  it("returns a pre-start repository failure and never charges for it", async () => {
+    mocks.get.mockResolvedValue({ status: "failed", error: mobileBuildFailure({ status: "failed", message: "Cannot access the repository" }) });
+    const response = await post({ request: request() });
+    expect(response.status).toBe(502);
+    expect((await response.json()).details.code).toBe("repository_unavailable");
+    expect(mocks.charge).not.toHaveBeenCalled();
+  });
+  it("exposes a structured failure through the original key's status handle", async () => {
+    const buildId = await signBuildHandle("6b0e5157c3a67ff67b97c09f", "key:dev54-key", secret);
+    mocks.get.mockResolvedValue({ status: "failed", error: mobileBuildFailure({ status: "failed", message: "Cannot access the repository" }) });
+    const response = await get({ request: new Request(`https://api.custardai.dev/api/public/v1/mobile/builds/${buildId}`), params: { buildId } });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.status).toBe("failed");
+    expect(body.error.code).toBe("repository_unavailable");
+    expect(body.downloadUrl).toBeNull();
+  });
+  it("refuses another partner's handle before reading the runner", async () => {
+    const buildId = await signBuildHandle("6b0e5157c3a67ff67b97c09f", "key:someone-else", secret);
+    expect((await get({ request: new Request("https://api.custardai.dev"), params: { buildId } })).status).toBe(404);
+    expect(mocks.get).not.toHaveBeenCalled();
+  });
+  it("returns a safe retryable reason when the status provider is unavailable", async () => {
+    const buildId = await signBuildHandle("6b0e5157c3a67ff67b97c09f", "key:dev54-key", secret);
+    mocks.get.mockRejectedValue(new Error("temporary runner outage"));
+    const response = await get({ request: new Request("https://api.custardai.dev"), params: { buildId } });
+    expect(response.status).toBe(502);
+    expect((await response.json()).details.retryable).toBe(true);
+  });
+  it("does not turn an initial status outage into a failed accepted build", async () => {
+    mocks.get.mockRejectedValue(new Error("temporary runner outage"));
+    expect((await post({ request: request() })).status).toBe(202);
+    expect(mocks.charge).toHaveBeenCalledOnce();
+  });
+});

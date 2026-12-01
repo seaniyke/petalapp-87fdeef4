@@ -18,6 +18,8 @@ export default defineConfig({
       "src/server/__tests__/rails-partner-key.test.ts",
       "src/server/__tests__/safehaven-assertion.test.ts",
       "src/server/__tests__/mobile-wrapper.test.ts",
+      "src/server/__tests__/mobile-build-diagnostics.test.ts",
+      "src/server/__tests__/mobile-build-api.test.ts",
       "src/server/__tests__/graceful-commit-scope.test.ts",
       "src/server/__tests__/request-scope-auto-secondary.test.ts",
       "src/server/__tests__/secondary-work-and-exclusions.test.ts",

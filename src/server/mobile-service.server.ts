@@ -18,6 +18,7 @@
  */
 
 const CODEMAGIC_API = "https://api.codemagic.io";
+import { mobileBuildFailure, type MobileBuildFailure, type RunnerBuildDetails } from "./mobile-build-diagnostics";
 
 export type MobilePlatform = "ios" | "android";
 
@@ -52,6 +53,7 @@ export interface MobileBuildResult {
   status: "queued" | "running" | "succeeded" | "failed";
   artifactUrl?: string;
   estimatedCostUsd: number;
+  error?: MobileBuildFailure | null;
 }
 
 export interface BuildProvider {
@@ -95,11 +97,12 @@ function normalizeStatus(raw: string | undefined): MobileBuildResult["status"] {
       return "succeeded";
     case "failed":
     case "canceled":
+    case "cancelled":
     case "skipped":
     case "timeout":
       return "failed";
     default:
-      return "queued";
+      throw new Error("Build runner returned an unrecognized status");
   }
 }
 
@@ -113,8 +116,8 @@ async function codemagicFetch(path: string, init: RequestInit = {}): Promise<Res
     },
   });
   if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    throw new Error(`Codemagic ${path} failed [${res.status}]: ${body}`);
+    // Provider bodies may echo signing materials or signed source links.
+    throw new Error(`Codemagic request failed [${res.status}]`);
   }
   return res;
 }
@@ -183,10 +186,7 @@ export const codemagicProvider: BuildProvider = {
   async getBuild(id) {
     const res = await codemagicFetch(`/builds/${id}`);
     const data = (await res.json()) as {
-      build?: {
-        status?: string;
-        artefacts?: Array<{ url?: string; name?: string }>;
-      };
+      build?: RunnerBuildDetails;
     };
     const build = data.build ?? {};
     // Prefer .ipa / .aab / .apk over arbitrary artefacts.
@@ -198,6 +198,7 @@ export const codemagicProvider: BuildProvider = {
       status: normalizeStatus(build.status),
       artifactUrl: preferred?.url ?? build.artefacts?.[0]?.url,
       estimatedCostUsd: 0,
+      error: mobileBuildFailure(build),
     };
   },
 };

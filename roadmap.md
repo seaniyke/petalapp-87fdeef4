@@ -1,4 +1,9 @@
 # Execution-engine replacement roadmap
+## Dev54 silent mobile failure (1 Dec)
+- [x] Correct partner wrapper runner selection and verify repository access: configured runner lists main and has successful prior builds; source/callback base uses the canonical API origin.
+- [x] Return safe, structured failure reasons and failed-step information to Dev54; preserve key-scoped access; 65 targeted mobile/API/key tests pass, including no charge for a pre-start terminal failure and malformed-provider responses.
+- [x] Verify the new Android preview through completion — original CreatorOS failure read back as repository_unavailable using Dev54's own key; corrected preview reached succeeded through the updated API; Android download returned HTTP 200, 7,372,209 bytes and APK archive signature. No new device install claimed.
+- [ ] Publish the API changes for production availability — requires publishing; production still serves the previous API code.
 ## Monex Rails partner delivery (30 Nov)
 - [x] Unify Safe Haven OAuth/banking and Quidax relay with HTTPS Nginx deployment pack; 7 relay socket tests and 26 provider/economics/security tests pass. Activation waits on VPS installation, DNS/TLS, provider allow-lists and Petal relay secrets/publication; no live money verified.
 - [x] Register Monex with the agreed 80% partner / 20% platform share, preserving the existing fee defaults.
