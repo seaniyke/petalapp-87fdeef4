@@ -42,3 +42,8 @@ Production exposure requires publishing these API changes; saving code is not pu
 - 65 targeted tests passed, including both API handlers, pre-start no-charge failures, developer-key authentication, partner-handle isolation, unknown/missing provider statuses, and native bridge regressions.
 - Preview compilation reported build OK. New physical-device installation is not verified by API or artifact-download checks.
 - Production was separately checked with the same developer key: it still returns the failed state without the new explanation, confirming that publication is required to expose this update to Dev54.
+## Queueing, outages and cancellation (Dec 2026)
+- `status: "queued"` includes the runner's concurrency wait; compare `queuedAt` and `startedAt` to see wait time.
+- A status-read outage returns `503` with `Retry-After: 30`, `status: "unknown"`. The build is not affected; keep polling.
+- `DELETE /api/public/v1/mobile/builds/:buildId` cancels a queued/running build (same auth as GET). Finished builds return `canceled: false`.
+- Android signing evidence is best-effort; if it can't be read, the build still succeeds and `signing` is `null`.

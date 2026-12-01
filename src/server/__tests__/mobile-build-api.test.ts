@@ -78,8 +78,12 @@ describe("Dev54 actual mobile API handlers", () => {
     const buildId = await signBuildHandle("6b0e5157c3a67ff67b97c09f", "key:dev54-key", secret);
     mocks.get.mockRejectedValue(new Error("temporary runner outage"));
     const response = await get({ request: new Request("https://api.custardai.dev"), params: { buildId } });
-    expect(response.status).toBe(502);
-    expect((await response.json()).details.retryable).toBe(true);
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Retry-After")).toBe("30");
+    expect(mocks.get).toHaveBeenCalledTimes(2);
+    const body = await response.json();
+    expect(body.status).toBe("unknown");
+    expect(body.details.retryable).toBe(true);
   });
   it("does not turn an initial status outage into a failed accepted build", async () => {
     mocks.get.mockRejectedValue(new Error("temporary runner outage"));

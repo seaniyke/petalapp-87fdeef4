@@ -56,6 +56,10 @@ export interface MobileBuildResult {
   estimatedCostUsd: number;
   error?: MobileBuildFailure | null;
   signing?: AndroidSigningEvidence | null;
+  /** Runner queue timing (ISO strings) so callers can see waiting vs. stuck. */
+  queuedAt?: string | null;
+  startedAt?: string | null;
+  finishedAt?: string | null;
 }
 
 export interface BuildProvider {
@@ -86,6 +90,11 @@ function getToken(): string {
 function normalizeStatus(raw: string | undefined): MobileBuildResult["status"] {
   switch (raw) {
     case "queued":
+    case "waiting":
+    case "scheduled":
+    case "pending":
+    case "created":
+    case "initializing":
     case "preparing":
     case "fetching":
       return "queued";
@@ -229,15 +238,19 @@ export const codemagicProvider: BuildProvider = {
       estimatedCostUsd: 0,
       error: mobileBuildFailure(build),
       signing,
+      queuedAt: build.createdAt ?? null,
+      startedAt: build.startedAt ?? null,
+      finishedAt: build.finishedAt ?? null,
     };
   },
 };
 
 /** Best-effort cancel (used when a queued build cannot be paid for). */
-export async function cancelCodemagicBuild(id: string): Promise<void> {
-  await codemagicFetch(`/builds/${id}/cancel`, { method: "POST" }).catch((e) =>
-    console.warn("[mobile] cancel failed", id, e),
-  );
+export async function cancelCodemagicBuild(id: string): Promise<boolean> {
+  return codemagicFetch(`/builds/${id}/cancel`, { method: "POST" }).then(() => true, (e) => {
+    console.warn("[mobile] cancel failed", id, e);
+    return false;
+  });
 }
 
 /** Turn a runner artefact link into a public download link that expires. */

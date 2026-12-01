@@ -73,7 +73,7 @@ const DEV54_RUNTIME_STEP = String.raw`      - name: Install Dev54 native runtime
 `;
 const ANDROID_SIGNING_STEP = String.raw`      - name: Extract Android signing evidence
         script: |
-          if [ "$PETAL_PLATFORM" = "android" ] && [ -f native/dev54-signing.py ]; then python3 native/dev54-signing.py; fi
+          if [ "$PETAL_PLATFORM" = "android" ] && [ -f native/dev54-signing.py ]; then python3 native/dev54-signing.py || echo "Signing evidence skipped"; fi
 `;
 
 /**

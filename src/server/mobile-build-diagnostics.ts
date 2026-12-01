@@ -11,6 +11,9 @@ export interface MobileBuildFailure {
 export interface RunnerBuildDetails {
   status?: string;
   message?: string | null;
+  createdAt?: string | null;
+  startedAt?: string | null;
+  finishedAt?: string | null;
   buildActions?: Array<{ name?: string; status?: string }>;
   artefacts?: Array<{ url?: string; name?: string }>;
 }

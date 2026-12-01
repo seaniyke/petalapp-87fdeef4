@@ -48,6 +48,12 @@ describe("runner response interpretation", () => {
     respond({});
     await expect(codemagicProvider.getBuild("test-build")).rejects.toThrow("unrecognized status");
   });
+  it("treats the runner's concurrency 'waiting' state as queued, not an outage", async () => {
+    respond({ build: { status: "waiting", createdAt: "2026-12-01T15:19:50Z", startedAt: null } });
+    const b = await codemagicProvider.getBuild("test-build");
+    expect(b.status).toBe("queued");
+    expect(b.queuedAt).toBe("2026-12-01T15:19:50Z");
+  });
   it("does not conceal an unknown provider status as perpetually queued", async () => {
     respond({ build: { status: "unexpected-provider-status" } });
     await expect(codemagicProvider.getBuild("test-build")).rejects.toThrow("unrecognized status");

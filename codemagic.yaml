@@ -343,7 +343,7 @@ workflows:
           fi
       - name: Extract Android signing evidence
         script: |
-          if [ "$PETAL_PLATFORM" = "android" ] && [ -f native/dev54-signing.py ]; then python3 native/dev54-signing.py; fi
+          if [ "$PETAL_PLATFORM" = "android" ] && [ -f native/dev54-signing.py ]; then python3 native/dev54-signing.py || echo "Signing evidence skipped"; fi
     artifacts:
       - "*.ipa"
       - "*.apk"
@@ -720,7 +720,7 @@ workflows:
           fi
       - name: Extract Android signing evidence
         script: |
-          if [ "$PETAL_PLATFORM" = "android" ] && [ -f native/dev54-signing.py ]; then python3 native/dev54-signing.py; fi
+          if [ "$PETAL_PLATFORM" = "android" ] && [ -f native/dev54-signing.py ]; then python3 native/dev54-signing.py || echo "Signing evidence skipped"; fi
     artifacts:
       - "*.ipa"
       - "*.aab"
