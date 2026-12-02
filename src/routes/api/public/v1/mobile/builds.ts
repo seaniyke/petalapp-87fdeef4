@@ -52,6 +52,7 @@ export const Route = createFileRoute("/api/public/v1/mobile/builds")({
             features: input.features,
             allowedHosts: input.allowedHosts,
             watermark: input.watermark,
+            delivery: input.delivery,
             associatedDomains: input.associatedDomains,
             statusBarTheme: input.statusBarTheme,
             ...(input.push ? { push: input.push } : {}),
@@ -118,7 +119,10 @@ export const Route = createFileRoute("/api/public/v1/mobile/builds")({
           return json({ error: charge.reason === "internal_error" ? "billing_unavailable" : "insufficient_credits" }, 402);
         }
 
-        return json({ buildId, status: "queued", platform: input.platform, delivery: input.delivery, watermark: input.watermark, features: input.features, statusBarTheme: input.statusBarTheme, nativeBridgeVersion: "1.2.0", configurationWarnings: input.features.includes("push") && input.platform === "android" && !input.push?.android ? [{ code: "push_not_configured", message: "Supply push.android.googleServicesJson to enable Android notification delivery" }] : [] }, 202);
+        return json({ buildId, status: "queued", platform: input.platform, delivery: input.delivery, watermark: input.watermark, features: input.features, statusBarTheme: input.statusBarTheme, nativeBridgeVersion: "1.3.0", ...(input.purchases ? { purchaseEnvironment: input.purchases.mode ?? 'store' } : {}), configurationWarnings: [
+          ...(input.features.includes("push") && input.platform === "android" && !input.push?.android ? [{ code: "push_not_configured", message: "Supply push.android.googleServicesJson to enable Android notification delivery" }] : []),
+          ...(input.purchases?.mode === 'test_store' ? [{ code: 'test_store_purchases', message: 'Purchases use RevenueCat Test Store, charge no money and must not grant production access' }] : []),
+        ] }, 202);
       },
     },
   },

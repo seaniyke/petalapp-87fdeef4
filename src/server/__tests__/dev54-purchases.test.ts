@@ -33,6 +33,30 @@ function runtime(features = ['purchases'], configured = false, extra: Record<str
 }
 
 describe('Dev54 purchases configuration and source contract', () => {
+  it('accepts Test Store only with explicit mode in a watermarked Android preview', () => {
+    const purchases = { mode: 'test_store', testApiKey: 'test_publicSDK1234' };
+    expect(WrapperBuildSchema.parse({ ...base, features: ['purchases'], purchases }).purchases).toEqual(purchases);
+    for (const change of [{ watermark: false }, { delivery: 'signed' }, { platform: 'ios', delivery: 'testflight' }]) {
+      expect(WrapperBuildSchema.safeParse({ ...base, features: ['purchases'], purchases, ...change }).success).toBe(false);
+    }
+    for (const invalid of [{ testApiKey: 'test_publicSDK1234' }, { mode: 'test_store', testApiKey: 'goog_publicSDK1234' }, { ...purchases, ...sdkKeys }, { mode: 'test_store', testApiKey: 'sk_secretSDK1234' }]) {
+      expect(WrapperBuildSchema.safeParse({ ...base, features: ['purchases'], purchases: invalid }).success).toBe(false);
+    }
+  });
+  it('round-trips the preview test key without production keys and refuses a non-preview source', async () => {
+    const cfg = WrapperBuildSchema.parse({ ...base, features: ['purchases'], purchases: { mode: 'test_store', testApiKey: 'test_publicSDK1234' } });
+    const link = new URL(await signWrapperSourceLink({ config: cfg, secret: 'test-secret', baseUrl: base.url, nowSeconds: 1000 }));
+    const c = link.searchParams.get('c'), sig = link.searchParams.get('s');
+    if (!c || !sig) throw new Error('Missing signature');
+    const verified = await verifyWrapperSourceLink({ c, sig, exp: Number(link.searchParams.get('e')), secret: 'test-secret', nowSeconds: 1001 });
+    if (!verified) throw new Error('Missing config');
+    const native = buildWrapperSource(verified).files.find(f => f.path === 'petal.native.json');
+    if (!native) throw new Error('Missing native config');
+    expect(JSON.parse(native.content).purchases).toEqual(cfg.purchases);
+    expect(JSON.parse(native.content).delivery).toBe('preview');
+    expect(() => buildWrapperSource({ ...verified, delivery: 'signed' })).toThrow();
+    expect(() => buildWrapperSource({ ...verified, watermark: false })).toThrow();
+  });
   it('requires the public SDK key matching the selected store', () => {
     expect(WrapperBuildSchema.safeParse({ ...base, features: ['purchases'] }).success).toBe(false);
     expect(WrapperBuildSchema.safeParse({ ...base, features: ['purchases'], purchases: { iosApiKey: sdkKeys.iosApiKey } }).success).toBe(false);
@@ -58,6 +82,50 @@ describe('Dev54 purchases configuration and source contract', () => {
     const native = buildWrapperSource(verified).files.find(f => f.path === 'petal.native.json');
     if (!native) throw new Error('Missing native config');
     expect(JSON.parse(native.content).purchases).toEqual(sdkKeys);
+  });
+});
+
+describe('Test Store uses the same purchase SDK, never local synthetic entitlements', () => {
+  const testConfig = { purchases: { mode: 'test_store', apiKey: 'test_publicSDK1234' } };
+  it('uses Test Store SDK offerings, purchases and restoration with sandbox evidence intact', async () => {
+    const r = runtime(undefined, false, testConfig);
+    const sandboxInfo = { ...customerInfo, entitlements: { active: { pro: { isActive: true, isSandbox: true } } } };
+    r.nativePromise.mockImplementation(async (_plugin: string, method: string) => {
+      if (method === 'isConfigured') return { isConfigured: false };
+      if (method === 'getOfferings') return offerings;
+      return { customerInfo: sandboxInfo };
+    });
+    expect(r.api.environment).toBe('test_store');
+    expect(await r.api.getOfferings()).toEqual(offerings);
+    expect(r.nativePromise).toHaveBeenCalledWith('Purchases', 'configure', { apiKey: 'test_publicSDK1234' });
+    expect(await r.api.purchasePackage('$rc_monthly')).toEqual({ customerInfo: sandboxInfo });
+    expect(await r.api.restorePurchases()).toEqual(sandboxInfo);
+    expect(r.nativePromise.mock.calls.filter(c => c[1] === 'configure')).toHaveLength(1);
+  });
+  it('isolates explicit test customer IDs while keeping production IDs unchanged', async () => {
+    const r = runtime(undefined, false, testConfig);
+    await r.api.logIn('customer-42');
+    expect(r.nativePromise).toHaveBeenCalledWith('Purchases', 'logIn', { appUserID: 'dev54-test:customer-42' });
+    expect(runtime().api.environment).toBe('store');
+  });
+  it('propagates canceled and failed test purchases without returning successful customer info', async () => {
+    const r = runtime(undefined, false, testConfig); await r.api.getOfferings();
+    r.nativePromise.mockImplementation(async (_p: string, method: string) => {
+      if (method === 'getOfferings') return offerings;
+      throw { code: 1, userCancelled: true };
+    });
+    await expect(r.api.purchasePackage('$rc_monthly')).rejects.toMatchObject({ code: 'purchase_canceled' });
+    r.nativePromise.mockRejectedValue({ code: 10 });
+    await expect(r.api.restorePurchases()).rejects.toMatchObject({ code: 'purchase_failed' });
+  });
+  it('never falls back to simulation on missing SDK and rejects mismatched environment keys', async () => {
+    const r = runtime(undefined, false, testConfig); r.ctx.Capacitor = null;
+    await expect(r.api.getCustomerInfo()).rejects.toMatchObject({ code: 'sdk_unavailable' });
+    for (const purchases of [{ apiKey: 'test_publicSDK1234' }, { mode: 'test_store', apiKey: 'goog_publicSDK1234' }]) {
+      const invalid = runtime(undefined, false, { purchases });
+      await expect(invalid.api.getCustomerInfo()).rejects.toMatchObject({ code: 'purchases_not_configured' });
+      expect(invalid.nativePromise).not.toHaveBeenCalled();
+    }
   });
 });
 

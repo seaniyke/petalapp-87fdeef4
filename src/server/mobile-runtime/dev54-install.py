@@ -10,10 +10,14 @@ config = {'origin': url.scheme + '://' + url.netloc.lower(), 'features': extra.g
 platform = os.environ['PETAL_PLATFORM']
 if 'purchases' in config['features']:
     purchase = extra.get('purchases', {})
-    key = purchase.get('iosApiKey' if platform == 'ios' else 'androidApiKey', '')
-    if not re.fullmatch(('appl_' if platform == 'ios' else 'goog_') + r'[A-Za-z0-9]{8,200}', key):
+    test_store = purchase.get('mode') == 'test_store'
+    if test_store and (platform != 'android' or extra.get('delivery') != 'preview' or extra.get('watermark') is not True or os.environ.get('DEV54_PURCHASE_TEST_ALLOWED') != '1'):
+        raise SystemExit('Test Store purchases are restricted to the Android preview workflow')
+    key = purchase.get('testApiKey' if test_store else ('iosApiKey' if platform == 'ios' else 'androidApiKey'), '')
+    prefix = 'test_' if test_store else ('appl_' if platform == 'ios' else 'goog_')
+    if not re.fullmatch(prefix + r'[A-Za-z0-9]{8,200}', key):
         raise SystemExit('Purchases requires a public RevenueCat SDK key for this platform')
-    config['purchases'] = {'apiKey': key}
+    config['purchases'] = {'apiKey': key, **({'mode': 'test_store'} if test_store else {})}
 if platform == 'android':
     activity = next(Path('android/app/src/main/java').rglob('MainActivity.java'))
     package = re.search(r'package\s+([\w.]+);', activity.read_text()).group(1)

@@ -17,10 +17,15 @@ export const WRAPPER_SOURCE_TTL_SECONDS = 2 * 60 * 60;
 export const WRAPPER_FEATURES = ["biometrics", "haptics", "camera", "microphone", "push", "sharing", "purchases"] as const;
 
 // Only RevenueCat's public per-store SDK keys travel in signed source, never secret REST keys.
-const PurchasesConfig = z.object({
+const StorePurchasesConfig = z.object({
+  mode: z.literal('store').optional(),
   androidApiKey: z.string().regex(/^goog_[A-Za-z0-9]{8,200}$/).optional(),
   iosApiKey: z.string().regex(/^appl_[A-Za-z0-9]{8,200}$/).optional(),
 }).strict();
+const PurchasesConfig = z.union([StorePurchasesConfig, z.object({
+  mode: z.literal('test_store'),
+  testApiKey: z.string().regex(/^test_[A-Za-z0-9]{8,200}$/),
+}).strict()]);
 
 // Firebase Android configuration is public application metadata, never a service-account key.
 const FirebaseAndroidConfig = z.object({
@@ -99,7 +104,10 @@ export const WrapperBuildSchema = z
       .optional(),
   })
   .superRefine((v, ctx) => {
-    if (v.features.includes('purchases') && !(v.platform === 'android' ? v.purchases?.androidApiKey : v.purchases?.iosApiKey)) {
+    if (v.purchases?.mode === 'test_store' && (v.platform !== 'android' || v.delivery !== 'preview' || !v.watermark)) {
+      ctx.addIssue({ code: 'custom', path: ['purchases', 'mode'], message: 'Test Store purchases require a watermarked Android preview; store and TestFlight builds must use platform SDK keys' });
+    }
+    if (v.features.includes('purchases') && v.purchases?.mode !== 'test_store' && !(v.platform === 'android' ? v.purchases?.androidApiKey : v.purchases?.iosApiKey)) {
       ctx.addIssue({ code: 'custom', path: ['purchases'], message: 'Purchases requires the RevenueCat public SDK key for the selected platform' });
     }
     if (v.purchases && !v.features.includes('purchases')) {
@@ -134,7 +142,7 @@ export type WrapperSourceConfig = Pick<
   WrapperBuildInput,
   "appName" | "url" | "bundleId" | "backgroundColor" | "features" | "allowedHosts"
 > &
-  Partial<Pick<WrapperBuildInput, "watermark" | "urlScheme" | "associatedDomains" | "statusBarTheme" | "push" | "purchases">>;
+  Partial<Pick<WrapperBuildInput, "watermark" | "urlScheme" | "associatedDomains" | "statusBarTheme" | "push" | "purchases" | "delivery">>;
 
 export function workflowFor(input: Pick<WrapperBuildInput, "platform" | "delivery">): string {
   if (input.platform === "ios") return "petal-ios-testflight";
@@ -147,6 +155,7 @@ function escapeHtml(s: string): string {
 
 /** The files the runner downloads: a Capacitor shell that loads the website. */
 export function buildWrapperSource(cfg: WrapperSourceConfig): { files: Array<{ path: string; content: string }> } {
+  if (cfg.purchases?.mode === 'test_store' && (cfg.delivery !== 'preview' || cfg.watermark !== true)) throw new Error('Test Store source requires a watermarked preview');
   const host = new URL(cfg.url).hostname.toLowerCase();
   const allow: string[] = [];
   for (const h of [host, `*.${host}`, ...(cfg.allowedHosts ?? [])]) if (!allow.includes(h)) allow.push(h);
@@ -185,6 +194,7 @@ export function buildWrapperSource(cfg: WrapperSourceConfig): { files: Array<{ p
           statusBarTheme: cfg.statusBarTheme ?? "auto",
           pushConfigured: !!cfg.push?.android,
           ...(cfg.purchases ? { purchases: cfg.purchases } : {}),
+          ...(cfg.delivery ? { delivery: cfg.delivery } : {}),
         }),
       },
       ...(cfg.push?.android ? [{ path: "google-services.json", content: cfg.push.android.googleServicesJson }] : []),

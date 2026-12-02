@@ -105,6 +105,22 @@ function settingsPython() {
   if (!match?.[1]) throw new Error('Missing app settings script'); return match[1].replace(/^ {10}/gm, '');
 }
 describe('native runner generation', () => {
+  it('installs Test Store only in the Android preview workflow and refuses release and iOS workflows', () => {
+    const dir = directory();
+    const cfg = WrapperBuildSchema.parse({ ...base, features: ['purchases'], purchases: { mode: 'test_store', testApiKey: 'test_publicSDK1234' } });
+    for (const file of buildWrapperSource(cfg).files) put(dir, file.path, file.content);
+    put(dir, 'android/app/src/main/java/dev/dev54/test/MainActivity.java', 'package dev.dev54.test; public class MainActivity extends BridgeActivity {}');
+    put(dir, 'android/app/build.gradle', 'dependencies {}'); put(dir, 'android/app/src/main/res/values/styles.xml', '<resources/>');
+    const run = (platform: string, allowed: string) => spawnSync('python3', ['native/dev54-install.py'], { cwd: dir, env: { ...process.env, PETAL_PLATFORM: platform, DEV54_PURCHASE_TEST_ALLOWED: allowed }, encoding: 'utf8' });
+    const preview = run('android', '1'); expect(preview.status, preview.stderr).toBe(0);
+    const config = JSON.parse(readFileSync(join(dir, 'android/app/src/main/assets/dev54-config.json'), 'utf8'));
+    expect(config.purchases).toEqual({ apiKey: 'test_publicSDK1234', mode: 'test_store' });
+    expect(run('android', '0').status).not.toBe(0); expect(run('ios', '1').status).not.toBe(0);
+    put(dir, 'petal.native.json', JSON.stringify({ features: ['purchases'], purchases: cfg.purchases, delivery: 'signed', watermark: true }));
+    expect(run('android', '1').status).not.toBe(0);
+    put(dir, 'petal.native.json', JSON.stringify({ features: ['purchases'], purchases: cfg.purchases, delivery: 'preview', watermark: false }));
+    expect(run('android', '1').status).not.toBe(0);
+  });
   it('merges iPhone associated domains with existing entitlements, preserving push and Apple login', () => {
     const dir = directory();
     put(dir, 'capacitor.config.json', JSON.stringify({ appId: base.bundleId }));

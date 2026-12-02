@@ -282,6 +282,7 @@ workflows:
           PY
       - name: Install Dev54 native runtime
         script: |
+          export DEV54_PURCHASE_TEST_ALLOWED=1
           if [ -f native/dev54-install.py ]; then python3 native/dev54-install.py; fi
       - name: Preview watermark
         script: |
@@ -644,6 +645,7 @@ workflows:
           PY
       - name: Install Dev54 native runtime
         script: |
+          export DEV54_PURCHASE_TEST_ALLOWED=0
           if [ -f native/dev54-install.py ]; then python3 native/dev54-install.py; fi
       - name: Preview watermark
         script: |
@@ -1025,6 +1027,7 @@ workflows:
           PY
       - name: Install Dev54 native runtime
         script: |
+          export DEV54_PURCHASE_TEST_ALLOWED=0
           if [ -f native/dev54-install.py ]; then python3 native/dev54-install.py; fi
       - name: Preview watermark
         script: |

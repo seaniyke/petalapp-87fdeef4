@@ -67,8 +67,9 @@ const WATERMARK_STEP = String.raw`      - name: Preview watermark
           PY
 `;
 
-const DEV54_RUNTIME_STEP = String.raw`      - name: Install Dev54 native runtime
+const dev54RuntimeStep = (preview: boolean) => String.raw`      - name: Install Dev54 native runtime
         script: |
+          export DEV54_PURCHASE_TEST_ALLOWED=${preview ? '1' : '0'}
           if [ -f native/dev54-install.py ]; then python3 native/dev54-install.py; fi
 `;
 const ANDROID_SIGNING_STEP = String.raw`      - name: Extract Android signing evidence
@@ -365,7 +366,7 @@ workflows:
                       size(1024, d + '/' + f)
           print('App icon applied for', plat)
           PY
-${APP_SETTINGS_STEP}${DEV54_RUNTIME_STEP}${WATERMARK_STEP}      - name: Build native artifact (unsigned)
+${APP_SETTINGS_STEP}${dev54RuntimeStep(true)}${WATERMARK_STEP}      - name: Build native artifact (unsigned)
         script: |
           if [ "$PETAL_PLATFORM" = "ios" ]; then
             cd ios/App
@@ -557,7 +558,7 @@ ${ANDROID_SIGNING_STEP}    artifacts:
                       size(1024, d + '/' + f)
           print('App icon applied for', plat)
           PY
-${APP_SETTINGS_STEP}${DEV54_RUNTIME_STEP}${WATERMARK_STEP}      - name: Decrypt signing materials
+${APP_SETTINGS_STEP}${dev54RuntimeStep(false)}${WATERMARK_STEP}      - name: Decrypt signing materials
         script: |
           if [ "$PETAL_PLATFORM" = "ios" ]; then
             echo "$APPLE_P12_BASE64" | base64 --decode > /tmp/cert.p12
@@ -768,7 +769,7 @@ ${ANDROID_SIGNING_STEP}    artifacts:
                       size(1024, d + '/' + f)
           print('App icon applied for', plat)
           PY
-${APP_SETTINGS_STEP}${DEV54_RUNTIME_STEP}${WATERMARK_STEP}      - name: Set up Apple signing
+${APP_SETTINGS_STEP}${dev54RuntimeStep(false)}${WATERMARK_STEP}      - name: Set up Apple signing
         script: |
           keychain initialize
           CAPS=""

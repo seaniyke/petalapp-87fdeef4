@@ -80,6 +80,8 @@
     if (!trusted()) return Promise.reject(Object.assign(new Error('Untrusted document'), { code: 'untrusted_document' }));
     if (config.features.indexOf('purchases') < 0) return Promise.reject(Object.assign(new Error('Purchases is not enabled'), { code: 'feature_disabled' }));
     if (!config.purchases || !config.purchases.apiKey) return Promise.reject(Object.assign(new Error('Purchases configuration missing'), { code: 'purchases_not_configured' }));
+    var testStore = config.purchases.mode === 'test_store';
+    if ((testStore && (config.platform !== 'android' || !/^test_/.test(config.purchases.apiKey))) || (!testStore && /^test_/.test(config.purchases.apiKey))) return Promise.reject(Object.assign(new Error('Purchase environment does not match its SDK key'), { code: 'purchases_not_configured' }));
     if (!purchaseReady) {
       purchaseReady = purchaseSDK('isConfigured').then(function (r) {
         // The native singleton survives full-page navigation. Never reconfigure an identified customer.
@@ -153,8 +155,9 @@
   }
   window.__dev54Event = function (name, detail) { if (trusted()) window.dispatchEvent(new CustomEvent('dev54:' + name, { detail: detail })); };
   window.dev54 = {
-    platform: config.platform, version: '1.2.0',
+    platform: config.platform, version: '1.3.0',
     purchases: {
+      environment: config.purchases && config.purchases.mode === 'test_store' ? 'test_store' : 'store',
       getOfferings: function () { return purchasesRead('getOfferings'); },
       getCustomerInfo: function () { return purchasesRead('getCustomerInfo').then(function (r) { return r.customerInfo; }); },
       purchasePackage: function (identifier, offeringIdentifier) {
@@ -170,7 +173,7 @@
       restorePurchases: function () { return purchasesMutation(function () { return purchaseSDK('restorePurchases'); }).then(function (r) { return r.customerInfo; }); },
       logIn: function (appUserID) {
         if (typeof appUserID !== 'string' || !appUserID.trim() || appUserID.length > 256) return Promise.reject(new TypeError('A stable customer identifier is required'));
-        return purchasesMutation(function () { return purchaseSDK('logIn', { appUserID: appUserID }); });
+        return purchasesMutation(function () { return purchaseSDK('logIn', { appUserID: config.purchases.mode === 'test_store' ? 'dev54-test:' + appUserID : appUserID }); });
       },
       logOut: function () { return purchasesMutation(function () { return purchaseSDK('logOut'); }).then(function (r) { return r.customerInfo; }); }
     },

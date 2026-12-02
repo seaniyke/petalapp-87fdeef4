@@ -1,4 +1,8 @@
 # Execution-engine replacement roadmap
+## Dev54 purchase testing — Step 2 (2 Dec)
+- [x] Add explicit RevenueCat Test Store purchases through the existing SDK, restricted to watermarked Android debug previews; signed/TestFlight release paths reject test keys.
+- [x] Verify 120 targeted regressions, signed-source delivery and actual installer execution; Dev54's real local connection returned 200 and all three authenticated release guards returned 400 without scheduling. Document setup and rebuild the versioned bundle.
+- [ ] Validate the native Test Store sheet on a fresh Android preview — requires API/runner deployment, a RevenueCat Test Store key/products and an Android device; no real test purchase or native sheet verified yet.
 ## Dev54 native purchases — Step 1 (2 Dec)
 - [x] Add real RevenueCat purchases, restore, customer identity and entitlement-update APIs to the existing bridge and shared runner; public per-platform configuration only.
 - [x] Verify configuration, purchase/error/restore/account flows and source delivery: 119 targeted tests passed, including actual installer store-key selection; versioned bundle rebuilt and integration documented.

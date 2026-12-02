@@ -48,7 +48,7 @@ describe("Dev54 actual mobile API handlers", () => {
       body: JSON.stringify({ appName: 'Store App', url: 'https://store.example', bundleId: 'dev.dev54.store', platform: 'android', features: ['purchases'], purchases }),
     }) });
     expect(response.status).toBe(202);
-    expect((await response.json()).nativeBridgeVersion).toBe('1.2.0');
+    expect((await response.json()).nativeBridgeVersion).toBe('1.3.0');
     const sourceUrl = mocks.start.mock.calls[0]?.[0]?.sourceUrl;
     if (typeof sourceUrl !== 'string') throw new Error('No source handed to runner');
     const link = new URL(sourceUrl), c = link.searchParams.get('c'), sig = link.searchParams.get('s');
@@ -58,6 +58,34 @@ describe("Dev54 actual mobile API handlers", () => {
     const native = buildWrapperSource(config).files.find(f => f.path === 'petal.native.json');
     if (!native) throw new Error('Native configuration missing');
     expect(JSON.parse(native.content).purchases).toEqual(purchases);
+  });
+  it('accepts an explicit Test Store preview and exposes its environment to Dev54', async () => {
+    const purchases = { mode: 'test_store', testApiKey: 'test_publicSDK1234' };
+    const response = await post({ request: new Request('https://api.custardai.dev/api/public/v1/mobile/builds', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ appName: 'Store Test', url: 'https://store.example', bundleId: 'dev.dev54.store', platform: 'android', features: ['purchases'], purchases }),
+    }) });
+    expect(response.status).toBe(202);
+    const body = await response.json();
+    expect(body.purchaseEnvironment).toBe('test_store'); expect(body.watermark).toBe(true);
+    expect(body.configurationWarnings).toContainEqual(expect.objectContaining({ code: 'test_store_purchases' }));
+    const sourceUrl = mocks.start.mock.calls[0]?.[0]?.sourceUrl;
+    if (typeof sourceUrl !== 'string') throw new Error('Missing source');
+    const link = new URL(sourceUrl), c = link.searchParams.get('c'), sig = link.searchParams.get('s');
+    if (!c || !sig) throw new Error('Missing signature');
+    const cfg = await verifyWrapperSourceLink({ c, sig, exp: Number(link.searchParams.get('e')), secret });
+    expect(cfg?.purchases).toEqual(purchases); expect(cfg?.delivery).toBe('preview');
+    expect(mocks.start.mock.calls[0]?.[0]?.workflowId).toBe('petal-default');
+  });
+  it('rejects Test Store release promotion before scheduling or charging any build', async () => {
+    for (const extra of [{ delivery: 'signed' }, { platform: 'ios', delivery: 'testflight' }, { watermark: false }]) {
+      const response = await post({ request: new Request('https://api.custardai.dev/api/public/v1/mobile/builds', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ appName: 'Store Test', url: 'https://store.example', bundleId: 'dev.dev54.store', platform: 'android', features: ['purchases'], purchases: { mode: 'test_store', testApiKey: 'test_publicSDK1234' }, ...extra }),
+      }) });
+      expect(response.status).toBe(400); expect((await response.json()).error).toBe('invalid_request');
+    }
+    expect(mocks.start).not.toHaveBeenCalled(); expect(mocks.charge).not.toHaveBeenCalled();
   });
   it("exposes the verified public certificate evidence through the owner's build handle", async () => {
     const buildId = await signBuildHandle("6b0e5157c3a67ff67b97c09f", "key:dev54-key", secret);
