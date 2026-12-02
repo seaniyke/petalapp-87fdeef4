@@ -1,4 +1,7 @@
 # Execution-engine replacement roadmap
+## Dev54 native launch handoff (2 Dec)
+- [x] Compile verified partner guide, optional website prompts, a browser-safe helper and a sendable cover letter; distinguish implemented features from deployment/device acceptance and correct automatic-auth/splash claims.
+- [x] Test the delivered helper (8 passing checks) and inspect the seven-file archive before sharing; no API or native runtime changes in this documentation task.
 ## Dev54 store provisioning — Step 3 (2 Dec)
 - [x] Add authenticated preview/apply/status subscription setup for Apple and Google; customer credentials remain in Dev54's vault, jobs store only approved settings and safe results, and per-app execution leases are fenced against stale retries.
 - [x] Verify 140 mobile/store regressions plus 31 delivery-kit tests, exact prices, safe retry/read-back, confirmation and partner/account isolation; real local Dev54 requests returned 400/404 and unauthenticated requests 401; real table permissions checked and integration guide written.

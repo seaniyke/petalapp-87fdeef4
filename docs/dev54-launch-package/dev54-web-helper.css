@@ -1,0 +1,5 @@
+/* Opt-in classes only. No global padding or keyboard-height subtraction. */
+.dev54-safe-top { padding-top: env(safe-area-inset-top, 0px); }
+.dev54-safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
+html[data-dev54-native] .dev54-safe-top { padding-top: var(--dev54-safe-top, env(safe-area-inset-top, 0px)); }
+html[data-dev54-native] .dev54-safe-bottom { padding-bottom: var(--dev54-safe-bottom, env(safe-area-inset-bottom, 0px)); }
