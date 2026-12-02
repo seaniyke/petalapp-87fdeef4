@@ -8,6 +8,12 @@ from urllib.parse import urlsplit
 url = urlsplit(cfg['server']['url'])
 config = {'origin': url.scheme + '://' + url.netloc.lower(), 'features': extra.get('features', []), 'backgroundColor': cfg.get('backgroundColor', '#FFFFFF'), 'statusBarTheme': extra.get('statusBarTheme', 'auto'), 'linkHosts': extra.get('linkHosts', []), 'linkSchemes': extra.get('linkSchemes', []), 'allowedHosts': cfg.get('server', {}).get('allowNavigation', []), 'appName': cfg.get('appName', ''), 'startURL': cfg['server']['url'], 'pushConfigured': 'push' in extra.get('features', []) and (os.environ['PETAL_PLATFORM'] == 'ios' or Path('google-services.json').exists())}
 platform = os.environ['PETAL_PLATFORM']
+if 'purchases' in config['features']:
+    purchase = extra.get('purchases', {})
+    key = purchase.get('iosApiKey' if platform == 'ios' else 'androidApiKey', '')
+    if not re.fullmatch(('appl_' if platform == 'ios' else 'goog_') + r'[A-Za-z0-9]{8,200}', key):
+        raise SystemExit('Purchases requires a public RevenueCat SDK key for this platform')
+    config['purchases'] = {'apiKey': key}
 if platform == 'android':
     activity = next(Path('android/app/src/main/java').rglob('MainActivity.java'))
     package = re.search(r'package\s+([\w.]+);', activity.read_text()).group(1)

@@ -1,4 +1,8 @@
 # Execution-engine replacement roadmap
+## Dev54 native purchases — Step 1 (2 Dec)
+- [x] Add real RevenueCat purchases, restore, customer identity and entitlement-update APIs to the existing bridge and shared runner; public per-platform configuration only.
+- [x] Verify configuration, purchase/error/restore/account flows and source delivery: 119 targeted tests passed, including actual installer store-key selection; versioned bundle rebuilt and integration documented.
+- [ ] Validate real Apple/Google sandbox purchases — requires publication/deployed runner, customer RevenueCat/store products and store test accounts/devices.
 ## Monex Safe Haven identity parity (1 Dec)
 - [x] Add partner-scoped OTP validation, four identity initiation types and NIN-compatible customer provisioning; preserve banking-first and legacy BVN input.
 - [x] Verify official provider contracts and 52 regression checks, including mocked NIN initiation/validation/account flows; document schemas and live-testing limits.

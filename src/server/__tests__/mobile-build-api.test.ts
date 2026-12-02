@@ -16,7 +16,7 @@ vi.mock("@/server/mobile-service.server", () => ({
 vi.mock("@/server/runtime-wallet.server", () => ({ chargeRuntime: mocks.charge }));
 import { Route as postRoute } from "../../routes/api/public/v1/mobile/builds";
 import { Route as getRoute } from "../../routes/api/public/v1/mobile/builds.$buildId";
-import { signBuildHandle } from "../mobile-wrapper.server";
+import { buildWrapperSource, signBuildHandle, verifyWrapperSourceLink } from "../mobile-wrapper.server";
 
 // Router types describe production context; this harness invokes the actual handlers.
 const post = (postRoute.options.server?.handlers as unknown as { POST: (ctx: { request: Request }) => Promise<Response> }).POST;
@@ -41,6 +41,24 @@ beforeEach(() => {
 });
 
 describe("Dev54 actual mobile API handlers", () => {
+  it("forwards purchase SDK configuration through the accepted build's signed source", async () => {
+    const purchases = { androidApiKey: 'goog_publicSDK1234' };
+    const response = await post({ request: new Request('https://api.custardai.dev/api/public/v1/mobile/builds', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ appName: 'Store App', url: 'https://store.example', bundleId: 'dev.dev54.store', platform: 'android', features: ['purchases'], purchases }),
+    }) });
+    expect(response.status).toBe(202);
+    expect((await response.json()).nativeBridgeVersion).toBe('1.2.0');
+    const sourceUrl = mocks.start.mock.calls[0]?.[0]?.sourceUrl;
+    if (typeof sourceUrl !== 'string') throw new Error('No source handed to runner');
+    const link = new URL(sourceUrl), c = link.searchParams.get('c'), sig = link.searchParams.get('s');
+    if (!c || !sig) throw new Error('Missing signature');
+    const config = await verifyWrapperSourceLink({ c, sig, exp: Number(link.searchParams.get('e')), secret });
+    if (!config) throw new Error('Source failed verification');
+    const native = buildWrapperSource(config).files.find(f => f.path === 'petal.native.json');
+    if (!native) throw new Error('Native configuration missing');
+    expect(JSON.parse(native.content).purchases).toEqual(purchases);
+  });
   it("exposes the verified public certificate evidence through the owner's build handle", async () => {
     const buildId = await signBuildHandle("6b0e5157c3a67ff67b97c09f", "key:dev54-key", secret);
     const signing = { android: { certificateSha256Fingerprint: Array(32).fill("AB").join(":"), certificateKind: "upload", bundleId: "dev.dev54.creatoros" } };

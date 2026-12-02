@@ -119,18 +119,19 @@ describe('native runner generation', () => {
   });
   it('installs Android plugin source, channel assets and per-app configuration', () => {
     const dir = directory();
-    const cfg = WrapperBuildSchema.parse({ ...base, statusBarTheme: 'light', backgroundColor: '#006B68' });
+    const cfg = WrapperBuildSchema.parse({ ...base, statusBarTheme: 'light', backgroundColor: '#006B68', features: ['purchases'], purchases: { androidApiKey: 'goog_publicSDK1234', iosApiKey: 'appl_publicSDK1234' } });
     for (const file of buildWrapperSource(cfg).files) put(dir, file.path, file.content);
     put(dir, 'android/app/src/main/java/dev/dev54/test/MainActivity.java', 'package dev.dev54.test; public class MainActivity { public void onCreate() { super.onCreate(savedInstanceState); } }');
     put(dir, 'android/app/build.gradle', 'dependencies {}'); put(dir, 'android/app/src/main/res/values/styles.xml', '<resources/>');
     const run = spawnSync('python3', ['native/dev54-install.py'], { cwd: dir, env: { ...process.env, PETAL_PLATFORM: 'android' }, encoding: 'utf8' }); expect(run.status, run.stderr).toBe(0);
     const config = JSON.parse(readFileSync(join(dir, 'android/app/src/main/assets/dev54-config.json'), 'utf8'));
     expect(config.origin).toBe(base.url); expect(config.statusBarTheme).toBe('light'); expect(config.backgroundColor).toBe('#006B68');
+    expect(config.purchases).toEqual({ apiKey: 'goog_publicSDK1234' });
     expect(readFileSync(join(dir, 'android/app/src/main/assets/dev54-bridge.js'), 'utf8')).toBe(source);
   });
   it('registers the iPhone controller without duplicating the existing Capacitor module attribute', () => {
     const dir = directory();
-    for (const file of buildWrapperSource(WrapperBuildSchema.parse({ ...base, backgroundColor: '#006B68' })).files) put(dir, file.path, file.content);
+    for (const file of buildWrapperSource(WrapperBuildSchema.parse({ ...base, backgroundColor: '#006B68', features: ['purchases'], purchases: { androidApiKey: 'goog_publicSDK1234', iosApiKey: 'appl_publicSDK1234' } })).files) put(dir, file.path, file.content);
     put(dir, 'ios/App/App/Base.lproj/Main.storyboard', '<document><scenes><scene><viewController customClass="CAPBridgeViewController" customModule="Capacitor" id="root"><view id="main"/></viewController></scene></scenes></document>');
     put(dir, 'ios/App/App/Info.plist', '<plist version="1.0"><dict/></plist>');
     put(dir, 'tools/ruby', '#!/bin/sh\nexit 0\n'); spawnSync('chmod', ['+x', join(dir, 'tools/ruby')]);
@@ -138,6 +139,7 @@ describe('native runner generation', () => {
     const parsed = spawnSync('python3', ['-c', "import json,xml.etree.ElementTree as E;root=E.parse('ios/App/App/Base.lproj/Main.storyboard');print(json.dumps(next(root.iter('viewController')).attrib))"], { cwd: dir, encoding: 'utf8' });
     expect(JSON.parse(parsed.stdout)).toEqual({ customClass: 'Dev54ViewController', customModule: 'App', customModuleProvider: 'target', id: 'root' });
     const cfg = JSON.parse(readFileSync(join(dir, 'ios/App/App/dev54-config.json'), 'utf8')); expect(cfg.origin).toBe(base.url);
+    expect(cfg.purchases).toEqual({ apiKey: 'appl_publicSDK1234' });
   });
   it('parses keytool output into public AAB upload-certificate evidence', () => {
     // Runner tool execution is isolated; this test verifies parser/role with deterministic tool output.

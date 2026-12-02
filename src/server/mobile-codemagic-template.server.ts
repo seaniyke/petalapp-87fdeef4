@@ -240,6 +240,7 @@ workflows:
       - name: Add Capacitor shell
         script: |
           npm install @capacitor/core@^8 @capacitor/cli@^8 @capacitor/ios@^8 @capacitor/android@^8 @capacitor/app@^8 @capacitor/haptics@^8 @capacitor/share@^8 @capacitor/browser@^8 @capacitor/preferences@^8 @aparajita/capacitor-biometric-auth@^10 --save
+          if grep -q '"purchases"' petal.native.json 2>/dev/null; then npm install @revenuecat/purchases-capacitor@15.0.0 --save; fi
           if grep -q '"push"' petal.native.json 2>/dev/null && { [ "$PETAL_PLATFORM" = "ios" ] || [ -f google-services.json ]; }; then npm install @capacitor/push-notifications@^8 --save; fi
           if grep -q '"apple-signin"' petal.native.json 2>/dev/null; then npm install @capacitor-community/apple-sign-in@^7 --save; fi
           # Google sign-in add-on (GoogleAuth) predates Capacitor 8: allow its old peer range, swap its retired jcenter repo, and use CocoaPods on iPhone (it has no Swift package).
@@ -431,6 +432,7 @@ ${ANDROID_SIGNING_STEP}    artifacts:
       - name: Add Capacitor shell
         script: |
           npm install @capacitor/core@^8 @capacitor/cli@^8 @capacitor/ios@^8 @capacitor/android@^8 @capacitor/app@^8 @capacitor/haptics@^8 @capacitor/share@^8 @capacitor/browser@^8 @capacitor/preferences@^8 @aparajita/capacitor-biometric-auth@^10 --save
+          if grep -q '"purchases"' petal.native.json 2>/dev/null; then npm install @revenuecat/purchases-capacitor@15.0.0 --save; fi
           if grep -q '"push"' petal.native.json 2>/dev/null && { [ "$PETAL_PLATFORM" = "ios" ] || [ -f google-services.json ]; }; then npm install @capacitor/push-notifications@^8 --save; fi
           if grep -q '"apple-signin"' petal.native.json 2>/dev/null; then npm install @capacitor-community/apple-sign-in@^7 --save; fi
           # Google sign-in add-on (GoogleAuth) predates Capacitor 8: allow its old peer range, swap its retired jcenter repo, and use CocoaPods on iPhone (it has no Swift package).
@@ -641,6 +643,7 @@ ${ANDROID_SIGNING_STEP}    artifacts:
       - name: Add Capacitor shell
         script: |
           npm install @capacitor/core@^8 @capacitor/cli@^8 @capacitor/ios@^8 @capacitor/android@^8 @capacitor/app@^8 @capacitor/haptics@^8 @capacitor/share@^8 @capacitor/browser@^8 @capacitor/preferences@^8 @aparajita/capacitor-biometric-auth@^10 --save
+          if grep -q '"purchases"' petal.native.json 2>/dev/null; then npm install @revenuecat/purchases-capacitor@15.0.0 --save; fi
           if grep -q '"push"' petal.native.json 2>/dev/null && { [ "$PETAL_PLATFORM" = "ios" ] || [ -f google-services.json ]; }; then npm install @capacitor/push-notifications@^8 --save; fi
           if grep -q '"apple-signin"' petal.native.json 2>/dev/null; then npm install @capacitor-community/apple-sign-in@^7 --save; fi
           # Google sign-in add-on (GoogleAuth) predates Capacitor 8: allow its old peer range, swap its retired jcenter repo, and use CocoaPods on iPhone (it has no Swift package).

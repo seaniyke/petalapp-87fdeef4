@@ -14,7 +14,13 @@ const enc = new TextEncoder();
 export const WRAPPER_SOURCE_TTL_SECONDS = 2 * 60 * 60;
 
 /** Native features a caller may switch on; the runner maps each to its permissions. */
-export const WRAPPER_FEATURES = ["biometrics", "haptics", "camera", "microphone", "push", "sharing"] as const;
+export const WRAPPER_FEATURES = ["biometrics", "haptics", "camera", "microphone", "push", "sharing", "purchases"] as const;
+
+// Only RevenueCat's public per-store SDK keys travel in signed source, never secret REST keys.
+const PurchasesConfig = z.object({
+  androidApiKey: z.string().regex(/^goog_[A-Za-z0-9]{8,200}$/).optional(),
+  iosApiKey: z.string().regex(/^appl_[A-Za-z0-9]{8,200}$/).optional(),
+}).strict();
 
 // Firebase Android configuration is public application metadata, never a service-account key.
 const FirebaseAndroidConfig = z.object({
@@ -79,6 +85,7 @@ export const WrapperBuildSchema = z
     /** Website hosts whose https links open in the app (Android App Links). */
     associatedDomains: z.array(z.string().toLowerCase().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/)).max(10).default([]),
     push: z.object({ android: z.object({ googleServicesJson: GoogleServicesJson }) }).optional(),
+    purchases: PurchasesConfig.optional(),
     signing: z
       .object({
         android: z.object({
@@ -92,6 +99,12 @@ export const WrapperBuildSchema = z
       .optional(),
   })
   .superRefine((v, ctx) => {
+    if (v.features.includes('purchases') && !(v.platform === 'android' ? v.purchases?.androidApiKey : v.purchases?.iosApiKey)) {
+      ctx.addIssue({ code: 'custom', path: ['purchases'], message: 'Purchases requires the RevenueCat public SDK key for the selected platform' });
+    }
+    if (v.purchases && !v.features.includes('purchases')) {
+      ctx.addIssue({ code: 'custom', path: ['features'], message: 'Add purchases to features when supplying purchase configuration' });
+    }
     if (v.push?.android && typeof v.push.android.googleServicesJson === 'string') {
       const config = FirebaseAndroidConfig.parse(JSON.parse(v.push.android.googleServicesJson));
       if (!config.client.some(c => c.client_info.android_client_info.package_name === v.bundleId)) ctx.addIssue({ code: 'custom', path: ['push', 'android'], message: 'Android push configuration must contain this app’s bundleId' });
@@ -121,7 +134,7 @@ export type WrapperSourceConfig = Pick<
   WrapperBuildInput,
   "appName" | "url" | "bundleId" | "backgroundColor" | "features" | "allowedHosts"
 > &
-  Partial<Pick<WrapperBuildInput, "watermark" | "urlScheme" | "associatedDomains" | "statusBarTheme" | "push">>;
+  Partial<Pick<WrapperBuildInput, "watermark" | "urlScheme" | "associatedDomains" | "statusBarTheme" | "push" | "purchases">>;
 
 export function workflowFor(input: Pick<WrapperBuildInput, "platform" | "delivery">): string {
   if (input.platform === "ios") return "petal-ios-testflight";
@@ -171,6 +184,7 @@ export function buildWrapperSource(cfg: WrapperSourceConfig): { files: Array<{ p
           linkSchemes: cfg.urlScheme ? [cfg.urlScheme] : [],
           statusBarTheme: cfg.statusBarTheme ?? "auto",
           pushConfigured: !!cfg.push?.android,
+          ...(cfg.purchases ? { purchases: cfg.purchases } : {}),
         }),
       },
       ...(cfg.push?.android ? [{ path: "google-services.json", content: cfg.push.android.googleServicesJson }] : []),

@@ -59,6 +59,53 @@
     if (url.protocol !== 'https:' || url.username || url.password) throw new TypeError('An HTTPS URL without credentials is required');
     return url.href;
   }
+  var purchaseReady = null, purchaseListener = null, purchaseBusy = false;
+  function purchaseError(error) {
+    var detail = error || {};
+    // Capacitor native RevenueCat errors may encode details as JSON in message.
+    try { var parsed = JSON.parse(detail.message); if (parsed && typeof parsed === 'object') detail = parsed; } catch (_) {}
+    var canceled = detail.userCancelled === true || String(detail.code) === '1';
+    return Object.assign(new Error(canceled ? 'Purchase canceled' : 'Store operation failed'), {
+      code: canceled ? 'purchase_canceled' : 'purchase_failed',
+      providerCode: detail.code == null ? null : String(detail.code), userCancelled: canceled
+    });
+  }
+  function purchaseSDK(method, options) {
+    return nativePlugin('Purchases', method, options).catch(function (error) {
+      if (error && (error.code === 'sdk_unavailable' || error.code === 'UNIMPLEMENTED')) throw Object.assign(new Error('Purchases SDK unavailable'), { code: 'sdk_unavailable' });
+      throw purchaseError(error);
+    });
+  }
+  function readyPurchases() {
+    if (!trusted()) return Promise.reject(Object.assign(new Error('Untrusted document'), { code: 'untrusted_document' }));
+    if (config.features.indexOf('purchases') < 0) return Promise.reject(Object.assign(new Error('Purchases is not enabled'), { code: 'feature_disabled' }));
+    if (!config.purchases || !config.purchases.apiKey) return Promise.reject(Object.assign(new Error('Purchases configuration missing'), { code: 'purchases_not_configured' }));
+    if (!purchaseReady) {
+      purchaseReady = purchaseSDK('isConfigured').then(function (r) {
+        // The native singleton survives full-page navigation. Never reconfigure an identified customer.
+        return r.isConfigured ? undefined : purchaseSDK('configure', { apiKey: config.purchases.apiKey });
+      }).then(function () {
+        var cap = window.Capacitor;
+        if (cap && cap.nativeCallback && !purchaseListener) {
+          purchaseListener = cap.nativeCallback('Purchases', 'addCustomerInfoUpdateListener', {}, function (info) {
+            if (trusted()) window.dispatchEvent(new CustomEvent('dev54:customerInfoUpdated', { detail: info }));
+          });
+        }
+      }).catch(function (error) { purchaseReady = null; throw error; });
+    }
+    return purchaseReady;
+  }
+  function purchasesRead(method) {
+    return readyPurchases().then(function () { if (!trusted()) throw new Error('Untrusted document'); return purchaseSDK(method); });
+  }
+  function purchasesMutation(operation) {
+    return readyPurchases().then(async function () {
+      if (!trusted()) throw new Error('Untrusted document');
+      if (purchaseBusy) throw Object.assign(new Error('A purchase or account operation is already in progress'), { code: 'purchase_busy' });
+      purchaseBusy = true;
+      try { return await operation(); } finally { purchaseBusy = false; }
+    });
+  }
   var pushInstalled = false, pushRegistering = false, pushToken = null, tokenWaiters = [], activeAuthScheme = null;
   function installPush() {
     if (config.features.indexOf('push') < 0) return Promise.reject(Object.assign(new Error('Push is not enabled'), { code: 'feature_disabled' }));
@@ -106,7 +153,27 @@
   }
   window.__dev54Event = function (name, detail) { if (trusted()) window.dispatchEvent(new CustomEvent('dev54:' + name, { detail: detail })); };
   window.dev54 = {
-    platform: config.platform, version: '1.1.0',
+    platform: config.platform, version: '1.2.0',
+    purchases: {
+      getOfferings: function () { return purchasesRead('getOfferings'); },
+      getCustomerInfo: function () { return purchasesRead('getCustomerInfo').then(function (r) { return r.customerInfo; }); },
+      purchasePackage: function (identifier, offeringIdentifier) {
+        if (typeof identifier !== 'string' || !identifier || (offeringIdentifier != null && typeof offeringIdentifier !== 'string')) return Promise.reject(new TypeError('A package identifier is required'));
+        return purchasesMutation(async function () {
+          var offerings = await purchaseSDK('getOfferings');
+          var offering = offeringIdentifier ? (offerings.all || {})[offeringIdentifier] : offerings.current;
+          var selected = offering && (offering.availablePackages || []).find(function (p) { return p.identifier === identifier; });
+          if (!selected) throw Object.assign(new Error('Package is not available in this offering'), { code: 'package_unavailable' });
+          return purchaseSDK('purchasePackage', { aPackage: selected });
+        });
+      },
+      restorePurchases: function () { return purchasesMutation(function () { return purchaseSDK('restorePurchases'); }).then(function (r) { return r.customerInfo; }); },
+      logIn: function (appUserID) {
+        if (typeof appUserID !== 'string' || !appUserID.trim() || appUserID.length > 256) return Promise.reject(new TypeError('A stable customer identifier is required'));
+        return purchasesMutation(function () { return purchaseSDK('logIn', { appUserID: appUserID }); });
+      },
+      logOut: function () { return purchasesMutation(function () { return purchaseSDK('logOut'); }).then(function (r) { return r.customerInfo; }); }
+    },
     haptics: {
       impact: function (options) { return call('impact', { style: valid(options.style, ['light', 'medium', 'heavy', 'soft', 'rigid'], 'impact style') }, 'haptics'); },
       notification: function (options) { return call('notification', { type: valid(options.type, ['success', 'warning', 'error'], 'notification type') }, 'haptics'); },
@@ -239,5 +306,8 @@
     else if (++pushAttempts < 100) setTimeout(listenPush, 50);
   }
   listenPush();
-  window.addEventListener('pagehide', function () { pending.forEach(function (r) { clearTimeout(r.timer); r.reject(new Error('Document closed')); }); pending.clear(); tokenWaiters.splice(0).forEach(function (w) { clearTimeout(w.timer); w.reject(new Error('Document closed')); }); });
+  window.addEventListener('pagehide', function () {
+    if (purchaseListener && trusted()) { purchaseSDK('removeCustomerInfoUpdateListener', { listenerToRemove: purchaseListener }).catch(function () {}); purchaseListener = null; }
+    pending.forEach(function (r) { clearTimeout(r.timer); r.reject(new Error('Document closed')); }); pending.clear(); tokenWaiters.splice(0).forEach(function (w) { clearTimeout(w.timer); w.reject(new Error('Document closed')); });
+  });
 })();
