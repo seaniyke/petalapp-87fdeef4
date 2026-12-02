@@ -122,9 +122,11 @@ import { Route as ApiPublicSharedOauthGoogleStartRouteImport } from './routes/ap
 import { Route as ApiPublicV1DomainsSearchRouteImport } from './routes/api/public/v1/domains.search'
 import { Route as ApiPublicV1KeysIdRouteImport } from './routes/api/public/v1/keys.$id'
 import { Route as ApiPublicV1MobileBuildsRouteImport } from './routes/api/public/v1/mobile/builds'
+import { Route as ApiPublicV1MobileSubscriptionsRouteImport } from './routes/api/public/v1/mobile/subscriptions'
 import { Route as ApiPublicV1TurnsIdRouteImport } from './routes/api/public/v1/turns/$id'
 import { Route as ApiPublicV1MobileBuildsBuildIdRouteImport } from './routes/api/public/v1/mobile/builds.$buildId'
 import { Route as ApiPublicV1MobileBuildsConnectionCheckRouteImport } from './routes/api/public/v1/mobile/builds.connection-check'
+import { Route as ApiPublicV1MobileSubscriptionsJobIdRouteImport } from './routes/api/public/v1/mobile/subscriptions.$jobId'
 import { Route as ApiPublicV1ProjectsIdBackendRouteImport } from './routes/api/public/v1/projects/$id.backend'
 import { Route as ApiPublicV1ProjectsIdBillingRouteImport } from './routes/api/public/v1/projects/$id.billing'
 import { Route as ApiPublicV1ProjectsIdBrandingRouteImport } from './routes/api/public/v1/projects/$id.branding'
@@ -743,6 +745,12 @@ const ApiPublicV1MobileBuildsRoute = ApiPublicV1MobileBuildsRouteImport.update({
   path: '/api/public/v1/mobile/builds',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicV1MobileSubscriptionsRoute =
+  ApiPublicV1MobileSubscriptionsRouteImport.update({
+    id: '/api/public/v1/mobile/subscriptions',
+    path: '/api/public/v1/mobile/subscriptions',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicV1TurnsIdRoute = ApiPublicV1TurnsIdRouteImport.update({
   id: '/api/public/v1/turns/$id',
   path: '/api/public/v1/turns/$id',
@@ -759,6 +767,12 @@ const ApiPublicV1MobileBuildsConnectionCheckRoute =
     id: '/connection-check',
     path: '/connection-check',
     getParentRoute: () => ApiPublicV1MobileBuildsRoute,
+  } as any)
+const ApiPublicV1MobileSubscriptionsJobIdRoute =
+  ApiPublicV1MobileSubscriptionsJobIdRouteImport.update({
+    id: '/$jobId',
+    path: '/$jobId',
+    getParentRoute: () => ApiPublicV1MobileSubscriptionsRoute,
   } as any)
 const ApiPublicV1ProjectsIdBackendRoute =
   ApiPublicV1ProjectsIdBackendRouteImport.update({
@@ -989,9 +1003,11 @@ export interface FileRoutesByFullPath {
   '/api/public/v1/domains/search': typeof ApiPublicV1DomainsSearchRoute
   '/api/public/v1/keys/$id': typeof ApiPublicV1KeysIdRoute
   '/api/public/v1/mobile/builds': typeof ApiPublicV1MobileBuildsRouteWithChildren
+  '/api/public/v1/mobile/subscriptions': typeof ApiPublicV1MobileSubscriptionsRouteWithChildren
   '/api/public/v1/turns/$id': typeof ApiPublicV1TurnsIdRouteWithChildren
   '/api/public/v1/mobile/builds/$buildId': typeof ApiPublicV1MobileBuildsBuildIdRoute
   '/api/public/v1/mobile/builds/connection-check': typeof ApiPublicV1MobileBuildsConnectionCheckRoute
+  '/api/public/v1/mobile/subscriptions/$jobId': typeof ApiPublicV1MobileSubscriptionsJobIdRoute
   '/api/public/v1/projects/$id/backend': typeof ApiPublicV1ProjectsIdBackendRoute
   '/api/public/v1/projects/$id/billing': typeof ApiPublicV1ProjectsIdBillingRoute
   '/api/public/v1/projects/$id/branding': typeof ApiPublicV1ProjectsIdBrandingRoute
@@ -1126,9 +1142,11 @@ export interface FileRoutesByTo {
   '/api/public/v1/domains/search': typeof ApiPublicV1DomainsSearchRoute
   '/api/public/v1/keys/$id': typeof ApiPublicV1KeysIdRoute
   '/api/public/v1/mobile/builds': typeof ApiPublicV1MobileBuildsRouteWithChildren
+  '/api/public/v1/mobile/subscriptions': typeof ApiPublicV1MobileSubscriptionsRouteWithChildren
   '/api/public/v1/turns/$id': typeof ApiPublicV1TurnsIdRouteWithChildren
   '/api/public/v1/mobile/builds/$buildId': typeof ApiPublicV1MobileBuildsBuildIdRoute
   '/api/public/v1/mobile/builds/connection-check': typeof ApiPublicV1MobileBuildsConnectionCheckRoute
+  '/api/public/v1/mobile/subscriptions/$jobId': typeof ApiPublicV1MobileSubscriptionsJobIdRoute
   '/api/public/v1/projects/$id/backend': typeof ApiPublicV1ProjectsIdBackendRoute
   '/api/public/v1/projects/$id/billing': typeof ApiPublicV1ProjectsIdBillingRoute
   '/api/public/v1/projects/$id/branding': typeof ApiPublicV1ProjectsIdBrandingRoute
@@ -1264,9 +1282,11 @@ export interface FileRoutesById {
   '/api/public/v1/domains/search': typeof ApiPublicV1DomainsSearchRoute
   '/api/public/v1/keys/$id': typeof ApiPublicV1KeysIdRoute
   '/api/public/v1/mobile/builds': typeof ApiPublicV1MobileBuildsRouteWithChildren
+  '/api/public/v1/mobile/subscriptions': typeof ApiPublicV1MobileSubscriptionsRouteWithChildren
   '/api/public/v1/turns/$id': typeof ApiPublicV1TurnsIdRouteWithChildren
   '/api/public/v1/mobile/builds/$buildId': typeof ApiPublicV1MobileBuildsBuildIdRoute
   '/api/public/v1/mobile/builds/connection-check': typeof ApiPublicV1MobileBuildsConnectionCheckRoute
+  '/api/public/v1/mobile/subscriptions/$jobId': typeof ApiPublicV1MobileSubscriptionsJobIdRoute
   '/api/public/v1/projects/$id/backend': typeof ApiPublicV1ProjectsIdBackendRoute
   '/api/public/v1/projects/$id/billing': typeof ApiPublicV1ProjectsIdBillingRoute
   '/api/public/v1/projects/$id/branding': typeof ApiPublicV1ProjectsIdBrandingRoute
@@ -1403,9 +1423,11 @@ export interface FileRouteTypes {
     | '/api/public/v1/domains/search'
     | '/api/public/v1/keys/$id'
     | '/api/public/v1/mobile/builds'
+    | '/api/public/v1/mobile/subscriptions'
     | '/api/public/v1/turns/$id'
     | '/api/public/v1/mobile/builds/$buildId'
     | '/api/public/v1/mobile/builds/connection-check'
+    | '/api/public/v1/mobile/subscriptions/$jobId'
     | '/api/public/v1/projects/$id/backend'
     | '/api/public/v1/projects/$id/billing'
     | '/api/public/v1/projects/$id/branding'
@@ -1540,9 +1562,11 @@ export interface FileRouteTypes {
     | '/api/public/v1/domains/search'
     | '/api/public/v1/keys/$id'
     | '/api/public/v1/mobile/builds'
+    | '/api/public/v1/mobile/subscriptions'
     | '/api/public/v1/turns/$id'
     | '/api/public/v1/mobile/builds/$buildId'
     | '/api/public/v1/mobile/builds/connection-check'
+    | '/api/public/v1/mobile/subscriptions/$jobId'
     | '/api/public/v1/projects/$id/backend'
     | '/api/public/v1/projects/$id/billing'
     | '/api/public/v1/projects/$id/branding'
@@ -1677,9 +1701,11 @@ export interface FileRouteTypes {
     | '/api/public/v1/domains/search'
     | '/api/public/v1/keys/$id'
     | '/api/public/v1/mobile/builds'
+    | '/api/public/v1/mobile/subscriptions'
     | '/api/public/v1/turns/$id'
     | '/api/public/v1/mobile/builds/$buildId'
     | '/api/public/v1/mobile/builds/connection-check'
+    | '/api/public/v1/mobile/subscriptions/$jobId'
     | '/api/public/v1/projects/$id/backend'
     | '/api/public/v1/projects/$id/billing'
     | '/api/public/v1/projects/$id/branding'
@@ -1812,6 +1838,7 @@ export interface RootRouteChildren {
   ApiPublicSharedOauthGoogleStartRoute: typeof ApiPublicSharedOauthGoogleStartRoute
   ApiPublicV1DomainsSearchRoute: typeof ApiPublicV1DomainsSearchRoute
   ApiPublicV1MobileBuildsRoute: typeof ApiPublicV1MobileBuildsRouteWithChildren
+  ApiPublicV1MobileSubscriptionsRoute: typeof ApiPublicV1MobileSubscriptionsRouteWithChildren
   ApiPublicV1TurnsIdRoute: typeof ApiPublicV1TurnsIdRouteWithChildren
 }
 
@@ -2608,6 +2635,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicV1MobileBuildsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/v1/mobile/subscriptions': {
+      id: '/api/public/v1/mobile/subscriptions'
+      path: '/api/public/v1/mobile/subscriptions'
+      fullPath: '/api/public/v1/mobile/subscriptions'
+      preLoaderRoute: typeof ApiPublicV1MobileSubscriptionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/v1/turns/$id': {
       id: '/api/public/v1/turns/$id'
       path: '/api/public/v1/turns/$id'
@@ -2628,6 +2662,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/public/v1/mobile/builds/connection-check'
       preLoaderRoute: typeof ApiPublicV1MobileBuildsConnectionCheckRouteImport
       parentRoute: typeof ApiPublicV1MobileBuildsRoute
+    }
+    '/api/public/v1/mobile/subscriptions/$jobId': {
+      id: '/api/public/v1/mobile/subscriptions/$jobId'
+      path: '/$jobId'
+      fullPath: '/api/public/v1/mobile/subscriptions/$jobId'
+      preLoaderRoute: typeof ApiPublicV1MobileSubscriptionsJobIdRouteImport
+      parentRoute: typeof ApiPublicV1MobileSubscriptionsRoute
     }
     '/api/public/v1/projects/$id/backend': {
       id: '/api/public/v1/projects/$id/backend'
@@ -2879,6 +2920,21 @@ const ApiPublicV1MobileBuildsRouteWithChildren =
     ApiPublicV1MobileBuildsRouteChildren,
   )
 
+interface ApiPublicV1MobileSubscriptionsRouteChildren {
+  ApiPublicV1MobileSubscriptionsJobIdRoute: typeof ApiPublicV1MobileSubscriptionsJobIdRoute
+}
+
+const ApiPublicV1MobileSubscriptionsRouteChildren: ApiPublicV1MobileSubscriptionsRouteChildren =
+  {
+    ApiPublicV1MobileSubscriptionsJobIdRoute:
+      ApiPublicV1MobileSubscriptionsJobIdRoute,
+  }
+
+const ApiPublicV1MobileSubscriptionsRouteWithChildren =
+  ApiPublicV1MobileSubscriptionsRoute._addFileChildren(
+    ApiPublicV1MobileSubscriptionsRouteChildren,
+  )
+
 interface ApiPublicV1TurnsIdRouteChildren {
   ApiPublicV1TurnsIdCancelRoute: typeof ApiPublicV1TurnsIdCancelRoute
   ApiPublicV1TurnsIdEventsRoute: typeof ApiPublicV1TurnsIdEventsRoute
@@ -3005,6 +3061,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicSharedOauthGoogleStartRoute: ApiPublicSharedOauthGoogleStartRoute,
   ApiPublicV1DomainsSearchRoute: ApiPublicV1DomainsSearchRoute,
   ApiPublicV1MobileBuildsRoute: ApiPublicV1MobileBuildsRouteWithChildren,
+  ApiPublicV1MobileSubscriptionsRoute:
+    ApiPublicV1MobileSubscriptionsRouteWithChildren,
   ApiPublicV1TurnsIdRoute: ApiPublicV1TurnsIdRouteWithChildren,
 }
 export const routeTree = rootRouteImport

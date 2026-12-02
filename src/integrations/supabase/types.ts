@@ -2592,6 +2592,55 @@ export type Database = {
         }
         Relationships: []
       }
+      mobile_subscription_jobs: {
+        Row: {
+          account_binding: string
+          caller_tag: string
+          created_at: string
+          expires_at: string
+          id: string
+          lease_until: string | null
+          manifest: NonNullable<Json>
+          preview: NonNullable<Json>
+          results: NonNullable<Json>
+          run_token: string | null
+          status: string
+          target_key: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_binding: string
+          caller_tag: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          lease_until?: string | null
+          manifest: NonNullable<Json>
+          preview: NonNullable<Json>
+          results?: NonNullable<Json>
+          run_token?: string | null
+          status?: string
+          target_key: string
+          updated_at?: string
+        }
+        Update: {
+          account_binding?: string
+          caller_tag?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          lease_until?: string | null
+          manifest?: NonNullable<Json>
+          preview?: NonNullable<Json>
+          results?: NonNullable<Json>
+          run_token?: string | null
+          status?: string
+          target_key?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       page_views: {
         Row: {
           country: string | null
@@ -6574,6 +6623,14 @@ export type Database = {
           claimed: boolean
           turn_id: string
         }[]
+      }
+      claim_mobile_subscription_job: {
+        Args: { p_caller: string; p_id: string }
+        Returns: boolean
+      }
+      claim_mobile_subscription_run: {
+        Args: { p_caller: string; p_id: string }
+        Returns: string
       }
       claim_turn_heartbeat: {
         Args: { _lease: string; _turn_id: string }

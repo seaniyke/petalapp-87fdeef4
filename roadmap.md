@@ -1,4 +1,8 @@
 # Execution-engine replacement roadmap
+## Dev54 store provisioning — Step 3 (2 Dec)
+- [x] Add authenticated preview/apply/status subscription setup for Apple and Google; customer credentials remain in Dev54's vault, jobs store only approved settings and safe results, and per-app execution leases are fenced against stale retries.
+- [x] Verify 140 mobile/store regressions plus 31 delivery-kit tests, exact prices, safe retry/read-back, confirmation and partner/account isolation; real local Dev54 requests returned 400/404 and unauthenticated requests 401; real table permissions checked and integration guide written.
+- [ ] Complete live Apple/Google provisioning acceptance — requires customer store credentials, existing app records, explicit customer approval and API publication; no live store subscriptions/prices created yet. RevenueCat catalog mapping remains separate from this store-provisioning step.
 ## Dev54 purchase testing — Step 2 (2 Dec)
 - [x] Add explicit RevenueCat Test Store purchases through the existing SDK, restricted to watermarked Android debug previews; signed/TestFlight release paths reject test keys.
 - [x] Verify 120 targeted regressions, signed-source delivery and actual installer execution; Dev54's real local connection returned 200 and all three authenticated release guards returned 400 without scheduling. Document setup and rebuild the versioned bundle.

@@ -19,6 +19,7 @@ export async function googleToken(credentials, scope, fetcher = fetch, now = Mat
   const assertion = await signedJwt(credentials.private_key,{typ:'JWT'},
     {iss:credentials.client_email,scope,aud:'https://oauth2.googleapis.com/token',iat:now,exp:now+3600},'RS256');
   const response = await fetcher('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
+    redirect:'manual',signal:AbortSignal.timeout(8000),
     body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion})});
   if (!response.ok) throw new Error(`Google authorization failed (${response.status})`);
   const body = await response.json();
