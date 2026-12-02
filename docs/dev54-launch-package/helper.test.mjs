@@ -60,3 +60,21 @@ test('late runtime installation is detected and adapter does not replace the bri
   vm.runInNewContext(source, { window });
   assert.equal(window.Dev54Web, helper);
 });
+
+test('skipLanding redirects only inside the app on landing paths', async () => {
+  const { default: vm } = await import('node:vm');
+  const { readFileSync } = await import('node:fs');
+  const code = readFileSync(new URL('./dev54-web-helper.js', import.meta.url), 'utf8');
+  function run(native, pathname, opts) {
+    let replaced = null;
+    const window = { location: { pathname, replace: (t) => { replaced = t; } } };
+    if (native) window.dev54 = {};
+    vm.runInNewContext(code, { window });
+    return { done: window.Dev54Web.skipLanding(opts), replaced };
+  }
+  assert.deepEqual(run(true, '/', { isSignedIn: true }), { done: true, replaced: '/dashboard' });
+  assert.deepEqual(run(true, '/', { isSignedIn: false }), { done: true, replaced: '/login' });
+  assert.deepEqual(run(false, '/', { isSignedIn: true }), { done: false, replaced: null });
+  assert.deepEqual(run(true, '/settings', { isSignedIn: true }), { done: false, replaced: null });
+  assert.deepEqual(run(true, '/', { isSignedIn: false, signInPath: '//evil.com' }), { done: false, replaced: null });
+});

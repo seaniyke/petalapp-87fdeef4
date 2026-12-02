@@ -32,6 +32,10 @@
   function applyInsets(value) {
     insets = value;
     if (!document.documentElement) return;
+    // Native marker so websites can hide marketing chrome with CSS alone.
+    var rootEl = document.documentElement;
+    if (rootEl.setAttribute) rootEl.setAttribute('data-dev54-native', '');
+    if (rootEl.classList) rootEl.classList.add('dev54-native');
     ['top', 'bottom', 'left', 'right'].forEach(function (edge) {
       document.documentElement.style.setProperty('--dev54-safe-' + edge, Math.max(0, Number(value[edge]) || 0) + 'px');
     });

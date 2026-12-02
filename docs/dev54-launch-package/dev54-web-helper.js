@@ -12,6 +12,17 @@
   }
   root.Dev54Web = Object.freeze({
     isNative: function () { return !!runtime(); },
+    /* Inside the app only: leave public marketing paths for the app entry. Website decides sign-in. */
+    skipLanding: function (options) {
+      var o = options || {};
+      if (!runtime() || !root.location) return false;
+      var landing = o.landingPaths || ['/'];
+      if (landing.indexOf(root.location.pathname) < 0) return false;
+      var target = o.isSignedIn ? (o.appPath || '/dashboard') : (o.signInPath || '/login');
+      if (target === root.location.pathname || target.charAt(0) !== '/' || target.charAt(1) === '/') return false;
+      root.location.replace(target);
+      return true;
+    },
     refresh: refresh,
     impact: async function (style) {
       var native = runtime();
