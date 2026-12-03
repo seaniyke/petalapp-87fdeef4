@@ -12,7 +12,7 @@ import { CustomerInput, customerIdentity, identityResult, providerIdentityType, 
 import { json as apiJson, verifyServiceKey } from "@/server/service-api.server";
 import {
   OPERATIONS, computeFee, decimalsFor, fromUnits, ruleFor, splitFee, tierSplit, toUnits,
-  type FeeSchedule, type Operation, applyConversionMarkup, markupRate,
+  type FeeSchedule, type Operation, applyConversionMarkup, markupRate, conversionSplit, usdtFeeIn,
   customerStatus,
 } from "./economics";
 import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenConfigured, sha256Hex } from "./providers.server";
@@ -67,9 +67,11 @@ async function customerOf(p: Partner, id: string) {
 }
 
 /** Records a ledger row with the fee split; returns the existing row on idempotent replay. */
-async function record(p: Partner, row: { kind: Operation; provider: string; customer_id: string | null; currency: string; amount: string; fee: bigint; idempotency_key?: string | undefined; provider_ref?: string | null; status: string; details: unknown }) {
+async function record(p: Partner, row: { kind: Operation; provider: string; customer_id: string | null; currency: string; amount: string; fee: bigint; flat_fee?: bigint; idempotency_key?: string | undefined; provider_ref?: string | null; status: string; details: unknown }) {
   const dec = decimalsFor(row.currency);
-  const split = tierSplit(row.amount, ruleFor(row.kind, p.fee_schedule), dec) ?? splitFee(row.fee, p.revenue_share_pct, dec);
+  const split = row.kind === "conversion"
+    ? conversionSplit(row.fee, row.flat_fee ?? 0n, p.revenue_share_pct, dec)
+    : tierSplit(row.amount, ruleFor(row.kind, p.fee_schedule), dec) ?? splitFee(row.fee, p.revenue_share_pct, dec);
   const sb = await db();
   const { data, error } = await sb.from("rails_transactions").insert({
     partner_id: p.id, customer_id: row.customer_id, kind: row.kind, provider: row.provider, currency: row.currency.toLowerCase(),
@@ -329,7 +331,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
         at: (() => { const a = Number(r.data?.data?.at ?? r.data?.at ?? 0); return new Date(a > 0 ? (a < 1e12 ? a * 1000 : a) : Date.now()).toISOString(); })(),
       };
     }
-    return json({ rates, markup_pct: bps / 100, indicative: true });
+    return json({ rates, markup_pct: bps / 100, transaction_fee_usdt: ruleFor("conversion", p.fee_schedule).usdt_fee ?? "0", indicative: true });
   }
 
   if (m === "GET" && at("banks")) {
@@ -421,9 +423,14 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     if (!r.ok) return providerFail("quidax", r);
     const q = r.data?.data ?? {};
     const to = b.to_currency.toLowerCase();
-    const { customerReceives, spread } = applyConversionMarkup(String(q.to_amount ?? "0"), b.from_currency, ruleFor("conversion", p.fee_schedule).spread_bps ?? 0);
+    const rule = ruleFor("conversion", p.fee_schedule);
+    const { customerReceives, spread } = applyConversionMarkup(String(q.to_amount ?? "0"), b.from_currency, rule.spread_bps ?? 0);
+    const flat = await conversionFlatFee(to, rule.usdt_fee);
+    if (flat === null) return err(503, "fee_rate_unavailable");
     const dec = decimalsFor(to);
-    return json({ quote_id: q.id, from_currency: b.from_currency.toLowerCase(), from_amount: b.from_amount, to_currency: to, to_amount: fromUnits(customerReceives, dec), fee: fromUnits(spread, dec), expires_at: q.expires_at ?? null });
+    const net = customerReceives - flat;
+    if (net <= 0n) return err(400, "amount_below_fee");
+    return json({ quote_id: q.id, from_currency: b.from_currency.toLowerCase(), from_amount: b.from_amount, to_currency: to, to_amount: fromUnits(net, dec), fee: fromUnits(spread + flat, dec), transaction_fee: { usdt: rule.usdt_fee ?? "0", amount: fromUnits(flat, dec), currency: to }, expires_at: q.expires_at ?? null });
   }
 
   if (m === "POST" && at("conversions", "*", "execute")) {
@@ -436,9 +443,13 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     if (!r.ok) return providerFail("quidax", r);
     const s = r.data?.data ?? {};
     const to = String(s.to_currency ?? "").toLowerCase() || "usdt";
-    const { customerReceives, spread } = applyConversionMarkup(String(s.received_amount ?? s.to_amount ?? "0"), String(s.from_currency ?? "usdt"), ruleFor("conversion", p.fee_schedule).spread_bps ?? 0);
-    const feeCollection = await collectCryptoFee(c.quidax_user_id, to, spread, `${b.idempotency_key}-fee`);
-    const tx = await record(p, { kind: "conversion", provider: "quidax", customer_id: c.id, currency: to, amount: fromUnits(customerReceives, decimalsFor(to)), fee: spread, idempotency_key: b.idempotency_key, provider_ref: s.id ?? seg[1]!, status: mapStatus(s.status), details: { from_currency: s.from_currency, from_amount: s.from_amount, fee_collection: feeCollection } });
+    const rule = ruleFor("conversion", p.fee_schedule);
+    const { customerReceives, spread } = applyConversionMarkup(String(s.received_amount ?? s.to_amount ?? "0"), String(s.from_currency ?? "usdt"), rule.spread_bps ?? 0);
+    // The swap already happened at Quidax, so a missing USDT price never blocks it; the flat fee is then recorded as 0.
+    const flat = (await conversionFlatFee(to, rule.usdt_fee)) ?? 0n;
+    const flatFee = flat < customerReceives ? flat : 0n;
+    const feeCollection = await collectCryptoFee(c.quidax_user_id, to, spread + flatFee, `${b.idempotency_key}-fee`);
+    const tx = await record(p, { kind: "conversion", provider: "quidax", customer_id: c.id, currency: to, amount: fromUnits(customerReceives - flatFee, decimalsFor(to)), fee: spread, flat_fee: flatFee, idempotency_key: b.idempotency_key, provider_ref: s.id ?? seg[1]!, status: mapStatus(s.status), details: { from_currency: s.from_currency, from_amount: s.from_amount, fee_collection: feeCollection } });
     return json({ transaction: tx }, 201);
   }
 
@@ -483,6 +494,20 @@ async function collectNgnFee(fromAccount: string, fee: bigint, ref: string): Pro
   if (!enq.ok || !session) return "owed";
   const r = await safeHaven("POST", "/transfers", { nameEnquiryReference: session, debitAccountNumber: fromAccount, beneficiaryBankCode: "090286", beneficiaryAccountNumber: to, amount: Number(fromUnits(fee, 2)), saveBeneficiary: false, narration: "Service fee", paymentReference: `${ref}-fee` });
   return r.ok ? "collected" : "owed";
+}
+
+/** The flat USDT conversion fee in the receiving currency; null when no USDT price is available. */
+async function conversionFlatFee(currency: string, usdt: string | undefined): Promise<bigint | null> {
+  if (!usdt || toUnits(usdt) <= 0n) return 0n;
+  const cur = currency.toLowerCase();
+  if (cur === "usdt") return usdtFeeIn(cur, usdt, null);
+  const direct = await quidax("GET", `/markets/tickers/usdt${cur}`);
+  const dt = direct.ok ? (direct.data?.data?.ticker ?? direct.data?.ticker) : null;
+  if (dt?.last && Number(dt.last) > 0) return usdtFeeIn(cur, usdt, String(dt.last));
+  const inv = await quidax("GET", `/markets/tickers/${cur}usdt`);
+  const it = inv.ok ? (inv.data?.data?.ticker ?? inv.data?.ticker) : null;
+  if (it?.last && Number(it.last) > 0) return usdtFeeIn(cur, usdt, (1 / Number(it.last)).toFixed(8));
+  return null;
 }
 
 /** Moves a crypto fee from the customer's Quidax sub-account to the master account. */

@@ -23,6 +23,8 @@ export type FeeRule = {
   percent?: number; // 1.5 = 1.5%
   min?: string;
   cap?: string;
+  /** Conversions only: flat fee per buy/sell, in USDT; split with the partner by revenue share. */
+  usdt_fee?: string;
   spread_bps?: number; // conversions only: markup on the provider rate (buys pay rate × (1+bps), sells get rate × (1−bps))
   /** Amount bands: the band with the highest `from` <= amount sets a fixed fee and the platform's fixed part of it. */
   tiers?: { from: string; fee: string; platform: string }[];
@@ -44,7 +46,7 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   bank_deposit: { percent: 0.5, cap: "300" },
   crypto_withdrawal: { flat: "0" },
   crypto_deposit: { flat: "0" },
-  conversion: { spread_bps: 200 },
+  conversion: { spread_bps: 200, usdt_fee: "1" },
 };
 
 const SCALE = 8;
@@ -165,4 +167,27 @@ export function applyConversionMarkup(receiveAmount: string, fromCurrency: strin
   const b = BigInt(Math.max(0, Math.round(bps)));
   const customerReceives = isFiat(fromCurrency) ? (r * 10_000n) / (10_000n + b) : (r * (10_000n - b)) / 10_000n;
   return { customerReceives, spread: r - customerReceives };
+}
+
+/**
+ * Conversion ledger split (user decision 3 Dec 2026): the rate spread is
+ * 100% platform; only the flat USDT fee (already converted into the
+ * receiving currency) is shared by the partner's revenue share.
+ */
+export function conversionSplit(spread: bigint, flatFee: bigint, revenueSharePct: number, decimals = 2): Split {
+  const pct = Math.min(100, Math.max(0, revenueSharePct));
+  const partner = pctOf(flatFee, pct);
+  return {
+    fee: fromUnits(spread + flatFee, decimals),
+    partner_share: fromUnits(partner, decimals),
+    platform_share: fromUnits(spread + flatFee - partner, decimals),
+  };
+}
+
+/** Value of `usdt` USDT in `currency`, from a USDT price in that currency (1 when the currency is USDT). */
+export function usdtFeeIn(currency: string, usdt: string, usdtPriceInCurrency: string | null): bigint {
+  const fee = toUnits(usdt);
+  if (currency.toLowerCase() === "usdt") return fee;
+  if (!usdtPriceInCurrency) return 0n;
+  return (fee * toUnits(usdtPriceInCurrency)) / ONE;
 }
