@@ -376,7 +376,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     if (!r.ok) return providerFail("safehaven", r);
     const d = r.data?.data ?? {};
     const feeCollection = await collectNgnFee(c.safehaven_account_number, fee, b.idempotency_key);
-    const tx = await record(p, { kind: "bank_transfer", provider: "safehaven", customer_id: c.id, currency: "ngn", amount: b.amount, fee, idempotency_key: b.idempotency_key, provider_ref: d.sessionId ?? null, status: mapStatus(d.status), details: { beneficiary: b.account_number, bank_code: b.bank_code, fee_collection: feeCollection, commission } });
+    const tx = await record(p, { kind: "bank_transfer", provider: "safehaven", customer_id: c.id, currency: "ngn", amount: b.amount, fee, idempotency_key: b.idempotency_key, provider_ref: d.sessionId ?? null, status: mapStatus(d.status), details: { beneficiary: b.account_number, bank_code: b.bank_code, fee_collection: feeCollection } });
     return json({ transaction: tx }, 201);
   }
 
@@ -435,7 +435,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     const feeCollection = status === "failed" ? "none" : await collectNgnFee(c.safehaven_account_number, fee, b.idempotency_key);
     const rawCommission = d.commission ?? d.commissionAmount ?? d.providerCommission ?? null;
     const commission = status !== "failed" && rawCommission != null && /^\d+(\.\d+)?$/.test(String(rawCommission)) ? vasCommissionSplit(kind.op, toUnits(String(rawCommission))) : null;
-    const tx = await record(p, { kind: kind.op, provider: "safehaven", customer_id: c.id, currency: "ngn", amount: b.amount, fee: status === "failed" ? 0n : fee, idempotency_key: b.idempotency_key, provider_ref: d._id ?? d.reference ?? null, status, details: { service_category_id: b.service_category_id, beneficiary: b.phone_number ?? b.card_number ?? b.meter_number, bundle_code: b.bundle_code, token: d.utilityToken ?? d.token ?? undefined, fee_collection: feeCollection } });
+    const tx = await record(p, { kind: kind.op, provider: "safehaven", customer_id: c.id, currency: "ngn", amount: b.amount, fee: status === "failed" ? 0n : fee, idempotency_key: b.idempotency_key, provider_ref: d._id ?? d.reference ?? null, status, details: { service_category_id: b.service_category_id, beneficiary: b.phone_number ?? b.card_number ?? b.meter_number, bundle_code: b.bundle_code, token: d.utilityToken ?? d.token ?? undefined, fee_collection: feeCollection, commission } });
     return json({ transaction: tx }, 201);
   }
 
