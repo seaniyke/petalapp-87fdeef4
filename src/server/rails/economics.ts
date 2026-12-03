@@ -32,6 +32,8 @@ export type FeeRule = {
   spread_bps?: number; // conversions only: markup on the provider rate (buys pay rate × (1+bps), sells get rate × (1−bps))
   /** Amount bands: the band with the highest `from` <= amount sets a fixed fee and the platform's fixed part of it. */
   tiers?: { from: string; fee: string; platform: string }[];
+  /** Fixed partner share of this fee (%), overriding the partner's revenue share. */
+  partner_pct?: number;
 };
 
 /** Agreed NGN bank-transfer bands (30 Nov 2026). */
@@ -51,11 +53,11 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   crypto_withdrawal: { flat: "0" },
   crypto_deposit: { flat: "0" },
   conversion: { spread_bps: 200, usdt_fee: "1" },
-  // Bill payments: customer service fee, split by partner revenue share like other fees.
+  // Bill payments (3 Dec 2026): ₦100 bill fee split 50/50 with the partner.
   vas_airtime: { flat: "0" },
   vas_data: { flat: "0" },
-  vas_cable_tv: { flat: "100" },
-  vas_utility: { flat: "100" },
+  vas_cable_tv: { flat: "100", partner_pct: 50 },
+  vas_utility: { flat: "100", partner_pct: 50 },
 };
 
 const SCALE = 8;
@@ -199,4 +201,11 @@ export function usdtFeeIn(currency: string, usdt: string, usdtPriceInCurrency: s
   if (currency.toLowerCase() === "usdt") return fee;
   if (!usdtPriceInCurrency) return 0n;
   return (fee * toUnits(usdtPriceInCurrency)) / ONE;
+}
+
+/** Share of Safe Haven's bill commission each partner gets (%): airtime only, 50/50 (3 Dec 2026). */
+export const VAS_COMMISSION_PARTNER_PCT: Partial<Record<Operation, number>> = { vas_airtime: 50 };
+
+export function vasCommissionSplit(op: Operation, commission: bigint, decimals = 2): Split {
+  return splitFee(commission, VAS_COMMISSION_PARTNER_PCT[op] ?? 0, decimals);
 }

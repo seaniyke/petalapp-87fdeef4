@@ -14,6 +14,7 @@ import {
   OPERATIONS, computeFee, decimalsFor, fromUnits, ruleFor, splitFee, tierSplit, toUnits,
   type FeeSchedule, type Operation, applyConversionMarkup, markupRate, conversionSplit, usdtFeeIn,
   customerStatus,
+  vasCommissionSplit,
 } from "./economics";
 import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenConfigured, sha256Hex } from "./providers.server";
 
@@ -71,7 +72,7 @@ async function record(p: Partner, row: { kind: Operation; provider: string; cust
   const dec = decimalsFor(row.currency);
   const split = row.kind === "conversion"
     ? conversionSplit(row.fee, row.flat_fee ?? 0n, p.revenue_share_pct, dec)
-    : tierSplit(row.amount, ruleFor(row.kind, p.fee_schedule), dec) ?? splitFee(row.fee, p.revenue_share_pct, dec);
+    : tierSplit(row.amount, ruleFor(row.kind, p.fee_schedule), dec) ?? splitFee(row.fee, ruleFor(row.kind, p.fee_schedule).partner_pct ?? p.revenue_share_pct, dec);
   const sb = await db();
   const { data, error } = await sb.from("rails_transactions").insert({
     partner_id: p.id, customer_id: row.customer_id, kind: row.kind, provider: row.provider, currency: row.currency.toLowerCase(),
@@ -101,6 +102,7 @@ const FeeRuleZ = z.object({
   cap: z.string().regex(/^\d+(\.\d+)?$/).optional(),
   spread_bps: z.number().int().min(0).max(5000).optional(),
   tiers: z.array(z.object({ from: z.string().regex(/^\d+(\.\d+)?$/), fee: z.string().regex(/^\d+(\.\d+)?$/), platform: z.string().regex(/^\d+(\.\d+)?$/) })).max(20).optional(),
+  partner_pct: z.number().min(0).max(100).optional(),
 });
 const ScheduleZ = z.record(z.enum(OPERATIONS), FeeRuleZ);
 const PartnerZ = z.object({
@@ -374,7 +376,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     if (!r.ok) return providerFail("safehaven", r);
     const d = r.data?.data ?? {};
     const feeCollection = await collectNgnFee(c.safehaven_account_number, fee, b.idempotency_key);
-    const tx = await record(p, { kind: "bank_transfer", provider: "safehaven", customer_id: c.id, currency: "ngn", amount: b.amount, fee, idempotency_key: b.idempotency_key, provider_ref: d.sessionId ?? null, status: mapStatus(d.status), details: { beneficiary: b.account_number, bank_code: b.bank_code, fee_collection: feeCollection } });
+    const tx = await record(p, { kind: "bank_transfer", provider: "safehaven", customer_id: c.id, currency: "ngn", amount: b.amount, fee, idempotency_key: b.idempotency_key, provider_ref: d.sessionId ?? null, status: mapStatus(d.status), details: { beneficiary: b.account_number, bank_code: b.bank_code, fee_collection: feeCollection, commission } });
     return json({ transaction: tx }, 201);
   }
 
@@ -431,6 +433,8 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     const d = r.data?.data ?? {};
     const status = mapStatus(d.status);
     const feeCollection = status === "failed" ? "none" : await collectNgnFee(c.safehaven_account_number, fee, b.idempotency_key);
+    const rawCommission = d.commission ?? d.commissionAmount ?? d.providerCommission ?? null;
+    const commission = status !== "failed" && rawCommission != null && /^\d+(\.\d+)?$/.test(String(rawCommission)) ? vasCommissionSplit(kind.op, toUnits(String(rawCommission))) : null;
     const tx = await record(p, { kind: kind.op, provider: "safehaven", customer_id: c.id, currency: "ngn", amount: b.amount, fee: status === "failed" ? 0n : fee, idempotency_key: b.idempotency_key, provider_ref: d._id ?? d.reference ?? null, status, details: { service_category_id: b.service_category_id, beneficiary: b.phone_number ?? b.card_number ?? b.meter_number, bundle_code: b.bundle_code, token: d.utilityToken ?? d.token ?? undefined, fee_collection: feeCollection } });
     return json({ transaction: tx }, 201);
   }
