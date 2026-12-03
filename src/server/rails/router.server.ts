@@ -112,6 +112,14 @@ const PartnerZ = z.object({
 const Amount = z.string().regex(/^\d+(\.\d{1,8})?$/, "decimal string, e.g. \"5000.00\"");
 const Idem = z.string().min(8).max(100).optional();
 
+const VAS_TYPES: Record<string, string> = { AIRTIME: "airtime", DATA: "data", CABLETV: "cable-tv", UTILITY: "utility" };
+const VAS_PAY: Record<string, { op: Operation; path: string; needs: string[] }> = {
+  airtime: { op: "vas_airtime", path: "/vas/pay/airtime", needs: ["phone_number"] },
+  data: { op: "vas_data", path: "/vas/pay/data", needs: ["phone_number", "bundle_code"] },
+  "cable-tv": { op: "vas_cable_tv", path: "/vas/pay/cable-tv", needs: ["card_number", "bundle_code"] },
+  utility: { op: "vas_utility", path: "/vas/pay/utility", needs: ["meter_number", "vend_type"] },
+};
+
 // ───────────────────────────── handler ─────────────────────────────
 
 export async function handleRails(req: Request, path: string): Promise<Response> {
@@ -367,6 +375,63 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     const d = r.data?.data ?? {};
     const feeCollection = await collectNgnFee(c.safehaven_account_number, fee, b.idempotency_key);
     const tx = await record(p, { kind: "bank_transfer", provider: "safehaven", customer_id: c.id, currency: "ngn", amount: b.amount, fee, idempotency_key: b.idempotency_key, provider_ref: d.sessionId ?? null, status: mapStatus(d.status), details: { beneficiary: b.account_number, bank_code: b.bank_code, fee_collection: feeCollection } });
+    return json({ transaction: tx }, 201);
+  }
+
+  // ─────────── Bill payments (Safe Haven VAS) ───────────
+  if (m === "GET" && at("vas", "services")) {
+    const r = await safeHaven("GET", "/vas/services");
+    if (!r.ok) return providerFail("safehaven", r);
+    return json({ data: (r.data?.data ?? []).map((x: any) => ({ id: x._id, name: x.name, type: VAS_TYPES[x.identifier as string] ?? String(x.identifier ?? "").toLowerCase() })) });
+  }
+
+  if (m === "GET" && at("vas", "services", "*", "categories")) {
+    if (!/^[a-f0-9]{24}$/i.test(seg[2]!)) return err(400, "invalid_service_id");
+    const r = await safeHaven("GET", `/vas/service/${seg[2]}/service-categories`);
+    if (!r.ok) return providerFail("safehaven", r);
+    return json({ data: (r.data?.data ?? []).map((x: any) => ({ id: x._id, name: x.name, code: x.identifier, fixed_amount: Boolean(x.isFixedAmount), logo_url: x.logoUrl ?? null })) });
+  }
+
+  if (m === "GET" && at("vas", "categories", "*", "products")) {
+    if (!/^[a-f0-9]{24}$/i.test(seg[2]!)) return err(400, "invalid_category_id");
+    const r = await safeHaven("GET", `/vas/service-category/${seg[2]}/products`);
+    if (!r.ok) return providerFail("safehaven", r);
+    return json({ data: (r.data?.data ?? []).map((x: any) => ({ bundle_code: String(x.bundleCode), name: x.validity ?? x.name ?? null, amount: String(x.amount ?? ""), fixed_amount: Boolean(x.isAmountFixed) })) });
+  }
+
+  if (m === "POST" && at("vas", "verify")) {
+    const b = await body(req, z.object({ service_category_id: z.string().regex(/^[a-f0-9]{24}$/i), number: z.string().min(5).max(30) }));
+    if (b instanceof Response) return b;
+    const r = await safeHaven("POST", "/vas/verify", { serviceCategoryId: b.service_category_id, entityNumber: b.number });
+    if (!r.ok || (r.data?.statusCode && r.data.statusCode >= 400)) return err(422, "verification_failed", "The meter or card number could not be verified.");
+    return json({ data: r.data?.data ?? null });
+  }
+
+  if (m === "POST" && seg[0] === "vas" && seg.length === 2 && VAS_PAY[seg[1]!]) {
+    const kind = VAS_PAY[seg[1]!]!;
+    const b = await body(req, z.object({
+      customer_id: z.string().uuid(), service_category_id: z.string().regex(/^[a-f0-9]{24}$/i), amount: Amount,
+      phone_number: z.string().regex(/^\+?\d{10,14}$/).optional(), bundle_code: z.string().max(50).optional(),
+      card_number: z.string().max(30).optional(), meter_number: z.string().max(30).optional(), vend_type: z.string().max(20).optional(),
+      idempotency_key: z.string().min(8).max(100),
+    }));
+    if (b instanceof Response) return b;
+    const missing = kind.needs.filter((f) => !(b as any)[f]);
+    if (missing.length) return err(400, "missing_fields", `Required: ${missing.join(", ")}`);
+    const prev = await replay(p, b.idempotency_key); if (prev) return json({ transaction: prev, replayed: true });
+    const c = await customerOf(p, b.customer_id);
+    if (!c?.safehaven_account_number) return err(409, "customer_has_no_bank_account");
+    const fee = computeFee(b.amount, ruleFor(kind.op, p.fee_schedule));
+    const r = await safeHaven("POST", kind.path, {
+      serviceCategoryId: b.service_category_id, amount: Number(b.amount), channel: "WEB", debitAccountNumber: c.safehaven_account_number,
+      phoneNumber: b.phone_number, bundleCode: b.bundle_code, cardNumber: b.card_number, meterNumber: b.meter_number, vendType: b.vend_type,
+      externalReference: b.idempotency_key,
+    });
+    if (!r.ok || (r.data?.statusCode && r.data.statusCode >= 400)) return providerFail("safehaven", { status: r.ok ? 400 : r.status, data: r.data });
+    const d = r.data?.data ?? {};
+    const status = mapStatus(d.status);
+    const feeCollection = status === "failed" ? "none" : await collectNgnFee(c.safehaven_account_number, fee, b.idempotency_key);
+    const tx = await record(p, { kind: kind.op, provider: "safehaven", customer_id: c.id, currency: "ngn", amount: b.amount, fee: status === "failed" ? 0n : fee, idempotency_key: b.idempotency_key, provider_ref: d._id ?? d.reference ?? null, status, details: { service_category_id: b.service_category_id, beneficiary: b.phone_number ?? b.card_number ?? b.meter_number, bundle_code: b.bundle_code, token: d.utilityToken ?? d.token ?? undefined, fee_collection: feeCollection } });
     return json({ transaction: tx }, 201);
   }
 

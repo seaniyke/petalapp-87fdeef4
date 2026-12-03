@@ -17,6 +17,7 @@ export default defineConfig({
       "src/server/__tests__/rails-economics.test.ts",
       "src/server/__tests__/rails-markup.test.ts",
       "src/server/__tests__/rails-conversion-fee.test.ts",
+      "src/server/__tests__/rails-vas-fees.test.ts",
       "src/server/__tests__/rails-ticker.test.ts",
       "src/server/__tests__/rails-partner-key.test.ts",
       "src/server/__tests__/rails-identity.test.ts",

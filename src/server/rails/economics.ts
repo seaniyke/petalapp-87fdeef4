@@ -15,6 +15,10 @@ export const OPERATIONS = [
   "crypto_withdrawal",
   "crypto_deposit",
   "conversion",
+  "vas_airtime",
+  "vas_data",
+  "vas_cable_tv",
+  "vas_utility",
 ] as const;
 export type Operation = (typeof OPERATIONS)[number];
 
@@ -47,6 +51,11 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   crypto_withdrawal: { flat: "0" },
   crypto_deposit: { flat: "0" },
   conversion: { spread_bps: 200, usdt_fee: "1" },
+  // Bill payments: customer service fee, split by partner revenue share like other fees.
+  vas_airtime: { flat: "0" },
+  vas_data: { flat: "0" },
+  vas_cable_tv: { flat: "0" },
+  vas_utility: { flat: "0" },
 };
 
 const SCALE = 8;
