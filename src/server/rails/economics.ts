@@ -54,8 +54,8 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   // Bill payments: customer service fee, split by partner revenue share like other fees.
   vas_airtime: { flat: "0" },
   vas_data: { flat: "0" },
-  vas_cable_tv: { flat: "0" },
-  vas_utility: { flat: "0" },
+  vas_cable_tv: { flat: "100" },
+  vas_utility: { flat: "100" },
 };
 
 const SCALE = 8;

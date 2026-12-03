@@ -13,3 +13,12 @@ describe("bill payment fees follow the partner revenue share", () => {
     }
   });
 });
+
+describe("agreed bill fees (3 Dec 2026)", () => {
+  it("airtime and data are free; cable TV and electricity cost ₦100", () => {
+    expect(computeFee("1000", DEFAULT_SCHEDULE.vas_airtime!)).toBe(0n);
+    expect(computeFee("1000", DEFAULT_SCHEDULE.vas_data!)).toBe(0n);
+    expect(computeFee("9000", DEFAULT_SCHEDULE.vas_cable_tv!)).toBe(toUnits("100"));
+    expect(computeFee("5000", DEFAULT_SCHEDULE.vas_utility!)).toBe(toUnits("100"));
+  });
+});
