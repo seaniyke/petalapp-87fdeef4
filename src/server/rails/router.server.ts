@@ -11,8 +11,8 @@ import { validPartnerKey } from "./partner-key";
 import { CustomerInput, customerIdentity, identityResult, providerIdentityType, ValidateIdentity, VerifyIdentity } from "./identity";
 import { json as apiJson, verifyServiceKey } from "@/server/service-api.server";
 import {
-  OPERATIONS, applySpread, computeFee, decimalsFor, fromUnits, ruleFor, splitFee, tierSplit, toUnits,
-  type FeeSchedule, type Operation,
+  OPERATIONS, computeFee, decimalsFor, fromUnits, ruleFor, splitFee, tierSplit, toUnits,
+  type FeeSchedule, type Operation, applyConversionMarkup, markupRate,
   customerStatus,
 } from "./economics";
 import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenConfigured, sha256Hex } from "./providers.server";
@@ -307,6 +307,31 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     return json({ virtual_account: { account_number: v?.accountNumber, account_name: v?.accountName, bank: "Safe Haven MFB", expires_at: v?.expiryDate, reference: ref }, transaction: tx }, 201);
   }
 
+  // Live market rates with our buy/sell markup; no customer or crypto opt-in needed.
+  if (m === "GET" && at("rates")) {
+    const raw = new URL(req.url).searchParams.get("pairs") ?? "usdtngn,btcngn,ethngn";
+    const pairs = [...new Set(raw.toLowerCase().split(",").map((x) => x.trim()).filter((x) => /^[a-z0-9]{4,16}$/.test(x)))].slice(0, 10);
+    if (!pairs.length) return err(400, "invalid_pairs");
+    const bps = ruleFor("conversion", p.fee_schedule).spread_bps ?? 0;
+    const rates: Record<string, unknown> = {};
+    for (const pair of pairs) {
+      const r = await quidax("GET", `/markets/tickers/${pair}`);
+      if (!r.ok) { rates[pair] = { error: "unavailable" }; continue; }
+      const t = r.data?.data?.ticker ?? r.data?.ticker ?? {};
+      const last = String(t.last ?? "0"), ask = String(t.sell ?? t.last ?? "0"), bid = String(t.buy ?? t.last ?? "0");
+      const quote = pair.endsWith("ngn") ? "ngn" : pair.slice(-4);
+      const dec = decimalsFor(quote);
+      rates[pair] = {
+        base: pair.slice(0, pair.length - quote.length), quote,
+        buy_price: fromUnits(markupRate(ask, "buy", bps), dec),
+        sell_price: fromUnits(markupRate(bid, "sell", bps), dec),
+        market_price: last, high_24h: String(t.high ?? ""), low_24h: String(t.low ?? ""),
+        at: (() => { const a = Number(r.data?.data?.at ?? r.data?.at ?? 0); return new Date(a > 0 ? (a < 1e12 ? a * 1000 : a) : Date.now()).toISOString(); })(),
+      };
+    }
+    return json({ rates, markup_pct: bps / 100, indicative: true });
+  }
+
   if (m === "GET" && at("banks")) {
     const r = await safeHaven("GET", "/transfers/banks");
     if (!r.ok) return providerFail("safehaven", r);
@@ -396,7 +421,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     if (!r.ok) return providerFail("quidax", r);
     const q = r.data?.data ?? {};
     const to = b.to_currency.toLowerCase();
-    const { customerReceives, spread } = applySpread(String(q.to_amount ?? "0"), ruleFor("conversion", p.fee_schedule).spread_bps ?? 0);
+    const { customerReceives, spread } = applyConversionMarkup(String(q.to_amount ?? "0"), b.from_currency, ruleFor("conversion", p.fee_schedule).spread_bps ?? 0);
     const dec = decimalsFor(to);
     return json({ quote_id: q.id, from_currency: b.from_currency.toLowerCase(), from_amount: b.from_amount, to_currency: to, to_amount: fromUnits(customerReceives, dec), fee: fromUnits(spread, dec), expires_at: q.expires_at ?? null });
   }
@@ -411,7 +436,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     if (!r.ok) return providerFail("quidax", r);
     const s = r.data?.data ?? {};
     const to = String(s.to_currency ?? "").toLowerCase() || "usdt";
-    const { customerReceives, spread } = applySpread(String(s.received_amount ?? s.to_amount ?? "0"), ruleFor("conversion", p.fee_schedule).spread_bps ?? 0);
+    const { customerReceives, spread } = applyConversionMarkup(String(s.received_amount ?? s.to_amount ?? "0"), String(s.from_currency ?? "usdt"), ruleFor("conversion", p.fee_schedule).spread_bps ?? 0);
     const feeCollection = await collectCryptoFee(c.quidax_user_id, to, spread, `${b.idempotency_key}-fee`);
     const tx = await record(p, { kind: "conversion", provider: "quidax", customer_id: c.id, currency: to, amount: fromUnits(customerReceives, decimalsFor(to)), fee: spread, idempotency_key: b.idempotency_key, provider_ref: s.id ?? seg[1]!, status: mapStatus(s.status), details: { from_currency: s.from_currency, from_amount: s.from_amount, fee_collection: feeCollection } });
     return json({ transaction: tx }, 201);

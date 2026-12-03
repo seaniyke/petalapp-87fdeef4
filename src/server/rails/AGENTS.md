@@ -1,0 +1,1 @@
+- Rails crypto pricing: one markup knob, `conversion.spread_bps` (default 200), applied by `markupRate` (rates endpoint) and `applyConversionMarkup` (quotes/execution) in `rails/economics.ts` — buys pay rate × (1+bps), sells get rate × (1−bps) — why: shown rates must match what customers are charged.

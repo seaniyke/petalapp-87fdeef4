@@ -23,7 +23,7 @@ export type FeeRule = {
   percent?: number; // 1.5 = 1.5%
   min?: string;
   cap?: string;
-  spread_bps?: number; // conversions only: markup on the provider rate
+  spread_bps?: number; // conversions only: markup on the provider rate (buys pay rate × (1+bps), sells get rate × (1−bps))
   /** Amount bands: the band with the highest `from` <= amount sets a fixed fee and the platform's fixed part of it. */
   tiers?: { from: string; fee: string; platform: string }[];
 };
@@ -44,7 +44,7 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   bank_deposit: { percent: 0.5, cap: "300" },
   crypto_withdrawal: { flat: "0" },
   crypto_deposit: { flat: "0" },
-  conversion: { spread_bps: 100 },
+  conversion: { spread_bps: 200 },
 };
 
 const SCALE = 8;
@@ -137,4 +137,32 @@ export function customerStatus(bankOk: boolean, cryptoWanted: boolean, cryptoOk:
   if (!cryptoWanted) return bankOk ? "active" : "pending";
   if (bankOk && cryptoOk) return "active";
   return bankOk || cryptoOk ? "partial" : "pending";
+}
+
+/** Fiat currencies; a conversion from one of these is a crypto buy. */
+export function isFiat(currency: string): boolean {
+  return currency.toLowerCase() === "ngn";
+}
+
+/**
+ * Buy/sell markup on a market rate (fiat per coin): buyers pay rate + bps,
+ * sellers receive rate − bps.
+ */
+export function markupRate(rate: string, side: "buy" | "sell", bps: number): bigint {
+  const r = toUnits(rate);
+  const b = BigInt(Math.max(0, Math.round(bps)));
+  return side === "buy" ? (r * (10_000n + b)) / 10_000n : (r * (10_000n - b)) / 10_000n;
+}
+
+/**
+ * Applies the buy/sell markup to a provider conversion amount. Buying crypto
+ * with fiat: the coin price is raised by bps, so the customer gets amount ÷ (1+bps).
+ * Selling crypto (or crypto→crypto): the rate is cut by bps, so amount × (1−bps).
+ * The difference, in the receiving currency, is the fee.
+ */
+export function applyConversionMarkup(receiveAmount: string, fromCurrency: string, bps: number): { customerReceives: bigint; spread: bigint } {
+  const r = toUnits(receiveAmount);
+  const b = BigInt(Math.max(0, Math.round(bps)));
+  const customerReceives = isFiat(fromCurrency) ? (r * 10_000n) / (10_000n + b) : (r * (10_000n - b)) / 10_000n;
+  return { customerReceives, spread: r - customerReceives };
 }
