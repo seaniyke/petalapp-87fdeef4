@@ -319,7 +319,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     for (const pair of pairs) {
       const r = await quidax("GET", `/markets/tickers/${pair}`);
       if (!r.ok) { rates[pair] = { error: "unavailable" }; continue; }
-      const t = r.data?.data?.ticker ?? r.data?.ticker ?? {};
+      const t = tickerOf(r.data, pair);
       const last = String(t.last ?? "0"), ask = String(t.sell ?? t.last ?? "0"), bid = String(t.buy ?? t.last ?? "0");
       const quote = pair.endsWith("ngn") ? "ngn" : pair.slice(-4);
       const dec = decimalsFor(quote);
@@ -328,7 +328,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
         buy_price: fromUnits(markupRate(ask, "buy", bps), dec),
         sell_price: fromUnits(markupRate(bid, "sell", bps), dec),
         market_price: last, high_24h: String(t.high ?? ""), low_24h: String(t.low ?? ""),
-        at: (() => { const a = Number(r.data?.data?.at ?? r.data?.at ?? 0); return new Date(a > 0 ? (a < 1e12 ? a * 1000 : a) : Date.now()).toISOString(); })(),
+        at: (() => { const a = Number(r.data?.data?.[pair]?.at ?? r.data?.data?.at ?? r.data?.at ?? 0); return new Date(a > 0 ? (a < 1e12 ? a * 1000 : a) : Date.now()).toISOString(); })(),
       };
     }
     return json({ rates, markup_pct: bps / 100, transaction_fee_usdt: ruleFor("conversion", p.fee_schedule).usdt_fee ?? "0", indicative: true });
@@ -496,16 +496,21 @@ async function collectNgnFee(fromAccount: string, fee: bigint, ref: string): Pro
   return r.ok ? "collected" : "owed";
 }
 
+/** Quidax nests a single ticker under data.<pair>.ticker; older shapes used data.ticker. */
+export function tickerOf(d: any, pair: string): any {
+  return d?.data?.[pair]?.ticker ?? d?.data?.ticker ?? d?.ticker ?? {};
+}
+
 /** The flat USDT conversion fee in the receiving currency; null when no USDT price is available. */
 async function conversionFlatFee(currency: string, usdt: string | undefined): Promise<bigint | null> {
   if (!usdt || toUnits(usdt) <= 0n) return 0n;
   const cur = currency.toLowerCase();
   if (cur === "usdt") return usdtFeeIn(cur, usdt, null);
   const direct = await quidax("GET", `/markets/tickers/usdt${cur}`);
-  const dt = direct.ok ? (direct.data?.data?.ticker ?? direct.data?.ticker) : null;
+  const dt = direct.ok ? tickerOf(direct.data, `usdt${cur}`) : null;
   if (dt?.last && Number(dt.last) > 0) return usdtFeeIn(cur, usdt, String(dt.last));
   const inv = await quidax("GET", `/markets/tickers/${cur}usdt`);
-  const it = inv.ok ? (inv.data?.data?.ticker ?? inv.data?.ticker) : null;
+  const it = inv.ok ? tickerOf(inv.data, `${cur}usdt`) : null;
   if (it?.last && Number(it.last) > 0) return usdtFeeIn(cur, usdt, (1 / Number(it.last)).toFixed(8));
   return null;
 }
