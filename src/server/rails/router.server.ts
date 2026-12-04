@@ -659,10 +659,12 @@ export async function handleRailsWebhook(req: Request, provider: string): Promis
   let payload: any;
   try { payload = JSON.parse(raw); } catch { return err(400, "invalid_json"); }
   const d = payload?.data ?? payload;
+  const eventType = payload?.eventType ?? payload?.event ?? payload?.type ?? d?.type ?? null;
   const eventId = String(d?.id ?? d?._id ?? d?.sessionId ?? d?.paymentReference ?? (await sha256Hex(raw)));
   const sb = await db();
-  const { error: dup } = await sb.from("rails_webhook_events").insert({ provider, event_id: eventId, event_type: payload?.event ?? payload?.type ?? null, payload });
-  if (dup) return json({ ok: true, duplicate: true });
+  const { error: dup } = await sb.from("rails_webhook_events").insert({ provider, event_id: eventId, event_type: eventType, payload });
+  if (dup?.code === "23505") return json({ ok: true, duplicate: true });
+  if (dup) return err(500, "webhook_store_failed");
 
   const ref = String(d?.reference ?? d?.paymentReference ?? d?.sessionId ?? d?.id ?? "");
   const status = mapStatus(d?.status);
@@ -681,7 +683,7 @@ export async function handleRailsWebhook(req: Request, provider: string): Promis
     const userKey = isCrypto ? String(d?.user?.id ?? d?.user_id ?? "") : String(d?.creditAccountNumber ?? d?.accountNumber ?? "");
     const col = isCrypto ? "quidax_user_id" : "safehaven_account_number";
     const { data: c } = userKey ? await sb.from("rails_customers").select("id, partner_id").eq(col, userKey).maybeSingle() : { data: null };
-    if (c && /deposit|credit|inward/i.test(String(payload?.event ?? payload?.type ?? d?.type ?? "deposit"))) {
+    if (c && /deposit|credit|inward/i.test(String(eventType ?? "deposit"))) {
       const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, webhook_url").eq("id", c.partner_id).maybeSingle();
       if (p) {
         const currency = isCrypto ? String(d?.currency ?? "usdt").toLowerCase() : "ngn";
