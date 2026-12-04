@@ -29,3 +29,12 @@ the website's source defect has been removed.
 The source retains the existing Android microphone permission declarations
 and selective audio-only WebView handler. This deliverable is Android only;
 it is not an iOS build or a push-notification implementation.
+## Connection failures, 4 December 2026
+
+A phone showed Android's raw "Webpage not available / ERR_NAME_NOT_RESOLVED"
+for https://getmonex.app/ while the domain resolved and served 200 globally,
+so the phone's network/DNS failed the lookup. The wrapper had no error
+handler. `native/patch.js` now: on a main-frame host-lookup failure retries
+once on https://naira-and-token-wallet.lovable.app/ (same path); otherwise
+shows a branded Monex reconnect screen with "Try again", and reloads
+automatically when Android reports a network is available. Needs a new APK.
