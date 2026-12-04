@@ -461,7 +461,9 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     const d = r.data?.data ?? {};
     const status = mapStatus(d.status);
     // Customer pays full face value: if Safe Haven debited a discounted amount, we collect the difference with the fee.
-    const discount = status === "failed" ? 0n : vasDiscount(b.amount, d.debitedAmount ?? d.amountDebited);
+    // The pay response often omits debitedAmount; Safe Haven's VAS record carries it, so read it back by our reference.
+    const debited = d.debitedAmount ?? d.amountDebited ?? (status === "failed" ? null : await vasDebitedAmount(b.idempotency_key));
+    const discount = status === "failed" ? 0n : vasDiscount(b.amount, debited);
     const feeCollection = status === "failed" ? "none" : await collectNgnFee(c.safehaven_account_number, fee + discount, b.idempotency_key);
     const rawCommission = d.commission ?? d.commissionAmount ?? d.providerCommission ?? null;
     const reported = rawCommission != null && /^\d+(\.\d+)?$/.test(String(rawCommission)) ? toUnits(String(rawCommission)) : 0n;
@@ -583,6 +585,17 @@ function mapStatus(s: unknown): string {
 function callbackUrl(req: Request, provider: string): string {
   const token = process.env["RAILS_WEBHOOK_TOKEN"] ?? "";
   return `${new URL(req.url).origin}/api/public/rails/webhooks/${provider}?token=${encodeURIComponent(token)}`;
+}
+
+/** Reads what Safe Haven actually debited for a VAS purchase, from its VAS record matched on our reference. */
+async function vasDebitedAmount(ref: string): Promise<unknown> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const r = await safeHaven("GET", "/vas/transactions?page=0&limit=50");
+    const hit = (r.data?.data ?? []).find((t: any) => t?.externalReference === ref);
+    if (hit?.debitedAmount != null) return hit.debitedAmount;
+    await new Promise((res) => setTimeout(res, 1500));
+  }
+  return null;
 }
 
 /** Moves an NGN fee from the customer's account into the platform revenue account, when one is set. */

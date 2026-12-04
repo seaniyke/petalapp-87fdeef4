@@ -54,3 +54,11 @@ describe("customers pay full value; Safe Haven discount is ours to share (4 Dec 
     expect(vasDiscount("1000", undefined)).toBe(0n);
   });
 });
+
+describe("real Glo airtime purchase (4 Dec 2026)", () => {
+  it("₦100 airtime debited at ₦97 collects ₦3 more, split ₦1.50 / ₦1.50", () => {
+    const d = vasDiscount("100", 97);
+    expect(d).toBe(toUnits("3"));
+    expect(vasCommissionSplit("vas_airtime", d)).toEqual({ fee: "3.00", partner_share: "1.50", platform_share: "1.50" });
+  });
+});
