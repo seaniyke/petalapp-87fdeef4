@@ -16,6 +16,7 @@ import {
   customerStatus,
   vasCommissionSplit, vasDiscount,
 } from "./economics";
+import { publicBalance, publicStatementEntry } from "./banking";
 import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenConfigured, sha256Hex } from "./providers.server";
 
 type Partner = { id: string; name: string; status: string; revenue_share_pct: number; fee_schedule: FeeSchedule; webhook_url: string | null };
@@ -294,6 +295,33 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     }).eq("id", c.id).select("*").single();
     if (error) return err(500, "db_error", error.message);
     return json({ customer: publicCustomer(u) }, 201);
+  }
+
+  // Live NGN balance of the customer's Safe Haven account (includes deposits made outside Rails).
+  if (m === "GET" && at("customers", "*", "balance")) {
+    const c = await customerOf(p, seg[1]!);
+    if (!c) return err(404, "not_found");
+    if (!c.safehaven_account_id) return err(409, "customer_has_no_bank_account");
+    const r = await safeHaven("GET", `/accounts/${encodeURIComponent(c.safehaven_account_id)}`);
+    if (!r.ok || !r.data?.data) return providerFail("safehaven", r);
+    return json({ customer_id: c.id, balance: publicBalance(r.data.data) });
+  }
+
+  // Bank statement straight from Safe Haven: every credit, debit and fee on the account.
+  if (m === "GET" && at("customers", "*", "statement")) {
+    const c = await customerOf(p, seg[1]!);
+    if (!c) return err(404, "not_found");
+    if (!c.safehaven_account_id) return err(409, "customer_has_no_bank_account");
+    const u = new URL(req.url);
+    const page = Math.max(0, Math.floor(Number(u.searchParams.get("page") ?? 0)) || 0);
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(u.searchParams.get("limit") ?? 25)) || 25));
+    const qs = new URLSearchParams({ page: String(page), limit: String(limit) });
+    for (const k of ["from", "to"]) { const v = u.searchParams.get(k); if (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) qs.set(k === "from" ? "fromDate" : "toDate", v); }
+    const r = await safeHaven("GET", `/accounts/${encodeURIComponent(c.safehaven_account_id)}/statement?${qs}`);
+    if (!r.ok) return providerFail("safehaven", r);
+    const rows = Array.isArray(r.data?.data) ? r.data.data : [];
+    const pg = r.data?.pagination ?? {};
+    return json({ customer_id: c.id, data: rows.map(publicStatementEntry), pagination: { page, limit, total: Number(pg.total ?? rows.length), pages: Number(pg.pages ?? 1) } });
   }
 
   if (m === "GET" && at("customers", "*")) {
