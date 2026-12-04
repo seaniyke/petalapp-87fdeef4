@@ -14,7 +14,7 @@ import {
   OPERATIONS, computeFee, decimalsFor, fromUnits, ruleFor, splitFee, tierSplit, toUnits,
   type FeeSchedule, type Operation, applyConversionMarkup, markupRate, conversionSplit, usdtFeeIn,
   customerStatus,
-  vasCommissionSplit,
+  vasCommissionSplit, vasDiscount,
 } from "./economics";
 import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenConfigured, sha256Hex } from "./providers.server";
 
@@ -432,9 +432,13 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     if (!r.ok || (r.data?.statusCode && r.data.statusCode >= 400)) return providerFail("safehaven", { status: r.ok ? 400 : r.status, data: r.data });
     const d = r.data?.data ?? {};
     const status = mapStatus(d.status);
-    const feeCollection = status === "failed" ? "none" : await collectNgnFee(c.safehaven_account_number, fee, b.idempotency_key);
+    // Customer pays full face value: if Safe Haven debited a discounted amount, we collect the difference with the fee.
+    const discount = status === "failed" ? 0n : vasDiscount(b.amount, d.debitedAmount ?? d.amountDebited);
+    const feeCollection = status === "failed" ? "none" : await collectNgnFee(c.safehaven_account_number, fee + discount, b.idempotency_key);
     const rawCommission = d.commission ?? d.commissionAmount ?? d.providerCommission ?? null;
-    const commission = status !== "failed" && rawCommission != null && /^\d+(\.\d+)?$/.test(String(rawCommission)) ? vasCommissionSplit(kind.op, toUnits(String(rawCommission))) : null;
+    const reported = rawCommission != null && /^\d+(\.\d+)?$/.test(String(rawCommission)) ? toUnits(String(rawCommission)) : 0n;
+    const earned = discount > 0n ? discount : reported;
+    const commission = status !== "failed" && earned > 0n ? { ...vasCommissionSplit(kind.op, earned), source: discount > 0n ? "discount_collected" : "provider_reported" } : null;
     const tx = await record(p, { kind: kind.op, provider: "safehaven", customer_id: c.id, currency: "ngn", amount: b.amount, fee: status === "failed" ? 0n : fee, idempotency_key: b.idempotency_key, provider_ref: d._id ?? d.reference ?? null, status, details: { service_category_id: b.service_category_id, beneficiary: b.phone_number ?? b.card_number ?? b.meter_number, bundle_code: b.bundle_code, token: d.utilityToken ?? d.token ?? undefined, fee_collection: feeCollection, commission } });
     return json({ transaction: tx }, 201);
   }

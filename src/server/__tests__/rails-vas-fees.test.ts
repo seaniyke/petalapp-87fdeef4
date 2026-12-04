@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SCHEDULE, computeFee, splitFee, toUnits, vasCommissionSplit } from "../rails/economics";
+import { DEFAULT_SCHEDULE, computeFee, splitFee, toUnits, vasCommissionSplit, vasDiscount } from "../rails/economics";
 
 describe("bill payment fees follow the partner revenue share", () => {
   it("the default revenue share splits a fee 80% partner / 20% platform", () => {
@@ -37,5 +37,20 @@ describe("bill splits and Safe Haven commissions (3 Dec 2026)", () => {
     for (const op of ["vas_data", "vas_cable_tv", "vas_utility"] as const) {
       expect(vasCommissionSplit(op, toUnits("40"))).toEqual({ fee: "40.00", partner_share: "0.00", platform_share: "40.00" });
     }
+  });
+});
+
+describe("customers pay full value; Safe Haven discount is ours to share (4 Dec 2026)", () => {
+  it("₦1,000 airtime debited at ₦980 leaves a ₦20 discount, split ₦10 / ₦10", () => {
+    const d = vasDiscount("1000", 980);
+    expect(d).toBe(toUnits("20"));
+    expect(vasCommissionSplit("vas_airtime", d)).toEqual({ fee: "20.00", partner_share: "10.00", platform_share: "10.00" });
+  });
+  it("electricity discount stays 100% platform", () => {
+    expect(vasCommissionSplit("vas_utility", vasDiscount("5000", "4950"))).toEqual({ fee: "50.00", partner_share: "0.00", platform_share: "50.00" });
+  });
+  it("no discount when Safe Haven debits the full amount or reports nothing", () => {
+    expect(vasDiscount("1000", 1000)).toBe(0n);
+    expect(vasDiscount("1000", undefined)).toBe(0n);
   });
 });

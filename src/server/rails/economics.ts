@@ -209,3 +209,13 @@ export const VAS_COMMISSION_PARTNER_PCT: Partial<Record<Operation, number>> = { 
 export function vasCommissionSplit(op: Operation, commission: bigint, decimals = 2): Split {
   return splitFee(commission, VAS_COMMISSION_PARTNER_PCT[op] ?? 0, decimals);
 }
+
+/**
+ * Discount Safe Haven keeps off a bill (full value delivered, less debited).
+ * Customers always pay full face value, so we collect this difference (4 Dec 2026).
+ */
+export function vasDiscount(amount: string, debited: unknown): bigint {
+  if (debited == null || !/^\d+(\.\d+)?$/.test(String(debited))) return 0n;
+  const diff = toUnits(amount) - toUnits(String(debited));
+  return diff > 0n ? diff : 0n;
+}
