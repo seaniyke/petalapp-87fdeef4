@@ -38,3 +38,10 @@ handler. `native/patch.js` now: on a main-frame host-lookup failure retries
 once on https://naira-and-token-wallet.lovable.app/ (same path); otherwise
 shows a branded Monex reconnect screen with "Try again", and reloads
 automatically when Android reports a network is available. Needs a new APK.
+
+## Google Play release, 10 December 2026
+
+`com.monex.app` was taken on Google Play, so the app ID is now `com.getmonex.app`.
+Signed with a new upload key (alias `monex-upload`, SHA-256 6C:D8:ED:36:...:9F:0B); an
+encrypted-at-rest backup is in the private `test-evidence` bucket under
+`signing-backups/android/com.getmonex.app/`. Codemagic build `6b1a4d833b4bfe8c49369777`.
