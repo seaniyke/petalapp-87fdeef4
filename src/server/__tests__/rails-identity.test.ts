@@ -132,3 +132,34 @@ describe("partner-scoped Rails identity flows", () => {
     expect((await post("customers", { ...customer, nin: "12345678901", identity_id: "unknown", otp: "123456" })).status).toBe(404);
   });
 });
+describe("business (corporate) accounts", () => {
+  const biz = { ...customer, external_ref: "acme", account_type: "business", business: { company_name: "Acme Ltd", registration_number: "RC 1234567" }, identity_id: "director" };
+  it("requires company details and a director identity", () => {
+    expect(CustomerInput.safeParse({ ...customer, account_type: "business" }).success).toBe(false);
+    expect(CustomerInput.safeParse({ ...biz, otp: "123456" }).success).toBe(false);
+    expect(CustomerInput.safeParse(biz).success).toBe(true);
+  });
+  it("refuses an unverified director before calling Safe Haven", async () => {
+    state.sessions.set("director", { partner_id: state.partner, identity_type: "BVN", verified_at: null });
+    const r = await post("customers", biz);
+    expect(r.status).toBe(422); expect(state.provider).not.toHaveBeenCalled();
+  });
+  it("refuses another partner's director", async () => {
+    state.sessions.set("director", { partner_id: "partner-b", identity_type: "BVN", verified_at: "2026-12-13T00:00:00Z" });
+    expect((await post("customers", biz)).status).toBe(404);
+  });
+  it("opens a corporate sub-account with vID and bare RC digits", async () => {
+    state.sessions.set("director", { partner_id: state.partner, identity_type: "BVN", verified_at: "2026-12-13T00:00:00Z" });
+    state.provider.mockResolvedValue({ ok: true, status: 201, data: { data: { _id: "bank", accountNumber: "0000000002" } } });
+    const r = await post("customers", biz);
+    expect(r.status).toBe(201);
+    expect(state.provider).toHaveBeenCalledWith("POST", "/accounts/v2/subaccount", expect.objectContaining({ identityType: "vID", identityId: "director", companyRegistrationNumber: "1234567" }));
+    expect(state.customers[0]).toMatchObject({ account_type: "business", company_name: "Acme Ltd", registration_number: "1234567", safehaven_account_number: "0000000002" });
+  });
+  it("treats a 201 with a 400 body as a failed bank account", async () => {
+    state.sessions.set("director", { partner_id: state.partner, identity_type: "BVN", verified_at: "2026-12-13T00:00:00Z" });
+    state.provider.mockResolvedValue({ ok: true, status: 201, data: { statusCode: 400, message: "Identity not found" } });
+    const body = await (await post("customers", biz)).json();
+    expect(body.customer.banking.status).toBe("failed");
+  });
+});

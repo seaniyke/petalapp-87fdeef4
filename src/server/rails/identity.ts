@@ -27,8 +27,20 @@ export const CustomerInput = z.object({
   identity_type: z.enum(["BVN", "NIN"]).optional(), identity_number: Number11.optional(),
   identity_id: IdentityId.optional(), otp: Otp.optional(),
   enable_crypto: z.boolean().default(false),
+  account_type: z.enum(["individual", "business"]).default("individual"),
+  business: z.object({
+    company_name: z.string().trim().min(2).max(160),
+    registration_number: z.string().trim().regex(/^(RC|BN)?\s?\d{4,10}$/i, "RC or BN number, e.g. RC1234567"),
+  }).optional(),
 }).superRefine((b, ctx) => {
   const issue = (message: string) => ctx.addIssue({ code: "custom", path: ["identity_type"], message });
+  if (b.account_type === "business") {
+    if (!b.business) ctx.addIssue({ code: "custom", path: ["business"], message: "Business accounts need company_name and registration_number" });
+    if (!b.identity_id) ctx.addIssue({ code: "custom", path: ["identity_id"], message: "Business accounts need a verified director identity_id" });
+    if (b.bvn || b.nin || b.identity_number || b.otp) ctx.addIssue({ code: "custom", path: ["identity_type"], message: "Business accounts use the verified director identity_id only; do not send identity numbers or otp" });
+    return;
+  }
+  if (b.business) ctx.addIssue({ code: "custom", path: ["business"], message: "business is only for account_type business" });
   if (b.bvn && b.nin) issue("Supply either BVN or NIN, not both");
   if ((b.identity_type && !b.identity_number && !b.bvn && !b.nin) || (b.identity_number && !b.identity_type)) issue("identity_type and identity_number must identify the same document");
   if ((b.bvn && b.identity_type === "NIN") || (b.nin && b.identity_type === "BVN")) issue("Identity type conflicts with the legacy identifier");
@@ -75,3 +87,5 @@ export function identityResult(payload: unknown, type: IdentityKind) {
     } : null,
   };
 }
+/** Safe Haven takes the bare digits for RC/BN numbers. */
+export function registrationDigits(n: string): string { return n.replace(/\D/g, ""); }

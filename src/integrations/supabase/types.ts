@@ -5132,6 +5132,8 @@ export type Database = {
       }
       rails_customers: {
         Row: {
+          account_type: string
+          company_name: string | null
           created_at: string
           email: string
           external_ref: string
@@ -5142,6 +5144,7 @@ export type Database = {
           phone: string
           provider_errors: NonNullable<Json>
           quidax_user_id: string | null
+          registration_number: string | null
           safehaven_account_id: string | null
           safehaven_account_number: string | null
           status: string
@@ -5149,6 +5152,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          account_type?: string
+          company_name?: string | null
           created_at?: string
           email: string
           external_ref: string
@@ -5159,12 +5164,15 @@ export type Database = {
           phone: string
           provider_errors?: NonNullable<Json>
           quidax_user_id?: string | null
+          registration_number?: string | null
           safehaven_account_id?: string | null
           safehaven_account_number?: string | null
           status?: string
           sudo_customer_id?: string | null
         }
         Update: {
+          account_type?: string
+          company_name?: string | null
           created_at?: string
           email?: string
           external_ref?: string
@@ -5175,6 +5183,7 @@ export type Database = {
           phone?: string
           provider_errors?: NonNullable<Json>
           quidax_user_id?: string | null
+          registration_number?: string | null
           safehaven_account_id?: string | null
           safehaven_account_number?: string | null
           status?: string
@@ -5197,6 +5206,7 @@ export type Database = {
           identity_type: string
           number_hash: string
           partner_id: string
+          verified_at: string | null
         }
         ComputedFields: never
         Insert: {
@@ -5205,6 +5215,7 @@ export type Database = {
           identity_type: string
           number_hash: string
           partner_id: string
+          verified_at?: string | null
         }
         Update: {
           created_at?: string
@@ -5212,6 +5223,7 @@ export type Database = {
           identity_type?: string
           number_hash?: string
           partner_id?: string
+          verified_at?: string | null
         }
         Relationships: [
           {

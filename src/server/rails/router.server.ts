@@ -8,7 +8,7 @@
  */
 import { z } from "zod";
 import { validPartnerKey } from "./partner-key";
-import { CustomerInput, customerIdentity, identityResult, providerIdentityType, ValidateIdentity, VerifyIdentity } from "./identity";
+import { CustomerInput, customerIdentity, registrationDigits, identityResult, providerIdentityType, ValidateIdentity, VerifyIdentity } from "./identity";
 import { json as apiJson, verifyServiceKey } from "@/server/service-api.server";
 import {
   OPERATIONS, computeFee, decimalsFor, fromUnits, ruleFor, splitFee, tierSplit, toUnits,
@@ -232,18 +232,33 @@ export async function handleRails(req: Request, path: string): Promise<Response>
       : null;
     if (qx && !qx.ok) errors["quidax"] = qx.data?.message ?? qx.status;
     let sh: any = null;
-    if (identity && b.identity_id && b.otp) {
+    if (b.account_type === "business") {
+      // Corporate sub-account: a director verified through Rails (vID) + the company's RC/BN number.
+      const { data: session, error: se } = await sb.from("rails_identity_sessions").select("partner_id, verified_at").eq("identity_id", b.identity_id!).maybeSingle();
+      if (se) return err(503, "identity_store_unavailable");
+      if (!session || session.partner_id !== p.id) return err(404, "identity_not_found", "Verify a director through Rails first.");
+      if (!session.verified_at) return err(422, "director_not_verified", "Complete /identity/validate for the director before opening a business account.");
+      const r = await safeHaven("POST", "/accounts/v2/subaccount", {
+        phoneNumber: b.phone, emailAddress: b.email, externalReference: `${p.id.slice(0, 8)}-${b.external_ref}`,
+        identityType: "vID", identityId: b.identity_id, companyRegistrationNumber: registrationDigits(b.business!.registration_number), autoSweep: false,
+      });
+      const okBody = r.ok && !(r.data?.statusCode && r.data.statusCode >= 400);
+      if (okBody) sh = r.data?.data ?? r.data; else errors["safehaven"] = r.data?.message ?? r.status;
+    } else if (identity && b.identity_id && b.otp) {
       const r = await safeHaven("POST", "/accounts/v2/subaccount", {
         phoneNumber: b.phone, emailAddress: b.email, externalReference: `${p.id.slice(0, 8)}-${b.external_ref}`,
         identityType: identity.type, identityNumber: identity.number, identityId: b.identity_id, otp: b.otp, autoSweep: false,
       });
-      if (r.ok) sh = r.data?.data ?? r.data; else errors["safehaven"] = r.data?.message ?? r.status;
+      // Safe Haven can answer HTTP 201 with a 400 statusCode in the body; that is a refusal, not an account.
+      if (r.ok && !(r.data?.statusCode && r.data.statusCode >= 400)) sh = r.data?.data ?? r.data; else errors["safehaven"] = r.data?.message ?? r.status;
     } else errors["safehaven"] = "skipped: BVN or NIN, identity_id and otp are needed to open the bank account";
     const { data: c, error } = await sb.from("rails_customers").insert({
       partner_id: p.id, external_ref: b.external_ref, first_name: b.first_name, last_name: b.last_name, email: b.email, phone: b.phone,
       quidax_user_id: qx?.ok ? (qx.data?.data?.id ?? null) : null,
       safehaven_account_id: sh?._id ?? sh?.id ?? null, safehaven_account_number: sh?.accountNumber ?? null,
       status: customerStatus(Boolean(sh), Boolean(b.enable_crypto), Boolean(qx?.ok)), provider_errors: errors,
+      account_type: b.account_type, company_name: b.business?.company_name ?? null,
+      registration_number: b.business ? registrationDigits(b.business.registration_number) : null,
     }).select("*").single();
     if (error) return err(500, "db_error", error.message);
     return json({ customer: publicCustomer(c) }, 201);
@@ -261,7 +276,8 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     if (!r.ok) return json({ error: "identity_verification_failed", provider: "safehaven", provider_status: r.status, message: "Safe Haven could not initiate this identity check.", success: false }, r.status === 503 ? 503 : r.status >= 400 && r.status < 500 ? 422 : 502);
     const id = r.data?.data?._id;
     if (typeof id !== "string" || !id || id.length > 100 || (r.data?.statusCode !== undefined && r.data.statusCode !== 200)) return err(502, "invalid_identity_response");
-    const { error } = await sb.from("rails_identity_sessions").insert({ identity_id: id, partner_id: p.id, identity_type: b.type, number_hash: await sha256Hex(`${b.type}:${b.number}`) });
+    const instant = b.type === "VNIN" || b.type === "BVN_USSD" ? identityResult(r.data, b.type).success : false;
+    const { error } = await sb.from("rails_identity_sessions").insert({ identity_id: id, partner_id: p.id, identity_type: b.type, number_hash: await sha256Hex(`${b.type}:${b.number}`), ...(instant ? { verified_at: new Date().toISOString() } : {}) });
     if (error) return err(503, "identity_store_unavailable", "Identity initiation could not be recorded. Do not automatically retry a billable verification.");
     return json({ identity_id: id, status: r.data?.data?.status ?? null, identity_type: b.type,
       requires_validation: b.type === "BVN" || b.type === "NIN",
@@ -279,6 +295,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     const r = await safeHaven("POST", "/identity/v2/validate", { identityId: b.identity_id, type: session.identity_type, otp: b.otp });
     if (!r.ok) return json({ error: "identity_validation_failed", provider: "safehaven", provider_status: r.status, message: "Safe Haven could not validate this code. Check the code and identity reference.", success: false }, r.status === 503 ? 503 : r.status >= 400 && r.status < 500 ? 422 : 502);
     const result = identityResult(r.data, session.identity_type);
+    if (result.success) await sb.from("rails_identity_sessions").update({ verified_at: new Date().toISOString() }).eq("identity_id", b.identity_id).eq("partner_id", p.id);
     return json({ ...result, identity_id: b.identity_id }, result.success ? 200 : result.status === "pending" ? 202 : 422);
   }
 
@@ -673,7 +690,9 @@ export async function handleRails(req: Request, path: string): Promise<Response>
 
 function publicCustomer(c: any) {
   return {
-    id: c.id, external_ref: c.external_ref, first_name: c.first_name, last_name: c.last_name, email: c.email, phone: c.phone, status: c.status,
+    id: c.id, external_ref: c.external_ref, account_type: c.account_type ?? "individual",
+    business: c.account_type === "business" ? { company_name: c.company_name, registration_number: c.registration_number } : null,
+    first_name: c.first_name, last_name: c.last_name, email: c.email, phone: c.phone, status: c.status,
     bank_account: c.safehaven_account_number ? { account_number: c.safehaven_account_number, bank: "Safe Haven MFB" } : null,
     crypto_account: Boolean(c.quidax_user_id), setup_issues: c.provider_errors ?? {}, created_at: c.created_at,
     banking: {
