@@ -91,3 +91,6 @@ A missing token or non-HTTPS relay setting fails closed; there is no direct-IP f
 5. Verify Monex's partner isolation, idempotency, fees, signed callbacks and a controlled test transaction before customer use. A timeout is an unknown outcome: reconcile provider state, do not blindly resend transfers.
 
 No live provider call or financial transaction was verified by this pack. The remaining activation requirements are VPS installation, DNS/HTTPS, both provider allow-lists, Petal secrets/publication, and Monex's real callback address. An empty allow-list's behavior is provider-specific; this pack does not rely on disabling IP security or wildcard access.
+
+## Sudo cards (added 13 Dec 2026)
+The relay now also forwards `/sudo/*` to `https://api.sudo.africa` (override with `SUDO_BASE_URL`). Petal sends the Sudo key in the `Authorization` header; the relay holds no Sudo key. After pulling the new `relay.mjs`, run `sudo systemctl restart rails-relay`, then allow-list this VPS's IP (138.68.133.213) in the Sudo dashboard.

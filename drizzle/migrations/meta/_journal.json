@@ -106,6 +106,13 @@
       "when": 1797173619749,
       "tag": "0014_rails_collections",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797177706423,
+      "tag": "0015_rails_sudo_cards",
+      "breakpoints": true
     }
   ]
 }

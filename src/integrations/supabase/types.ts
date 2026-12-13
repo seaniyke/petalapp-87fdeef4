@@ -4929,6 +4929,73 @@ export type Database = {
           },
         ]
       }
+      rails_cards: {
+        Row: {
+          brand: string | null
+          created_at: string
+          currency: string
+          customer_id: string
+          expiry_month: string | null
+          expiry_year: string | null
+          id: string
+          idempotency_key: string
+          masked_pan: string | null
+          partner_id: string
+          status: string
+          sudo_card_id: string
+          type: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          brand?: string | null
+          created_at?: string
+          currency?: string
+          customer_id: string
+          expiry_month?: string | null
+          expiry_year?: string | null
+          id?: string
+          idempotency_key: string
+          masked_pan?: string | null
+          partner_id: string
+          status?: string
+          sudo_card_id: string
+          type?: string
+          updated_at?: string
+        }
+        Update: {
+          brand?: string | null
+          created_at?: string
+          currency?: string
+          customer_id?: string
+          expiry_month?: string | null
+          expiry_year?: string | null
+          id?: string
+          idempotency_key?: string
+          masked_pan?: string | null
+          partner_id?: string
+          status?: string
+          sudo_card_id?: string
+          type?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_cards_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_cards_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_collection_receipts: {
         Row: {
           amount: number
@@ -5078,6 +5145,7 @@ export type Database = {
           safehaven_account_id: string | null
           safehaven_account_number: string | null
           status: string
+          sudo_customer_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -5094,6 +5162,7 @@ export type Database = {
           safehaven_account_id?: string | null
           safehaven_account_number?: string | null
           status?: string
+          sudo_customer_id?: string | null
         }
         Update: {
           created_at?: string
@@ -5109,6 +5178,7 @@ export type Database = {
           safehaven_account_id?: string | null
           safehaven_account_number?: string | null
           status?: string
+          sudo_customer_id?: string | null
         }
         Relationships: [
           {

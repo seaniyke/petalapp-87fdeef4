@@ -17,7 +17,8 @@ import {
   vasCommissionSplit, vasDiscount,
 } from "./economics";
 import { publicBalance, publicStatementEntry } from "./banking";
-import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenConfigured, sha256Hex } from "./providers.server";
+import { CardholderInput, CardInput, CardStatusInput, cardRecord, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload } from "./cards";
+import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenConfigured, sha256Hex, sudo, sudoConfigured } from "./providers.server";
 
 type Partner = { id: string; name: string; status: string; revenue_share_pct: number; fee_schedule: FeeSchedule; webhook_url: string | null };
 
@@ -327,6 +328,74 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     const rows = Array.isArray(r.data?.data) ? r.data.data : [];
     const pg = r.data?.pagination ?? {};
     return json({ customer_id: c.id, data: rows.map(publicStatementEntry), pagination: { page, limit, total: Number(pg.total ?? rows.length), pages: Number(pg.pages ?? 1) } });
+  }
+
+  // ───── Cards (Sudo, NGN virtual). Cardholder first, then cards. ─────
+  if (m === "POST" && at("customers", "*", "cardholder")) {
+    const c = await customerOf(p, seg[1]!);
+    if (!c) return err(404, "not_found");
+    if (c.sudo_customer_id) return json({ cardholder_id: c.sudo_customer_id, replayed: true });
+    if (!sudoConfigured()) return err(503, "cards_not_configured");
+    const b = await body(req, CardholderInput);
+    if (b instanceof Response) return b;
+    const r = await sudo("POST", "/customers", sudoCardholderPayload(c, b));
+    const id = r.data?.data?._id;
+    if (!r.ok || !id) return err(r.status === 403 ? 503 : 422, "cardholder_failed", typeof r.data?.message === "string" ? r.data.message : "Sudo did not create the cardholder.");
+    await sb.from("rails_customers").update({ sudo_customer_id: id }).eq("id", c.id);
+    return json({ cardholder_id: id, status: r.data.data.status ?? "active" }, 201);
+  }
+
+  if (m === "POST" && at("customers", "*", "cards")) {
+    const c = await customerOf(p, seg[1]!);
+    if (!c) return err(404, "not_found");
+    if (!c.sudo_customer_id) return err(409, "cardholder_required", "Create the cardholder first: POST /customers/{id}/cardholder");
+    const b = await body(req, CardInput);
+    if (b instanceof Response) return b;
+    const { data: prev } = await sb.from("rails_cards").select("*").eq("partner_id", p.id).eq("idempotency_key", b.idempotency_key).maybeSingle();
+    if (prev) return json({ card: publicCard(prev), replayed: true });
+    let debit = process.env["SUDO_DEBIT_ACCOUNT_ID"] ?? null;
+    if (!debit) { const a = await sudo("GET", "/accounts?page=0&limit=50"); debit = a.ok ? ngnSettlementAccountId(a.data) : null; }
+    if (!debit) return err(503, "cards_not_configured", "No NGN settlement account found on Sudo.");
+    const r = await sudo("POST", "/cards", sudoCardPayload(c.sudo_customer_id, debit, process.env["SUDO_FUNDING_SOURCE_ID"] ?? null, b.brand));
+    if (!r.ok || !r.data?.data?._id) return err(r.status === 403 ? 503 : 422, "card_failed", typeof r.data?.message === "string" ? r.data.message : "Sudo did not create the card.");
+    const { data: row, error } = await sb.from("rails_cards").insert({ partner_id: p.id, customer_id: c.id, idempotency_key: b.idempotency_key, ...cardRecord(r.data.data) }).select("*").single();
+    if (error) return err(500, "card_store_failed");
+    return json({ card: publicCard(row) }, 201);
+  }
+
+  if (m === "GET" && at("customers", "*", "cards")) {
+    const c = await customerOf(p, seg[1]!);
+    if (!c) return err(404, "not_found");
+    const { data } = await sb.from("rails_cards").select("*").eq("partner_id", p.id).eq("customer_id", c.id).order("created_at", { ascending: false });
+    return json({ data: (data ?? []).map(publicCard) });
+  }
+
+  if (seg[0] === "cards" && seg[1]) {
+    const { data: card } = await sb.from("rails_cards").select("*").eq("partner_id", p.id).eq("id", seg[1]).maybeSingle();
+    if (!card) return err(404, "not_found");
+    if (m === "GET" && at("cards", "*")) {
+      const r = await sudo("GET", `/cards/${encodeURIComponent(card.sudo_card_id)}`);
+      if (r.ok && r.data?.data) {
+        const live = cardRecord(r.data.data);
+        if (live.status !== card.status) await sb.from("rails_cards").update({ status: live.status, updated_at: new Date().toISOString() }).eq("id", card.id);
+        return json({ card: publicCard({ ...card, status: live.status }), balance: r.data.data.balance ?? null });
+      }
+      return json({ card: publicCard(card), live: false });
+    }
+    if (m === "PATCH" && at("cards", "*")) {
+      const b = await body(req, CardStatusInput);
+      if (b instanceof Response) return b;
+      const r = await sudo("PUT", `/cards/${encodeURIComponent(card.sudo_card_id)}`, { status: b.status });
+      if (!r.ok) return err(422, "card_update_failed");
+      const { data: row } = await sb.from("rails_cards").update({ status: b.status, updated_at: new Date().toISOString() }).eq("id", card.id).select("*").single();
+      return json({ card: publicCard(row) });
+    }
+    if (m === "GET" && at("cards", "*", "token")) {
+      const r = await sudo("GET", `/cards/${encodeURIComponent(card.sudo_card_id)}/token`);
+      const token = r.data?.data?.token;
+      if (!r.ok || !token) return err(422, "card_token_failed");
+      return json({ token, vault_url: "https://vault.sudo.cards", vault_id: "vdl2xefo5", card_id: card.sudo_card_id });
+    }
   }
 
   if (m === "GET" && at("customers", "*")) {

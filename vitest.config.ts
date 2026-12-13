@@ -15,6 +15,7 @@ export default defineConfig({
     include: [
       "src/server/__tests__/rails-collections.test.ts",
       "src/server/__tests__/rails-banking.test.ts",
+      "src/server/__tests__/rails-cards.test.ts",
       "src/server/__tests__/rails-relay.test.ts",
       "src/server/__tests__/rails-economics.test.ts",
       "src/server/__tests__/rails-markup.test.ts",
