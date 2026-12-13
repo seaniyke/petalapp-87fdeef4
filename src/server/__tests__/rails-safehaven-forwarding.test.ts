@@ -115,13 +115,13 @@ describe("Hashit-forwarded Safe Haven deposits", () => {
     expect(state.transactions).toHaveLength(1);
     expect(state.transactions[0]).toMatchObject({
       partner_id: "partner-monex", customer_id: "customer-monex", kind: "bank_deposit",
-      provider: "safehaven", amount: "5000", fee: "25.00", partner_share: "20.00", platform_share: "5.00", status: "successful",
+      provider: "safehaven", amount: "5000", fee: "0.00", partner_share: "0.00", platform_share: "0.00", status: "successful",
     });
     expect(state.partnerFetch).toHaveBeenCalledTimes(1);
     const [url, init] = state.partnerFetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://monex.example/rails-webhook");
     const event = JSON.parse(String(init.body));
-    expect(event).toMatchObject({ type: "deposit.successful", data: { id: "rails-tx-1", customer_id: "customer-monex", amount: "5000", currency: "ngn", fee: "25.00", status: "successful" } });
+    expect(event).toMatchObject({ type: "deposit.successful", data: { id: "rails-tx-1", customer_id: "customer-monex", amount: "5000", currency: "ngn", fee: "0.00", status: "successful" } });
     const signature = String((init.headers as Record<string, string>)["X-Rails-Signature"]);
     const [t, s] = signature.split(",").map(part => part.split("=")[1]);
     expect(s).toBe(await hmac("whsec_monex_test", `${t}.${String(init.body)}`));

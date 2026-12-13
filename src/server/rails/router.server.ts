@@ -17,7 +17,7 @@ import {
   vasCommissionSplit, vasDiscount,
 } from "./economics";
 import { publicBalance, publicStatementEntry } from "./banking";
-import { CardholderInput, CardInput, CardStatusInput, cardRecord, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload } from "./cards";
+import { CardTopupInput, cardAccountId, CardholderInput, CardInput, CardStatusInput, cardRecord, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload } from "./cards";
 import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenConfigured, sha256Hex, sudo, sudoConfigured } from "./providers.server";
 
 type Partner = { id: string; name: string; status: string; revenue_share_pct: number; fee_schedule: FeeSchedule; webhook_url: string | null };
@@ -353,6 +353,9 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     if (b instanceof Response) return b;
     const { data: prev } = await sb.from("rails_cards").select("*").eq("partner_id", p.id).eq("idempotency_key", b.idempotency_key).maybeSingle();
     if (prev) return json({ card: publicCard(prev), replayed: true });
+    if (!c.safehaven_account_number) return err(409, "customer_has_no_bank_account");
+    const issueFee = computeFee("0", ruleFor("card_issuance", p.fee_schedule));
+    if (issueFee > 0n && !(await hasFunds(c, issueFee))) return err(402, "insufficient_funds", `The card costs ₦${fromUnits(issueFee, 2)}.`);
     let debit = process.env["SUDO_DEBIT_ACCOUNT_ID"] ?? null;
     if (!debit) { const a = await sudo("GET", "/accounts?page=0&limit=50"); debit = a.ok ? ngnSettlementAccountId(a.data) : null; }
     if (!debit) return err(503, "cards_not_configured", "No NGN settlement account found on Sudo.");
@@ -360,7 +363,9 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     if (!r.ok || !r.data?.data?._id) return err(r.status === 403 ? 503 : 422, "card_failed", typeof r.data?.message === "string" ? r.data.message : "Sudo did not create the card.");
     const { data: row, error } = await sb.from("rails_cards").insert({ partner_id: p.id, customer_id: c.id, idempotency_key: b.idempotency_key, ...cardRecord(r.data.data) }).select("*").single();
     if (error) return err(500, "card_store_failed");
-    return json({ card: publicCard(row) }, 201);
+    const feeCollection = await collectNgnFee(c.safehaven_account_number, issueFee, `card-${b.idempotency_key}`);
+    await record(p, { kind: "card_issuance", provider: "sudo", customer_id: c.id, currency: "ngn", amount: "0", fee: issueFee, idempotency_key: `card-${b.idempotency_key}`, provider_ref: row.sudo_card_id, status: "successful", details: { card_id: row.id, fee_collection: feeCollection } });
+    return json({ card: publicCard(row), fee: fromUnits(issueFee, 2), fee_collection: feeCollection }, 201);
   }
 
   if (m === "GET" && at("customers", "*", "cards")) {
@@ -389,6 +394,37 @@ export async function handleRails(req: Request, path: string): Promise<Response>
       if (!r.ok) return err(422, "card_update_failed");
       const { data: row } = await sb.from("rails_cards").update({ status: b.status, updated_at: new Date().toISOString() }).eq("id", card.id).select("*").single();
       return json({ card: publicCard(row) });
+    }
+    // Pre-funded top-up: customer's bank account pays amount + fee; amount funds the card, fee stays in the revenue account.
+    if (m === "POST" && at("cards", "*", "topup")) {
+      const b = await body(req, CardTopupInput);
+      if (b instanceof Response) return b;
+      const prev = await replay(p, b.idempotency_key); if (prev) return json({ transaction: prev, replayed: true });
+      const { data: c } = await sb.from("rails_customers").select("*").eq("id", card.customer_id).maybeSingle();
+      if (!c?.safehaven_account_number) return err(409, "customer_has_no_bank_account");
+      if (card.status !== "active") return err(409, "card_not_active");
+      const settlement = process.env["SUDO_SETTLEMENT_BANK_ACCOUNT"];
+      const debit = process.env["SUDO_DEBIT_ACCOUNT_ID"] ?? null;
+      if (!settlement) return err(503, "cards_not_configured", "Card funding account is not set.");
+      const amount = toUnits(b.amount);
+      if (amount <= 0n) return err(400, "invalid_amount");
+      const fee = computeFee(b.amount, ruleFor("card_topup", p.fee_schedule));
+      if (!(await hasFunds(c, amount + fee))) return err(402, "insufficient_funds", `Needs ₦${fromUnits(amount + fee, 2)} including the ₦${fromUnits(fee, 2)} fee.`);
+      const live = await sudo("GET", `/cards/${encodeURIComponent(card.sudo_card_id)}`);
+      const cardAccount = live.ok ? cardAccountId(live.data?.data) : null;
+      if (!cardAccount) return err(502, "card_account_unavailable");
+      const settlementId = debit ?? (await (async () => { const a = await sudo("GET", "/accounts?page=0&limit=50"); return a.ok ? ngnSettlementAccountId(a.data) : null; })());
+      if (!settlementId) return err(503, "cards_not_configured", "No NGN settlement account found on Sudo.");
+      // 1) Move the top-up amount from the customer's bank account into the card settlement account.
+      const moved = await transferWithinSafeHaven(c.safehaven_account_number, settlement, amount, `${b.idempotency_key}-load`, "Card top-up");
+      if (!moved) return err(502, "card_topup_debit_failed", "The customer's account could not be debited. Nothing was charged.");
+      // 2) Credit the card from the Sudo settlement account.
+      const fund = await sudo("POST", "/accounts/transfer", { debitAccountId: settlementId, creditAccountId: cardAccount, amount: Number(fromUnits(amount, 2)), narration: "Card top-up", paymentReference: b.idempotency_key });
+      const funded = fund.ok;
+      // 3) Fee into the platform revenue account (only once the card is funded).
+      const feeCollection = funded ? await collectNgnFee(c.safehaven_account_number, fee, b.idempotency_key) : "none";
+      const tx = await record(p, { kind: "card_topup", provider: "sudo", customer_id: c.id, currency: "ngn", amount: b.amount, fee: funded ? fee : 0n, idempotency_key: b.idempotency_key, provider_ref: fund.data?.data?._id ?? null, status: funded ? "successful" : "pending", details: { card_id: card.id, fee_collection: feeCollection, card_funding: funded ? "funded" : "owed" } });
+      return json({ transaction: tx }, funded ? 201 : 202);
     }
     if (m === "GET" && at("cards", "*", "token")) {
       const r = await sudo("GET", `/cards/${encodeURIComponent(card.sudo_card_id)}/token`);
@@ -670,6 +706,25 @@ async function vasDebitedAmount(ref: string): Promise<unknown> {
     await new Promise((res) => setTimeout(res, 1500));
   }
   return null;
+}
+
+/** Available NGN on the customer's Safe Haven account covers `need`. */
+async function hasFunds(c: { safehaven_account_id: string | null }, need: bigint): Promise<boolean> {
+  if (!c.safehaven_account_id) return false;
+  const r = await safeHaven("GET", `/accounts/${encodeURIComponent(c.safehaven_account_id)}`);
+  const a = r.data?.data;
+  if (!r.ok || !a) return false;
+  return toUnits(String(Number(a.accountBalance ?? 0) - Number(a.lienBalance ?? 0))) >= need;
+}
+
+/** One Safe Haven internal transfer; true only on a provider success. */
+async function transferWithinSafeHaven(from: string, to: string, amount: bigint, ref: string, narration: string): Promise<boolean> {
+  if (amount <= 0n) return true;
+  const enq = await safeHaven("POST", "/transfers/name-enquiry", { bankCode: "090286", accountNumber: to });
+  const session = enq.data?.data?.sessionId;
+  if (!enq.ok || !session) return false;
+  const r = await safeHaven("POST", "/transfers", { nameEnquiryReference: session, debitAccountNumber: from, beneficiaryBankCode: "090286", beneficiaryAccountNumber: to, amount: Number(fromUnits(amount, 2)), saveBeneficiary: false, narration, paymentReference: ref });
+  return r.ok && mapStatus(r.data?.data?.status) !== "failed";
 }
 
 /** Moves an NGN fee from the customer's account into the platform revenue account, when one is set. */

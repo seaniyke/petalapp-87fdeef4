@@ -27,3 +27,23 @@ describe("Sudo cards", () => {
     expect(ngnSettlementAccountId({ data: [{ _id: "u", currency: "USD" }, { _id: "n", currency: "NGN", type: "account" }] })).toBe("n");
   });
 });
+
+import { computeFee, ruleFor } from "../rails/economics";
+import { cardAccountId } from "../rails/cards";
+
+describe("card fees (13 Dec 2026)", () => {
+  it("charges ₦1,000 to issue a card", () => {
+    expect(computeFee("0", ruleFor("card_issuance", {}))).toBe(100000000000n);
+  });
+  it("charges 1% per top-up, at least ₦50 and at most ₦500", () => {
+    const f = (a: string) => Number(computeFee(a, ruleFor("card_topup", {})) / 100000000n);
+    expect(f("10000")).toBe(100);
+    expect(f("2000")).toBe(50);
+    expect(f("100000")).toBe(500);
+  });
+  it("reads the card's balance account from Sudo", () => {
+    expect(cardAccountId({ account: "acc1" })).toBe("acc1");
+    expect(cardAccountId({ account: { _id: "acc2" } })).toBe("acc2");
+    expect(cardAccountId({})).toBeNull();
+  });
+});

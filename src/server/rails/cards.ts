@@ -19,6 +19,17 @@ export const CardInput = z.object({
   brand: z.enum(["Verve", "AfriGo"]).optional(),
 });
 
+export const CardTopupInput = z.object({
+  amount: z.string().regex(/^\d+(\.\d{1,2})?$/, "amount in naira, e.g. \"5000.00\""),
+  idempotency_key: z.string().min(8).max(100),
+});
+
+/** The Sudo account that holds a card's pre-funded balance. */
+export function cardAccountId(d: any): string | null {
+  const a = d?.account;
+  return typeof a === "string" ? a : typeof a?._id === "string" ? a._id : null;
+}
+
 export const CardStatusInput = z.object({ status: z.enum(["active", "inactive"]) });
 
 type Customer = { first_name: string; last_name: string; email: string; phone: string; external_ref: string };

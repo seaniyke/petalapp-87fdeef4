@@ -19,6 +19,8 @@ export const OPERATIONS = [
   "vas_data",
   "vas_cable_tv",
   "vas_utility",
+  "card_issuance",
+  "card_topup",
 ] as const;
 export type Operation = (typeof OPERATIONS)[number];
 
@@ -49,7 +51,7 @@ export type FeeSchedule = Partial<Record<Operation, FeeRule>>;
 export const DEFAULT_SCHEDULE: FeeSchedule = {
   virtual_account: { flat: "0" },
   bank_transfer: { tiers: BANK_TRANSFER_TIERS },
-  bank_deposit: { percent: 0.5, cap: "300" },
+  bank_deposit: { flat: "0" }, // No deposit fee (13 Dec 2026).
   crypto_withdrawal: { flat: "0" },
   crypto_deposit: { flat: "0" },
   conversion: { spread_bps: 200, usdt_fee: "1" },
@@ -58,6 +60,9 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   vas_data: { flat: "0" },
   vas_cable_tv: { flat: "100", partner_pct: 50 },
   vas_utility: { flat: "100", partner_pct: 50 },
+  // Cards (13 Dec 2026): pre-funded NGN cards. Fees go to the platform revenue account, split by revenue share.
+  card_issuance: { flat: "1000" },
+  card_topup: { percent: 1, min: "50", cap: "500" },
 };
 
 const SCALE = 8;
