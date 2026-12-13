@@ -36,9 +36,13 @@ export async function handleBuildWatchdog(request: Request): Promise<Response> {
       return null;
     });
 
+  const collections = await import("@/server/rails/collections.server")
+    .then((m) => m.drainCollectionReceipts())
+    .catch(() => { console.error("[cron/build-watchdog] collection delivery unavailable"); return null; });
+
   const stalled = await listStalledBuilds(QUIET_MS, MAX_PER_TICK);
   if (stalled.length === 0) {
-    return Response.json({ ok: true, checked: 0, retried: 0, webhooks });
+    return Response.json({ ok: true, checked: 0, retried: 0, webhooks, collections });
   }
 
   // Ask the build service what it is actually doing before assuming the worst:
@@ -75,7 +79,7 @@ export async function handleBuildWatchdog(request: Request): Promise<Response> {
     checked: stalled.length,
     retried: outcomes.filter((o) => o === "retried").length,
     failed: outcomes.filter((o) => o === "failed").length,
-    webhooks,
+    webhooks, collections,
   });
 }
 

@@ -1,4 +1,9 @@
 # Execution-engine replacement roadmap
+## Custard banking collections (13 Dec)
+- [x] Add partner-owned temporary checkout accounts, verified receipts, atomic ledger confirmation and durable signed notifications.
+- [x] Exercise collection isolation, retries and payment rules; prepare the copy-ready banking integration guide.
+- [x] Verify live collection tables, row-security, service-only confirmation grants, active two-minute watchdog and real authenticated collection lookup; initial schema visibility delay resolved.
+- [ ] Complete live collection acceptance — requires publication, Custard Rails partner credentials/receiver and a consenting test payment.
 ## Dev54 native launch handoff (2 Dec)
 - [x] Compile verified partner guide, optional website prompts, a browser-safe helper and a sendable cover letter; distinguish implemented features from deployment/device acceptance and correct automatic-auth/splash claims.
 - [x] Test the delivered helper (8 passing checks) and inspect the seven-file archive before sharing; no API or native runtime changes in this documentation task.

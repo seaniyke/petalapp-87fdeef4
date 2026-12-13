@@ -183,6 +183,11 @@ export async function handleRails(req: Request, path: string): Promise<Response>
   if (p instanceof Response) return p;
   const sb = await db();
 
+  if (seg[0] === "collections") {
+    const { handleCollections } = await import("./collections.server");
+    return handleCollections(req, seg, p.id);
+  }
+
   if (m === "GET" && at("fees")) {
     const schedule = Object.fromEntries(OPERATIONS.map((op) => [op, ruleFor(op, p.fee_schedule)]));
     return json({ revenue_share_pct: p.revenue_share_pct, schedule });
@@ -656,6 +661,10 @@ function summarize(rows: any[], keyOf: (r: any) => string) {
 
 /** Inbound provider events: verify, store once, update the ledger, forward to the partner. */
 export async function handleRailsWebhook(req: Request, provider: string): Promise<Response> {
+  if (provider === "collections") {
+    const { handleCollectionWebhook } = await import("./collections.server");
+    return handleCollectionWebhook(req);
+  }
   const raw = await req.text();
   const { hmacHex, safeEqual } = await import("./providers.server");
   if (provider === "quidax") {

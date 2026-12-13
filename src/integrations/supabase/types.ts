@@ -4929,6 +4929,140 @@ export type Database = {
           },
         ]
       }
+      rails_collection_receipts: {
+        Row: {
+          amount: number
+          collection_id: string
+          created_at: string
+          delivered_at: string | null
+          delivery_attempts: number
+          id: string
+          next_delivery_at: string
+          paid_at: string
+          reason: string | null
+          session_id: string
+          status: string
+          transaction_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          collection_id: string
+          created_at?: string
+          delivered_at?: string | null
+          delivery_attempts?: number
+          id?: string
+          next_delivery_at?: string
+          paid_at: string
+          reason?: string | null
+          session_id: string
+          status: string
+          transaction_id?: string | null
+        }
+        Update: {
+          amount?: number
+          collection_id?: string
+          created_at?: string
+          delivered_at?: string | null
+          delivery_attempts?: number
+          id?: string
+          next_delivery_at?: string
+          paid_at?: string
+          reason?: string | null
+          session_id?: string
+          status?: string
+          transaction_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_collection_receipts_collection_id_fkey"
+            columns: ["collection_id"]
+            isOneToOne: false
+            referencedRelation: "rails_collections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_collection_receipts_transaction_id_fkey"
+            columns: ["transaction_id"]
+            isOneToOne: false
+            referencedRelation: "rails_transactions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_collections: {
+        Row: {
+          account_name: string | null
+          account_number: string | null
+          amount: number
+          created_at: string
+          customer_id: string
+          expires_at: string | null
+          external_reference: string
+          id: string
+          idempotency_key: string
+          paid_at: string | null
+          partner_id: string
+          provider_account_id: string | null
+          request_hash: string
+          settlement_account: string
+          status: string
+          validity_minutes: number
+        }
+        ComputedFields: never
+        Insert: {
+          account_name?: string | null
+          account_number?: string | null
+          amount: number
+          created_at?: string
+          customer_id: string
+          expires_at?: string | null
+          external_reference: string
+          id?: string
+          idempotency_key: string
+          paid_at?: string | null
+          partner_id: string
+          provider_account_id?: string | null
+          request_hash: string
+          settlement_account: string
+          status?: string
+          validity_minutes: number
+        }
+        Update: {
+          account_name?: string | null
+          account_number?: string | null
+          amount?: number
+          created_at?: string
+          customer_id?: string
+          expires_at?: string | null
+          external_reference?: string
+          id?: string
+          idempotency_key?: string
+          paid_at?: string | null
+          partner_id?: string
+          provider_account_id?: string | null
+          request_hash?: string
+          settlement_account?: string
+          status?: string
+          validity_minutes?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_collections_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_collections_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_customers: {
         Row: {
           created_at: string
@@ -6635,6 +6769,34 @@ export type Database = {
       claim_turn_heartbeat: {
         Args: { _lease: string; _turn_id: string }
         Returns: string
+      }
+      confirm_rails_collection: {
+        Args: {
+          p_amount: number
+          p_collection: string
+          p_paid_at: string
+          p_session: string
+        }
+        Returns: {
+          amount: number
+          collection_id: string
+          created_at: string
+          delivered_at: string | null
+          delivery_attempts: number
+          id: string
+          next_delivery_at: string
+          paid_at: string
+          reason: string | null
+          session_id: string
+          status: string
+          transaction_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "rails_collection_receipts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       credit_runtime: {
         Args: {

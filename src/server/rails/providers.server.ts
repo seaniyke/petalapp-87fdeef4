@@ -27,7 +27,7 @@ export function safeHavenConfigured(): boolean {
   return Boolean(process.env["SAFEHAVEN_CLIENT_ID"] && (process.env["SAFEHAVEN_PRIVATE_KEY"] || process.env["SAFEHAVEN_CLIENT_ASSERTION"]));
 }
 
-const shBase = () => (process.env["SAFEHAVEN_BASE_URL"] || "https://api.sandbox.safehavenmfb.com").replace(/\/$/, "");
+export const safeHavenBaseUrl = () => (process.env["SAFEHAVEN_BASE_URL"] || "https://api.sandbox.safehavenmfb.com").replace(/\/$/, "");
 
 // Provider-specific settings override the unified relay; a configured relay
 // never falls back to a direct call (including when its token is missing).
@@ -59,8 +59,8 @@ async function safeHavenAssertion(): Promise<string | undefined> {
   return signClientAssertion({
     privateKeyPem: pem,
     clientId: process.env["SAFEHAVEN_CLIENT_ID"] ?? "",
-    issuer: process.env["SAFEHAVEN_ISSUER"] || shBase(), // confirmed working issuer (30 Nov 2026)
-    audience: shBase(),
+    issuer: process.env["SAFEHAVEN_ISSUER"] || safeHavenBaseUrl(), // confirmed working issuer (30 Nov 2026)
+    audience: safeHavenBaseUrl(),
   });
 }
 
@@ -70,7 +70,7 @@ async function safeHavenAuth(): Promise<{ token: string; ibsClientId: string } |
   if (shToken && shToken.exp > Date.now() + 30_000) return shToken;
   let assertion: string | undefined;
   try { assertion = await safeHavenAssertion(); } catch { return { ok: false, status: 500, data: { message: "safehaven_key_invalid" } }; }
-  const r = await providerCall("SAFEHAVEN", shBase(), "/oauth2/token", {
+  const r = await providerCall("SAFEHAVEN", safeHavenBaseUrl(), "/oauth2/token", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -93,7 +93,7 @@ export async function safeHaven(method: string, path: string, body?: unknown): P
   if (!safeHavenConfigured()) return { ok: false, status: 503, data: { message: "safehaven_not_configured" } };
   const auth = await safeHavenAuth();
   if ("ok" in auth) return auth;
-  return providerCall("SAFEHAVEN", shBase(), path, {
+  return providerCall("SAFEHAVEN", safeHavenBaseUrl(), path, {
     method,
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth.token}`, ClientID: auth.ibsClientId },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
