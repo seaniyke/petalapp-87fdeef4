@@ -1,4 +1,9 @@
 # Execution-engine replacement roadmap
+## Custard transaction webhook details (13 Dec)
+- [x] Add correlation fields and safe failure reasons to existing signed settlement notifications; 130 Rails tests pass, including handler/signature regressions; preview build OK.
+- [x] Document actual delivery limits: Sudo asynchronous settlement is not implemented; relay/provider clearance and live acceptance remain unverified.
+- [ ] Publish and run live partner acceptance — requires publication, provider/relay clearance, and consenting test identities/payments; no live funds moved.
+- [ ] Address separate pre-existing onboarding persistence/provisioning and transaction notification retry gaps — outside this payload-only request; owner approval required before widening scope.
 ## Custard banking collections (13 Dec)
 - [x] Add partner-owned temporary checkout accounts, verified receipts, atomic ledger confirmation and durable signed notifications.
 - [x] Exercise collection isolation, retries and payment rules; prepare the copy-ready banking integration guide.

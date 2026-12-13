@@ -55,7 +55,13 @@ vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {
           state.transactions.push(row);
           return { data: row, error: null };
         }
-        return { data: null, error: null };
+        const row = state.transactions.find(tx => tx["provider"] === filters["provider"] &&
+          (tx["provider_ref"] === filters["reference"] || tx["idempotency_key"] === filters["reference"]));
+        if (operation === "update") {
+          const target = state.transactions.find(tx => tx["id"] === filters["id"]);
+          if (target) Object.assign(target, values);
+        }
+        return { data: row ?? null, error: null };
       }
       if (table === "rails_customers") {
         return { data: state.customers.find(c => c.safehaven_account_number === filters.safehaven_account_number) ?? null, error: null };
@@ -68,7 +74,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {
       insert: (input: Record<string, unknown>) => { operation = "insert"; values = input; return query; },
       update: (input: Record<string, unknown>) => { operation = "update"; values = input; return query; },
       eq: (key: string, value: unknown) => { filters[key] = value; return query; },
-      or: (_: string) => query,
+      or: (expression: string) => { filters["reference"] = expression.split(",")[0]?.split(".eq.")[1]; return query; },
       maybeSingle: async () => resolve(),
       single: async () => resolve(),
       then: (yes: (value: unknown) => unknown, no?: (reason: unknown) => unknown) => Promise.resolve(resolve()).then(yes, no),
@@ -163,5 +169,46 @@ describe("Hashit-forwarded Safe Haven deposits", () => {
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({ error: "webhook_store_failed" });
     expect(state.partnerFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("Partner transaction settlement payloads", () => {
+  beforeEach(() => {
+    state.transactions = [{
+      id: "rails-transfer-1", partner_id: "partner-monex", customer_id: "customer-monex",
+      provider: "safehaven", provider_ref: "nip-reference", idempotency_key: "custard-transfer-001",
+      kind: "bank_transfer", amount: "100.00", currency: "ngn", fee: "15.00",
+      status: "pending", created_at: "2026-12-13T19:53:00.000Z",
+    }];
+  });
+
+  it("sends correlation fields inside data and signs the exact successful payload", async () => {
+    expect((await post({ data: { id: "settlement-1", reference: "nip-reference", status: "Completed" } })).status).toBe(200);
+    const call = state.partnerFetch.mock.calls[0] as unknown as [string, RequestInit] | undefined;
+    if (!call) throw new Error("Missing partner delivery");
+    const init = call[1];
+    const event = JSON.parse(String(init.body));
+    expect(event).toEqual({ type: "transaction.successful", data: {
+      id: "rails-transfer-1", customer_id: "customer-monex", idempotency_key: "custard-transfer-001",
+      kind: "bank_transfer", amount: "100.00", currency: "ngn", fee: "15.00",
+      status: "successful", provider_ref: "nip-reference", created_at: "2026-12-13T19:53:00.000Z", updated_at: expect.any(String),
+    } });
+    expect(state.transactions[0]?.["updated_at"]).toBe(event.data.updated_at);
+    const signature = String((init.headers as Record<string, string>)["X-Rails-Signature"]);
+    const [t, s] = signature.split(",").map(part => part.split("=")[1]);
+    expect(s).toBe(await hmac("whsec_monex_test", `${t}.${String(init.body)}`));
+  });
+
+  it("sends a safe failure reason without raw provider fields", async () => {
+    expect((await post({ data: { id: "settlement-2", reference: "nip-reference", status: "failed",
+      message: "Insufficient funds for account 1234567890", token: "private-provider-token" } })).status).toBe(200);
+    const call = state.partnerFetch.mock.calls[0] as unknown as [string, RequestInit] | undefined;
+    if (!call) throw new Error("Missing partner delivery");
+    const event = JSON.parse(String(call[1].body));
+    expect(event.type).toBe("transaction.failed");
+    expect(event.data.idempotency_key).toBe("custard-transfer-001");
+    expect(event.data.reason).toBe("Insufficient funds.");
+    expect(JSON.stringify(event)).not.toContain("1234567890");
+    expect(JSON.stringify(event)).not.toContain("private-provider-token");
   });
 });

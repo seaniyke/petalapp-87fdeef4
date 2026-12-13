@@ -17,6 +17,7 @@ import {
   vasCommissionSplit, vasDiscount,
 } from "./economics";
 import { publicBalance, publicStatementEntry } from "./banking";
+import { transactionEvent } from "./transaction-event";
 import { CardTopupInput, cardAccountId, CardholderInput, CardInput, CardStatusInput, cardRecord, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload } from "./cards";
 import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenConfigured, sha256Hex, sudo, sudoConfigured } from "./providers.server";
 
@@ -840,8 +841,9 @@ export async function handleRailsWebhook(req: Request, provider: string): Promis
   let partnerId: string | null = tx?.partner_id ?? null;
   let event: any = null;
   if (tx) {
-    await sb.from("rails_transactions").update({ status, updated_at: new Date().toISOString() }).eq("id", tx.id);
-    event = { type: `transaction.${status}`, data: { id: tx.id, kind: tx.kind, amount: tx.amount, currency: tx.currency, status } };
+    const updatedAt = new Date().toISOString();
+    await sb.from("rails_transactions").update({ status, updated_at: updatedAt }).eq("id", tx.id);
+    event = transactionEvent(tx, status, updatedAt, d);
   } else {
     // Inbound deposit we did not start: find the customer and book it with our deposit fee.
     const isCrypto = provider === "quidax";
