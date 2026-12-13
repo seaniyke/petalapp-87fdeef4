@@ -12,7 +12,7 @@ export const CardholderInput = z.object({
     postal_code: z.string().min(1).max(12).default("100001"),
   }),
 }).refine((b) => !b.identity_number === !b.identity_type, { message: "identity_type and identity_number go together", path: ["identity_type"] });
-export type CardholderInput = z.infer<typeof CardholderInput>;
+export type CardholderInput = z.input<typeof CardholderInput>;
 
 export const CardInput = z.object({
   idempotency_key: z.string().min(8).max(100),
@@ -38,7 +38,7 @@ export function sudoCardholderPayload(c: Customer, b: CardholderInput) {
     },
     billingAddress: {
       line1: b.address.line1, ...(b.address.line2 ? { line2: b.address.line2 } : {}),
-      city: b.address.city, state: b.address.state, country: "NG", postalCode: b.address.postal_code,
+      city: b.address.city, state: b.address.state, country: "NG", postalCode: b.address.postal_code ?? "100001",
     },
   };
 }
