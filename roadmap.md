@@ -220,5 +220,5 @@
 ## USD agent cards: spend-only policy (15 Dec)
 - [x] Refuse USD cash withdrawals, remove advertised reverse rates, preserve load/merchant refunds and funded-card safety.
 - [x] Run 178 banking regressions, confirm build OK, rebuild the versioned agent bundle, and prepare the revised Custard guide.
-- [ ] Independent review — running; no findings received yet.
+- [x] Independent code review completed with no confirmed findings; lint produced no result. Partner guide was checked locally but was outside the review snapshot.
 - [ ] Activate for partners — requires publication; Custard must remove withdrawal controls in its own app.
