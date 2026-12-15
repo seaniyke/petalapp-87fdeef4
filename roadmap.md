@@ -1,4 +1,7 @@
 # Execution-engine replacement roadmap
+## Card purchase history and spend alerts (15 Dec)
+- [x] Add `GET /cards/:id/transactions` and Sudo card alerts (purchase, refund, decline, one-time code, status) with safe fields only; 142 Rails tests pass.
+- [ ] Switch on live alerts — requires the owner to save `SUDO_WEBHOOK_TOKEN`, add the address and token in the Sudo dashboard, and publish; no real card purchase observed yet.
 ## Custard transaction webhook details (13 Dec)
 - [x] Add correlation fields and safe failure reasons to existing signed settlement notifications; 130 Rails tests pass, including handler/signature regressions; preview build OK.
 - [x] Document actual delivery limits: Sudo asynchronous settlement is not implemented; relay/provider clearance and live acceptance remain unverified.

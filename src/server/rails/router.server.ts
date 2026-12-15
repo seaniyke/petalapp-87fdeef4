@@ -18,6 +18,7 @@ import {
 } from "./economics";
 import { publicBalance, publicStatementEntry } from "./banking";
 import { transactionEvent } from "./transaction-event";
+import { cardTransaction, sudoCardEvent, sudoWebhookToken } from "./card-events";
 import { CardTopupInput, cardAccountId, CardholderInput, CardInput, CardStatusInput, cardRecord, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload } from "./cards";
 import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenConfigured, sha256Hex, sudo, sudoConfigured } from "./providers.server";
 
@@ -444,6 +445,18 @@ export async function handleRails(req: Request, path: string): Promise<Response>
       const tx = await record(p, { kind: "card_topup", provider: "sudo", customer_id: c.id, currency: "ngn", amount: b.amount, fee: funded ? fee : 0n, idempotency_key: b.idempotency_key, provider_ref: fund.data?.data?._id ?? null, status: funded ? "successful" : "pending", details: { card_id: card.id, fee_collection: feeCollection, card_funding: funded ? "funded" : "owed" } });
       return json({ transaction: tx }, funded ? 201 : 202);
     }
+    // Purchase history, read live from Sudo (newest first) and projected to safe fields only.
+    if (m === "GET" && at("cards", "*", "transactions")) {
+      const u = new URL(req.url);
+      const page = Math.max(0, Math.floor(Number(u.searchParams.get("page") ?? 0)) || 0);
+      const limit = Math.min(100, Math.max(1, Math.floor(Number(u.searchParams.get("limit") ?? 25)) || 25));
+      const qs = new URLSearchParams({ page: String(page), limit: String(limit) });
+      for (const k of ["from", "to"]) { const v = u.searchParams.get(k); if (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) qs.set(k === "from" ? "fromDate" : "toDate", v); }
+      const r = await sudo("GET", `/cards/${encodeURIComponent(card.sudo_card_id)}/transactions?${qs}`);
+      if (!r.ok || !Array.isArray(r.data?.data)) return err(502, "card_transactions_unavailable");
+      const total = Number(r.data?.pagination?.total ?? r.data.data.length) || 0;
+      return json({ data: r.data.data.map((o: unknown) => cardTransaction(o, card)), pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
+    }
     if (m === "GET" && at("cards", "*", "token")) {
       const r = await sudo("GET", `/cards/${encodeURIComponent(card.sudo_card_id)}/token`);
       const token = r.data?.data?.token;
@@ -811,6 +824,7 @@ export async function handleRailsWebhook(req: Request, provider: string): Promis
   }
   const raw = await req.text();
   const { hmacHex, safeEqual } = await import("./providers.server");
+  if (provider === "sudo") return handleSudoCardWebhook(req, raw, safeEqual);
   if (provider === "quidax") {
     const secret = process.env["QUIDAX_WEBHOOK_SECRET"];
     const sig = req.headers.get("quidax-signature") ?? "";
@@ -869,14 +883,42 @@ export async function handleRailsWebhook(req: Request, provider: string): Promis
   return json({ ok: true });
 }
 
-async function forwardToPartner(partnerId: string, event: unknown) {
+/** Card activity from Sudo: only cards Rails issued, one-time codes never stored, redelivered until the partner accepts. */
+async function handleSudoCardWebhook(req: Request, raw: string, safeEqual: (a: string, b: string) => boolean): Promise<Response> {
+  const expected = process.env["SUDO_WEBHOOK_TOKEN"] ?? "";
+  const got = sudoWebhookToken(req.headers.get("authorization"), new URL(req.url).searchParams.get("token"));
+  if (expected.length < 16 || !safeEqual(got, expected)) return err(401, "bad_token");
+  let payload: any;
+  try { payload = JSON.parse(raw); } catch { return err(400, "invalid_json"); }
+  const ev = sudoCardEvent(payload);
+  if (!ev) return json({ ok: true, ignored: true });
+  const sb = await db();
+  const { data: card } = await sb.from("rails_cards").select("id, partner_id, customer_id, status").eq("sudo_card_id", ev.sudoCardId).maybeSingle();
+  if (!card) return json({ ok: true, ignored: true });
+  const ref = { id: card.id as string, customer_id: card.customer_id as string };
+  const idPart = payload?._id ?? payload?.data?._id;
+  const eventId = typeof idPart === "string" && idPart ? idPart : await sha256Hex(raw);
+  const { error: dup } = await sb.from("rails_webhook_events").insert({ provider: "sudo", event_id: eventId, event_type: String(payload.type), payload: ev.stored(ref) });
+  if (dup?.code === "23505") {
+    const { data: seen } = await sb.from("rails_webhook_events").select("processed_at").eq("provider", "sudo").eq("event_id", eventId).maybeSingle();
+    if (seen?.processed_at) return json({ ok: true, duplicate: true });
+  } else if (dup) return err(500, "webhook_store_failed");
+  if (ev.status && ev.status !== card.status) await sb.from("rails_cards").update({ status: ev.status, updated_at: new Date().toISOString() }).eq("id", card.id);
+  const delivered = await forwardToPartner(card.partner_id, ev.build(ref));
+  if (delivered) await sb.from("rails_webhook_events").update({ processed_at: new Date().toISOString() }).eq("provider", "sudo").eq("event_id", eventId);
+  return json({ ok: true, delivered });
+}
+
+/** True when the partner accepted the event, or has no receiver to send it to. */
+async function forwardToPartner(partnerId: string, event: unknown): Promise<boolean> {
   const sb = await db();
   const { data: p } = await sb.from("rails_partners").select("webhook_url, webhook_secret").eq("id", partnerId).maybeSingle();
-  if (!p?.webhook_url || !p.webhook_secret) return;
+  if (!p?.webhook_url || !p.webhook_secret) return true;
   const { hmacHex } = await import("./providers.server");
   const body = JSON.stringify(event);
   const t = Math.floor(Date.now() / 1000).toString();
   try {
-    await fetch(p.webhook_url, { method: "POST", headers: { "Content-Type": "application/json", "X-Rails-Signature": `t=${t},s=${await hmacHex(p.webhook_secret, `${t}.${body}`)}` }, body });
-  } catch { /* partner endpoint down; event stays stored */ }
+    const res = await fetch(p.webhook_url, { method: "POST", headers: { "Content-Type": "application/json", "X-Rails-Signature": `t=${t},s=${await hmacHex(p.webhook_secret, `${t}.${body}`)}` }, body });
+    return res.ok;
+  } catch { return false; /* partner endpoint down; event stays stored */ }
 }

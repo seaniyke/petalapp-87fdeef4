@@ -1,0 +1,155 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cardTransaction, declineReason, sudoCardEvent, sudoWebhookToken } from "../rails/card-events";
+
+const card = { id: "rails-card-1", customer_id: "cust-1" };
+const purchase = {
+  _id: "evt-1", type: "transaction.created", environment: "production",
+  data: { _id: "d-1", object: {
+    _id: "txn-1", card: "sudo-card-1", customer: "sudo-cus", account: "sudo-acc", amount: -2500, fee: 5, currency: "NGN", type: "capture",
+    merchant: { name: "Paystack", category: "5399", city: "Ikeja GRA ", state: "-", country: "NG", merchantId: "-" },
+    transactionMetadata: { channel: "web", type: "purchase", reference: "ref-88" }, createdAt: "2026-12-15T09:00:00.000Z",
+  } },
+};
+const otp = { _id: "evt-otp", type: "authorization.code", data: { object: { code: "734715", card: {
+  _id: "sudo-card-1", maskedPan: "506099******4021",
+  customer: { name: "John Doe", phoneNumber: "+2348012345678", individual: { identity: { type: "BVN", number: "22212345678" } } },
+  account: { accountNumber: "1000123456" },
+} } } };
+
+describe("card activity projection", () => {
+  it("shows a purchase as a debit with merchant, channel and reference", () => {
+    expect(cardTransaction(purchase.data.object, card)).toEqual({
+      id: "txn-1", card_id: "rails-card-1", customer_id: "cust-1", type: "capture", direction: "debit",
+      amount: "2500.00", currency: "ngn", fee: "5.00",
+      merchant: { name: "Paystack", category: "5399", city: "Ikeja GRA", country: "NG" },
+      channel: "web", reference: "ref-88", created_at: "2026-12-15T09:00:00.000Z",
+    });
+  });
+  it("shows a refund as a credit", () => {
+    const e = sudoCardEvent({ type: "transaction.refund", data: { object: { _id: "t2", card: "sudo-card-1", amount: 20005, fee: 5, currency: "NGN", type: "refund" } } });
+    expect(e?.build(card)).toMatchObject({ type: "card.transaction.refunded", data: { direction: "credit", amount: "20005.00" } });
+  });
+  it("maps Sudo events to partner event names", () => {
+    expect(sudoCardEvent(purchase)?.build(card).type).toBe("card.transaction.successful");
+    expect(sudoCardEvent({ type: "card.updated", data: { object: { _id: "sudo-card-1", status: "canceled" } } })).toMatchObject({ sudoCardId: "sudo-card-1", status: "canceled" });
+    expect(sudoCardEvent({ type: "authorization.request", data: { object: { card: "sudo-card-1" } } })).toBeNull();
+    expect(sudoCardEvent({ type: "transfer.updated", data: { object: {} } })).toBeNull();
+  });
+  it("reports a decline with a safe reason, never the issuer's wording", () => {
+    const declined = { type: "authorization.declined", data: { object: { _id: "a1", card: "sudo-card-1", amount: -25.49, currency: "NGN", merchant: {}, requestHistory: [{ reason: "not_allowed", narration: "No sufficient funds on acct 1000123456" }] } } };
+    const out = sudoCardEvent(declined)!.build(card);
+    expect(out).toMatchObject({ type: "card.transaction.declined", data: { amount: "25.49", status: "declined", reason: "Insufficient card balance.", merchant: null } });
+    expect(JSON.stringify(out)).not.toContain("1000123456");
+    expect(declineReason({ requestHistory: [{ reason: "not_allowed" }] })).toBe("Transaction not allowed on this card.");
+    expect(declineReason({})).toBe("Card issuer declined the transaction.");
+  });
+  it("sends the one-time code to the partner but never keeps it or the cardholder's details", () => {
+    const e = sudoCardEvent(otp)!;
+    expect(e.build(card)).toEqual({ type: "card.authorization_code", data: { card_id: "rails-card-1", customer_id: "cust-1", code: "734715" } });
+    const kept = JSON.stringify(e.stored(card));
+    for (const secret of ["734715", "22212345678", "+2348012345678", "1000123456", "John Doe"]) expect(kept).not.toContain(secret);
+    expect(JSON.stringify(e.build(card))).not.toContain("22212345678");
+  });
+  it("reads the Sudo token from the Authorization header, with or without Bearer", () => {
+    expect(sudoWebhookToken("Bearer abc", null)).toBe("abc");
+    expect(sudoWebhookToken("abc", null)).toBe("abc");
+    expect(sudoWebhookToken(null, "q")).toBe("q");
+  });
+});
+
+// ───── webhook handler ─────
+const state = vi.hoisted(() => ({
+  events: [] as Record<string, any>[],
+  cards: [] as Record<string, any>[],
+  partnerFetch: vi.fn(),
+}));
+vi.mock("@/server/service-api.server", () => ({ json: (data: unknown, status = 200) => Response.json(data, { status }), verifyServiceKey: () => null }));
+vi.mock("../rails/providers.server", () => ({
+  hmacHex: async (secret: string, value: string) => `sig(${secret}|${value.length})`,
+  safeEqual: (a: string, b: string) => a === b,
+  sha256Hex: async (value: string) => `sha-${value.length}`,
+  safeHaven: vi.fn(), quidax: vi.fn(), sudo: vi.fn(), safeHavenConfigured: () => true, quidaxConfigured: () => true, sudoConfigured: () => true, randomToken: () => "unused",
+}));
+vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {
+  from(table: string) {
+    const filters: Record<string, unknown> = {};
+    let op: "select" | "insert" | "update" = "select";
+    let values: Record<string, any> = {};
+    const resolve = () => {
+      if (table === "rails_webhook_events") {
+        const hit = state.events.find((e) => e["provider"] === (values["provider"] ?? filters["provider"]) && e["event_id"] === (values["event_id"] ?? filters["event_id"]));
+        if (op === "insert") { if (hit) return { data: null, error: { code: "23505" } }; state.events.push({ processed_at: null, ...values }); return { data: values, error: null }; }
+        if (op === "update" && hit) Object.assign(hit, values);
+        return { data: hit ?? null, error: null };
+      }
+      if (table === "rails_cards") {
+        const hit = state.cards.find((c) => (filters["sudo_card_id"] ? c["sudo_card_id"] === filters["sudo_card_id"] : c["id"] === filters["id"]));
+        if (op === "update" && hit) Object.assign(hit, values);
+        return { data: hit ?? null, error: null };
+      }
+      if (table === "rails_partners") return { data: { webhook_url: "https://partner.example/hook", webhook_secret: "whsec_test" }, error: null };
+      return { data: null, error: null };
+    };
+    const q: any = {
+      select: () => q, insert: (v: Record<string, any>) => { op = "insert"; values = v; return q; }, update: (v: Record<string, any>) => { op = "update"; values = v; return q; },
+      eq: (k: string, v: unknown) => { filters[k] = v; return q; }, maybeSingle: async () => resolve(), single: async () => resolve(),
+      then: (yes: (v: unknown) => unknown, no?: (r: unknown) => unknown) => Promise.resolve(resolve()).then(yes, no),
+    };
+    return q;
+  },
+} }));
+
+import { handleRailsWebhook } from "../rails/router.server";
+
+const TOKEN = "sudo-webhook-test-token-123";
+const post = (body: unknown, auth: string | null = TOKEN) => handleRailsWebhook(new Request("https://api.example/api/public/rails/webhooks/sudo", {
+  method: "POST", headers: { "Content-Type": "application/json", ...(auth ? { Authorization: auth } : {}) }, body: JSON.stringify(body),
+}), "sudo");
+
+describe("Sudo card webhook", () => {
+  beforeEach(() => {
+    state.events = []; state.cards = [{ id: "rails-card-1", partner_id: "p1", customer_id: "cust-1", sudo_card_id: "sudo-card-1", status: "active" }];
+    state.partnerFetch = vi.fn(async () => new Response("ok", { status: 200 }));
+    vi.stubGlobal("fetch", state.partnerFetch);
+    process.env["SUDO_WEBHOOK_TOKEN"] = TOKEN;
+  });
+
+  it("rejects a missing or wrong token", async () => {
+    expect((await post(purchase, null)).status).toBe(401);
+    expect((await post(purchase, "wrong")).status).toBe(401);
+    delete process.env["SUDO_WEBHOOK_TOKEN"];
+    expect((await post(purchase, "")).status).toBe(401);
+    expect(state.partnerFetch).not.toHaveBeenCalled();
+  });
+  it("sends a signed purchase alert to the card's partner once", async () => {
+    expect(await (await post(purchase)).json()).toEqual({ ok: true, delivered: true });
+    expect(await (await post(purchase)).json()).toEqual({ ok: true, duplicate: true });
+    expect(state.partnerFetch).toHaveBeenCalledTimes(1);
+    const [url, init] = state.partnerFetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://partner.example/hook");
+    expect(JSON.parse(String(init.body))).toMatchObject({ type: "card.transaction.successful", data: { card_id: "rails-card-1", amount: "2500.00", direction: "debit" } });
+    expect((init.headers as Record<string, string>)["X-Rails-Signature"]).toMatch(/^t=\d+,s=sig\(whsec_test\|/);
+  });
+  it("ignores cards Rails did not issue", async () => {
+    const other = { ...purchase, data: { object: { ...purchase.data.object, card: "someone-elses-card" } } };
+    expect(await (await post(other)).json()).toEqual({ ok: true, ignored: true });
+    expect(state.events).toHaveLength(0);
+    expect(state.partnerFetch).not.toHaveBeenCalled();
+  });
+  it("delivers a one-time code without saving it", async () => {
+    await post(otp);
+    const [, init] = state.partnerFetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body)).data.code).toBe("734715");
+    expect(JSON.stringify(state.events)).not.toContain("734715");
+  });
+  it("sends again when the partner did not accept the first delivery", async () => {
+    state.partnerFetch.mockResolvedValueOnce(new Response("down", { status: 500 }));
+    expect(await (await post(purchase)).json()).toEqual({ ok: true, delivered: false });
+    expect(await (await post(purchase)).json()).toEqual({ ok: true, delivered: true });
+    expect(state.partnerFetch).toHaveBeenCalledTimes(2);
+  });
+  it("saves a card's new status", async () => {
+    await post({ type: "card.updated", data: { object: { _id: "sudo-card-1", status: "canceled" } } });
+    expect(state.cards[0]?.["status"]).toBe("canceled");
+  });
+});
