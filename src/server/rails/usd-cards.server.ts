@@ -10,7 +10,7 @@ import { publicCard } from "./cards";
 import { USD_FX_SPREAD_BPS, computeFee, fromUnits, ruleFor, toUnits, usdCustomerRate, usdToNgn, type FeeSchedule, type Operation } from "./economics";
 import { maplerad, mapleradConfigured } from "./providers.server";
 import {
-  UsdCardInput, UsdCardStatusInput, UsdTopupInput, UsdWithdrawInput, cardStatus, creationReference, definiteRefusal, fromCents, fxBaseRate,
+  UsdCardInput, UsdCardStatusInput, UsdTopupInput, cardStatus, creationReference, definiteRefusal, fromCents, fxBaseRate,
   mapleradCardPayload, mapleradEvent, secureCard, toCents, usdCardTransaction, verifySvix,
 } from "./usd-cards";
 
@@ -94,8 +94,7 @@ export async function usdQuote(req: Request, p: Partner, d: UsdCardDeps): Promis
   const sb = await d.db();
   const fx = await usdFx(sb, "buy");
   if (!fx) return d.err(503, "usd_rate_not_set");
-  const sell = await usdFx(sb, "sell");
-  return d.json({ ...quoteBody(price(amount, p.fee_schedule, fx, u.searchParams.get("new_card") === "true"), fx), withdrawal_rate: sell?.rate ?? null });
+  return d.json({ ...quoteBody(price(amount, p.fee_schedule, fx, u.searchParams.get("new_card") === "true"), fx), withdrawals_supported: false, withdrawal_rate: null });
 }
 
 async function closeTx(sb: any, tx: any, status: string, extra: Record<string, unknown>, providerRef?: string | null) {
@@ -198,8 +197,10 @@ export async function issueUsdCard(req: Request, p: Partner, c: any, d: UsdCardD
 
 /** /cards/:id… for a Maplerad card. */
 export async function usdCardRoute(req: Request, m: string, seg: string[], p: Partner, card: any, d: UsdCardDeps): Promise<Response> {
-  const sb = await d.db();
   const at = (...parts: string[]) => seg.length === parts.length && parts.every((x, i) => x === "*" || x === seg[i]);
+  // Ownership is verified by the router before dispatch. Refuse without parsing, recording or moving funds.
+  if (m === "POST" && at("cards", "*", "withdraw")) return d.err(400, "withdrawals_not_supported", "USD agent cards are spend-only. Keep remaining funds for future purchases.");
+  const sb = await d.db();
   const liveId = typeof card.provider_card_id === "string" && card.provider_card_id ? encodeURIComponent(card.provider_card_id) : null;
   const setStatus = async (status: string) => (await sb.from("rails_cards").update({ status, updated_at: new Date().toISOString() }).eq("id", card.id).select("*").maybeSingle()).data ?? { ...card, status };
 
@@ -241,10 +242,10 @@ export async function usdCardRoute(req: Request, m: string, seg: string[], p: Pa
     if (b instanceof Response) return b;
     if (!liveId || card.status === "terminated" || card.status === "failed") return d.err(409, "card_not_active");
     if (b.status === "terminated") {
-      // Closing is final, so the card must be emptied first (POST /cards/:id/withdraw).
+      // Closing is final; remaining funds must be spent, not withdrawn.
       const live = await maplerad("GET", `/issuing/${liveId}`);
       if (!live.ok || !live.data?.data) return d.err(502, "card_unavailable");
-      if (Number(live.data.data.balance ?? 0) > 0) return d.err(409, "card_has_balance", "Withdraw the remaining balance before closing the card.");
+      if (Number(live.data.data.balance ?? 0) > 0) return d.err(409, "card_has_balance", "Use the remaining balance for purchases before closing the card, or freeze it for later use.");
     }
     const r = b.status === "terminated" ? await maplerad("PUT", `/issuing/${liveId}/terminate`) : await maplerad("PATCH", `/issuing/${liveId}/${b.status === "active" ? "unfreeze" : "freeze"}`);
     if (!r.ok || r.data?.status === false) return d.err(422, "card_update_failed");
@@ -284,37 +285,6 @@ export async function usdCardRoute(req: Request, m: string, seg: string[], p: Pa
     return d.json({ transaction: await closeTx(sb, opened.tx, "pending", { debit: "collected", card_funding: "unconfirmed", reconcile: true }) }, 202);
   }
 
-  // Takes dollars off the card and pays the customer back in naira at the withdrawal rate (provider rate less the margin). No other fee.
-  if (m === "POST" && at("cards", "*", "withdraw")) {
-    const b = await d.body(req, UsdWithdrawInput);
-    if (b instanceof Response) return b;
-    const prev = await d.replay(p, b.idempotency_key); if (prev) return d.json({ transaction: prev, replayed: true });
-    if (!liveId || card.status === "terminated" || card.status === "failed") return d.err(409, "card_not_active");
-    const c = await customer();
-    if (!c?.safehaven_account_number) return d.err(409, "customer_has_no_bank_account");
-    const fx = await usdFx(sb, "sell");
-    if (!fx) return d.err(503, "usd_rate_not_set");
-    let cents = b.amount ? toCents(b.amount) : 0;
-    if (!b.amount) {
-      const live = await maplerad("GET", `/issuing/${liveId}`);
-      if (!live.ok || !live.data?.data) return d.err(502, "card_unavailable");
-      cents = Math.max(0, Math.floor(Number(live.data.data.balance ?? 0)) || 0);
-    }
-    if (cents <= 0) return d.err(409, "card_empty");
-    const usd = fromCents(cents);
-    const ngn = usdToNgn(toUnits(usd), fx.rate, "down");
-    const worth = usdToNgn(toUnits(usd), fx.base, "down"), margin = worth > ngn ? worth - ngn : 0n;
-    const opened = await openTx(d, p, { kind: "usd_card_withdrawal", provider: "maplerad", customer_id: c.id, currency: "ngn", amount: fromUnits(ngn, 2), fee: margin, idempotency_key: b.idempotency_key, status: "pending", details: { card_id: card.id, rate: fx.rate, usd: { amount: usd }, fx: { source: fx.source, spread_bps: USD_FX_SPREAD_BPS, margin: fromUnits(margin, 2) } } });
-    if ("replayed" in opened) return d.json({ transaction: opened.replayed, replayed: true });
-    const r = await maplerad("POST", `/issuing/${liveId}/withdraw`, { amount: cents });
-    if (r.ok && r.data?.status !== false) {
-      const owed = await closeTx(sb, opened.tx, "pending", { card_withdrawal: "done", payout: "owed" }, r.data?.data?.id ?? null);
-      const paid = (await refundNgn(d, c.safehaven_account_number, ngn, `${b.idempotency_key}-payout`)) === "refunded";
-      return d.json({ transaction: paid ? await closeTx(sb, owed, "successful", { payout: "paid" }) : owed }, paid ? 201 : 202);
-    }
-    if (definiteRefusal(r)) return d.json({ error: "card_withdrawal_failed", message: "The card provider refused the withdrawal.", transaction: await closeTx(sb, opened.tx, "failed", {}) }, r.status === 503 ? 503 : 422);
-    return d.json({ transaction: await closeTx(sb, opened.tx, "pending", { card_withdrawal: "unconfirmed", reconcile: true }) }, 202);
-  }
 
   return d.err(404, "not_found");
 }

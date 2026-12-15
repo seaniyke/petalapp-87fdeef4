@@ -216,3 +216,9 @@
 - [ ] Owner: update the Contabo relay, approve its address at Maplerad, set a fallback USD rate, publish; then confirm the live rate with one real quote
 - [ ] First live card — blocked on the owner steps above; closing a card (`/terminate`) and company-card alerts are unverified until then
 - [ ] Automatic retry of naira refunds/payouts recorded as "owed" and of movements marked `reconcile` — not built; they are handled by hand from the ledger until the owner asks for it
+
+## USD agent cards: spend-only policy (15 Dec)
+- [x] Refuse USD cash withdrawals, remove advertised reverse rates, preserve load/merchant refunds and funded-card safety.
+- [x] Run 178 banking regressions, confirm build OK, rebuild the versioned agent bundle, and prepare the revised Custard guide.
+- [ ] Independent review — running; no findings received yet.
+- [ ] Activate for partners — requires publication; Custard must remove withdrawal controls in its own app.

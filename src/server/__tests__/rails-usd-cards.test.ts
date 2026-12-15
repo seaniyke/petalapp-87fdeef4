@@ -14,7 +14,7 @@ describe("USD card fees (15 Dec 2026)", () => {
     expect(fromUnits(computeFee("10.00", ruleFor("usd_card_topup", null)), 2)).toBe("0.50");
     expect(ruleFor("usd_card_topup", null).partner_pct).toBe(0);
   });
-  it("charges nothing to take money off a card", () => {
+  it("preserves zero-fee historical withdrawal accounting", () => {
     expect(computeFee("50.00", ruleFor("usd_card_withdrawal", null))).toBe(0n);
     expect(ruleFor("usd_card_withdrawal", null).partner_pct).toBe(0);
   });
@@ -210,9 +210,11 @@ describe("issuing a USD card", () => {
     await usdFx(db, "buy"); await usdFx(db, "buy"); await usdFx(db, "sell");
     expect(state.fx).toHaveBeenCalledTimes(2);
   });
-  it("quotes the load rate and the withdrawal rate", async () => {
+  it("quotes loads without offering withdrawals or requesting reverse FX", async () => {
     const res = await usdQuote(new Request("https://api.example/cards/usd/quote?amount=100.00"), partner, deps);
-    expect(await res.json()).toEqual({ rate: "1648.0000", usd: { amount: "100.00", fee: "1.50" }, ngn: { amount: "164800.00", fee: "2472.00", total: "167272.00" }, withdrawal_rate: "1532.6000" });
+    expect(await res.json()).toEqual({ rate: "1648.0000", usd: { amount: "100.00", fee: "1.50" }, ngn: { amount: "164800.00", fee: "2472.00", total: "167272.00" }, withdrawals_supported: false, withdrawal_rate: null });
+    expect(state.fx).toHaveBeenCalledTimes(1);
+    expect(state.fx).toHaveBeenCalledWith("POST", "/fx/quote", expect.objectContaining({ source_currency: "NGN" }));
   });
   it("refuses before charging when no rate is set", async () => {
     state.fx = vi.fn(async () => ({ ok: false, status: 502, data: {} }));
@@ -314,7 +316,7 @@ describe("Maplerad alerts", () => {
   });
 });
 
-describe("loading and emptying a USD card", () => {
+describe("spend-only USD cards", () => {
   const active = { id: "c1", partner_id: "p1", customer_id: "cust-1", provider: "maplerad", provider_card_id: "ml-card-1", status: "active", currency: "USD" };
   const call = (path: string[], body?: unknown, method = "POST") => usdCardRoute(body === undefined ? new Request("https://api.example/x", { method }) : req(body, method), method, ["cards", "c1", ...path], partner, active, deps);
 
@@ -336,19 +338,25 @@ describe("loading and emptying a USD card", () => {
     expect((await call(["topup"], { amount: "10.00", idempotency_key: "load-000003" })).status).toBe(202);
     expect(state.transfers.map((t) => t.ref)).toEqual(["load-000002-load", "load-000002-refund", "load-000003-load"]);
   });
-  it("pays the customer back in naira only after the money left the card", async () => {
-    state.maplerad = vi.fn(async () => ({ ok: true, status: 200, data: { status: true, data: { id: "w-1" } } }));
-    expect((await call(["withdraw"], { amount: "5.00", idempotency_key: "sweep-00001" })).status).toBe(201);
-    expect(state.transfers).toEqual([{ from: "0110000009", to: "5010000001", amount: "7663.00", ref: "sweep-00001-payout" }]);
-    // $5 × ₦1,532.60 (provider ₦1,580 − 3%); the ₦237 difference is the platform's exchange margin.
-    expect(state.tables["rails_transactions"]?.[0]).toMatchObject({ amount: "7663.00", fee: "237.00", details: { rate: "1532.6000" } });
-    state.maplerad = vi.fn(async () => ({ ok: false, status: 400, data: {} }));
-    expect((await call(["withdraw"], { amount: "5.00", idempotency_key: "sweep-00002" })).status).toBe(422);
-    expect(state.transfers).toHaveLength(1);
+  it("refuses every withdrawal without touching balances, providers or the ledger", async () => {
+    const db = vi.fn(deps.db);
+    const guarded = { ...deps, db };
+    for (const body of [{ amount: "5.00", idempotency_key: "sweep-00001" }, {}, { amount: "all" }]) {
+      const res = await usdCardRoute(req(body), "POST", ["cards", "c1", "withdraw"], partner, active, guarded);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ error: "withdrawals_not_supported" });
+    }
+    expect(db).not.toHaveBeenCalled();
+    expect(state.maplerad).not.toHaveBeenCalled();
+    expect(state.fx).not.toHaveBeenCalled();
+    expect(state.transfers).toHaveLength(0);
+    expect(state.tables["rails_transactions"]).toBeUndefined();
   });
   it("will not close a card that still holds money", async () => {
     state.maplerad = vi.fn(async () => ({ ok: true, status: 200, data: { status: true, data: { balance: 250, status: "ACTIVE" } } }));
-    expect((await call([], { status: "terminated" }, "PATCH")).status).toBe(409);
+    const res = await call([], { status: "terminated" }, "PATCH");
+    expect(res.status).toBe(409);
+    expect((await res.json()).message).toContain("freeze it for later use");
     expect(state.maplerad).toHaveBeenCalledTimes(1);
   });
   it("logs every read of the full card details and refuses inactive cards", async () => {

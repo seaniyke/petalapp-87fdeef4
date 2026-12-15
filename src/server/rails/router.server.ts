@@ -183,8 +183,8 @@ export async function handleRails(req: Request, path: string): Promise<Response>
         const { error } = await sb.from("system_settings").upsert({ key: USD_RATE_KEY, value: { rate: b.rate }, description: "Rails: fallback naira per US dollar for USD cards", updated_at: new Date().toISOString() }, { onConflict: "key" });
         if (error) return err(500, "db_error", error.message);
       }
-      const [load, withdrawal] = [await usdFx(sb, "buy"), await usdFx(sb, "sell")];
-      return json({ currency_pair: "USD/NGN", rate: await usdRate(sb), spread_bps: USD_FX_SPREAD_BPS, load, withdrawal });
+      const load = await usdFx(sb, "buy");
+      return json({ currency_pair: "USD/NGN", rate: await usdRate(sb), spread_bps: USD_FX_SPREAD_BPS, load, withdrawal: null, withdrawals_supported: false });
     }
     if (m === "GET" && at("admin", "statement")) {
       const u = new URL(req.url);
