@@ -394,6 +394,13 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     return json({ customer_id: c.id, data: rows.map(publicStatementEntry), pagination: { page, limit, total: Number(pg.total ?? rows.length), pages: Number(pg.pages ?? 1) } });
   }
 
+  // ───── USD accounts (Maplerad): a US account in the customer's own name, approved after an identity check. ─────
+  if (seg[0] === "customers" && seg[1] && seg[2] === "usd-account") {
+    const c = await customerOf(p, seg[1]);
+    if (!c) return err(404, "not_found");
+    return (await import("./usd-accounts.server")).usdAccountRoute(req, m, seg, p, c, usdDeps);
+  }
+
   // ───── Cards (Sudo, NGN virtual). Cardholder first, then cards. ─────
   if (m === "POST" && at("customers", "*", "cardholder")) {
     const c = await customerOf(p, seg[1]!);

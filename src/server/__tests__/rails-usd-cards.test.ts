@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { computeFee, ruleFor, toUnits, fromUnits, usdToNgn, usdCustomerRate, isPlatformOnly, OPERATIONS, USD_FX_SPREAD_BPS } from "../rails/economics";
-import { UsdCardInput, definiteRefusal, fromCents, fxBaseRate, mapleradCardPayload, mapleradEvent, secureCard, toCents, usdCardTransaction, verifySvix } from "../rails/usd-cards";
+import { ZERO_BALANCE, freezeAction, UsdCardInput, definiteRefusal, fromCents, fxBaseRate, mapleradCardPayload, mapleradEvent, secureCard, toCents, usdCardTransaction, verifySvix } from "../rails/usd-cards";
 
 const card = { id: "rails-card-1", customer_id: "cust-1" };
 
@@ -19,7 +19,7 @@ describe("USD card fees (15 Dec 2026)", () => {
     expect(ruleFor("usd_card_withdrawal", null).partner_pct).toBe(0);
   });
   it("never shares USD card earnings with a partner, whatever the partner's own settings", () => {
-    expect(OPERATIONS.filter(isPlatformOnly)).toEqual(["usd_card_issuance", "usd_card_topup", "usd_card_withdrawal"]);
+    expect(OPERATIONS.filter(isPlatformOnly)).toEqual(["usd_card_issuance", "usd_card_topup", "usd_card_withdrawal", "usd_deposit", "usd_conversion"]);
   });
   it("adds 3% to the provider rate on loads and takes 3% off on withdrawals", () => {
     expect(USD_FX_SPREAD_BPS).toBe(300);
@@ -449,5 +449,89 @@ describe("a company customer funded from the platform's own account (pooled)", (
     expect((await topup("pool-topup-0002")).status).toBe(201);
     expect(state.transfers).toHaveLength(0);
     expect(state.maplerad).toHaveBeenCalledWith("POST", "/issuing/ml-card-1/fund", { amount: 1000 });
+  });
+});
+
+describe("empty USD cards are frozen until they are loaded", () => {
+  const base = { id: "c1", partner_id: "p1", customer_id: "cust-1", provider: "maplerad", provider_card_id: "ml-card-1", currency: "USD" };
+  const active = { ...base, status: "active", frozen_reason: null };
+  const empty = { ...base, status: "inactive", frozen_reason: ZERO_BALANCE };
+  const paused = { ...base, status: "inactive", frozen_reason: null };
+  const ok = (data: unknown = {}) => ({ ok: true, status: 200, data: { status: true, data } });
+  const calls = () => state.maplerad.mock.calls.map((c) => `${c[0]} ${c[1]}`);
+  const route = (card: Record<string, unknown>, path: string[], body?: unknown, method = "POST") => {
+    state.tables["rails_cards"] = [{ ...card }];
+    return usdCardRoute(body === undefined ? new Request("https://api.example/x", { method }) : req(body, method), method, ["cards", "c1", ...path], partner, state.tables["rails_cards"][0], deps);
+  };
+
+  it("freezes an active card with nothing on it, releases one Rails froze once it holds money, and leaves a partner's freeze alone", () => {
+    expect(freezeAction(active, 0)).toBe("freeze");
+    expect(freezeAction(active, 1)).toBeNull();
+    expect(freezeAction(empty, 500)).toBe("unfreeze");
+    expect(freezeAction(empty, 0)).toBeNull();
+    expect(freezeAction(paused, 500)).toBeNull();
+    // An answer without a balance is never read as empty.
+    expect(freezeAction(active, null)).toBeNull();
+  });
+  it("freezes the card when a purchase leaves it empty and tells the partner why", async () => {
+    state.tables["rails_cards"] = [{ ...active }];
+    state.maplerad = vi.fn(async (m: string) => (m === "GET" ? ok({ balance: 0, status: "ACTIVE" }) : ok()));
+    await hook({ event: "issuing.transaction", type: "AUTHORIZATION", status: "SUCCESS", card_id: "ml-card-1", amount: 2000, mode: "DEBIT", reference: "r1" });
+    expect(calls()).toEqual(["GET /issuing/ml-card-1", "PATCH /issuing/ml-card-1/freeze"]);
+    expect(state.tables["rails_cards"]?.[0]).toMatchObject({ status: "inactive", frozen_reason: "zero_balance" });
+    expect(state.forwarded.map((e) => e.type)).toEqual(["card.transaction.successful", "card.updated"]);
+    expect(state.forwarded[1].data).toMatchObject({ card_id: "c1", status: "inactive", reason: "zero_balance" });
+  });
+  it("leaves a card with money on it alone", async () => {
+    state.tables["rails_cards"] = [{ ...active }];
+    state.maplerad = vi.fn(async () => ok({ balance: 1, status: "ACTIVE" }));
+    await hook({ event: "issuing.transaction", type: "AUTHORIZATION", status: "SUCCESS", card_id: "ml-card-1", amount: 2000, mode: "DEBIT", reference: "r1" });
+    expect(calls()).toEqual(["GET /issuing/ml-card-1"]);
+    expect(state.tables["rails_cards"]?.[0]?.["status"]).toBe("active");
+  });
+  it("releases the card before loading it, because a frozen card cannot be loaded", async () => {
+    state.maplerad = vi.fn(async () => ok({ id: "fund-1" }));
+    const res = await route(empty, ["topup"], { amount: "10.00", idempotency_key: "wake-000001" });
+    expect(res.status).toBe(201);
+    expect(calls()).toEqual(["PATCH /issuing/ml-card-1/unfreeze", "POST /issuing/ml-card-1/fund"]);
+    expect((await res.json()).card).toMatchObject({ status: "active", frozen_reason: null });
+    expect(state.tables["rails_cards"]?.[0]).toMatchObject({ status: "active", frozen_reason: null });
+  });
+  it("will not load a card the partner froze", async () => {
+    const res = await route(paused, ["topup"], { amount: "10.00", idempotency_key: "wake-000002" });
+    expect(res.status).toBe(409);
+    expect(state.transfers).toHaveLength(0);
+    expect(state.maplerad).not.toHaveBeenCalled();
+  });
+  it("freezes the card again and gives the naira back when the load is refused", async () => {
+    state.maplerad = vi.fn(async (_m: string, path: string) => (path.endsWith("/fund") ? { ok: false, status: 422, data: {} } : ok()));
+    const res = await route(empty, ["topup"], { amount: "10.00", idempotency_key: "wake-000003" });
+    expect(res.status).toBe(422);
+    expect(calls()).toEqual(["PATCH /issuing/ml-card-1/unfreeze", "POST /issuing/ml-card-1/fund", "PATCH /issuing/ml-card-1/freeze"]);
+    expect(state.tables["rails_cards"]?.[0]).toMatchObject({ status: "inactive", frozen_reason: "zero_balance" });
+    expect(state.transfers.map((t) => t.ref)).toEqual(["wake-000003-load", "wake-000003-refund"]);
+  });
+  it("gives the naira back without loading when the card cannot be released", async () => {
+    state.maplerad = vi.fn(async () => ({ ok: false, status: 400, data: {} }));
+    const res = await route(empty, ["topup"], { amount: "10.00", idempotency_key: "wake-000004" });
+    expect(res.status).toBe(422);
+    expect(calls()).toEqual(["PATCH /issuing/ml-card-1/unfreeze"]);
+    expect(state.transfers.map((t) => t.ref)).toEqual(["wake-000004-load", "wake-000004-refund"]);
+  });
+  it("refuses to switch an empty card back on without a load", async () => {
+    state.maplerad = vi.fn(async () => ok({ balance: 0, status: "DISABLED" }));
+    for (const card of [empty, paused]) {
+      const res = await route(card, [], { status: "active" }, "PATCH");
+      expect(res.status).toBe(409);
+      expect((await res.json()).error).toBe("card_needs_funding");
+      expect(state.tables["rails_cards"]?.[0]).toMatchObject({ status: "inactive", frozen_reason: "zero_balance" });
+    }
+    expect(calls().some((c) => c.includes("unfreeze"))).toBe(false);
+  });
+  it("freezes an empty card found on a read", async () => {
+    state.maplerad = vi.fn(async (m: string) => (m === "GET" ? ok({ balance: 0, status: "ACTIVE" }) : ok()));
+    const res = await route(active, [], undefined, "GET");
+    expect(await res.json()).toMatchObject({ card: { status: "inactive", frozen_reason: "zero_balance" }, balance: "0.00" });
+    expect(calls()).toEqual(["GET /issuing/ml-card-1", "PATCH /issuing/ml-card-1/freeze"]);
   });
 });

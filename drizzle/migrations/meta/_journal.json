@@ -141,6 +141,13 @@
       "when": 1797341831423,
       "tag": "0019_rails_pooled_customers",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797346634656,
+      "tag": "0020_rails_usd_accounts_and_card_freeze",
+      "breakpoints": true
     }
   ]
 }

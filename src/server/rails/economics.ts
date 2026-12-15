@@ -24,6 +24,8 @@ export const OPERATIONS = [
   "usd_card_issuance",
   "usd_card_topup",
   "usd_card_withdrawal",
+  "usd_deposit",
+  "usd_conversion",
 ] as const;
 export type Operation = (typeof OPERATIONS)[number];
 
@@ -70,6 +72,10 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   usd_card_issuance: { flat: "3", partner_pct: 0 },
   usd_card_topup: { percent: 1.5, min: "0.50", partner_pct: 0 },
   usd_card_withdrawal: { flat: "0", partner_pct: 0 },
+  // USD accounts (15 Dec 2026): 1% of each dollar payment received, minimum $1, 100% platform; partners add their own markup.
+  usd_deposit: { percent: 1, min: "1", partner_pct: 0 },
+  // Dollars paid out in naira from the platform account: no fee, the platform keeps the exchange margin (USD_FX_SPREAD_BPS).
+  usd_conversion: { flat: "0", partner_pct: 0 },
 };
 
 /** USD card exchange margin (15 Dec 2026): loads pay the provider rate + 3%, withdrawals get the provider rate − 3%; 100% platform. */
@@ -235,8 +241,8 @@ export function vasDiscount(amount: string, debited: unknown): bigint {
   return diff > 0n ? diff : 0n;
 }
 
-/** USD card fees and exchange margin are never shared, whatever a partner's own schedule or revenue share says. */
-export const isPlatformOnly = (op: Operation): boolean => op === "usd_card_issuance" || op === "usd_card_topup" || op === "usd_card_withdrawal";
+/** USD card fees, exchange margin and USD account fees are never shared, whatever a partner's own schedule or revenue share says. */
+export const isPlatformOnly = (op: Operation): boolean => op === "usd_card_issuance" || op === "usd_card_topup" || op === "usd_card_withdrawal" || op === "usd_deposit" || op === "usd_conversion";
 
 /** The naira-per-dollar rate a customer gets: provider rate plus the margin when loading ("buy"), minus it when withdrawing ("sell"). */
 export function usdCustomerRate(base: string, side: "buy" | "sell", bps: number = USD_FX_SPREAD_BPS): string {

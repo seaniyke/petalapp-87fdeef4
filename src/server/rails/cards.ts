@@ -80,7 +80,8 @@ export function cardRecord(d: any) {
 
 export function publicCard(row: any) {
   const { id, customer_id, brand, masked_pan, expiry_month, expiry_year, status, currency, type, created_at } = row;
-  return { id, customer_id, name: row.card_name ?? null, brand, masked_pan, expiry_month, expiry_year, status, currency, type, created_at };
+  // frozen_reason "zero_balance": the card was frozen because it is empty and is reactivated by its next load.
+  return { id, customer_id, name: row.card_name ?? null, brand, masked_pan, expiry_month, expiry_year, status, frozen_reason: row.frozen_reason ?? null, currency, type, created_at };
 }
 
 /** First active NGN settlement account from GET /accounts (Sudo `data` array). */

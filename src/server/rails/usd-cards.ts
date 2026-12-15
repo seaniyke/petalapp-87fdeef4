@@ -47,6 +47,30 @@ export function cardStatus(v: unknown): string | null {
   return s === "ACTIVE" ? "active" : s === "DISABLED" ? "inactive" : s === "TERMINATED" ? "terminated" : null;
 }
 
+/** Why Rails froze a card by itself. A card frozen for this reason is reactivated by its next load. */
+export const ZERO_BALANCE = "zero_balance";
+
+/** Maplerad's card balance in cents; null when the answer carries none, which is never treated as empty. */
+export function cardBalanceCents(d: any): number | null {
+  const v = d?.balance;
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+  return Number.isFinite(n) ? Math.round(n) : null;
+}
+
+export const autoFrozen = (card: { status?: unknown; frozen_reason?: unknown }): boolean => card.status === "inactive" && card.frozen_reason === ZERO_BALANCE;
+
+/**
+ * Keeps a card's frozen state in step with its balance: an active card with nothing on it is frozen (a decline
+ * costs $0.50 and three in a row close the card for good), and a card Rails froze for that reason is released
+ * once it holds money again. A card the partner froze is never released here.
+ */
+export function freezeAction(card: { status?: unknown; frozen_reason?: unknown }, balanceCents: number | null): "freeze" | "unfreeze" | null {
+  if (balanceCents === null) return null;
+  if (card.status === "active" && balanceCents <= 0) return "freeze";
+  if (autoFrozen(card) && balanceCents > 0) return "unfreeze";
+  return null;
+}
+
 /** Creation reference from POST /issuing/business (documented with a capital R). */
 export function creationReference(data: any): string | null {
   return str(data?.data?.Reference) ?? str(data?.data?.reference);

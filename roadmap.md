@@ -229,3 +229,13 @@
 - [ ] Owner: ask Safe Haven to approve the Contabo address `167.86.100.243` — every Safe Haven call (Monex banking, collections) is refused with "IP not allowed" since the relay moved
 - [ ] Owner: publish — until then the live service answers `customer_has_no_bank_account` for this customer
 - [ ] First real collection and first card on this customer — blocked on the two owner steps above
+
+## USD cards: freeze when empty + USD accounts (15 Dec)
+- [x] Empty USD cards freeze automatically (on card alerts and reads); a load releases the card first, then loads it, and freezes it again if the load is refused; a partner's own freeze is untouched
+- [x] USD accounts via Maplerad: apply (hosted identity check), approval alerts, receiving details, verified dollar payments credited to a ledger balance, 1% receiving fee (min $1, owner confirmed), all platform
+- [x] Convert dollars to naira: paid from the platform Safe Haven account into the customer's own account at the live rate less 3%
+- [x] 2,561 tests pass; partner guide `Rails-USD-Accounts-And-Card-Freeze-Guide.md`
+- [ ] Owner: fund Maplerad — Spend Wallet was −$66.01 and Treasury $0.55 on 15 Dec, so no card can be loaded
+- [ ] Owner: ask Maplerad (a) what it charges on USD account payments, (b) whether a purchase attempt on a frozen card still costs the $0.50 decline fee, (c) that USD accounts are switched on for the business
+- [ ] Owner: publish; then first live application and first real dollar payment — the payment alert shape (`collection.successful` + verify) is from the docs and unproven live
+- [ ] Not built: retry for an application whose registration timed out at Maplerad (a repeat may be refused as "already exists"); automatic follow-up of naira payouts the bank did not confirm; sending dollars to a US bank account

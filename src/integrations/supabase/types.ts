@@ -4975,6 +4975,7 @@ export type Database = {
           customer_id: string
           expiry_month: string | null
           expiry_year: string | null
+          frozen_reason: string | null
           id: string
           idempotency_key: string
           masked_pan: string | null
@@ -4996,6 +4997,7 @@ export type Database = {
           customer_id: string
           expiry_month?: string | null
           expiry_year?: string | null
+          frozen_reason?: string | null
           id?: string
           idempotency_key: string
           masked_pan?: string | null
@@ -5016,6 +5018,7 @@ export type Database = {
           customer_id?: string
           expiry_month?: string | null
           expiry_year?: string | null
+          frozen_reason?: string | null
           id?: string
           idempotency_key?: string
           masked_pan?: string | null
@@ -5465,6 +5468,67 @@ export type Database = {
           },
           {
             foreignKeyName: "rails_transactions_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_usd_accounts: {
+        Row: {
+          created_at: string
+          customer_id: string
+          decline_reasons: NonNullable<Json>
+          id: string
+          kyc_link: string | null
+          partner_id: string
+          provider: string
+          provider_account_id: string | null
+          provider_customer_id: string | null
+          provider_reference: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          customer_id: string
+          decline_reasons?: NonNullable<Json>
+          id?: string
+          kyc_link?: string | null
+          partner_id: string
+          provider?: string
+          provider_account_id?: string | null
+          provider_customer_id?: string | null
+          provider_reference?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          customer_id?: string
+          decline_reasons?: NonNullable<Json>
+          id?: string
+          kyc_link?: string | null
+          partner_id?: string
+          provider?: string
+          provider_account_id?: string | null
+          provider_customer_id?: string | null
+          provider_reference?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_usd_accounts_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_usd_accounts_partner_id_fkey"
             columns: ["partner_id"]
             isOneToOne: false
             referencedRelation: "rails_partners"
@@ -7280,6 +7344,7 @@ export type Database = {
         Returns: number
       }
       rails_pooled_balance: { Args: { p_customer: string }; Returns: number }
+      rails_usd_balance: { Args: { p_customer: string }; Returns: number }
       read_email_batch: {
         Args: { batch_size: number; queue_name: string; vt: number }
         Returns: {
