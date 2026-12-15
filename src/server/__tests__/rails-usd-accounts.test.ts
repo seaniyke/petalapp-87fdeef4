@@ -181,7 +181,9 @@ describe("dollars received", () => {
     state.maplerad = vi.fn(async () => verified());
     expect((await deposit()).status).toBe(200);
     expect(state.tables["rails_transactions"]).toHaveLength(1);
-    expect(state.tables["rails_transactions"]?.[0]).toMatchObject({ kind: "usd_deposit", currency: "usd", amount: "2500.00", fee: "25.00", status: "successful", idempotency_key: "usd-deposit-ml-tx" });
+    expect(state.tables["rails_transactions"]?.[0]).toMatchObject({ kind: "usd_deposit", currency: "usd", amount: "2500.00", fee: "25.00", status: "successful" });
+    // The provider's own id never lands on a ledger row partners can read.
+    expect(JSON.stringify(state.tables["rails_transactions"])).not.toContain("ml-tx");
     expect(state.forwarded[0]).toMatchObject({ type: "usd_account.deposit", data: { customer_id: "cust-1", amount: "2500.00", fee: "25.00", net: "2475.00", payer: { name: "Acme Inc" } } });
     // The same payment announced again under another alert id is not credited twice.
     await deposit("msg_2");
@@ -226,6 +228,16 @@ describe("converting dollars to naira", () => {
     expect((await (await convert("100.00", "convert-0001")).json()).replayed).toBe(true);
     expect(state.transfers).toHaveLength(1);
     expect((await (await get()).json()).usd_account.balance.available).toBe("890.00");
+  });
+  it("never pays out at a hand-set rate when no live rate exists", async () => {
+    state.tables["system_settings"] = [{ key: "rails_usd_ngn_rate", value: { rate: "900" } }];
+    state.maplerad = vi.fn(async () => ({ ok: false, status: 502, data: {} }));
+    expect((await get(["quote"], "?amount=100.00")).status).toBe(503);
+    const res = await convert("100.00", "convert-0009");
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toBe("usd_rate_unavailable");
+    expect(state.transfers).toHaveLength(0);
+    expect(state.tables["rails_transactions"]).toHaveLength(1);
   });
   it("refuses more than the balance and sends nothing", async () => {
     const res = await convert("990.01", "convert-0002");

@@ -311,15 +311,15 @@ export async function usdCardRoute(req: Request, m: string, seg: string[], p: Pa
       if (!live.ok || !live.data?.data) return d.err(502, "card_unavailable");
       if (Number(live.data.data.balance ?? 0) > 0) return d.err(409, "card_has_balance", "Use the remaining balance for purchases before closing the card, or freeze it for later use.");
     }
-    // A card frozen for being empty stays frozen until it is loaded; pausing it again changes nothing.
-    if (b.status === "inactive" && autoFrozen(card)) return d.json({ card: publicCard(card) });
+    // Pausing a card Rails froze for being empty makes the freeze the partner's own: a load no longer releases it.
+    if (b.status === "inactive" && autoFrozen(card)) return d.json({ card: publicCard(await setCard({ frozen_reason: null })) });
     if (b.status === "active" && card.status !== "active") {
       const live = await maplerad("GET", `/issuing/${liveId}`);
       if (!live.ok || !live.data?.data) return d.err(502, "card_unavailable");
       const balance = cardBalanceCents(live.data.data);
+      // Refused without touching the card: a partner's own freeze stays the partner's.
       if (balance !== null && balance <= 0) {
-        if (!autoFrozen(card)) await setCard({ status: "inactive", frozen_reason: ZERO_BALANCE });
-        return d.err(409, "card_needs_funding", "The card is empty. Load it to reactivate it.");
+        return d.err(409, "card_needs_funding", autoFrozen(card) ? "The card is empty. Load it to reactivate it." : "The card is empty. Activate it after it has money, or leave it frozen.");
       }
     }
     const r = b.status === "terminated" ? await maplerad("PUT", `/issuing/${liveId}/terminate`) : await maplerad("PATCH", `/issuing/${liveId}/${b.status === "active" ? "unfreeze" : "freeze"}`);
@@ -362,7 +362,19 @@ export async function usdCardRoute(req: Request, m: string, seg: string[], p: Pa
         const out = await failAndRefund(sb, d, opened.tx, c, q.total, `${b.idempotency_key}-refund`, { debit: "collected", card_funding: "not_requested" });
         return d.json({ error: "card_topup_failed", message: "The card could not be reactivated, so it was not loaded.", refund: out.refund, transaction: out.tx }, u.status === 503 ? 503 : 422);
       }
-      if (u.ok) { await setCard({ status: "active", frozen_reason: null }); woke = true; }
+      // No clear answer: read the card to learn whether it was released. Unknown means stop, with the naira held for reconciliation.
+      let released = u.ok;
+      if (!released) {
+        const live = await maplerad("GET", `/issuing/${liveId}`);
+        const now = live.ok ? cardStatus(live.data?.data?.status) : null;
+        if (now === "inactive") {
+          const out = await failAndRefund(sb, d, opened.tx, c, q.total, `${b.idempotency_key}-refund`, { debit: "collected", card_funding: "not_requested" });
+          return d.json({ error: "card_topup_failed", message: "The card could not be reactivated, so it was not loaded.", refund: out.refund, transaction: out.tx }, 422);
+        }
+        if (now !== "active") return d.json({ transaction: await closeTx(sb, opened.tx, "pending", { debit: "collected", card_funding: "not_requested", card_release: "unconfirmed", reconcile: true }) }, 202);
+        released = true;
+      }
+      await setCard({ status: "active", frozen_reason: null }); woke = true;
     }
     const r = await maplerad("POST", `/issuing/${liveId}/fund`, { amount: toCents(b.amount) });
     if (r.ok && r.data?.status !== false) {

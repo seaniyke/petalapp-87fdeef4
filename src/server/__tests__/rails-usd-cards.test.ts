@@ -524,9 +524,33 @@ describe("empty USD cards are frozen until they are loaded", () => {
       const res = await route(card, [], { status: "active" }, "PATCH");
       expect(res.status).toBe(409);
       expect((await res.json()).error).toBe("card_needs_funding");
-      expect(state.tables["rails_cards"]?.[0]).toMatchObject({ status: "inactive", frozen_reason: "zero_balance" });
+      // The refusal changes nothing: a partner's own freeze is never relabelled as an automatic one.
+      expect(state.tables["rails_cards"]?.[0]).toMatchObject({ status: "inactive", frozen_reason: card.frozen_reason });
     }
     expect(calls().some((c) => c.includes("unfreeze"))).toBe(false);
+  });
+  it("makes the freeze the partner's own when the partner pauses an empty card, so a load no longer releases it", async () => {
+    const res = await route(empty, [], { status: "inactive" }, "PATCH");
+    expect((await res.json()).card).toMatchObject({ status: "inactive", frozen_reason: null });
+    expect(state.maplerad).not.toHaveBeenCalled();
+    const load = await usdCardRoute(req({ amount: "10.00", idempotency_key: "wake-000009" }), "POST", ["cards", "c1", "topup"], partner, state.tables["rails_cards"]![0], deps);
+    expect(load.status).toBe(409);
+    expect(state.transfers).toHaveLength(0);
+  });
+  it("checks the card when the release got no clear answer: loads it if released, refunds if still frozen, holds if unknown", async () => {
+    const unclear = (status: string | null) => vi.fn(async (m: string, path: string) => path.endsWith("/unfreeze") ? { ok: false, status: 502, data: {} } : m === "GET" ? (status ? ok({ status, balance: 0 }) : { ok: false, status: 502, data: {} }) : ok({ id: "fund-1" }));
+    state.maplerad = unclear("ACTIVE");
+    expect((await route(empty, ["topup"], { amount: "10.00", idempotency_key: "wake-000005" })).status).toBe(201);
+    expect(calls()).toEqual(["PATCH /issuing/ml-card-1/unfreeze", "GET /issuing/ml-card-1", "POST /issuing/ml-card-1/fund"]);
+    state.maplerad = unclear("DISABLED");
+    expect((await route(empty, ["topup"], { amount: "10.00", idempotency_key: "wake-000006" })).status).toBe(422);
+    expect(state.transfers.map((t) => t.ref).slice(-2)).toEqual(["wake-000006-load", "wake-000006-refund"]);
+    state.maplerad = unclear(null);
+    const held = await route(empty, ["topup"], { amount: "10.00", idempotency_key: "wake-000007" });
+    expect(held.status).toBe(202);
+    expect((await held.json()).transaction).toMatchObject({ status: "pending", details: { card_release: "unconfirmed", reconcile: true } });
+    expect(calls().some((c) => c.endsWith("/fund"))).toBe(false);
+    expect(state.transfers.some((t) => t.ref === "wake-000007-refund")).toBe(false);
   });
   it("freezes an empty card found on a read", async () => {
     state.maplerad = vi.fn(async (m: string) => (m === "GET" ? ok({ balance: 0, status: "ACTIVE" }) : ok()));

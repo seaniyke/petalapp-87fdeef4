@@ -235,6 +235,7 @@
 - [x] USD accounts via Maplerad: apply (hosted identity check), approval alerts, receiving details, verified dollar payments credited to a ledger balance, 1% receiving fee (min $1, owner confirmed), all platform
 - [x] Convert dollars to naira: paid from the platform Safe Haven account into the customer's own account at the live rate less 3%
 - [x] 2,561 tests pass; partner guide `Rails-USD-Accounts-And-Card-Freeze-Guide.md`
+- [x] Independent review: four findings fixed (partner freeze never relabelled, unclear card release checked before loading, provider ids kept off ledger rows, payouts only at a live rate); lint produced no result
 - [ ] Owner: fund Maplerad — Spend Wallet was −$66.01 and Treasury $0.55 on 15 Dec, so no card can be loaded
 - [ ] Owner: ask Maplerad (a) what it charges on USD account payments, (b) whether a purchase attempt on a frozen card still costs the $0.50 decline fee, (c) that USD accounts are switched on for the business
 - [ ] Owner: publish; then first live application and first real dollar payment — the payment alert shape (`collection.successful` + verify) is from the docs and unproven live

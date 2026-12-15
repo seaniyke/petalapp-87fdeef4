@@ -108,12 +108,21 @@ function payout(amount: string, fx: { base: string; rate: string; source: string
   return { usd, ngn, body: { rate: fx.rate, usd: { amount: fromUnits(usd, 2) }, ngn: { amount: fromUnits(ngn, 2) } }, fx: { source: fx.source, spread_bps: USD_FX_SPREAD_BPS, margin: fromUnits(atBase > ngn ? atBase - ngn : 0n, 2) } };
 }
 
+/** Payouts use only a live rate: a hand-set fallback could be stale, and a payout cannot be taken back. */
+const liveSellRate = async (sb: any) => { const fx = await usdFx(sb, "sell"); return fx?.source === "live" ? fx : null; };
+
+/** A stable, one-way stand-in for a provider id, so the id itself never appears on a ledger row partners can read. */
+async function opaque(id: string): Promise<string> {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(id));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
+}
+
 /** GET …/usd-account/quote?amount=250.00 */
 async function quote(req: Request, d: UsdCardDeps): Promise<Response> {
   const amount = new URL(req.url).searchParams.get("amount") ?? "";
   if (!/^\d+(\.\d{1,2})?$/.test(amount) || toUnits(amount) <= 0n) return d.err(422, "invalid_amount", "amount in dollars, e.g. 250.00");
-  const fx = await usdFx(await d.db(), "sell");
-  return fx ? d.json(payout(amount, fx).body) : d.err(503, "usd_rate_not_set");
+  const fx = await liveSellRate(await d.db());
+  return fx ? d.json(payout(amount, fx).body) : d.err(503, "usd_rate_unavailable", "No live exchange rate right now. Try again shortly.");
 }
 
 /** POST …/usd-account/convert — dollars from the balance, naira into the customer's own bank account. */
@@ -127,8 +136,8 @@ async function convert(req: Request, p: Partner, c: any, d: UsdCardDeps): Promis
   const from = settlementAccount();
   if (!from) return d.err(503, "usd_payouts_not_configured");
   if (toUnits(b.amount) <= 0n) return d.err(400, "invalid_amount");
-  const fx = await usdFx(sb, "sell");
-  if (!fx) return d.err(503, "usd_rate_not_set");
+  const fx = await liveSellRate(sb);
+  if (!fx) return d.err(503, "usd_rate_unavailable", "No live exchange rate right now. Nothing was converted; try again shortly.");
   const q = payout(b.amount, fx);
   if (q.ngn <= 0n) return d.err(400, "invalid_amount");
   const short = () => d.err(402, "insufficient_funds", "The dollar balance does not cover this amount.");
@@ -171,11 +180,11 @@ export async function handleUsdAccountEvent(ev: UsdAccountEvent, eventId: string
     if (!partner) return ignored();
     const stop = await d.claimEvent("maplerad", eventId, "usd_account.deposit", { usd_account_id: account.id, customer_id: account.customer_id });
     if (stop) return stop;
-    const key = `usd-deposit-${ev.transactionId}`;
+    const key = `usd-deposit-${await opaque(ev.transactionId)}`;
     const fee = depositFee(dep.amount, computeFee(dep.amount, ruleFor("usd_deposit", partner.fee_schedule)), dep.providerFee);
     const opened = await openTx(d, { ...partner, revenue_share_pct: Number(partner.revenue_share_pct) }, {
       kind: "usd_deposit", provider: "maplerad", customer_id: account.customer_id, currency: "usd", amount: dep.amount, fee, idempotency_key: key,
-      provider_ref: ev.transactionId, status: "successful", details: { source: "verified_deposit", provider_fee: dep.providerFee, payer: dep.payer, rail: dep.rail },
+      status: "successful", details: { source: "verified_deposit", provider_fee: dep.providerFee, payer: dep.payer, rail: dep.rail },
     });
     const tx = "tx" in opened ? opened.tx : opened.replayed;
     partnerId = account.partner_id;
