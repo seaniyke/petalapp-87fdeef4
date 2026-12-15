@@ -192,3 +192,21 @@ export async function verifySvix(secret: string, h: { id: string | null; timesta
   }
   return match;
 }
+
+/**
+ * Naira per dollar from a Maplerad FX quote (`POST /fx/quote`). The quote's `rate` is target-per-source, so an
+ * NGN → USD quote is inverted; the amounts (kobo and cents) are the fallback when `rate` is missing.
+ */
+export function fxBaseRate(quote: any): string | null {
+  const side = (o: any) => ({ currency: String(o?.currency ?? "").toUpperCase(), amount: Number(o?.amount) });
+  const a = side(quote?.source), b = side(quote?.target);
+  if (!((a.currency === "NGN" && b.currency === "USD") || (a.currency === "USD" && b.currency === "NGN"))) return null;
+  const raw = Number(quote?.rate);
+  let rate = Number.isFinite(raw) && raw > 0 ? (raw < 1 ? 1 / raw : raw) : NaN;
+  if (!Number.isFinite(rate)) {
+    const ngn = a.currency === "NGN" ? a.amount : b.amount, usd = a.currency === "USD" ? a.amount : b.amount;
+    rate = ngn > 0 && usd > 0 ? ngn / usd : NaN;
+  }
+  // Naira per dollar is never below 1; anything else is a malformed quote.
+  return Number.isFinite(rate) && rate > 1 ? rate.toFixed(4) : null;
+}

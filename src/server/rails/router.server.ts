@@ -14,7 +14,7 @@ import {
   OPERATIONS, computeFee, decimalsFor, fromUnits, ruleFor, splitFee, tierSplit, toUnits,
   type FeeSchedule, type Operation, applyConversionMarkup, markupRate, conversionSplit, usdtFeeIn,
   customerStatus,
-  vasCommissionSplit, vasDiscount,
+  vasCommissionSplit, vasDiscount, USD_FX_SPREAD_BPS,
 } from "./economics";
 import { publicBalance, publicStatementEntry } from "./banking";
 import { transactionEvent } from "./transaction-event";
@@ -172,17 +172,18 @@ export async function handleRails(req: Request, path: string): Promise<Response>
       if (!data) return err(404, "not_found");
       return json({ api_key: await issueKey(data.id, b.mode ?? "test") }, 201);
     }
-    // Naira charged per dollar loaded onto a USD card. USD cards refuse to load until this is set.
+    // Fallback naira per dollar for USD cards, used only when Maplerad's live rate is unavailable. GET also shows the rates in force.
     if (at("admin", "rates", "usd") && (m === "GET" || m === "PUT")) {
-      const { USD_RATE_KEY, usdRate } = await import("./usd-cards.server");
+      const { USD_RATE_KEY, usdRate, usdFx } = await import("./usd-cards.server");
       if (m === "PUT") {
         const b = await body(req, UsdRateInput);
         if (b instanceof Response) return b;
         if (toUnits(b.rate) <= 0n) return err(422, "invalid_rate");
-        const { error } = await sb.from("system_settings").upsert({ key: USD_RATE_KEY, value: { rate: b.rate }, description: "Rails: naira per US dollar for USD card loads", updated_at: new Date().toISOString() }, { onConflict: "key" });
+        const { error } = await sb.from("system_settings").upsert({ key: USD_RATE_KEY, value: { rate: b.rate }, description: "Rails: fallback naira per US dollar for USD cards", updated_at: new Date().toISOString() }, { onConflict: "key" });
         if (error) return err(500, "db_error", error.message);
       }
-      return json({ currency_pair: "USD/NGN", rate: await usdRate(sb) });
+      const [load, withdrawal] = [await usdFx(sb, "buy"), await usdFx(sb, "sell")];
+      return json({ currency_pair: "USD/NGN", rate: await usdRate(sb), spread_bps: USD_FX_SPREAD_BPS, load, withdrawal });
     }
     if (m === "GET" && at("admin", "statement")) {
       const u = new URL(req.url);

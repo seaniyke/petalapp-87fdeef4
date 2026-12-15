@@ -66,11 +66,14 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   // Cards (13 Dec 2026): pre-funded NGN cards. Fees go to the platform revenue account, split by revenue share.
   card_issuance: { flat: "1000" },
   card_topup: { percent: 1, min: "50", cap: "500" },
-  // USD cards (15 Dec 2026): rules are in dollars, charged in naira at the owner-set rate; 100% platform.
+  // USD cards (15 Dec 2026): rules are in dollars, charged in naira at the customer rate; fees and exchange margin are 100% platform.
   usd_card_issuance: { flat: "3", partner_pct: 0 },
   usd_card_topup: { percent: 1.5, min: "0.50", partner_pct: 0 },
-  usd_card_withdrawal: { flat: "0" },
+  usd_card_withdrawal: { flat: "0", partner_pct: 0 },
 };
+
+/** USD card exchange margin (15 Dec 2026): loads pay the provider rate + 3%, withdrawals get the provider rate − 3%; 100% platform. */
+export const USD_FX_SPREAD_BPS = 300;
 
 const SCALE = 8;
 const ONE = 10n ** BigInt(SCALE);
@@ -230,6 +233,12 @@ export function vasDiscount(amount: string, debited: unknown): bigint {
   if (debited == null || !/^\d+(\.\d+)?$/.test(String(debited))) return 0n;
   const diff = toUnits(amount) - toUnits(String(debited));
   return diff > 0n ? diff : 0n;
+}
+
+/** The naira-per-dollar rate a customer gets: provider rate plus the margin when loading ("buy"), minus it when withdrawing ("sell"). */
+export function usdCustomerRate(base: string, side: "buy" | "sell", bps: number = USD_FX_SPREAD_BPS): string {
+  const b = toUnits(base), f = BigInt(Math.max(0, Math.round(bps)));
+  return fromUnits(side === "buy" ? (b * (10_000n + f) + 9_999n) / 10_000n : (b * (10_000n - f)) / 10_000n, 4);
 }
 
 /** Dollars → naira at a naira-per-dollar rate, to the kobo: rounded up when collecting, down when paying back. */

@@ -1,15 +1,16 @@
 /**
  * USD cards (Maplerad company cards). Every load is paid in naira from the
- * customer's bank account at the owner-set rate: Rails debits the naira first,
+ * customer's bank account at Maplerad's live rate plus the platform margin
+ * (the owner-set rate is the fallback): Rails debits the naira first,
  * then asks Maplerad, and gives the naira back only when Maplerad certainly
  * refused. An uncertain answer leaves the movement pending for reconciliation.
  */
 import type { z } from "zod";
 import { publicCard } from "./cards";
-import { computeFee, fromUnits, ruleFor, toUnits, usdToNgn, type FeeSchedule, type Operation } from "./economics";
+import { USD_FX_SPREAD_BPS, computeFee, fromUnits, ruleFor, toUnits, usdCustomerRate, usdToNgn, type FeeSchedule, type Operation } from "./economics";
 import { maplerad, mapleradConfigured } from "./providers.server";
 import {
-  UsdCardInput, UsdCardStatusInput, UsdTopupInput, UsdWithdrawInput, cardStatus, creationReference, definiteRefusal, fromCents,
+  UsdCardInput, UsdCardStatusInput, UsdTopupInput, UsdWithdrawInput, cardStatus, creationReference, definiteRefusal, fromCents, fxBaseRate,
   mapleradCardPayload, mapleradEvent, secureCard, toCents, usdCardTransaction, verifySvix,
 } from "./usd-cards";
 
@@ -32,7 +33,7 @@ export type UsdCardDeps = {
 
 export const USD_RATE_KEY = "rails_usd_ngn_rate";
 
-/** Naira per dollar, set by the owner; null until it is set. */
+/** Fallback naira per dollar, set by the owner; used only when Maplerad gives no live rate. Null until it is set. */
 export async function usdRate(sb: any): Promise<string | null> {
   const { data } = await sb.from("system_settings").select("value").eq("key", USD_RATE_KEY).maybeSingle();
   const rate = data?.value?.rate;
@@ -42,26 +43,59 @@ export async function usdRate(sb: any): Promise<string | null> {
 /** The platform's own naira account that receives USD card payments. */
 const settlementAccount = () => process.env["USD_CARD_SETTLEMENT_ACCOUNT"] || process.env["SAFEHAVEN_REVENUE_ACCOUNT"] || null;
 
-function price(amountUsd: string, schedule: FeeSchedule, rate: string, newCard: boolean) {
-  const usd = toUnits(amountUsd);
-  const usdFee = (newCard ? computeFee("0", ruleFor("usd_card_issuance", schedule)) : 0n) + computeFee(amountUsd, ruleFor("usd_card_topup", schedule));
-  const ngn = usdToNgn(usd, rate), ngnFee = usdToNgn(usdFee, rate);
-  return { usd, usdFee, ngn, ngnFee, total: ngn + ngnFee };
+export type UsdFx = { /** Provider (or fallback) naira per dollar. */ base: string; /** What the customer gets: base ± the margin. */ rate: string; source: "live" | "fallback" };
+type FxSide = "buy" | "sell";
+const FX_TTL_MS = 5 * 60_000;
+const fxCache = new Map<FxSide, { base: string; at: number }>();
+export const resetUsdFxCache = () => fxCache.clear();
+
+/**
+ * The rate for a load ("buy": naira → dollars) or a withdrawal ("sell": dollars → naira): Maplerad's live quote,
+ * kept for five minutes, else the owner-set fallback; the margin is applied on top. Null when neither exists.
+ */
+export async function usdFx(sb: any, side: FxSide): Promise<UsdFx | null> {
+  const hit = fxCache.get(side);
+  let base = hit && Date.now() - hit.at < FX_TTL_MS ? hit.base : null;
+  let source: UsdFx["source"] = "live";
+  if (!base && mapleradConfigured()) {
+    // Quote amounts are in the smallest unit of the source currency: ₦1,000,000 or $1,000.
+    const r = await maplerad("POST", "/fx/quote", side === "buy" ? { source_currency: "NGN", target_currency: "USD", amount: 100_000_000 } : { source_currency: "USD", target_currency: "NGN", amount: 100_000 });
+    base = r.ok && r.data?.status !== false ? fxBaseRate(r.data?.data) : null;
+    if (base) fxCache.set(side, { base, at: Date.now() });
+  }
+  if (!base) { base = await usdRate(sb); source = "fallback"; }
+  return base ? { base, rate: usdCustomerRate(base, side), source } : null;
 }
 
-const quoteBody = (q: ReturnType<typeof price>, rate: string) => ({
-  rate, usd: { amount: fromUnits(q.usd, 2), fee: fromUnits(q.usdFee, 2) },
+/**
+ * A load priced at the customer rate. `revenue` is the dollar fees plus the exchange margin (what the customer
+ * pays above the provider-rate cost of the dollars); `principal` is that cost. principal + revenue = total.
+ */
+function price(amountUsd: string, schedule: FeeSchedule, fx: UsdFx, newCard: boolean) {
+  const usd = toUnits(amountUsd);
+  const usdFee = (newCard ? computeFee("0", ruleFor("usd_card_issuance", schedule)) : 0n) + computeFee(amountUsd, ruleFor("usd_card_topup", schedule));
+  const ngn = usdToNgn(usd, fx.rate), ngnFee = usdToNgn(usdFee, fx.rate), total = ngn + ngnFee;
+  const cost = usdToNgn(usd, fx.base), principal = cost < total ? cost : total;
+  return { usd, usdFee, ngn, ngnFee, total, principal, revenue: total - principal };
+}
+
+const quoteBody = (q: ReturnType<typeof price>, fx: UsdFx) => ({
+  rate: fx.rate, usd: { amount: fromUnits(q.usd, 2), fee: fromUnits(q.usdFee, 2) },
   ngn: { amount: fromUnits(q.ngn, 2), fee: fromUnits(q.ngnFee, 2), total: fromUnits(q.total, 2) },
 });
+/** Saved on the ledger row: the customer's quote plus where the rate came from and the exchange margin earned. */
+const ledgerDetails = (q: ReturnType<typeof price>, fx: UsdFx) => ({ ...quoteBody(q, fx), fx: { source: fx.source, spread_bps: USD_FX_SPREAD_BPS, margin: fromUnits(q.revenue - q.ngnFee, 2) } });
 
 /** GET /cards/usd/quote?amount=25.00&new_card=true — what a load costs the customer in naira right now. */
 export async function usdQuote(req: Request, p: Partner, d: UsdCardDeps): Promise<Response> {
   const u = new URL(req.url);
   const amount = u.searchParams.get("amount") ?? "";
   if (!/^\d+(\.\d{1,2})?$/.test(amount) || toUnits(amount) <= 0n) return d.err(422, "invalid_amount", "amount in dollars, e.g. 25.00");
-  const rate = await usdRate(await d.db());
-  if (!rate) return d.err(503, "usd_rate_not_set");
-  return d.json(quoteBody(price(amount, p.fee_schedule, rate, u.searchParams.get("new_card") === "true"), rate));
+  const sb = await d.db();
+  const fx = await usdFx(sb, "buy");
+  if (!fx) return d.err(503, "usd_rate_not_set");
+  const sell = await usdFx(sb, "sell");
+  return d.json({ ...quoteBody(price(amount, p.fee_schedule, fx, u.searchParams.get("new_card") === "true"), fx), withdrawal_rate: sell?.rate ?? null });
 }
 
 async function closeTx(sb: any, tx: any, status: string, extra: Record<string, unknown>, providerRef?: string | null) {
@@ -106,7 +140,7 @@ export async function issueUsdCard(req: Request, p: Partner, c: any, d: UsdCardD
   if (!settlement) return d.err(503, "usd_cards_not_configured", "The account that receives USD card payments is not set.");
   if (!c.safehaven_account_number) return d.err(409, "customer_has_no_bank_account");
   if (toUnits(b.amount) <= 0n) return d.err(400, "invalid_amount");
-  const rate = await usdRate(sb);
+  const rate = await usdFx(sb, "buy");
   if (!rate) return d.err(503, "usd_rate_not_set");
   const q = price(b.amount, p.fee_schedule, rate, true);
   if (!(await d.hasFunds(c, q.total))) return d.err(402, "insufficient_funds", `Needs ₦${fromUnits(q.total, 2)} including the ₦${fromUnits(q.ngnFee, 2)} fee.`);
@@ -123,8 +157,8 @@ export async function issueUsdCard(req: Request, p: Partner, c: any, d: UsdCardD
   const setCard = async (patch: Record<string, unknown>) => (await sb.from("rails_cards").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", card.id).select("*").maybeSingle()).data ?? { ...card, ...patch };
 
   const tx = await d.record(p, {
-    kind: "usd_card_issuance", provider: "maplerad", customer_id: c.id, currency: "ngn", amount: fromUnits(q.ngn, 2), fee: q.ngnFee,
-    idempotency_key: `card-${b.idempotency_key}`, status: "pending", details: { card_id: card.id, ...quoteBody(q, rate) },
+    kind: "usd_card_issuance", provider: "maplerad", customer_id: c.id, currency: "ngn", amount: fromUnits(q.principal, 2), fee: q.revenue,
+    idempotency_key: `card-${b.idempotency_key}`, status: "pending", details: { card_id: card.id, ...ledgerDetails(q, rate) },
   });
   const debit = await d.transfer(c.safehaven_account_number, settlement, q.total, `${b.idempotency_key}-load`, "USD card");
   if (debit === "failed") {
@@ -229,11 +263,11 @@ export async function usdCardRoute(req: Request, m: string, seg: string[], p: Pa
     const settlement = settlementAccount();
     if (!settlement) return d.err(503, "usd_cards_not_configured", "The account that receives USD card payments is not set.");
     if (toUnits(b.amount) <= 0n) return d.err(400, "invalid_amount");
-    const rate = await usdRate(sb);
+    const rate = await usdFx(sb, "buy");
     if (!rate) return d.err(503, "usd_rate_not_set");
     const q = price(b.amount, p.fee_schedule, rate, false);
     if (!(await d.hasFunds(c, q.total))) return d.err(402, "insufficient_funds", `Needs ₦${fromUnits(q.total, 2)} including the ₦${fromUnits(q.ngnFee, 2)} fee.`);
-    const opened = await openTx(d, p, { kind: "usd_card_topup", provider: "maplerad", customer_id: c.id, currency: "ngn", amount: fromUnits(q.ngn, 2), fee: q.ngnFee, idempotency_key: b.idempotency_key, status: "pending", details: { card_id: card.id, ...quoteBody(q, rate) } });
+    const opened = await openTx(d, p, { kind: "usd_card_topup", provider: "maplerad", customer_id: c.id, currency: "ngn", amount: fromUnits(q.principal, 2), fee: q.revenue, idempotency_key: b.idempotency_key, status: "pending", details: { card_id: card.id, ...ledgerDetails(q, rate) } });
     if ("replayed" in opened) return d.json({ transaction: opened.replayed, replayed: true });
     const debit = await d.transfer(c.safehaven_account_number, settlement, q.total, `${b.idempotency_key}-load`, "USD card top-up");
     if (debit === "failed") {
@@ -250,7 +284,7 @@ export async function usdCardRoute(req: Request, m: string, seg: string[], p: Pa
     return d.json({ transaction: await closeTx(sb, opened.tx, "pending", { debit: "collected", card_funding: "unconfirmed", reconcile: true }) }, 202);
   }
 
-  // Takes dollars off the card and pays the customer back in naira at the current rate. No fee.
+  // Takes dollars off the card and pays the customer back in naira at the withdrawal rate (provider rate less the margin). No other fee.
   if (m === "POST" && at("cards", "*", "withdraw")) {
     const b = await d.body(req, UsdWithdrawInput);
     if (b instanceof Response) return b;
@@ -258,8 +292,8 @@ export async function usdCardRoute(req: Request, m: string, seg: string[], p: Pa
     if (!liveId || card.status === "terminated" || card.status === "failed") return d.err(409, "card_not_active");
     const c = await customer();
     if (!c?.safehaven_account_number) return d.err(409, "customer_has_no_bank_account");
-    const rate = await usdRate(sb);
-    if (!rate) return d.err(503, "usd_rate_not_set");
+    const fx = await usdFx(sb, "sell");
+    if (!fx) return d.err(503, "usd_rate_not_set");
     let cents = b.amount ? toCents(b.amount) : 0;
     if (!b.amount) {
       const live = await maplerad("GET", `/issuing/${liveId}`);
@@ -268,8 +302,9 @@ export async function usdCardRoute(req: Request, m: string, seg: string[], p: Pa
     }
     if (cents <= 0) return d.err(409, "card_empty");
     const usd = fromCents(cents);
-    const ngn = usdToNgn(toUnits(usd), rate, "down");
-    const opened = await openTx(d, p, { kind: "usd_card_withdrawal", provider: "maplerad", customer_id: c.id, currency: "ngn", amount: fromUnits(ngn, 2), fee: 0n, idempotency_key: b.idempotency_key, status: "pending", details: { card_id: card.id, rate, usd: { amount: usd } } });
+    const ngn = usdToNgn(toUnits(usd), fx.rate, "down");
+    const worth = usdToNgn(toUnits(usd), fx.base, "down"), margin = worth > ngn ? worth - ngn : 0n;
+    const opened = await openTx(d, p, { kind: "usd_card_withdrawal", provider: "maplerad", customer_id: c.id, currency: "ngn", amount: fromUnits(ngn, 2), fee: margin, idempotency_key: b.idempotency_key, status: "pending", details: { card_id: card.id, rate: fx.rate, usd: { amount: usd }, fx: { source: fx.source, spread_bps: USD_FX_SPREAD_BPS, margin: fromUnits(margin, 2) } } });
     if ("replayed" in opened) return d.json({ transaction: opened.replayed, replayed: true });
     const r = await maplerad("POST", `/issuing/${liveId}/withdraw`, { amount: cents });
     if (r.ok && r.data?.status !== false) {
