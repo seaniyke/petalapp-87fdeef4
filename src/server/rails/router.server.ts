@@ -14,7 +14,7 @@ import {
   OPERATIONS, computeFee, decimalsFor, fromUnits, ruleFor, splitFee, tierSplit, toUnits,
   type FeeSchedule, type Operation, applyConversionMarkup, markupRate, conversionSplit, usdtFeeIn,
   customerStatus,
-  vasCommissionSplit, vasDiscount, USD_FX_SPREAD_BPS,
+  vasCommissionSplit, vasDiscount, USD_FX_SPREAD_BPS, isPlatformOnly,
 } from "./economics";
 import { publicBalance, publicStatementEntry } from "./banking";
 import { transactionEvent } from "./transaction-event";
@@ -78,6 +78,7 @@ async function record(p: Partner, row: { kind: Operation; provider: string; cust
   const dec = decimalsFor(row.currency);
   const split = row.kind === "conversion"
     ? conversionSplit(row.fee, row.flat_fee ?? 0n, p.revenue_share_pct, dec)
+    : isPlatformOnly(row.kind) ? splitFee(row.fee, 0, dec)
     : tierSplit(row.amount, ruleFor(row.kind, p.fee_schedule), dec) ?? splitFee(row.fee, ruleFor(row.kind, p.fee_schedule).partner_pct ?? p.revenue_share_pct, dec);
   const sb = await db();
   const { data, error } = await sb.from("rails_transactions").insert({

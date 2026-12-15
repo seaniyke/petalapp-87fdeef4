@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { computeFee, ruleFor, toUnits, fromUnits, usdToNgn, usdCustomerRate, USD_FX_SPREAD_BPS } from "../rails/economics";
+import { computeFee, ruleFor, toUnits, fromUnits, usdToNgn, usdCustomerRate, isPlatformOnly, OPERATIONS, USD_FX_SPREAD_BPS } from "../rails/economics";
 import { UsdCardInput, definiteRefusal, fromCents, fxBaseRate, mapleradCardPayload, mapleradEvent, secureCard, toCents, usdCardTransaction, verifySvix } from "../rails/usd-cards";
 
 const card = { id: "rails-card-1", customer_id: "cust-1" };
@@ -17,6 +17,9 @@ describe("USD card fees (15 Dec 2026)", () => {
   it("charges nothing to take money off a card", () => {
     expect(computeFee("50.00", ruleFor("usd_card_withdrawal", null))).toBe(0n);
     expect(ruleFor("usd_card_withdrawal", null).partner_pct).toBe(0);
+  });
+  it("never shares USD card earnings with a partner, whatever the partner's own settings", () => {
+    expect(OPERATIONS.filter(isPlatformOnly)).toEqual(["usd_card_issuance", "usd_card_topup", "usd_card_withdrawal"]);
   });
   it("adds 3% to the provider rate on loads and takes 3% off on withdrawals", () => {
     expect(USD_FX_SPREAD_BPS).toBe(300);
@@ -242,6 +245,14 @@ describe("issuing a USD card", () => {
     expect((await (await issue()).json()).card.status).toBe("active");
     expect(state.forwarded).toHaveLength(1);
     expect(state.tables["rails_transactions"]?.[0]?.["status"]).toBe("successful");
+    expect(state.tables["rails_webhook_events"]?.[0]?.["processed_at"]).toBeTruthy();
+  });
+  it("keeps an early answer open for re-sending when the partner did not accept the alert", async () => {
+    await hook({ event: "issuing.created.successful", reference: "ml-ref-1", card: { id: "ml-card-1", masked_pan: "536898******1914", issuer: "VISA", status: "ACTIVE" } }, "msg_early");
+    const down = { ...deps, forward: async () => false };
+    await issueUsdCard(req({ currency: "USD", idempotency_key: "agent-card-0002", name: "Agent Two", amount: "20.00" }), partner, customer, down);
+    expect(state.tables["rails_cards"]?.[0]?.["status"]).toBe("active");
+    expect(state.tables["rails_webhook_events"]?.[0]?.["processed_at"]).toBeFalsy();
   });
   it("gives the naira back when the provider clearly refuses", async () => {
     state.maplerad = vi.fn(async () => ({ ok: false, status: 400, data: { message: "bad" } }));

@@ -179,8 +179,8 @@ export async function issueUsdCard(req: Request, p: Partner, c: any, d: UsdCardD
     // The provider's answer may have arrived before this reference was saved.
     const early = await takeEarlyOutcome(sb, reference);
     if (early) {
-      const event = await applyCreation(sb, d, row, open, early);
-      if (event) await d.forward(p.id, event);
+      const event = await applyCreation(sb, d, row, open, early.outcome);
+      if (!event || (await d.forward(p.id, event))) await settleEarlyOutcome(sb, early.eventId);
       const { data: now } = await sb.from("rails_cards").select("*").eq("id", card.id).maybeSingle();
       return d.json({ card: publicCard(now ?? row), ...quoteBody(q, rate) }, 202);
     }
@@ -322,14 +322,16 @@ export async function usdCardRoute(req: Request, m: string, seg: string[], p: Pa
 type Outcome = Extract<NonNullable<ReturnType<typeof mapleradEvent>>, { kind: "created" | "failed" }>;
 const EARLY = "card.outcome.unmatched";
 
-/** A signed creation answer that arrived before its card's reference was saved; taken once. */
-async function takeEarlyOutcome(sb: any, reference: string): Promise<Outcome | null> {
+/** A signed creation answer that arrived before its card's reference was saved. It stays unprocessed until `settleEarlyOutcome`. */
+async function takeEarlyOutcome(sb: any, reference: string): Promise<{ outcome: Outcome; eventId: string } | null> {
   const { data } = await sb.from("rails_webhook_events").select("event_id, payload").eq("provider", "maplerad").eq("event_type", EARLY).eq("payload->>reference", reference).maybeSingle();
   const o = data?.payload?.outcome;
   if (!data || (o?.kind !== "created" && o?.kind !== "failed")) return null;
-  await sb.from("rails_webhook_events").update({ processed_at: new Date().toISOString() }).eq("provider", "maplerad").eq("event_id", data.event_id);
-  return o as Outcome;
+  return { outcome: o as Outcome, eventId: data.event_id };
 }
+
+/** Marks a held answer as handled; left open when the partner did not accept the alert, so the provider's re-send delivers it. */
+const settleEarlyOutcome = (sb: any, eventId: string) => sb.from("rails_webhook_events").update({ processed_at: new Date().toISOString() }).eq("provider", "maplerad").eq("event_id", eventId);
 
 /**
  * Applies a creation answer. Money and status change only on the pending → final step; a later answer is

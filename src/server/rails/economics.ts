@@ -235,6 +235,9 @@ export function vasDiscount(amount: string, debited: unknown): bigint {
   return diff > 0n ? diff : 0n;
 }
 
+/** USD card fees and exchange margin are never shared, whatever a partner's own schedule or revenue share says. */
+export const isPlatformOnly = (op: Operation): boolean => op === "usd_card_issuance" || op === "usd_card_topup" || op === "usd_card_withdrawal";
+
 /** The naira-per-dollar rate a customer gets: provider rate plus the margin when loading ("buy"), minus it when withdrawing ("sell"). */
 export function usdCustomerRate(base: string, side: "buy" | "sell", bps: number = USD_FX_SPREAD_BPS): string {
   const b = toUnits(base), f = BigInt(Math.max(0, Math.round(bps)));
