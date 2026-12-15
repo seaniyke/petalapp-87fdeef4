@@ -781,6 +781,25 @@ async function transferWithinSafeHaven(from: string, to: string, amount: bigint,
   return r.ok && mapStatus(r.data?.data?.status) !== "failed";
 }
 
+/**
+ * One Safe Haven internal transfer with a three-way answer: "confirmed" only when the bank says it completed,
+ * "failed" only when it certainly did not happen, otherwise "uncertain" (never treated as paid or as refundable).
+ */
+async function transferOutcome(from: string, to: string, amount: bigint, ref: string, narration: string): Promise<"confirmed" | "failed" | "uncertain"> {
+  if (amount <= 0n) return "confirmed";
+  const enq = await safeHaven("POST", "/transfers/name-enquiry", { bankCode: "090286", accountNumber: to });
+  const session = enq.data?.data?.sessionId;
+  if (!enq.ok || !session) return "failed"; // nothing was sent
+  const r = await safeHaven("POST", "/transfers", { nameEnquiryReference: session, debitAccountNumber: from, beneficiaryBankCode: "090286", beneficiaryAccountNumber: to, amount: Number(fromUnits(amount, 2)), saveBeneficiary: false, narration, paymentReference: ref });
+  const refused = (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) || (r.ok && Number(r.data?.statusCode) >= 400);
+  if (refused) return "failed";
+  if (!r.ok) return "uncertain";
+  const t = r.data?.data ?? {};
+  const status = mapStatus(t.status);
+  if (status === "failed") return "failed";
+  return (status === "successful" || t.responseCode === "00") && t.isReversed !== true ? "confirmed" : "uncertain";
+}
+
 /** Moves an NGN fee from the customer's account into the platform revenue account, when one is set. */
 async function collectNgnFee(fromAccount: string, fee: bigint, ref: string): Promise<string> {
   const to = process.env["SAFEHAVEN_REVENUE_ACCOUNT"];
@@ -959,4 +978,4 @@ async function forwardToPartner(partnerId: string, event: unknown): Promise<bool
   } catch { return false; /* partner endpoint down; event stays stored */ }
 }
 
-const usdDeps: UsdCardDeps = { json, err, body, db, record, replay, hasFunds, transfer: transferWithinSafeHaven, forward: forwardToPartner, claimEvent: claimCardEvent };
+const usdDeps: UsdCardDeps = { json, err, body, db, record, replay, hasFunds, transfer: transferOutcome, forward: forwardToPartner, claimEvent: claimCardEvent };

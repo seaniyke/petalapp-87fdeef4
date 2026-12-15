@@ -6,6 +6,6 @@ const run = async ({ request, params }: { request: Request; params: { _splat?: s
 
 export const Route = createFileRoute("/api/public/rails/v1/$")({
   server: {
-    handlers: { OPTIONS: async () => preflight(), GET: run, POST: run, PATCH: run },
+    handlers: { OPTIONS: async () => preflight(), GET: run, POST: run, PATCH: run, PUT: run },
   },
 });

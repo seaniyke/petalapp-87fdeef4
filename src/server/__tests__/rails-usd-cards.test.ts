@@ -94,7 +94,7 @@ describe("Maplerad webhook signature", () => {
 });
 
 // ───── money flow ─────
-const state = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, any>[]>, maplerad: vi.fn(), transfers: [] as { from: string; to: string; amount: string; ref: string }[], transferOk: true, forwarded: [] as any[] }));
+const state = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, any>[]>, maplerad: vi.fn(), transfers: [] as { from: string; to: string; amount: string; ref: string }[], transferResult: "confirmed" as "confirmed" | "failed" | "uncertain", forwarded: [] as any[] }));
 vi.mock("../rails/providers.server", () => ({ maplerad: (...a: unknown[]) => state.maplerad(...a), mapleradConfigured: () => true }));
 
 function fakeDb() {
@@ -109,7 +109,7 @@ function fakeDb() {
           if (table === "rails_cards" && rows.some((r) => r["partner_id"] === values["partner_id"] && r["idempotency_key"] === values["idempotency_key"])) return { data: null, error: { code: "23505" } };
           const row = { id: `${table}-${rows.length + 1}`, ...values }; rows.push(row); return { data: row, error: null };
         }
-        const hit = rows.find((r) => filters.every(([k, v]) => r[k] === v));
+        const hit = rows.find((r) => filters.every(([k, v]) => (k === "payload->>reference" ? r["payload"]?.reference : r[k]) === v));
         if (op === "update" && hit) Object.assign(hit, values);
         return { data: hit ?? null, error: null };
       };
@@ -139,12 +139,12 @@ const deps: UsdCardDeps = {
   },
   replay: async (_p, key) => (state.tables["rails_transactions"] ?? []).find((r) => r["idempotency_key"] === key) ?? null,
   hasFunds: async () => true,
-  transfer: async (from, to, amount, ref) => { if (state.transferOk) state.transfers.push({ from, to, amount: fromUnits(amount, 2), ref }); return state.transferOk; },
+  transfer: async (from, to, amount, ref) => { if (state.transferResult !== "failed") state.transfers.push({ from, to, amount: fromUnits(amount, 2), ref }); return state.transferResult; },
   forward: async (_id, event) => { state.forwarded.push(event); return true; },
-  claimEvent: async (provider, event_id) => {
+  claimEvent: async (provider, event_id, event_type, payload) => {
     const rows = (state.tables["rails_webhook_events"] ??= []);
     if (rows.some((r) => r["provider"] === provider && r["event_id"] === event_id)) return Response.json({ ok: true, duplicate: true });
-    rows.push({ provider, event_id }); return null;
+    rows.push({ provider, event_id, event_type, payload }); return null;
   },
 };
 const req = (body: unknown, method = "POST") => new Request("https://api.example/x", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -152,7 +152,7 @@ const issue = (key = "agent-card-0001") => issueUsdCard(req({ currency: "USD", i
 
 beforeEach(() => {
   state.tables = { system_settings: [{ key: "rails_usd_ngn_rate", value: { rate: "1600" } }], rails_customers: [customer] };
-  state.transfers = []; state.transferOk = true; state.forwarded = [];
+  state.transfers = []; state.transferResult = "confirmed"; state.forwarded = [];
   state.maplerad = vi.fn(async () => ({ ok: true, status: 200, data: { status: true, data: { Reference: "ml-ref-1" } } }));
   process.env["SAFEHAVEN_REVENUE_ACCOUNT"] = "0110000009";
   process.env["MAPLERAD_WEBHOOK_SECRET"] = SECRET;
@@ -178,10 +178,29 @@ describe("issuing a USD card", () => {
     expect(state.maplerad).not.toHaveBeenCalled();
   });
   it("never asks for a card when the naira could not be taken", async () => {
-    state.transferOk = false;
+    state.transferResult = "failed";
     expect((await issue()).status).toBe(502);
     expect(state.maplerad).not.toHaveBeenCalled();
     expect(state.tables["rails_cards"]?.[0]?.["status"]).toBe("failed");
+  });
+  it("waits, without asking for a card, when the bank has not confirmed the payment", async () => {
+    state.transferResult = "uncertain";
+    expect((await issue()).status).toBe(202);
+    expect(state.maplerad).not.toHaveBeenCalled();
+    expect(state.tables["rails_cards"]?.[0]?.["status"]).toBe("pending");
+    expect(state.tables["rails_transactions"]?.[0]).toMatchObject({ status: "pending", details: { debit: "unconfirmed", reconcile: true } });
+  });
+  it("keeps the refund on record as owed when the bank does not confirm it", async () => {
+    state.maplerad = vi.fn(async () => { state.transferResult = "uncertain"; return { ok: false, status: 400, data: {} }; });
+    expect((await (await issue()).json()).refund).toBe("owed");
+    expect(state.tables["rails_transactions"]?.[0]).toMatchObject({ status: "failed", details: { refund: "owed", refund_amount: "37600.00" } });
+  });
+  it("uses a provider answer that arrived before the card request finished", async () => {
+    await hook({ event: "issuing.created.successful", reference: "ml-ref-1", card: { id: "ml-card-1", masked_pan: "536898******1914", issuer: "VISA", status: "ACTIVE" } }, "msg_early");
+    expect(state.forwarded).toHaveLength(0);
+    expect((await (await issue()).json()).card.status).toBe("active");
+    expect(state.forwarded).toHaveLength(1);
+    expect(state.tables["rails_transactions"]?.[0]?.["status"]).toBe("successful");
   });
   it("gives the naira back when the provider clearly refuses", async () => {
     state.maplerad = vi.fn(async () => ({ ok: false, status: 400, data: { message: "bad" } }));
@@ -228,6 +247,14 @@ describe("Maplerad alerts", () => {
     expect(state.transfers.filter((t) => t.ref.endsWith("-refund"))).toEqual([{ from: "0110000009", to: "5010000001", amount: "37600.00", ref: "agent-card-0001-refund" }]);
     expect(state.forwarded[0]).toMatchObject({ type: "card.failed", data: { status: "failed", refund: "refunded" } });
     expect(JSON.stringify(state.forwarded)).not.toContain("internal detail");
+  });
+  it("drops a failure alert that contradicts a card already active", async () => {
+    await issue();
+    await hook({ event: "issuing.created.successful", reference: "ml-ref-1", card: { id: "ml-card-1", masked_pan: "536898******1914", issuer: "VISA", status: "ACTIVE" } }, "msg_ok");
+    expect(await (await hook({ event: "issuing.created.failed", reference: "ml-ref-1" }, "msg_bad")).json()).toEqual({ ok: true, ignored: true });
+    expect(state.forwarded.map((e) => e.type)).toEqual(["card.created"]);
+    expect(state.transfers.filter((t) => t.ref.endsWith("-refund"))).toHaveLength(0);
+    expect(state.tables["rails_cards"]?.[0]?.["status"]).toBe("active");
   });
   it("ignores cards this service did not issue", async () => {
     expect(await (await hook({ event: "issuing.transaction", type: "AUTHORIZATION", status: "SUCCESS", card_id: "someone-else", amount: 100 })).json()).toEqual({ ok: true, ignored: true });

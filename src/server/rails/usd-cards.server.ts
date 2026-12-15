@@ -25,7 +25,7 @@ export type UsdCardDeps = {
   record: (p: any, row: LedgerRow) => Promise<any>;
   replay: (p: any, key: string | undefined) => Promise<any>;
   hasFunds: (c: { safehaven_account_id: string | null }, need: bigint) => Promise<boolean>;
-  transfer: (from: string, to: string, amount: bigint, ref: string, narration: string) => Promise<boolean>;
+  transfer: (from: string, to: string, amount: bigint, ref: string, narration: string) => Promise<"confirmed" | "failed" | "uncertain">;
   forward: (partnerId: string, event: unknown) => Promise<boolean>;
   claimEvent: (provider: string, eventId: string, eventType: string, payload: unknown) => Promise<Response | null>;
 };
@@ -72,10 +72,17 @@ async function closeTx(sb: any, tx: any, status: string, extra: Record<string, u
   return data ?? { ...tx, ...patch };
 }
 
-/** Gives naira back to the customer after a certain refusal; "owed" when the bank did not confirm it. */
+/** Sends naira back to the customer; "owed" unless the bank confirms it. Never repeated automatically. */
 async function refundNgn(d: UsdCardDeps, account: string, amount: bigint, ref: string): Promise<"refunded" | "owed"> {
   const from = settlementAccount();
-  return from && (await d.transfer(from, account, amount, ref, "USD card refund")) ? "refunded" : "owed";
+  return from && (await d.transfer(from, account, amount, ref, "USD card refund")) === "confirmed" ? "refunded" : "owed";
+}
+
+/** Closes a movement as failed with the refund recorded as owed BEFORE the refund is tried, so a crash or bank failure never loses it. */
+async function failAndRefund(sb: any, d: UsdCardDeps, tx: any, account: string | null | undefined, amount: bigint, ref: string, extra: Record<string, unknown> = {}) {
+  const owed = await closeTx(sb, tx, "failed", { ...extra, refund: "owed", refund_amount: fromUnits(amount, 2) });
+  const refund = account ? await refundNgn(d, account, amount, ref) : "owed";
+  return { refund, tx: refund === "refunded" ? await closeTx(sb, owed, "failed", { refund }) : owed };
 }
 
 /** Reserves the idempotency key as a pending ledger row; a second request with the same key gets the first one back. */
@@ -119,22 +126,35 @@ export async function issueUsdCard(req: Request, p: Partner, c: any, d: UsdCardD
     kind: "usd_card_issuance", provider: "maplerad", customer_id: c.id, currency: "ngn", amount: fromUnits(q.ngn, 2), fee: q.ngnFee,
     idempotency_key: `card-${b.idempotency_key}`, status: "pending", details: { card_id: card.id, ...quoteBody(q, rate) },
   });
-  if (!(await d.transfer(c.safehaven_account_number, settlement, q.total, `${b.idempotency_key}-load`, "USD card"))) {
-    await closeTx(sb, tx, "failed", { debit: "unconfirmed" });
+  const debit = await d.transfer(c.safehaven_account_number, settlement, q.total, `${b.idempotency_key}-load`, "USD card");
+  if (debit === "failed") {
+    await closeTx(sb, tx, "failed", { debit: "failed" });
     await setCard({ status: "failed" });
     return d.err(502, "card_debit_failed", "The customer's account could not be debited, so no card was requested. Use a new idempotency_key to try again.");
+  }
+  if (debit === "uncertain") {
+    // The bank has not confirmed the payment, so the card is not requested yet.
+    await closeTx(sb, tx, "pending", { debit: "unconfirmed", reconcile: true });
+    return d.json({ card: publicCard(card), ...quoteBody(q, rate), note: "The bank has not confirmed the payment yet; the request is being reconciled." }, 202);
   }
   const r = await maplerad("POST", "/issuing/business", mapleradCardPayload(b));
   const reference = creationReference(r.data);
   if (r.ok && r.data?.status !== false && reference) {
     const row = await setCard({ provider_reference: reference });
-    await closeTx(sb, tx, "pending", { debit: "collected" }, reference);
+    const open = await closeTx(sb, tx, "pending", { debit: "collected" }, reference);
+    // The provider's answer may have arrived before this reference was saved.
+    const early = await takeEarlyOutcome(sb, reference);
+    if (early) {
+      const event = await applyCreation(sb, d, row, open, early);
+      if (event) await d.forward(p.id, event);
+      const { data: now } = await sb.from("rails_cards").select("*").eq("id", card.id).maybeSingle();
+      return d.json({ card: publicCard(now ?? row), ...quoteBody(q, rate) }, 202);
+    }
     return d.json({ card: publicCard(row), ...quoteBody(q, rate), note: "The card is being created; a card.created or card.failed alert follows." }, 202);
   }
   if (definiteRefusal(r)) {
-    const refund = await refundNgn(d, c.safehaven_account_number, q.total, `${b.idempotency_key}-refund`);
-    await closeTx(sb, tx, "failed", { debit: "collected", refund });
     await setCard({ status: "failed" });
+    const { refund } = await failAndRefund(sb, d, tx, c.safehaven_account_number, q.total, `${b.idempotency_key}-refund`, { debit: "collected" });
     return d.json({ error: "card_failed", message: "The card provider refused the card.", refund }, r.status === 503 ? 503 : 422);
   }
   // No clear answer: the card may exist. Nothing is refunded or re-sent automatically.
@@ -215,15 +235,17 @@ export async function usdCardRoute(req: Request, m: string, seg: string[], p: Pa
     if (!(await d.hasFunds(c, q.total))) return d.err(402, "insufficient_funds", `Needs ₦${fromUnits(q.total, 2)} including the ₦${fromUnits(q.ngnFee, 2)} fee.`);
     const opened = await openTx(d, p, { kind: "usd_card_topup", provider: "maplerad", customer_id: c.id, currency: "ngn", amount: fromUnits(q.ngn, 2), fee: q.ngnFee, idempotency_key: b.idempotency_key, status: "pending", details: { card_id: card.id, ...quoteBody(q, rate) } });
     if ("replayed" in opened) return d.json({ transaction: opened.replayed, replayed: true });
-    if (!(await d.transfer(c.safehaven_account_number, settlement, q.total, `${b.idempotency_key}-load`, "USD card top-up"))) {
-      await closeTx(sb, opened.tx, "failed", { debit: "unconfirmed" });
+    const debit = await d.transfer(c.safehaven_account_number, settlement, q.total, `${b.idempotency_key}-load`, "USD card top-up");
+    if (debit === "failed") {
+      await closeTx(sb, opened.tx, "failed", { debit: "failed" });
       return d.err(502, "card_topup_debit_failed", "The customer's account could not be debited, so the card was not loaded. Use a new idempotency_key to try again.");
     }
+    if (debit === "uncertain") return d.json({ transaction: await closeTx(sb, opened.tx, "pending", { debit: "unconfirmed", card_funding: "not_requested", reconcile: true }) }, 202);
     const r = await maplerad("POST", `/issuing/${liveId}/fund`, { amount: toCents(b.amount) });
     if (r.ok && r.data?.status !== false) return d.json({ transaction: await closeTx(sb, opened.tx, "successful", { debit: "collected", card_funding: "funded" }, r.data?.data?.id ?? null) }, 201);
     if (definiteRefusal(r)) {
-      const refund = await refundNgn(d, c.safehaven_account_number, q.total, `${b.idempotency_key}-refund`);
-      return d.json({ error: "card_topup_failed", message: "The card provider refused the load.", refund, transaction: await closeTx(sb, opened.tx, "failed", { debit: "collected", refund }) }, r.status === 503 ? 503 : 422);
+      const out = await failAndRefund(sb, d, opened.tx, c.safehaven_account_number, q.total, `${b.idempotency_key}-refund`, { debit: "collected" });
+      return d.json({ error: "card_topup_failed", message: "The card provider refused the load.", refund: out.refund, transaction: out.tx }, r.status === 503 ? 503 : 422);
     }
     return d.json({ transaction: await closeTx(sb, opened.tx, "pending", { debit: "collected", card_funding: "unconfirmed", reconcile: true }) }, 202);
   }
@@ -251,15 +273,49 @@ export async function usdCardRoute(req: Request, m: string, seg: string[], p: Pa
     if ("replayed" in opened) return d.json({ transaction: opened.replayed, replayed: true });
     const r = await maplerad("POST", `/issuing/${liveId}/withdraw`, { amount: cents });
     if (r.ok && r.data?.status !== false) {
-      const payout = await refundNgn(d, c.safehaven_account_number, ngn, `${b.idempotency_key}-payout`);
-      const paid = payout === "refunded";
-      return d.json({ transaction: await closeTx(sb, opened.tx, paid ? "successful" : "pending", { card_withdrawal: "done", payout: paid ? "paid" : "owed" }, r.data?.data?.id ?? null) }, paid ? 201 : 202);
+      const owed = await closeTx(sb, opened.tx, "pending", { card_withdrawal: "done", payout: "owed" }, r.data?.data?.id ?? null);
+      const paid = (await refundNgn(d, c.safehaven_account_number, ngn, `${b.idempotency_key}-payout`)) === "refunded";
+      return d.json({ transaction: paid ? await closeTx(sb, owed, "successful", { payout: "paid" }) : owed }, paid ? 201 : 202);
     }
     if (definiteRefusal(r)) return d.json({ error: "card_withdrawal_failed", message: "The card provider refused the withdrawal.", transaction: await closeTx(sb, opened.tx, "failed", {}) }, r.status === 503 ? 503 : 422);
     return d.json({ transaction: await closeTx(sb, opened.tx, "pending", { card_withdrawal: "unconfirmed", reconcile: true }) }, 202);
   }
 
   return d.err(404, "not_found");
+}
+
+type Outcome = Extract<NonNullable<ReturnType<typeof mapleradEvent>>, { kind: "created" | "failed" }>;
+const EARLY = "card.outcome.unmatched";
+
+/** A signed creation answer that arrived before its card's reference was saved; taken once. */
+async function takeEarlyOutcome(sb: any, reference: string): Promise<Outcome | null> {
+  const { data } = await sb.from("rails_webhook_events").select("event_id, payload").eq("provider", "maplerad").eq("event_type", EARLY).eq("payload->>reference", reference).maybeSingle();
+  const o = data?.payload?.outcome;
+  if (!data || (o?.kind !== "created" && o?.kind !== "failed")) return null;
+  await sb.from("rails_webhook_events").update({ processed_at: new Date().toISOString() }).eq("provider", "maplerad").eq("event_id", data.event_id);
+  return o as Outcome;
+}
+
+/**
+ * Applies a creation answer. Money and status change only on the pending → final step; a later answer is
+ * re-sent to the partner only when it agrees with the saved outcome, and a contradicting one is dropped (null).
+ */
+async function applyCreation(sb: any, d: UsdCardDeps, card: any, tx: any, ev: Outcome): Promise<{ type: string; data: Record<string, unknown> } | null> {
+  const now = new Date().toISOString();
+  if (ev.kind === "created") {
+    const { data: moved } = await sb.from("rails_cards").update({ ...ev.card, updated_at: now }).eq("id", card.id).eq("status", "pending").select("*").maybeSingle();
+    if (moved && tx) await closeTx(sb, tx, "successful", { card_funding: "funded" }, ev.card.provider_card_id);
+    if (!moved && (card.status === "failed" || card.status === "pending" || card.provider_card_id !== ev.card.provider_card_id)) return null;
+    return { type: "card.created", data: publicCard(moved ?? card) };
+  }
+  const { data: moved } = await sb.from("rails_cards").update({ status: "failed", updated_at: now }).eq("id", card.id).eq("status", "pending").select("*").maybeSingle();
+  if (!moved && card.status !== "failed") return null;
+  let refund: string = tx?.details?.refund ?? "owed";
+  if (moved && tx) {
+    const { data: c } = await sb.from("rails_customers").select("safehaven_account_number").eq("id", card.customer_id).maybeSingle();
+    refund = (await failAndRefund(sb, d, tx, c?.safehaven_account_number, toUnits(String(tx.amount)) + toUnits(String(tx.fee)), `${card.idempotency_key}-refund`)).refund;
+  }
+  return { type: "card.failed", data: { card_id: card.id, customer_id: card.customer_id, status: "failed", reason: "The card provider could not create the card.", refund } };
 }
 
 /** Maplerad alerts: signed, only for cards Rails issued, each money effect applied once, re-sent until the partner accepts. */
@@ -274,38 +330,29 @@ export async function handleMapleradWebhook(req: Request, raw: string, d: UsdCar
   const sb = await d.db();
   const lookup = sb.from("rails_cards").select("*").eq("provider", "maplerad");
   const { data: card } = await (ev.kind === "activity" ? lookup.eq("provider_card_id", ev.cardId) : lookup.eq("provider_reference", ev.reference)).maybeSingle();
-  if (!card) return d.json({ ok: true, ignored: true });
+  if (!card) {
+    if (ev.kind === "activity") return d.json({ ok: true, ignored: true });
+    // No card has this reference yet: keep the answer so the card request can pick it up (masked card data only).
+    const stop = await d.claimEvent("maplerad", eventId, EARLY, { reference: ev.reference, outcome: ev });
+    return stop ?? d.json({ ok: true, held: true });
+  }
   const ref = { id: card.id as string, customer_id: card.customer_id as string };
   const name = ev.kind === "created" ? "card.created" : ev.kind === "failed" ? "card.failed" : ev.build(ref).type;
   const stored = ev.kind === "activity" ? ev.stored(ref) : { type: name, data: { card_id: ref.id, customer_id: ref.customer_id } };
   const stop = await d.claimEvent("maplerad", eventId, name, stored);
   if (stop) return stop;
 
-  let event: { type: string; data: Record<string, unknown> };
+  let event: { type: string; data: Record<string, unknown> } | null;
   if (ev.kind === "activity") {
     if (ev.status && ev.status !== card.status) await sb.from("rails_cards").update({ status: ev.status, updated_at: new Date().toISOString() }).eq("id", card.id);
     event = ev.build(ref);
   } else {
-    const txKey = `card-${card.idempotency_key}`;
-    const { data: tx } = await sb.from("rails_transactions").select("*").eq("partner_id", card.partner_id).eq("idempotency_key", txKey).maybeSingle();
-    if (ev.kind === "created") {
-      // Only the pending → active step has effects, so a repeated alert changes nothing.
-      const { data: moved } = await sb.from("rails_cards").update({ ...ev.card, updated_at: new Date().toISOString() }).eq("id", card.id).eq("status", "pending").select("*").maybeSingle();
-      if (moved && tx) await closeTx(sb, tx, "successful", { card_funding: "funded" }, ev.card.provider_card_id);
-      event = { type: "card.created", data: publicCard(moved ?? { ...card, ...ev.card }) };
-    } else {
-      const { data: moved } = await sb.from("rails_cards").update({ status: "failed", updated_at: new Date().toISOString() }).eq("id", card.id).eq("status", "pending").select("*").maybeSingle();
-      let refund: string = tx?.details?.refund ?? "owed";
-      if (moved && tx) {
-        const { data: c } = await sb.from("rails_customers").select("safehaven_account_number").eq("id", card.customer_id).maybeSingle();
-        const total = toUnits(String(tx.amount)) + toUnits(String(tx.fee));
-        refund = c?.safehaven_account_number ? await refundNgn(d, c.safehaven_account_number, total, `${card.idempotency_key}-refund`) : "owed";
-        await closeTx(sb, tx, "failed", { refund });
-      }
-      event = { type: "card.failed", data: { card_id: ref.id, customer_id: ref.customer_id, status: "failed", reason: "The card provider could not create the card.", refund } };
-    }
+    const { data: tx } = await sb.from("rails_transactions").select("*").eq("partner_id", card.partner_id).eq("idempotency_key", `card-${card.idempotency_key}`).maybeSingle();
+    event = await applyCreation(sb, d, card, tx, ev);
   }
+  const done = () => sb.from("rails_webhook_events").update({ processed_at: new Date().toISOString() }).eq("provider", "maplerad").eq("event_id", eventId);
+  if (!event) { await done(); return d.json({ ok: true, ignored: true }); }
   const delivered = await d.forward(card.partner_id, event);
-  if (delivered) await sb.from("rails_webhook_events").update({ processed_at: new Date().toISOString() }).eq("provider", "maplerad").eq("event_id", eventId);
+  if (delivered) await done();
   return delivered ? d.json({ ok: true, delivered }) : d.err(502, "partner_delivery_failed");
 }
