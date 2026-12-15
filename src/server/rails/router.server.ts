@@ -900,13 +900,16 @@ async function handleSudoCardWebhook(req: Request, raw: string, safeEqual: (a: s
   const eventId = typeof idPart === "string" && idPart ? idPart : await sha256Hex(raw);
   const { error: dup } = await sb.from("rails_webhook_events").insert({ provider: "sudo", event_id: eventId, event_type: String(payload.type), payload: ev.stored(ref) });
   if (dup?.code === "23505") {
-    const { data: seen } = await sb.from("rails_webhook_events").select("processed_at").eq("provider", "sudo").eq("event_id", eventId).maybeSingle();
+    const { data: seen } = await sb.from("rails_webhook_events").select("processed_at, created_at").eq("provider", "sudo").eq("event_id", eventId).maybeSingle();
     if (seen?.processed_at) return json({ ok: true, duplicate: true });
+    // A first delivery may still be in flight: only a later re-send (30s+) tries again.
+    if (seen?.created_at && Date.now() - Date.parse(seen.created_at) < 30_000) return json({ ok: true, duplicate: true, in_progress: true }, 202);
   } else if (dup) return err(500, "webhook_store_failed");
   if (ev.status && ev.status !== card.status) await sb.from("rails_cards").update({ status: ev.status, updated_at: new Date().toISOString() }).eq("id", card.id);
   const delivered = await forwardToPartner(card.partner_id, ev.build(ref));
   if (delivered) await sb.from("rails_webhook_events").update({ processed_at: new Date().toISOString() }).eq("provider", "sudo").eq("event_id", eventId);
-  return json({ ok: true, delivered });
+  // Not accepted by the partner: answer with an error so the issuer keeps the event for re-sending.
+  return delivered ? json({ ok: true, delivered }) : err(502, "partner_delivery_failed");
 }
 
 /** True when the partner accepted the event, or has no receiver to send it to. */

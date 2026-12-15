@@ -39,7 +39,7 @@ export function declineReason(o: any): string {
   return "Card issuer declined the transaction.";
 }
 
-export type SudoCardEvent = {
+type SudoCardEvent = {
   /** Sudo card id the event belongs to; events for cards Rails did not issue are ignored. */
   sudoCardId: string;
   /** New card status to save, when the event changes it. */

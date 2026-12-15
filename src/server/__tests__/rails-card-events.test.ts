@@ -144,7 +144,12 @@ describe("Sudo card webhook", () => {
   });
   it("sends again when the partner did not accept the first delivery", async () => {
     state.partnerFetch.mockResolvedValueOnce(new Response("down", { status: 500 }));
-    expect(await (await post(purchase)).json()).toEqual({ ok: true, delivered: false });
+    expect((await post(purchase)).status).toBe(502);
+    // An immediate overlap is not sent twice; a later re-send is.
+    state.events[0]!["created_at"] = new Date().toISOString();
+    expect((await post(purchase)).status).toBe(202);
+    expect(state.partnerFetch).toHaveBeenCalledTimes(1);
+    state.events[0]!["created_at"] = new Date(Date.now() - 60_000).toISOString();
     expect(await (await post(purchase)).json()).toEqual({ ok: true, delivered: true });
     expect(state.partnerFetch).toHaveBeenCalledTimes(2);
   });
