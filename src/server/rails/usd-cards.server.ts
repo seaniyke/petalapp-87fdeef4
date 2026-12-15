@@ -8,6 +8,7 @@
 import type { z } from "zod";
 import { publicCard } from "./cards";
 import { USD_FX_SPREAD_BPS, computeFee, fromUnits, ruleFor, toUnits, usdCustomerRate, usdToNgn, type FeeSchedule, type Operation } from "./economics";
+import { isPooled, pooledBalanceUnits } from "./pooled";
 import { maplerad, mapleradConfigured } from "./providers.server";
 import {
   UsdCardInput, UsdCardStatusInput, UsdTopupInput, cardStatus, creationReference, definiteRefusal, fromCents, fxBaseRate,
@@ -111,8 +112,37 @@ async function refundNgn(d: UsdCardDeps, account: string, amount: bigint, ref: s
   return from && (await d.transfer(from, account, amount, ref, "USD card refund")) === "confirmed" ? "refunded" : "owed";
 }
 
+type Payer = { id: string; pooled?: unknown; safehaven_account_id?: string | null; safehaven_account_number?: string | null };
+
+/** Naira a pooled customer may still spend (database `rails_pooled_balance`); null when it cannot be read. */
+export async function pooledBalance(sb: any, customerId: string): Promise<bigint | null> {
+  const { data, error } = await sb.rpc("rails_pooled_balance", { p_customer: customerId });
+  return error ? null : pooledBalanceUnits(data);
+}
+
+/** Whether the customer can pay `need`: the ledger balance for a pooled customer, the bank balance otherwise. */
+async function canPay(sb: any, d: UsdCardDeps, c: Payer, need: bigint): Promise<boolean> {
+  if (!isPooled(c)) return d.hasFunds({ safehaven_account_id: c.safehaven_account_id ?? null }, need);
+  const left = await pooledBalance(sb, c.id);
+  return left !== null && left >= need;
+}
+
+/**
+ * Takes the naira for a load, AFTER its pending ledger row exists. A pooled customer's money is already in the
+ * platform account, so nothing is transferred: the pending row is the hold, and it stands only while the balance
+ * with it counted is not negative (two loads racing each other both see the other and both stop).
+ */
+async function collect(sb: any, d: UsdCardDeps, c: Payer, settlement: string, amount: bigint, ref: string, narration: string): Promise<"confirmed" | "failed" | "uncertain"> {
+  if (!isPooled(c)) return c.safehaven_account_number ? d.transfer(c.safehaven_account_number, settlement, amount, ref, narration) : "failed";
+  const left = await pooledBalance(sb, c.id);
+  return left !== null && left >= 0n ? "confirmed" : "failed";
+}
+
 /** Closes a movement as failed with the refund recorded as owed BEFORE the refund is tried, so a crash or bank failure never loses it. */
-async function failAndRefund(sb: any, d: UsdCardDeps, tx: any, account: string | null | undefined, amount: bigint, ref: string, extra: Record<string, unknown> = {}) {
+async function failAndRefund(sb: any, d: UsdCardDeps, tx: any, c: Payer | null | undefined, amount: bigint, ref: string, extra: Record<string, unknown> = {}) {
+  // Pooled: the money never left the platform account, so closing the row as failed gives it back to the balance.
+  if (isPooled(c)) return { refund: "refunded" as const, tx: await closeTx(sb, tx, "failed", { ...extra, refund: "refunded", refund_to: "balance", refund_amount: fromUnits(amount, 2) }) };
+  const account = c?.safehaven_account_number;
   const owed = await closeTx(sb, tx, "failed", { ...extra, refund: "owed", refund_amount: fromUnits(amount, 2) });
   const refund = account ? await refundNgn(d, account, amount, ref) : "owed";
   return { refund, tx: refund === "refunded" ? await closeTx(sb, owed, "failed", { refund }) : owed };
@@ -137,12 +167,12 @@ export async function issueUsdCard(req: Request, p: Partner, c: any, d: UsdCardD
   if (!mapleradConfigured()) return d.err(503, "usd_cards_not_configured");
   const settlement = settlementAccount();
   if (!settlement) return d.err(503, "usd_cards_not_configured", "The account that receives USD card payments is not set.");
-  if (!c.safehaven_account_number) return d.err(409, "customer_has_no_bank_account");
+  if (!isPooled(c) && !c.safehaven_account_number) return d.err(409, "customer_has_no_bank_account");
   if (toUnits(b.amount) <= 0n) return d.err(400, "invalid_amount");
   const rate = await usdFx(sb, "buy");
   if (!rate) return d.err(503, "usd_rate_not_set");
   const q = price(b.amount, p.fee_schedule, rate, true);
-  if (!(await d.hasFunds(c, q.total))) return d.err(402, "insufficient_funds", `Needs ₦${fromUnits(q.total, 2)} including the ₦${fromUnits(q.ngnFee, 2)} fee.`);
+  if (!(await canPay(sb, d, c, q.total))) return d.err(402, "insufficient_funds", `Needs ₦${fromUnits(q.total, 2)} including the ₦${fromUnits(q.ngnFee, 2)} fee.`);
 
   const { data: card, error } = await sb.from("rails_cards").insert({
     partner_id: p.id, customer_id: c.id, idempotency_key: b.idempotency_key, provider: "maplerad",
@@ -159,10 +189,11 @@ export async function issueUsdCard(req: Request, p: Partner, c: any, d: UsdCardD
     kind: "usd_card_issuance", provider: "maplerad", customer_id: c.id, currency: "ngn", amount: fromUnits(q.principal, 2), fee: q.revenue,
     idempotency_key: `card-${b.idempotency_key}`, status: "pending", details: { card_id: card.id, ...ledgerDetails(q, rate) },
   });
-  const debit = await d.transfer(c.safehaven_account_number, settlement, q.total, `${b.idempotency_key}-load`, "USD card");
+  const debit = await collect(sb, d, c, settlement, q.total, `${b.idempotency_key}-load`, "USD card");
   if (debit === "failed") {
     await closeTx(sb, tx, "failed", { debit: "failed" });
     await setCard({ status: "failed" });
+    if (isPooled(c)) return d.err(402, "insufficient_funds", `Needs ₦${fromUnits(q.total, 2)} including the ₦${fromUnits(q.ngnFee, 2)} fee. Use a new idempotency_key to try again.`);
     return d.err(502, "card_debit_failed", "The customer's account could not be debited, so no card was requested. Use a new idempotency_key to try again.");
   }
   if (debit === "uncertain") {
@@ -187,7 +218,7 @@ export async function issueUsdCard(req: Request, p: Partner, c: any, d: UsdCardD
   }
   if (definiteRefusal(r)) {
     await setCard({ status: "failed" });
-    const { refund } = await failAndRefund(sb, d, tx, c.safehaven_account_number, q.total, `${b.idempotency_key}-refund`, { debit: "collected" });
+    const { refund } = await failAndRefund(sb, d, tx, c, q.total, `${b.idempotency_key}-refund`, { debit: "collected" });
     return d.json({ error: "card_failed", message: "The card provider refused the card.", refund }, r.status === 503 ? 503 : 422);
   }
   // No clear answer: the card may exist. Nothing is refunded or re-sent automatically.
@@ -260,26 +291,27 @@ export async function usdCardRoute(req: Request, m: string, seg: string[], p: Pa
     const prev = await d.replay(p, b.idempotency_key); if (prev) return d.json({ transaction: prev, replayed: true });
     if (!liveId || card.status !== "active") return d.err(409, "card_not_active");
     const c = await customer();
-    if (!c?.safehaven_account_number) return d.err(409, "customer_has_no_bank_account");
+    if (!c || (!isPooled(c) && !c.safehaven_account_number)) return d.err(409, "customer_has_no_bank_account");
     const settlement = settlementAccount();
     if (!settlement) return d.err(503, "usd_cards_not_configured", "The account that receives USD card payments is not set.");
     if (toUnits(b.amount) <= 0n) return d.err(400, "invalid_amount");
     const rate = await usdFx(sb, "buy");
     if (!rate) return d.err(503, "usd_rate_not_set");
     const q = price(b.amount, p.fee_schedule, rate, false);
-    if (!(await d.hasFunds(c, q.total))) return d.err(402, "insufficient_funds", `Needs ₦${fromUnits(q.total, 2)} including the ₦${fromUnits(q.ngnFee, 2)} fee.`);
+    if (!(await canPay(sb, d, c, q.total))) return d.err(402, "insufficient_funds", `Needs ₦${fromUnits(q.total, 2)} including the ₦${fromUnits(q.ngnFee, 2)} fee.`);
     const opened = await openTx(d, p, { kind: "usd_card_topup", provider: "maplerad", customer_id: c.id, currency: "ngn", amount: fromUnits(q.principal, 2), fee: q.revenue, idempotency_key: b.idempotency_key, status: "pending", details: { card_id: card.id, ...ledgerDetails(q, rate) } });
     if ("replayed" in opened) return d.json({ transaction: opened.replayed, replayed: true });
-    const debit = await d.transfer(c.safehaven_account_number, settlement, q.total, `${b.idempotency_key}-load`, "USD card top-up");
+    const debit = await collect(sb, d, c, settlement, q.total, `${b.idempotency_key}-load`, "USD card top-up");
     if (debit === "failed") {
       await closeTx(sb, opened.tx, "failed", { debit: "failed" });
+      if (isPooled(c)) return d.err(402, "insufficient_funds", `Needs ₦${fromUnits(q.total, 2)} including the ₦${fromUnits(q.ngnFee, 2)} fee. Use a new idempotency_key to try again.`);
       return d.err(502, "card_topup_debit_failed", "The customer's account could not be debited, so the card was not loaded. Use a new idempotency_key to try again.");
     }
     if (debit === "uncertain") return d.json({ transaction: await closeTx(sb, opened.tx, "pending", { debit: "unconfirmed", card_funding: "not_requested", reconcile: true }) }, 202);
     const r = await maplerad("POST", `/issuing/${liveId}/fund`, { amount: toCents(b.amount) });
     if (r.ok && r.data?.status !== false) return d.json({ transaction: await closeTx(sb, opened.tx, "successful", { debit: "collected", card_funding: "funded" }, r.data?.data?.id ?? null) }, 201);
     if (definiteRefusal(r)) {
-      const out = await failAndRefund(sb, d, opened.tx, c.safehaven_account_number, q.total, `${b.idempotency_key}-refund`, { debit: "collected" });
+      const out = await failAndRefund(sb, d, opened.tx, c, q.total, `${b.idempotency_key}-refund`, { debit: "collected" });
       return d.json({ error: "card_topup_failed", message: "The card provider refused the load.", refund: out.refund, transaction: out.tx }, r.status === 503 ? 503 : 422);
     }
     return d.json({ transaction: await closeTx(sb, opened.tx, "pending", { debit: "collected", card_funding: "unconfirmed", reconcile: true }) }, 202);
@@ -319,8 +351,8 @@ async function applyCreation(sb: any, d: UsdCardDeps, card: any, tx: any, ev: Ou
   if (!moved && card.status !== "failed") return null;
   let refund: string = tx?.details?.refund ?? "owed";
   if (moved && tx) {
-    const { data: c } = await sb.from("rails_customers").select("safehaven_account_number").eq("id", card.customer_id).maybeSingle();
-    refund = (await failAndRefund(sb, d, tx, c?.safehaven_account_number, toUnits(String(tx.amount)) + toUnits(String(tx.fee)), `${card.idempotency_key}-refund`)).refund;
+    const { data: c } = await sb.from("rails_customers").select("id, pooled, safehaven_account_number").eq("id", card.customer_id).maybeSingle();
+    refund = (await failAndRefund(sb, d, tx, c, toUnits(String(tx.amount)) + toUnits(String(tx.fee)), `${card.idempotency_key}-refund`)).refund;
   }
   return { type: "card.failed", data: { card_id: card.id, customer_id: card.customer_id, status: "failed", reason: "The card provider could not create the card.", refund } };
 }

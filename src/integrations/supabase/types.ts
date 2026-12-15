@@ -5191,6 +5191,7 @@ export type Database = {
           last_name: string
           partner_id: string
           phone: string
+          pooled: boolean
           provider_errors: NonNullable<Json>
           quidax_user_id: string | null
           registration_number: string | null
@@ -5211,6 +5212,7 @@ export type Database = {
           last_name: string
           partner_id: string
           phone: string
+          pooled?: boolean
           provider_errors?: NonNullable<Json>
           quidax_user_id?: string | null
           registration_number?: string | null
@@ -5230,6 +5232,7 @@ export type Database = {
           last_name?: string
           partner_id?: string
           phone?: string
+          pooled?: boolean
           provider_errors?: NonNullable<Json>
           quidax_user_id?: string | null
           registration_number?: string | null
@@ -7276,6 +7279,7 @@ export type Database = {
         Args: { p_currency: string; p_delta: number; p_partner: string }
         Returns: number
       }
+      rails_pooled_balance: { Args: { p_customer: string }; Returns: number }
       read_email_batch: {
         Args: { batch_size: number; queue_name: string; vt: number }
         Returns: {

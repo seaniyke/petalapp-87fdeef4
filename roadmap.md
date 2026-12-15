@@ -222,3 +222,10 @@
 - [x] Run 178 banking regressions, confirm build OK, rebuild the versioned agent bundle, and prepare the revised Custard guide.
 - [x] Independent code review completed with no confirmed findings; lint produced no result. Partner guide was checked locally but was outside the review snapshot.
 - [ ] Activate for partners — requires publication; Custard must remove withdrawal controls in its own app.
+
+## Custard AI corporate customer on the Hashit main account (15 Dec)
+- [x] Pooled company customer `30226fe8-6990-40c7-9985-add15056b612`: collections settle into the main account; USD cards are paid from collected money only (ledger balance, no bank transfer)
+- [x] Safeguards: payouts, bills, statements, naira cards and crypto refused for this customer; unrelated main-account deposits never booked to Custard; 193 banking tests; checked on the preview with Custard's key
+- [ ] Owner: ask Safe Haven to approve the Contabo address `167.86.100.243` — every Safe Haven call (Monex banking, collections) is refused with "IP not allowed" since the relay moved
+- [ ] Owner: publish — until then the live service answers `customer_has_no_bank_account` for this customer
+- [ ] First real collection and first card on this customer — blocked on the two owner steps above

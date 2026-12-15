@@ -134,6 +134,13 @@
       "when": 1797336412582,
       "tag": "0018_rails_usd_cards_unused_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797341831423,
+      "tag": "0019_rails_pooled_customers",
+      "breakpoints": true
     }
   ]
 }

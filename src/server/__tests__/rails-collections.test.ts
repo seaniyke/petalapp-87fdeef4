@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   rpc: vi.fn(),
   fetch: vi.fn(),
   insertError: false,
+  pooled: false,
 }));
 vi.mock("../rails/providers.server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../rails/providers.server")>()),
@@ -31,7 +32,9 @@ vi.mock("@/integrations/supabase/client.server", () => ({
             data:
               filters["partner_id"] === state.partner &&
               filters["id"] === "00000000-0000-0000-0000-000000000002"
-                ? { id: filters["id"], safehaven_account_number: "1234567890" }
+                ? state.pooled
+                  ? { id: filters["id"], safehaven_account_number: null, pooled: true }
+                  : { id: filters["id"], safehaven_account_number: "1234567890" }
                 : null,
             error: null,
           };
@@ -169,6 +172,8 @@ beforeEach(() => {
   state.rows = [];
   state.receipts = [];
   state.insertError = false;
+  state.pooled = false;
+  delete process.env["SAFEHAVEN_REVENUE_ACCOUNT"];
   state.provider.mockReset();
   state.rpc.mockReset();
   state.fetch.mockReset();
@@ -211,6 +216,21 @@ describe("collections contract", () => {
         ).json(),
       ),
     ).not.toContain("callbackUrl");
+  });
+  it("settles a pooled company customer's payments into the platform account from server settings", async () => {
+    state.pooled = true;
+    // Not configured: refuse rather than guess an account.
+    expect((await post()).status).toBe(409);
+    expect(state.provider).not.toHaveBeenCalled();
+    process.env["SAFEHAVEN_REVENUE_ACCOUNT"] = "0110000009";
+    expect((await post()).status).toBe(201);
+    expect(state.provider).toHaveBeenCalledWith(
+      "POST",
+      "/virtual-accounts",
+      expect.objectContaining({
+        settlementAccount: { bankCode: "090286", accountNumber: "0110000009" },
+      }),
+    );
   });
   it("uses the provider sandbox default when its base URL is unset", async () => {
     delete process.env["SAFEHAVEN_BASE_URL"];

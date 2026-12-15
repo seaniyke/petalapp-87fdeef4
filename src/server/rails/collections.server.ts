@@ -73,14 +73,19 @@ export async function handleCollections(
     const b = parsed.data;
     const { data: customer, error: customerError } = await sb
       .from("rails_customers")
-      .select("id,safehaven_account_number")
+      .select("id,safehaven_account_number,pooled")
       .eq("partner_id", partnerId)
       .eq("id", b.customer_id)
       .maybeSingle();
     if (customerError) return error(503, "collection_store_unavailable");
     if (!customer) return error(404, "customer_not_found");
-    if (!/^\d{10}$/.test(customer.safehaven_account_number ?? ""))
-      return error(409, "customer_has_no_bank_account");
+    // A pooled customer's payments settle into the platform's own account, taken from server settings:
+    // its record carries no account number, so no other route can ever debit that account through it.
+    const settlementAccount: string =
+      customer.pooled === true
+        ? (process.env["SAFEHAVEN_REVENUE_ACCOUNT"] ?? "")
+        : (customer.safehaven_account_number ?? "");
+    if (!/^\d{10}$/.test(settlementAccount)) return error(409, "customer_has_no_bank_account");
     const secret = process.env["RAILS_WEBHOOK_TOKEN"];
     if (!secret || secret.length < 16) return error(503, "collection_callback_not_configured");
     const amount = fromUnits(toUnits(b.amount), 2);
@@ -103,7 +108,7 @@ export async function handleCollections(
         external_reference: b.external_reference,
         idempotency_key: b.idempotency_key,
         request_hash: requestHash,
-        settlement_account: customer.safehaven_account_number,
+        settlement_account: settlementAccount,
       })
       .select("*")
       .single();
@@ -135,7 +140,7 @@ export async function handleCollections(
         externalReference: c.id,
         settlementAccount: {
           bankCode: safeHavenBaseUrl().includes("sandbox") ? "999240" : "090286",
-          accountNumber: customer.safehaven_account_number,
+          accountNumber: settlementAccount,
         },
       });
     } catch {

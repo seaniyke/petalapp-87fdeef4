@@ -17,6 +17,7 @@ import {
   vasCommissionSplit, vasDiscount, USD_FX_SPREAD_BPS, isPlatformOnly,
 } from "./economics";
 import { publicBalance, publicStatementEntry } from "./banking";
+import { isPooled, pooledRouteAllowed, publicPooledBalance } from "./pooled";
 import { transactionEvent } from "./transaction-event";
 import { cardTransaction, sudoCardEvent, sudoWebhookToken } from "./card-events";
 import { CardTopupInput, cardAccountId, CardholderInput, CardInput, CardStatusInput, cardRecord, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload } from "./cards";
@@ -71,6 +72,25 @@ async function customerOf(p: Partner, id: string) {
   const sb = await db();
   const { data } = await sb.from("rails_customers").select("*").eq("partner_id", p.id).eq("id", id).maybeSingle();
   return data as any | null;
+}
+
+const POOLED_REFUSAL = "This company customer is funded by collections and can only be used for collections and USD cards.";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Stops every route outside `pooledRouteAllowed` for a pooled customer, whether the customer is named in the
+ * address or in the request body. Fails closed when the customer cannot be looked up.
+ */
+async function pooledGuard(req: Request, m: string, seg: string[], p: Partner): Promise<Response | null> {
+  let id: unknown = seg[0] === "customers" ? seg[1] : null;
+  if (!id && m !== "GET" && seg[0] !== "customers" && seg[0] !== "cards") {
+    try { id = (await req.clone().json())?.customer_id; } catch { /* the route reports a bad body */ }
+  }
+  if (typeof id !== "string" || !UUID.test(id)) return null;
+  const sb = await db();
+  const { data, error } = await sb.from("rails_customers").select("id").eq("partner_id", p.id).eq("id", id).eq("pooled", true).maybeSingle();
+  if (error) return err(503, "customer_store_unavailable");
+  return !data || pooledRouteAllowed(m, seg) ? null : err(403, "not_available_for_pooled_account", POOLED_REFUSAL);
 }
 
 /** Records a ledger row with the fee split; returns the existing row on idempotent replay. */
@@ -207,6 +227,10 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     return handleCollections(req, seg, p.id);
   }
 
+  // A pooled customer's money is in the platform's own bank account: only its allow-listed routes go further.
+  const refused = await pooledGuard(req, m, seg, p);
+  if (refused) return refused;
+
   if (m === "GET" && at("fees")) {
     const schedule = Object.fromEntries(OPERATIONS.map((op) => [op, ruleFor(op, p.fee_schedule)]));
     return json({ revenue_share_pct: p.revenue_share_pct, schedule });
@@ -342,6 +366,11 @@ export async function handleRails(req: Request, path: string): Promise<Response>
   if (m === "GET" && at("customers", "*", "balance")) {
     const c = await customerOf(p, seg[1]!);
     if (!c) return err(404, "not_found");
+    if (isPooled(c)) {
+      // Ledger balance only: verified collections minus card loads. The platform account itself is never shown.
+      const left = await (await import("./usd-cards.server")).pooledBalance(sb, c.id);
+      return left === null ? err(503, "balance_unavailable") : json({ customer_id: c.id, balance: publicPooledBalance(left) });
+    }
     if (!c.safehaven_account_id) return err(409, "customer_has_no_bank_account");
     const r = await safeHaven("GET", `/accounts/${encodeURIComponent(c.safehaven_account_id)}`);
     if (!r.ok || !r.data?.data) return providerFail("safehaven", r);
@@ -387,6 +416,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     let peek: any = null;
     try { peek = await req.clone().json(); } catch { /* reported by the schema below */ }
     if (typeof peek?.currency === "string" && peek.currency.toUpperCase() === "USD") return (await import("./usd-cards.server")).issueUsdCard(req, p, c, usdDeps);
+    if (isPooled(c)) return err(403, "not_available_for_pooled_account", POOLED_REFUSAL);
     if (!c.sudo_customer_id) return err(409, "cardholder_required", "Create the cardholder first: POST /customers/{id}/cardholder");
     const b = await body(req, CardInput);
     if (b instanceof Response) return b;
@@ -727,7 +757,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
 
 function publicCustomer(c: any) {
   return {
-    id: c.id, external_ref: c.external_ref, account_type: c.account_type ?? "individual",
+    id: c.id, external_ref: c.external_ref, account_type: c.account_type ?? "individual", funding: isPooled(c) ? "pooled" : "account",
     business: c.account_type === "business" ? { company_name: c.company_name, registration_number: c.registration_number } : null,
     first_name: c.first_name, last_name: c.last_name, email: c.email, phone: c.phone, status: c.status,
     bank_account: c.safehaven_account_number ? { account_number: c.safehaven_account_number, bank: "Safe Haven MFB" } : null,
@@ -903,10 +933,11 @@ export async function handleRailsWebhook(req: Request, provider: string): Promis
     event = transactionEvent(tx, status, updatedAt, d);
   } else {
     // Inbound deposit we did not start: find the customer and book it with our deposit fee.
+    // Pooled customers are skipped: their account is the platform's own, and only verified collections credit them.
     const isCrypto = provider === "quidax";
     const userKey = isCrypto ? String(d?.user?.id ?? d?.user_id ?? "") : String(d?.creditAccountNumber ?? d?.accountNumber ?? "");
     const col = isCrypto ? "quidax_user_id" : "safehaven_account_number";
-    const { data: c } = userKey ? await sb.from("rails_customers").select("id, partner_id").eq(col, userKey).maybeSingle() : { data: null };
+    const { data: c } = userKey ? await sb.from("rails_customers").select("id, partner_id").eq(col, userKey).eq("pooled", false).maybeSingle() : { data: null };
     if (c && /deposit|credit|inward/i.test(String(eventType ?? "deposit"))) {
       const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, webhook_url").eq("id", c.partner_id).maybeSingle();
       if (p) {

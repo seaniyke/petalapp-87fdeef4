@@ -114,11 +114,19 @@ describe("Maplerad webhook signature", () => {
 });
 
 // ───── money flow ─────
-const state = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, any>[]>, maplerad: vi.fn(), fx: vi.fn(), transfers: [] as { from: string; to: string; amount: string; ref: string }[], transferResult: "confirmed" as "confirmed" | "failed" | "uncertain", forwarded: [] as any[] }));
+const state = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, any>[]>, maplerad: vi.fn(), fx: vi.fn(), transfers: [] as { from: string; to: string; amount: string; ref: string }[], transferResult: "confirmed" as "confirmed" | "failed" | "uncertain", forwarded: [] as any[], balanceDown: false }));
 vi.mock("../rails/providers.server", () => ({ maplerad: (...a: unknown[]) => (a[1] === "/fx/quote" ? state.fx(...a) : state.maplerad(...a)), mapleradConfigured: () => true }));
 
 function fakeDb() {
   return {
+    // Mirrors the database's rails_pooled_balance: verified collections minus every charge that has not failed.
+    async rpc(_name: string, args: { p_customer: string }) {
+      if (state.balanceDown) return { data: null, error: { message: "down" } };
+      const total = (state.tables["rails_transactions"] ?? []).filter((r) => r["customer_id"] === args.p_customer).reduce((sum, r) =>
+        r["kind"] === "virtual_account" ? (r["details"]?.source === "verified_collection" && r["status"] === "successful" ? sum + Number(r["amount"]) : sum)
+          : r["status"] !== "failed" ? sum - Number(r["amount"]) - Number(r["fee"]) : sum, 0);
+      return { data: total.toFixed(2), error: null };
+    },
     from(table: string) {
       const rows = (state.tables[table] ??= []);
       const filters: [string, unknown][] = [];
@@ -172,7 +180,7 @@ const issue = (key = "agent-card-0001") => issueUsdCard(req({ currency: "USD", i
 
 beforeEach(() => {
   state.tables = { system_settings: [{ key: "rails_usd_ngn_rate", value: { rate: "1500" } }], rails_customers: [customer] };
-  state.transfers = []; state.transferResult = "confirmed"; state.forwarded = [];
+  state.transfers = []; state.transferResult = "confirmed"; state.forwarded = []; state.balanceDown = false;
   state.maplerad = vi.fn(async () => ({ ok: true, status: 200, data: { status: true, data: { Reference: "ml-ref-1" } } }));
   // Provider rates: ₦1,600 per dollar to buy dollars, ₦1,580 when selling them back. The owner's fallback is ₦1,500.
   state.fx = vi.fn(async (_m: string, _p: string, b: { source_currency: string }) => ({ ok: true, status: 200, data: { status: true, data: b.source_currency === "NGN"
@@ -366,5 +374,72 @@ describe("spend-only USD cards", () => {
     expect(JSON.stringify(state.tables)).not.toContain("4651896757142455");
     const frozen = await usdCardRoute(new Request("https://api.example/x"), "GET", ["cards", "c1", "secure"], partner, { ...active, status: "inactive" }, deps);
     expect(frozen.status).toBe(409);
+  });
+});
+
+describe("a company customer funded from the platform's own account (pooled)", () => {
+  const company = { id: "cust-pool", pooled: true, safehaven_account_id: null, safehaven_account_number: null };
+  const collected = (amount: string) => (state.tables["rails_transactions"] ??= []).push({ id: `col-${amount}`, customer_id: company.id, kind: "virtual_account", status: "successful", amount, fee: "0.00", details: { source: "verified_collection" } });
+  const issuePooled = (key: string, deps2 = deps) => issueUsdCard(req({ currency: "USD", idempotency_key: key, name: "Agent One", amount: "20.00" }), partner, company, deps2);
+  // The bank balance must never be consulted for a pooled customer: it is the platform's whole account.
+  const strict: UsdCardDeps = { ...deps, hasFunds: async () => { throw new Error("bank balance read for a pooled customer"); } };
+  beforeEach(() => { state.tables["rails_customers"] = [company]; });
+
+  it("pays for a card from collected money without moving anything at the bank", async () => {
+    collected("40000.00");
+    const res = await issuePooled("pool-card-0001", strict);
+    expect(res.status).toBe(202);
+    expect(state.transfers).toHaveLength(0);
+    expect(state.maplerad).toHaveBeenCalledTimes(1);
+    // ₦40,000 collected − ₦38,728 for the card = ₦1,272 left, so a second card is refused before anything is requested.
+    const second = await issuePooled("pool-card-0002", strict);
+    expect(second.status).toBe(402);
+    expect((await second.json()).error).toBe("insufficient_funds");
+    expect(state.maplerad).toHaveBeenCalledTimes(1);
+  });
+  it("cannot spend the platform's own money: nothing collected means nothing to spend", async () => {
+    expect((await issuePooled("pool-card-0003", strict)).status).toBe(402);
+    expect(state.maplerad).not.toHaveBeenCalled();
+    expect(state.tables["rails_cards"] ?? []).toHaveLength(0);
+  });
+  it("ignores money that reached the account without a verified collection", async () => {
+    (state.tables["rails_transactions"] ??= []).push({ id: "dep", customer_id: company.id, kind: "bank_deposit", status: "successful", amount: "0.00", fee: "0.00", details: { source: "webhook" } }, { id: "va", customer_id: company.id, kind: "virtual_account", status: "successful", amount: "90000.00", fee: "0.00", details: {} });
+    expect((await issuePooled("pool-card-0004", strict)).status).toBe(402);
+  });
+  it("stops a load that another request overtook after the first check", async () => {
+    collected("40000.00");
+    // Another load lands between the first balance check and this request's hold.
+    const racing: UsdCardDeps = { ...strict, record: async (p, row) => { const tx = await deps.record(p, row); state.tables["rails_transactions"]?.push({ id: "other", customer_id: company.id, kind: "usd_card_topup", status: "pending", amount: "30000.00", fee: "0.00", details: {} }); return tx; } };
+    const res = await issuePooled("pool-card-0005", racing);
+    expect(res.status).toBe(402);
+    expect(state.maplerad).not.toHaveBeenCalled();
+    expect(state.tables["rails_transactions"]?.find((r) => r["idempotency_key"] === "card-pool-card-0005")).toMatchObject({ status: "failed" });
+    expect(state.tables["rails_cards"]?.[0]?.["status"]).toBe("failed");
+  });
+  it("refuses when the balance cannot be read", async () => {
+    collected("40000.00");
+    state.balanceDown = true;
+    expect((await issuePooled("pool-card-0006", strict)).status).toBe(402);
+    expect(state.maplerad).not.toHaveBeenCalled();
+  });
+  it("returns the money to the balance, with no bank transfer, when the provider refuses", async () => {
+    collected("40000.00");
+    state.maplerad = vi.fn(async () => ({ ok: false, status: 400, data: { message: "bad" } }));
+    expect((await (await issuePooled("pool-card-0007", strict)).json()).refund).toBe("refunded");
+    expect(state.transfers).toHaveLength(0);
+    expect(state.tables["rails_transactions"]?.find((r) => r["idempotency_key"] === "card-pool-card-0007")).toMatchObject({ status: "failed", details: { refund: "refunded", refund_to: "balance" } });
+    // The full ₦40,000 is spendable again.
+    state.maplerad = vi.fn(async () => ({ ok: true, status: 200, data: { status: true, data: { Reference: "ml-ref-9" } } }));
+    expect((await issuePooled("pool-card-0008", strict)).status).toBe(202);
+  });
+  it("loads an existing card from collected money only", async () => {
+    const card = { id: "c1", partner_id: "p1", customer_id: company.id, provider: "maplerad", provider_card_id: "ml-card-1", status: "active", idempotency_key: "k" };
+    const topup = (key: string) => usdCardRoute(req({ amount: "10.00", idempotency_key: key }), "POST", ["cards", "c1", "topup"], partner, card, strict);
+    expect((await topup("pool-topup-0001")).status).toBe(402);
+    collected("20000.00");
+    state.maplerad = vi.fn(async () => ({ ok: true, status: 200, data: { status: true, data: { id: "fund-1" } } }));
+    expect((await topup("pool-topup-0002")).status).toBe(201);
+    expect(state.transfers).toHaveLength(0);
+    expect(state.maplerad).toHaveBeenCalledWith("POST", "/issuing/ml-card-1/fund", { amount: 1000 });
   });
 });
