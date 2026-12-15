@@ -1,0 +1,3 @@
+COMMENT ON TABLE public.rails_partner_balances IS 'DEPRECATED: unused. USD card loads are charged in naira to the customer (15 Dec 2026), not from a prepaid partner balance.';
+COMMENT ON FUNCTION public.rails_balance_move(uuid, text, numeric) IS 'DEPRECATED: unused, see rails_partner_balances.';
+COMMENT ON COLUMN public.rails_partners.card_details_access IS 'DEPRECATED: unused. Every partner may read the full details of its own USD cards (15 Dec 2026); reads are logged in rails_card_access_log.';

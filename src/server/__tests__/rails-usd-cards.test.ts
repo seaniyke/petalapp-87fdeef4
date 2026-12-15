@@ -1,0 +1,280 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { computeFee, ruleFor, toUnits, fromUnits, usdToNgn } from "../rails/economics";
+import { UsdCardInput, definiteRefusal, fromCents, mapleradCardPayload, mapleradEvent, secureCard, toCents, usdCardTransaction, verifySvix } from "../rails/usd-cards";
+
+const card = { id: "rails-card-1", customer_id: "cust-1" };
+
+describe("USD card fees (15 Dec 2026)", () => {
+  it("charges $3.00 for a new card, kept entirely by the platform", () => {
+    expect(fromUnits(computeFee("0", ruleFor("usd_card_issuance", null)), 2)).toBe("3.00");
+    expect(ruleFor("usd_card_issuance", null).partner_pct).toBe(0);
+  });
+  it("charges 1.5% per load with a $0.50 minimum", () => {
+    expect(fromUnits(computeFee("100.00", ruleFor("usd_card_topup", null)), 2)).toBe("1.50");
+    expect(fromUnits(computeFee("10.00", ruleFor("usd_card_topup", null)), 2)).toBe("0.50");
+    expect(ruleFor("usd_card_topup", null).partner_pct).toBe(0);
+  });
+  it("charges nothing to take money off a card", () => {
+    expect(computeFee("50.00", ruleFor("usd_card_withdrawal", null))).toBe(0n);
+  });
+  it("converts dollars to naira at the set rate, up when collecting and down when paying back", () => {
+    expect(fromUnits(usdToNgn(toUnits("25.00"), "1650"), 2)).toBe("41250.00");
+    expect(fromUnits(usdToNgn(toUnits("0.01"), "1650.555"), 2)).toBe("16.51");
+    expect(fromUnits(usdToNgn(toUnits("0.01"), "1650.555", "down"), 2)).toBe("16.50");
+  });
+});
+
+describe("Maplerad mappers", () => {
+  it("moves between dollars and cents exactly", () => {
+    expect(toCents("25.5")).toBe(2550);
+    expect(toCents("0.07")).toBe(7);
+    expect(toCents("1234")).toBe(123400);
+    expect(fromCents(2550)).toBe("25.50");
+    expect(fromCents(-80)).toBe("0.80");
+  });
+  it("builds a company card request and refuses odd names", () => {
+    const b = UsdCardInput.parse({ currency: "usd", idempotency_key: "agent-card-1", name: "Research Agent 7", amount: "25" });
+    expect(mapleradCardPayload(b)).toEqual({ name: "RESEARCH AGENT 7", type: "VIRTUAL", brand: "VISA", amount: 2500, auto_approve: true, currency: "USD" });
+    expect(UsdCardInput.safeParse({ currency: "USD", idempotency_key: "agent-card-1", name: "Agent #7", amount: "25" }).success).toBe(false);
+    expect(UsdCardInput.safeParse({ currency: "USD", idempotency_key: "agent-card-1", name: "Agent", amount: "25.123" }).success).toBe(false);
+  });
+  it("treats only clear refusals as safe to refund", () => {
+    expect(definiteRefusal({ status: 400, data: {} })).toBe(true);
+    expect(definiteRefusal({ status: 403, data: {} })).toBe(true);
+    expect(definiteRefusal({ status: 503, data: { message: "relay_not_configured" } })).toBe(true);
+    expect(definiteRefusal({ status: 502, data: { message: "network error" } })).toBe(false);
+    expect(definiteRefusal({ status: 500, data: {} })).toBe(false);
+    expect(definiteRefusal({ status: 408, data: {} })).toBe(false);
+    expect(definiteRefusal({ status: 429, data: {} })).toBe(false);
+  });
+  it("shows purchases without provider internals", () => {
+    const out = usdCardTransaction({ event: "issuing.transaction", amount: 80, fee: 0, card_id: "m-1", card_acceptor_mcc: "5818", card_acceptor_mid: "3057DL", merchant: { city: "Lagos ", country: "NG", name: "GOOGLE" }, mode: "DEBIT", reference: "ref-1", status: "SUCCESS", type: "AUTHORIZATION", created_at: "2026-12-15" }, card);
+    expect(out).toEqual({ id: "ref-1", card_id: "rails-card-1", customer_id: "cust-1", type: "authorization", direction: "debit", amount: "0.80", currency: "usd", fee: "0.00", merchant: { name: "GOOGLE", category: "5818", city: "Lagos", country: "NG" }, channel: null, reference: "ref-1", created_at: "2026-12-15" });
+    expect(JSON.stringify(out)).not.toContain("3057DL");
+  });
+  it("returns full card details only through the secure projection", () => {
+    expect(secureCard({ name: "AGENT", card_number: "4651896757142455", cvv: "123", expiry: "08/27", balance: 5, address: { street: "1 Main", city: "SF", state: "CA", postal_code: "94105", country: "US" } }, "rails-card-1"))
+      .toEqual({ card_id: "rails-card-1", name: "AGENT", number: "4651896757142455", cvv: "123", expiry: "08/27", billing_address: { street: "1 Main", city: "SF", state: "CA", postal_code: "94105", country: "US" } });
+  });
+  it("maps Maplerad alerts to partner events", () => {
+    const created = mapleradEvent({ event: "issuing.created.successful", reference: "ref-9", card: { id: "m-1", name: "A", masked_pan: "536898******1914", issuer: "VISA", status: "ACTIVE" } });
+    expect(created).toMatchObject({ kind: "created", reference: "ref-9", card: { provider_card_id: "m-1", masked_pan: "536898******1914", brand: "VISA", status: "active" } });
+    expect(mapleradEvent({ eventId: "e", eventType: "issuing.created.failed", payload: { event: "issuing.created.failed", reference: "ref-9", reason: "Selfie does not match passport photo" } })).toEqual({ kind: "failed", reference: "ref-9" });
+    const declined = mapleradEvent({ event: "issuing.transaction", type: "DECLINE", status: "FAILED", card_id: "m-1", amount: 500, description: "No sufficient funds", reference: "r" });
+    expect(declined?.kind === "activity" && declined.build(card)).toMatchObject({ type: "card.transaction.declined", data: { amount: "5.00", reason: "Insufficient card balance." } });
+    const ok = mapleradEvent({ event: "issuing.transaction", type: "AUTHORIZATION", status: "SUCCESS", card_id: "m-1", amount: 500, mode: "DEBIT", reference: "r" });
+    expect(ok?.kind === "activity" && ok.build(card).type).toBe("card.transaction.successful");
+    expect(mapleradEvent({ event: "issuing.transaction", type: "FUNDING", status: "SUCCESS", card_id: "m-1", amount: 500 })).toBeNull();
+    const ended = mapleradEvent({ event: "issuing.terminated", card_id: "m-1", amount: 120, reason: "Insufficient Funds" });
+    expect(ended).toMatchObject({ kind: "activity", cardId: "m-1", status: "terminated" });
+    const code = mapleradEvent({ event: "issuing.activation", card_id: "m-1", activation_code: "866026" });
+    expect(code?.kind === "activity" && code.build(card).data["code"]).toBe("866026");
+    expect(code?.kind === "activity" && JSON.stringify(code.stored(card))).not.toContain("866026");
+  });
+});
+
+async function svixSign(secret: string, id: string, ts: string, body: string) {
+  const key = await crypto.subtle.importKey("raw", Uint8Array.from(atob(secret.slice(6)), (c) => c.charCodeAt(0)), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${id}.${ts}.${body}`)));
+  return `v1,${btoa(String.fromCharCode(...sig))}`;
+}
+const SECRET = `whsec_${btoa("maplerad-test-signing-secret")}`;
+
+describe("Maplerad webhook signature", () => {
+  it("accepts a correct signature and refuses a changed body, old timestamp or wrong secret", async () => {
+    const now = 1_800_000_000_000, ts = String(now / 1000), body = '{"event":"issuing.charge"}';
+    const signature = await svixSign(SECRET, "msg_1", ts, body);
+    expect(await verifySvix(SECRET, { id: "msg_1", timestamp: ts, signature: `v1,AAAA ${signature}` }, body, now)).toBe(true);
+    expect(await verifySvix(SECRET, { id: "msg_1", timestamp: ts, signature }, body + " ", now)).toBe(false);
+    expect(await verifySvix(SECRET, { id: "msg_1", timestamp: ts, signature }, body, now + 10 * 60_000)).toBe(false);
+    expect(await verifySvix(`whsec_${btoa("another-secret")}`, { id: "msg_1", timestamp: ts, signature }, body, now)).toBe(false);
+    expect(await verifySvix("", { id: "msg_1", timestamp: ts, signature }, body, now)).toBe(false);
+    expect(await verifySvix(SECRET, { id: null, timestamp: ts, signature }, body, now)).toBe(false);
+  });
+});
+
+// ───── money flow ─────
+const state = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, any>[]>, maplerad: vi.fn(), transfers: [] as { from: string; to: string; amount: string; ref: string }[], transferOk: true, forwarded: [] as any[] }));
+vi.mock("../rails/providers.server", () => ({ maplerad: (...a: unknown[]) => state.maplerad(...a), mapleradConfigured: () => true }));
+
+function fakeDb() {
+  return {
+    from(table: string) {
+      const rows = (state.tables[table] ??= []);
+      const filters: [string, unknown][] = [];
+      let op: "select" | "insert" | "update" = "select";
+      let values: Record<string, any> = {};
+      const run = () => {
+        if (op === "insert") {
+          if (table === "rails_cards" && rows.some((r) => r["partner_id"] === values["partner_id"] && r["idempotency_key"] === values["idempotency_key"])) return { data: null, error: { code: "23505" } };
+          const row = { id: `${table}-${rows.length + 1}`, ...values }; rows.push(row); return { data: row, error: null };
+        }
+        const hit = rows.find((r) => filters.every(([k, v]) => r[k] === v));
+        if (op === "update" && hit) Object.assign(hit, values);
+        return { data: hit ?? null, error: null };
+      };
+      const q: any = {
+        select: () => q, insert: (v: Record<string, any>) => { op = "insert"; values = v; return q; }, update: (v: Record<string, any>) => { op = "update"; values = v; return q; },
+        eq: (k: string, v: unknown) => { filters.push([k, v]); return q; }, maybeSingle: async () => run(), single: async () => run(),
+        then: (yes: (v: unknown) => unknown, no?: (r: unknown) => unknown) => Promise.resolve(run()).then(yes, no),
+      };
+      return q;
+    },
+  };
+}
+
+import { handleMapleradWebhook, issueUsdCard, usdCardRoute, type UsdCardDeps } from "../rails/usd-cards.server";
+
+const partner = { id: "p1", fee_schedule: {} };
+const customer = { id: "cust-1", safehaven_account_id: "acct-id", safehaven_account_number: "5010000001" };
+const deps: UsdCardDeps = {
+  json: (data, status = 200) => Response.json(data, { status }),
+  err: (status, code, message) => Response.json({ error: code, ...(message ? { message } : {}) }, { status }),
+  body: async (req, schema) => { const r = schema.safeParse(await req.json()); return r.success ? r.data : Response.json({ error: "invalid_request" }, { status: 422 }); },
+  db: async () => fakeDb(),
+  record: async (p, row) => {
+    const rows = (state.tables["rails_transactions"] ??= []);
+    if (row.idempotency_key && rows.some((r) => r["idempotency_key"] === row.idempotency_key)) throw new Error("duplicate key");
+    const tx = { id: `tx-${rows.length + 1}`, partner_id: p.id, ...row, fee: fromUnits(row.fee, 2) }; rows.push(tx); return tx;
+  },
+  replay: async (_p, key) => (state.tables["rails_transactions"] ?? []).find((r) => r["idempotency_key"] === key) ?? null,
+  hasFunds: async () => true,
+  transfer: async (from, to, amount, ref) => { if (state.transferOk) state.transfers.push({ from, to, amount: fromUnits(amount, 2), ref }); return state.transferOk; },
+  forward: async (_id, event) => { state.forwarded.push(event); return true; },
+  claimEvent: async (provider, event_id) => {
+    const rows = (state.tables["rails_webhook_events"] ??= []);
+    if (rows.some((r) => r["provider"] === provider && r["event_id"] === event_id)) return Response.json({ ok: true, duplicate: true });
+    rows.push({ provider, event_id }); return null;
+  },
+};
+const req = (body: unknown, method = "POST") => new Request("https://api.example/x", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const issue = (key = "agent-card-0001") => issueUsdCard(req({ currency: "USD", idempotency_key: key, name: "Agent One", amount: "20.00" }), partner, customer, deps);
+
+beforeEach(() => {
+  state.tables = { system_settings: [{ key: "rails_usd_ngn_rate", value: { rate: "1600" } }], rails_customers: [customer] };
+  state.transfers = []; state.transferOk = true; state.forwarded = [];
+  state.maplerad = vi.fn(async () => ({ ok: true, status: 200, data: { status: true, data: { Reference: "ml-ref-1" } } }));
+  process.env["SAFEHAVEN_REVENUE_ACCOUNT"] = "0110000009";
+  process.env["MAPLERAD_WEBHOOK_SECRET"] = SECRET;
+  delete process.env["USD_CARD_SETTLEMENT_ACCOUNT"];
+});
+
+describe("issuing a USD card", () => {
+  it("charges the customer in naira for the load plus $3 and 1.5%, once", async () => {
+    const res = await issue();
+    expect(res.status).toBe(202);
+    // $20 load + $3.00 card + $0.50 load fee (1.5% is below the minimum) = $23.50 × ₦1,600
+    expect(state.transfers).toEqual([{ from: "5010000001", to: "0110000009", amount: "37600.00", ref: "agent-card-0001-load" }]);
+    expect(await res.json()).toMatchObject({ card: { status: "pending", currency: "USD", name: "AGENT ONE" }, ngn: { amount: "32000.00", fee: "5600.00", total: "37600.00" } });
+    expect(state.maplerad).toHaveBeenCalledWith("POST", "/issuing/business", expect.objectContaining({ amount: 2000, currency: "USD" }));
+    expect((await (await issue()).json()).replayed).toBe(true);
+    expect(state.transfers).toHaveLength(1);
+    expect(state.maplerad).toHaveBeenCalledTimes(1);
+  });
+  it("refuses before charging when no rate is set", async () => {
+    state.tables["system_settings"] = [];
+    expect((await issue()).status).toBe(503);
+    expect(state.transfers).toHaveLength(0);
+    expect(state.maplerad).not.toHaveBeenCalled();
+  });
+  it("never asks for a card when the naira could not be taken", async () => {
+    state.transferOk = false;
+    expect((await issue()).status).toBe(502);
+    expect(state.maplerad).not.toHaveBeenCalled();
+    expect(state.tables["rails_cards"]?.[0]?.["status"]).toBe("failed");
+  });
+  it("gives the naira back when the provider clearly refuses", async () => {
+    state.maplerad = vi.fn(async () => ({ ok: false, status: 400, data: { message: "bad" } }));
+    const res = await issue();
+    expect(res.status).toBe(422);
+    expect((await res.json()).refund).toBe("refunded");
+    expect(state.transfers[1]).toEqual({ from: "0110000009", to: "5010000001", amount: "37600.00", ref: "agent-card-0001-refund" });
+    expect(state.tables["rails_transactions"]?.[0]).toMatchObject({ status: "failed", fee: 0 });
+  });
+  it("neither refunds nor repeats when the provider gives no clear answer", async () => {
+    state.maplerad = vi.fn(async () => ({ ok: false, status: 502, data: { message: "network error" } }));
+    expect((await issue()).status).toBe(202);
+    expect(state.transfers).toHaveLength(1);
+    expect(state.tables["rails_transactions"]?.[0]).toMatchObject({ status: "pending", details: { reconcile: true } });
+  });
+});
+
+async function hook(body: unknown, id = "msg_1") {
+  const raw = JSON.stringify(body), ts = String(Math.floor(Date.now() / 1000));
+  return handleMapleradWebhook(new Request("https://api.example/hook", { method: "POST", headers: { "svix-id": id, "svix-timestamp": ts, "svix-signature": await svixSign(SECRET, id, ts, raw) }, body: raw }), raw, deps);
+}
+
+describe("Maplerad alerts", () => {
+  it("refuses an unsigned alert", async () => {
+    const res = await handleMapleradWebhook(new Request("https://api.example/hook", { method: "POST", body: "{}" }), "{}", deps);
+    expect(res.status).toBe(401);
+  });
+  it("activates the card and tells the partner once", async () => {
+    await issue();
+    const created = { event: "issuing.created.successful", reference: "ml-ref-1", card: { id: "ml-card-1", masked_pan: "536898******1914", issuer: "VISA", status: "ACTIVE" } };
+    expect(await (await hook(created)).json()).toEqual({ ok: true, delivered: true });
+    expect(await (await hook(created)).json()).toEqual({ ok: true, duplicate: true });
+    expect(state.tables["rails_cards"]?.[0]).toMatchObject({ status: "active", provider_card_id: "ml-card-1", masked_pan: "536898******1914" });
+    expect(state.tables["rails_transactions"]?.[0]?.["status"]).toBe("successful");
+    expect(state.forwarded).toHaveLength(1);
+    expect(state.forwarded[0]).toMatchObject({ type: "card.created", data: { id: "rails_cards-1", status: "active" } });
+    expect(JSON.stringify(state.forwarded[0])).not.toContain("ml-card-1");
+  });
+  it("refunds the naira once when the card could not be created", async () => {
+    await issue();
+    const failed = { eventId: "e1", eventType: "issuing.created.failed", payload: { event: "issuing.created.failed", reference: "ml-ref-1", reason: "internal detail" } };
+    await hook(failed, "msg_a");
+    await hook(failed, "msg_b"); // a second, differently numbered copy must not refund again
+    expect(state.transfers.filter((t) => t.ref.endsWith("-refund"))).toEqual([{ from: "0110000009", to: "5010000001", amount: "37600.00", ref: "agent-card-0001-refund" }]);
+    expect(state.forwarded[0]).toMatchObject({ type: "card.failed", data: { status: "failed", refund: "refunded" } });
+    expect(JSON.stringify(state.forwarded)).not.toContain("internal detail");
+  });
+  it("ignores cards this service did not issue", async () => {
+    expect(await (await hook({ event: "issuing.transaction", type: "AUTHORIZATION", status: "SUCCESS", card_id: "someone-else", amount: 100 })).json()).toEqual({ ok: true, ignored: true });
+    expect(state.forwarded).toHaveLength(0);
+  });
+});
+
+describe("loading and emptying a USD card", () => {
+  const active = { id: "c1", partner_id: "p1", customer_id: "cust-1", provider: "maplerad", provider_card_id: "ml-card-1", status: "active", currency: "USD" };
+  const call = (path: string[], body?: unknown, method = "POST") => usdCardRoute(body === undefined ? new Request("https://api.example/x", { method }) : req(body, method), method, ["cards", "c1", ...path], partner, active, deps);
+
+  it("charges load + 1.5% in naira and loads the card in cents", async () => {
+    state.maplerad = vi.fn(async () => ({ ok: true, status: 200, data: { status: true, data: { id: "fund-1" } } }));
+    const res = await call(["topup"], { amount: "100.00", idempotency_key: "load-000001" });
+    expect(res.status).toBe(201);
+    expect(state.transfers).toEqual([{ from: "5010000001", to: "0110000009", amount: "162400.00", ref: "load-000001-load" }]);
+    expect(state.maplerad).toHaveBeenCalledWith("POST", "/issuing/ml-card-1/fund", { amount: 10000 });
+    expect((await (await call(["topup"], { amount: "100.00", idempotency_key: "load-000001" })).json()).replayed).toBe(true);
+    expect(state.transfers).toHaveLength(1);
+  });
+  it("refunds a load the provider clearly refused, and leaves an unclear one pending", async () => {
+    state.maplerad = vi.fn(async () => ({ ok: false, status: 422, data: {} }));
+    expect((await call(["topup"], { amount: "10.00", idempotency_key: "load-000002" })).status).toBe(422);
+    expect(state.transfers.map((t) => t.ref)).toEqual(["load-000002-load", "load-000002-refund"]);
+    state.maplerad = vi.fn(async () => ({ ok: false, status: 500, data: {} }));
+    expect((await call(["topup"], { amount: "10.00", idempotency_key: "load-000003" })).status).toBe(202);
+    expect(state.transfers.map((t) => t.ref)).toEqual(["load-000002-load", "load-000002-refund", "load-000003-load"]);
+  });
+  it("pays the customer back in naira only after the money left the card", async () => {
+    state.maplerad = vi.fn(async () => ({ ok: true, status: 200, data: { status: true, data: { id: "w-1" } } }));
+    expect((await call(["withdraw"], { amount: "5.00", idempotency_key: "sweep-00001" })).status).toBe(201);
+    expect(state.transfers).toEqual([{ from: "0110000009", to: "5010000001", amount: "8000.00", ref: "sweep-00001-payout" }]);
+    state.maplerad = vi.fn(async () => ({ ok: false, status: 400, data: {} }));
+    expect((await call(["withdraw"], { amount: "5.00", idempotency_key: "sweep-00002" })).status).toBe(422);
+    expect(state.transfers).toHaveLength(1);
+  });
+  it("will not close a card that still holds money", async () => {
+    state.maplerad = vi.fn(async () => ({ ok: true, status: 200, data: { status: true, data: { balance: 250, status: "ACTIVE" } } }));
+    expect((await call([], { status: "terminated" }, "PATCH")).status).toBe(409);
+    expect(state.maplerad).toHaveBeenCalledTimes(1);
+  });
+  it("logs every read of the full card details and refuses inactive cards", async () => {
+    state.maplerad = vi.fn(async () => ({ ok: true, status: 200, data: { data: { card_number: "4651896757142455", cvv: "123", expiry: "08/27" } } }));
+    expect((await (await call(["secure"], undefined, "GET")).json()).number).toBe("4651896757142455");
+    expect(state.tables["rails_card_access_log"]).toEqual([expect.objectContaining({ card_id: "c1", partner_id: "p1" })]);
+    expect(JSON.stringify(state.tables)).not.toContain("4651896757142455");
+    const frozen = await usdCardRoute(new Request("https://api.example/x"), "GET", ["cards", "c1", "secure"], partner, { ...active, status: "inactive" }, deps);
+    expect(frozen.status).toBe(409);
+  });
+});

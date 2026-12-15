@@ -4929,9 +4929,47 @@ export type Database = {
           },
         ]
       }
+      rails_card_access_log: {
+        Row: {
+          card_id: string
+          created_at: string
+          id: string
+          partner_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          card_id: string
+          created_at?: string
+          id?: string
+          partner_id: string
+        }
+        Update: {
+          card_id?: string
+          created_at?: string
+          id?: string
+          partner_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_card_access_log_card_id_fkey"
+            columns: ["card_id"]
+            isOneToOne: false
+            referencedRelation: "rails_cards"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_card_access_log_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_cards: {
         Row: {
           brand: string | null
+          card_name: string | null
           created_at: string
           currency: string
           customer_id: string
@@ -4941,6 +4979,9 @@ export type Database = {
           idempotency_key: string
           masked_pan: string | null
           partner_id: string
+          provider: string
+          provider_card_id: string | null
+          provider_reference: string | null
           status: string
           sudo_card_id: string
           type: string
@@ -4949,6 +4990,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           brand?: string | null
+          card_name?: string | null
           created_at?: string
           currency?: string
           customer_id: string
@@ -4958,6 +5000,9 @@ export type Database = {
           idempotency_key: string
           masked_pan?: string | null
           partner_id: string
+          provider?: string
+          provider_card_id?: string | null
+          provider_reference?: string | null
           status?: string
           sudo_card_id: string
           type?: string
@@ -4965,6 +5010,7 @@ export type Database = {
         }
         Update: {
           brand?: string | null
+          card_name?: string | null
           created_at?: string
           currency?: string
           customer_id?: string
@@ -4974,6 +5020,9 @@ export type Database = {
           idempotency_key?: string
           masked_pan?: string | null
           partner_id?: string
+          provider?: string
+          provider_card_id?: string | null
+          provider_reference?: string | null
           status?: string
           sudo_card_id?: string
           type?: string
@@ -5235,6 +5284,36 @@ export type Database = {
           },
         ]
       }
+      rails_partner_balances: {
+        Row: {
+          balance: number
+          currency: string
+          partner_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          balance?: number
+          currency: string
+          partner_id: string
+          updated_at?: string
+        }
+        Update: {
+          balance?: number
+          currency?: string
+          partner_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_partner_balances_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_partner_keys: {
         Row: {
           created_at: string
@@ -5279,6 +5358,7 @@ export type Database = {
       }
       rails_partners: {
         Row: {
+          card_details_access: boolean
           created_at: string
           fee_schedule: NonNullable<Json>
           id: string
@@ -5291,6 +5371,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          card_details_access?: boolean
           created_at?: string
           fee_schedule?: NonNullable<Json>
           id?: string
@@ -5302,6 +5383,7 @@ export type Database = {
           webhook_url?: string | null
         }
         Update: {
+          card_details_access?: boolean
           created_at?: string
           fee_schedule?: NonNullable<Json>
           id?: string
@@ -7189,6 +7271,10 @@ export type Database = {
           title: string
           updated_at: string
         }[]
+      }
+      rails_balance_move: {
+        Args: { p_currency: string; p_delta: number; p_partner: string }
+        Returns: number
       }
       read_email_batch: {
         Args: { batch_size: number; queue_name: string; vt: number }

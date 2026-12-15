@@ -2,14 +2,18 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import dns from 'node:dns';
+
+// Providers allow-list this server's IPv4 address; never reach them over IPv6.
+dns.setDefaultResultOrder('ipv4first');
 
 const MAX_BYTES = 2 * 1024 * 1024;
 const same = (a, b) => crypto.timingSafeEqual(crypto.createHash('sha256').update(a).digest(), crypto.createHash('sha256').update(b).digest());
 const reply = (res, status, error) => res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ error }));
 
-export function createRelay({ token, quidaxKey, safehavenBase = 'https://api.safehavenmfb.com', quidaxBase = 'https://www.quidax.com/api/v1', sudoBase = 'https://api.sudo.africa', fetchImpl = fetch }) {
+export function createRelay({ token, quidaxKey, safehavenBase = 'https://api.safehavenmfb.com', quidaxBase = 'https://www.quidax.com/api/v1', sudoBase = 'https://api.sudo.africa', mapleradBase = 'https://api.maplerad.com/v1', fetchImpl = fetch }) {
   if (typeof token !== 'string' || token.length < 32 || !quidaxKey) throw new Error('Set RAILS_RELAY_TOKEN (32+ characters) and QUIDAX_SECRET_KEY');
-  for (const [base, hosts] of [[safehavenBase, ['api.safehavenmfb.com', 'api.sandbox.safehavenmfb.com']], [quidaxBase, ['www.quidax.com', 'openapi.quidax.io']], [sudoBase, ['api.sudo.africa', 'api.sandbox.sudo.cards']]]) {
+  for (const [base, hosts] of [[safehavenBase, ['api.safehavenmfb.com', 'api.sandbox.safehavenmfb.com']], [quidaxBase, ['www.quidax.com', 'openapi.quidax.io']], [sudoBase, ['api.sudo.africa', 'api.sandbox.sudo.cards']], [mapleradBase, ['api.maplerad.com']]]) {
     const url = new URL(base);
     if (url.protocol !== 'https:' || !hosts.includes(url.hostname) || url.username || url.password || url.port || url.search || url.hash) throw new Error('Unsupported upstream URL');
   }
@@ -20,13 +24,13 @@ export function createRelay({ token, quidaxKey, safehavenBase = 'https://api.saf
       return;
     }
     if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return reply(res, 405, 'method_not_allowed');
-    const match = /^\/(safehaven|quidax|sudo)(\/[^#]*)$/.exec(req.url || '');
+    const match = /^\/(safehaven|quidax|sudo|maplerad)(\/[^#]*)$/.exec(req.url || '');
     if (!match) return reply(res, 404, 'unknown_provider');
     const [, provider, suffix] = match;
     let decoded;
     try { decoded = decodeURIComponent(suffix.split('?')[0]); } catch { return reply(res, 400, 'invalid_path'); }
     if (decoded.includes('\\') || decoded.includes('//') || /[\x00-\x1f]/.test(decoded) || decoded.split('/').some(part => part === '.' || part === '..')) return reply(res, 400, 'invalid_path');
-    const base = (provider === 'safehaven' ? safehavenBase : provider === 'sudo' ? sudoBase : quidaxBase).replace(/\/$/, '');
+    const base = (provider === 'safehaven' ? safehavenBase : provider === 'sudo' ? sudoBase : provider === 'maplerad' ? mapleradBase : quidaxBase).replace(/\/$/, '');
     const url = new URL(base + suffix);
     if (url.origin !== new URL(base).origin) return reply(res, 400, 'invalid_path');
     const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
@@ -69,6 +73,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     safehavenBase: process.env.SAFEHAVEN_BASE_URL || 'https://api.safehavenmfb.com',
     quidaxBase: process.env.QUIDAX_BASE_URL || 'https://www.quidax.com/api/v1',
     sudoBase: process.env.SUDO_BASE_URL || 'https://api.sudo.africa',
+    mapleradBase: process.env.MAPLERAD_BASE_URL || 'https://api.maplerad.com/v1',
   });
   server.requestTimeout = 30_000; server.headersTimeout = 10_000;
   server.listen(Number(process.env.PORT || 8787), '127.0.0.1', () => console.log('Rails relay listening on loopback'));

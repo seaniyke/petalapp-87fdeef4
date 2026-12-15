@@ -120,6 +120,20 @@
       "when": 1797190388167,
       "tag": "0016_rails_business_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797336071244,
+      "tag": "0017_rails_usd_cards",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797336412582,
+      "tag": "0018_rails_usd_cards_unused_notes",
+      "breakpoints": true
     }
   ]
 }

@@ -56,3 +56,11 @@ test('unsupported upstream origins refused at startup', () => {
   assert.throws(() => createRelay({ token, quidaxKey: 'test', safehavenBase: 'https://evil.test' }));
   assert.throws(() => createRelay({ token: 'short', quidaxKey: 'test' }));
 });
+test('Maplerad keeps the caller authorization and its /v1 base path', async () => {
+  await run(async base => assert.equal((await fetch(base + '/maplerad/issuing/card-1/fund', { method: 'POST', headers: { 'X-Relay-Token': token, Authorization: 'Bearer test-maplerad-key' }, body: '{"amount":500}' })).status, 200), async (url, init) => {
+    assert.equal(url, 'https://api.maplerad.com/v1/issuing/card-1/fund');
+    assert.equal(init.headers.Authorization, 'Bearer test-maplerad-key');
+    assert.equal(init.headers['X-Relay-Token'], undefined);
+    return new Response('{}');
+  });
+});

@@ -31,7 +31,8 @@ export const safeHavenBaseUrl = () => (process.env["SAFEHAVEN_BASE_URL"] || "htt
 
 // Provider-specific settings override the unified relay; a configured relay
 // never falls back to a direct call (including when its token is missing).
-function relaySettings(provider: "SAFEHAVEN" | "QUIDAX" | "SUDO"): { url: string; token: string } | null {
+type RelayProvider = "SAFEHAVEN" | "QUIDAX" | "SUDO" | "MAPLERAD";
+function relaySettings(provider: RelayProvider): { url: string; token: string } | null {
   const specific = process.env[`${provider}_RELAY_URL`];
   const unified = process.env["RAILS_RELAY_URL"];
   if (!specific && !unified) return null;
@@ -41,7 +42,7 @@ function relaySettings(provider: "SAFEHAVEN" | "QUIDAX" | "SUDO"): { url: string
   };
 }
 
-async function providerCall(provider: "SAFEHAVEN" | "QUIDAX" | "SUDO", base: string, path: string, init: RequestInit): Promise<ProviderResult> {
+async function providerCall(provider: RelayProvider, base: string, path: string, init: RequestInit): Promise<ProviderResult> {
   const relay = relaySettings(provider);
   if (!relay) return call(`${base}${path}`, init);
   if (!relay.token || !relay.url.startsWith("https://")) return { ok: false, status: 503, data: { message: "relay_not_configured" } };
@@ -130,6 +131,21 @@ export async function sudo(method: string, path: string, body?: unknown): Promis
   return providerCall("SUDO", sudoBase(), path, {
     method,
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env["SUDO_API_KEY"]}` },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+}
+
+// ───────────────────────────── Maplerad (USD cards) ─────────────────────────────
+
+export function mapleradConfigured(): boolean { return Boolean(process.env["MAPLERAD_SECRET_KEY"]); }
+const mapleradBase = () => (process.env["MAPLERAD_BASE_URL"] || "https://api.maplerad.com/v1").replace(/\/$/, "");
+
+/** Maplerad allow-lists server addresses in production, so live calls go through the fixed-IP relay (Worker holds the key). */
+export async function maplerad(method: string, path: string, body?: unknown): Promise<ProviderResult> {
+  if (!mapleradConfigured()) return { ok: false, status: 503, data: { message: "maplerad_not_configured" } };
+  return providerCall("MAPLERAD", mapleradBase(), path, {
+    method,
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env["MAPLERAD_SECRET_KEY"]}` },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
 }

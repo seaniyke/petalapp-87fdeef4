@@ -1,0 +1,311 @@
+/**
+ * USD cards (Maplerad company cards). Every load is paid in naira from the
+ * customer's bank account at the owner-set rate: Rails debits the naira first,
+ * then asks Maplerad, and gives the naira back only when Maplerad certainly
+ * refused. An uncertain answer leaves the movement pending for reconciliation.
+ */
+import type { z } from "zod";
+import { publicCard } from "./cards";
+import { computeFee, fromUnits, ruleFor, toUnits, usdToNgn, type FeeSchedule, type Operation } from "./economics";
+import { maplerad, mapleradConfigured } from "./providers.server";
+import {
+  UsdCardInput, UsdCardStatusInput, UsdTopupInput, UsdWithdrawInput, cardStatus, creationReference, definiteRefusal, fromCents,
+  mapleradCardPayload, mapleradEvent, secureCard, toCents, usdCardTransaction, verifySvix,
+} from "./usd-cards";
+
+type Partner = { id: string; fee_schedule: FeeSchedule };
+type LedgerRow = { kind: Operation; provider: string; customer_id: string | null; currency: string; amount: string; fee: bigint; idempotency_key?: string | undefined; provider_ref?: string | null; status: string; details: unknown };
+
+/** Router helpers, passed in so this module never imports the router. */
+export type UsdCardDeps = {
+  json: (data: unknown, status?: number) => Response;
+  err: (status: number, code: string, message?: string) => Response;
+  body: <T>(req: Request, schema: z.ZodType<T>) => Promise<T | Response>;
+  db: () => Promise<any>;
+  record: (p: any, row: LedgerRow) => Promise<any>;
+  replay: (p: any, key: string | undefined) => Promise<any>;
+  hasFunds: (c: { safehaven_account_id: string | null }, need: bigint) => Promise<boolean>;
+  transfer: (from: string, to: string, amount: bigint, ref: string, narration: string) => Promise<boolean>;
+  forward: (partnerId: string, event: unknown) => Promise<boolean>;
+  claimEvent: (provider: string, eventId: string, eventType: string, payload: unknown) => Promise<Response | null>;
+};
+
+export const USD_RATE_KEY = "rails_usd_ngn_rate";
+
+/** Naira per dollar, set by the owner; null until it is set. */
+export async function usdRate(sb: any): Promise<string | null> {
+  const { data } = await sb.from("system_settings").select("value").eq("key", USD_RATE_KEY).maybeSingle();
+  const rate = data?.value?.rate;
+  return typeof rate === "string" && /^\d+(\.\d+)?$/.test(rate) && toUnits(rate) > 0n ? rate : null;
+}
+
+/** The platform's own naira account that receives USD card payments. */
+const settlementAccount = () => process.env["USD_CARD_SETTLEMENT_ACCOUNT"] || process.env["SAFEHAVEN_REVENUE_ACCOUNT"] || null;
+
+function price(amountUsd: string, schedule: FeeSchedule, rate: string, newCard: boolean) {
+  const usd = toUnits(amountUsd);
+  const usdFee = (newCard ? computeFee("0", ruleFor("usd_card_issuance", schedule)) : 0n) + computeFee(amountUsd, ruleFor("usd_card_topup", schedule));
+  const ngn = usdToNgn(usd, rate), ngnFee = usdToNgn(usdFee, rate);
+  return { usd, usdFee, ngn, ngnFee, total: ngn + ngnFee };
+}
+
+const quoteBody = (q: ReturnType<typeof price>, rate: string) => ({
+  rate, usd: { amount: fromUnits(q.usd, 2), fee: fromUnits(q.usdFee, 2) },
+  ngn: { amount: fromUnits(q.ngn, 2), fee: fromUnits(q.ngnFee, 2), total: fromUnits(q.total, 2) },
+});
+
+/** GET /cards/usd/quote?amount=25.00&new_card=true — what a load costs the customer in naira right now. */
+export async function usdQuote(req: Request, p: Partner, d: UsdCardDeps): Promise<Response> {
+  const u = new URL(req.url);
+  const amount = u.searchParams.get("amount") ?? "";
+  if (!/^\d+(\.\d{1,2})?$/.test(amount) || toUnits(amount) <= 0n) return d.err(422, "invalid_amount", "amount in dollars, e.g. 25.00");
+  const rate = await usdRate(await d.db());
+  if (!rate) return d.err(503, "usd_rate_not_set");
+  return d.json(quoteBody(price(amount, p.fee_schedule, rate, u.searchParams.get("new_card") === "true"), rate));
+}
+
+async function closeTx(sb: any, tx: any, status: string, extra: Record<string, unknown>, providerRef?: string | null) {
+  const patch: Record<string, unknown> = { status, details: { ...(tx.details ?? {}), ...extra }, updated_at: new Date().toISOString() };
+  if (providerRef) patch["provider_ref"] = providerRef;
+  if (status === "failed") { patch["fee"] = 0; patch["partner_share"] = 0; patch["platform_share"] = 0; }
+  const { data } = await sb.from("rails_transactions").update(patch).eq("id", tx.id).select("*").maybeSingle();
+  return data ?? { ...tx, ...patch };
+}
+
+/** Gives naira back to the customer after a certain refusal; "owed" when the bank did not confirm it. */
+async function refundNgn(d: UsdCardDeps, account: string, amount: bigint, ref: string): Promise<"refunded" | "owed"> {
+  const from = settlementAccount();
+  return from && (await d.transfer(from, account, amount, ref, "USD card refund")) ? "refunded" : "owed";
+}
+
+/** Reserves the idempotency key as a pending ledger row; a second request with the same key gets the first one back. */
+async function openTx(d: UsdCardDeps, p: Partner, row: LedgerRow): Promise<{ tx: any } | { replayed: any }> {
+  try { return { tx: await d.record(p, row) }; } catch (e) {
+    const prev = await d.replay(p, row.idempotency_key);
+    if (prev) return { replayed: prev };
+    throw e;
+  }
+}
+
+/** POST /customers/:id/cards with currency "USD". The card is confirmed by Maplerad's alert moments later. */
+export async function issueUsdCard(req: Request, p: Partner, c: any, d: UsdCardDeps): Promise<Response> {
+  const b = await d.body(req, UsdCardInput);
+  if (b instanceof Response) return b;
+  const sb = await d.db();
+  const { data: prev } = await sb.from("rails_cards").select("*").eq("partner_id", p.id).eq("idempotency_key", b.idempotency_key).maybeSingle();
+  if (prev) return d.json({ card: publicCard(prev), replayed: true });
+  if (!mapleradConfigured()) return d.err(503, "usd_cards_not_configured");
+  const settlement = settlementAccount();
+  if (!settlement) return d.err(503, "usd_cards_not_configured", "The account that receives USD card payments is not set.");
+  if (!c.safehaven_account_number) return d.err(409, "customer_has_no_bank_account");
+  if (toUnits(b.amount) <= 0n) return d.err(400, "invalid_amount");
+  const rate = await usdRate(sb);
+  if (!rate) return d.err(503, "usd_rate_not_set");
+  const q = price(b.amount, p.fee_schedule, rate, true);
+  if (!(await d.hasFunds(c, q.total))) return d.err(402, "insufficient_funds", `Needs ₦${fromUnits(q.total, 2)} including the ₦${fromUnits(q.ngnFee, 2)} fee.`);
+
+  const { data: card, error } = await sb.from("rails_cards").insert({
+    partner_id: p.id, customer_id: c.id, idempotency_key: b.idempotency_key, provider: "maplerad",
+    sudo_card_id: `maplerad:${crypto.randomUUID()}`, currency: "USD", type: "virtual", brand: b.brand ?? "VISA", card_name: b.name.toUpperCase(), status: "pending",
+  }).select("*").single();
+  if (error?.code === "23505") {
+    const { data: again } = await sb.from("rails_cards").select("*").eq("partner_id", p.id).eq("idempotency_key", b.idempotency_key).maybeSingle();
+    return again ? d.json({ card: publicCard(again), replayed: true }) : d.err(409, "duplicate_request");
+  }
+  if (error || !card) return d.err(500, "card_store_failed");
+  const setCard = async (patch: Record<string, unknown>) => (await sb.from("rails_cards").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", card.id).select("*").maybeSingle()).data ?? { ...card, ...patch };
+
+  const tx = await d.record(p, {
+    kind: "usd_card_issuance", provider: "maplerad", customer_id: c.id, currency: "ngn", amount: fromUnits(q.ngn, 2), fee: q.ngnFee,
+    idempotency_key: `card-${b.idempotency_key}`, status: "pending", details: { card_id: card.id, ...quoteBody(q, rate) },
+  });
+  if (!(await d.transfer(c.safehaven_account_number, settlement, q.total, `${b.idempotency_key}-load`, "USD card"))) {
+    await closeTx(sb, tx, "failed", { debit: "unconfirmed" });
+    await setCard({ status: "failed" });
+    return d.err(502, "card_debit_failed", "The customer's account could not be debited, so no card was requested. Use a new idempotency_key to try again.");
+  }
+  const r = await maplerad("POST", "/issuing/business", mapleradCardPayload(b));
+  const reference = creationReference(r.data);
+  if (r.ok && r.data?.status !== false && reference) {
+    const row = await setCard({ provider_reference: reference });
+    await closeTx(sb, tx, "pending", { debit: "collected" }, reference);
+    return d.json({ card: publicCard(row), ...quoteBody(q, rate), note: "The card is being created; a card.created or card.failed alert follows." }, 202);
+  }
+  if (definiteRefusal(r)) {
+    const refund = await refundNgn(d, c.safehaven_account_number, q.total, `${b.idempotency_key}-refund`);
+    await closeTx(sb, tx, "failed", { debit: "collected", refund });
+    await setCard({ status: "failed" });
+    return d.json({ error: "card_failed", message: "The card provider refused the card.", refund }, r.status === 503 ? 503 : 422);
+  }
+  // No clear answer: the card may exist. Nothing is refunded or re-sent automatically.
+  await closeTx(sb, tx, "pending", { debit: "collected", reconcile: true });
+  return d.json({ card: publicCard(card), ...quoteBody(q, rate), note: "The card provider did not confirm yet; the request is being reconciled." }, 202);
+}
+
+/** /cards/:id… for a Maplerad card. */
+export async function usdCardRoute(req: Request, m: string, seg: string[], p: Partner, card: any, d: UsdCardDeps): Promise<Response> {
+  const sb = await d.db();
+  const at = (...parts: string[]) => seg.length === parts.length && parts.every((x, i) => x === "*" || x === seg[i]);
+  const liveId = typeof card.provider_card_id === "string" && card.provider_card_id ? encodeURIComponent(card.provider_card_id) : null;
+  const setStatus = async (status: string) => (await sb.from("rails_cards").update({ status, updated_at: new Date().toISOString() }).eq("id", card.id).select("*").maybeSingle()).data ?? { ...card, status };
+
+  if (m === "GET" && at("cards", "*")) {
+    if (!liveId) return d.json({ card: publicCard(card), live: false });
+    const r = await maplerad("GET", `/issuing/${liveId}`);
+    if (!r.ok || !r.data?.data) return d.json({ card: publicCard(card), live: false });
+    const status = card.status === "terminated" ? "terminated" : cardStatus(r.data.data.status) ?? card.status;
+    const row = status !== card.status ? await setStatus(status) : card;
+    return d.json({ card: publicCard(row), balance: fromCents(r.data.data.balance) });
+  }
+
+  // Full number, expiry and security code, for the card's own partner. Each read is logged; the details are never stored.
+  if (m === "GET" && at("cards", "*", "secure")) {
+    if (!liveId || card.status !== "active") return d.err(409, "card_not_active");
+    const { error } = await sb.from("rails_card_access_log").insert({ card_id: card.id, partner_id: p.id });
+    if (error) return d.err(503, "access_log_unavailable");
+    const r = await maplerad("GET", `/issuing/${liveId}`);
+    const details = r.ok ? secureCard(r.data?.data, card.id) : null;
+    if (!details?.number || !details.cvv) return d.err(502, "card_details_unavailable");
+    return d.json(details);
+  }
+
+  if (m === "GET" && at("cards", "*", "transactions")) {
+    if (!liveId) return d.json({ data: [], pagination: { page: 0, limit: 25, total: 0, pages: 0 } });
+    const u = new URL(req.url);
+    const page = Math.max(0, Number(u.searchParams.get("page") ?? 0) || 0);
+    const limit = Math.min(100, Math.max(1, Number(u.searchParams.get("limit") ?? 25) || 25));
+    const qs = new URLSearchParams({ page: String(page + 1), page_size: String(limit) });
+    for (const k of ["from", "to"]) { const v = u.searchParams.get(k); if (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) qs.set(k === "from" ? "start_date" : "end_date", v); }
+    const r = await maplerad("GET", `/issuing/${liveId}/transactions?${qs}`);
+    if (!r.ok || !Array.isArray(r.data?.data)) return d.err(502, "card_transactions_unavailable");
+    const total = Number(r.data?.meta?.total ?? r.data.data.length) || 0;
+    return d.json({ data: r.data.data.map((o: unknown) => usdCardTransaction(o, card)), pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
+  }
+
+  if (m === "PATCH" && at("cards", "*")) {
+    const b = await d.body(req, UsdCardStatusInput);
+    if (b instanceof Response) return b;
+    if (!liveId || card.status === "terminated" || card.status === "failed") return d.err(409, "card_not_active");
+    if (b.status === "terminated") {
+      // Closing is final, so the card must be emptied first (POST /cards/:id/withdraw).
+      const live = await maplerad("GET", `/issuing/${liveId}`);
+      if (!live.ok || !live.data?.data) return d.err(502, "card_unavailable");
+      if (Number(live.data.data.balance ?? 0) > 0) return d.err(409, "card_has_balance", "Withdraw the remaining balance before closing the card.");
+    }
+    const r = b.status === "terminated" ? await maplerad("PUT", `/issuing/${liveId}/terminate`) : await maplerad("PATCH", `/issuing/${liveId}/${b.status === "active" ? "unfreeze" : "freeze"}`);
+    if (!r.ok || r.data?.status === false) return d.err(422, "card_update_failed");
+    return d.json({ card: publicCard(await setStatus(b.status)) });
+  }
+
+  const customer = async () => (await sb.from("rails_customers").select("*").eq("id", card.customer_id).maybeSingle()).data as any | null;
+
+  if (m === "POST" && at("cards", "*", "topup")) {
+    const b = await d.body(req, UsdTopupInput);
+    if (b instanceof Response) return b;
+    const prev = await d.replay(p, b.idempotency_key); if (prev) return d.json({ transaction: prev, replayed: true });
+    if (!liveId || card.status !== "active") return d.err(409, "card_not_active");
+    const c = await customer();
+    if (!c?.safehaven_account_number) return d.err(409, "customer_has_no_bank_account");
+    const settlement = settlementAccount();
+    if (!settlement) return d.err(503, "usd_cards_not_configured", "The account that receives USD card payments is not set.");
+    if (toUnits(b.amount) <= 0n) return d.err(400, "invalid_amount");
+    const rate = await usdRate(sb);
+    if (!rate) return d.err(503, "usd_rate_not_set");
+    const q = price(b.amount, p.fee_schedule, rate, false);
+    if (!(await d.hasFunds(c, q.total))) return d.err(402, "insufficient_funds", `Needs ₦${fromUnits(q.total, 2)} including the ₦${fromUnits(q.ngnFee, 2)} fee.`);
+    const opened = await openTx(d, p, { kind: "usd_card_topup", provider: "maplerad", customer_id: c.id, currency: "ngn", amount: fromUnits(q.ngn, 2), fee: q.ngnFee, idempotency_key: b.idempotency_key, status: "pending", details: { card_id: card.id, ...quoteBody(q, rate) } });
+    if ("replayed" in opened) return d.json({ transaction: opened.replayed, replayed: true });
+    if (!(await d.transfer(c.safehaven_account_number, settlement, q.total, `${b.idempotency_key}-load`, "USD card top-up"))) {
+      await closeTx(sb, opened.tx, "failed", { debit: "unconfirmed" });
+      return d.err(502, "card_topup_debit_failed", "The customer's account could not be debited, so the card was not loaded. Use a new idempotency_key to try again.");
+    }
+    const r = await maplerad("POST", `/issuing/${liveId}/fund`, { amount: toCents(b.amount) });
+    if (r.ok && r.data?.status !== false) return d.json({ transaction: await closeTx(sb, opened.tx, "successful", { debit: "collected", card_funding: "funded" }, r.data?.data?.id ?? null) }, 201);
+    if (definiteRefusal(r)) {
+      const refund = await refundNgn(d, c.safehaven_account_number, q.total, `${b.idempotency_key}-refund`);
+      return d.json({ error: "card_topup_failed", message: "The card provider refused the load.", refund, transaction: await closeTx(sb, opened.tx, "failed", { debit: "collected", refund }) }, r.status === 503 ? 503 : 422);
+    }
+    return d.json({ transaction: await closeTx(sb, opened.tx, "pending", { debit: "collected", card_funding: "unconfirmed", reconcile: true }) }, 202);
+  }
+
+  // Takes dollars off the card and pays the customer back in naira at the current rate. No fee.
+  if (m === "POST" && at("cards", "*", "withdraw")) {
+    const b = await d.body(req, UsdWithdrawInput);
+    if (b instanceof Response) return b;
+    const prev = await d.replay(p, b.idempotency_key); if (prev) return d.json({ transaction: prev, replayed: true });
+    if (!liveId || card.status === "terminated" || card.status === "failed") return d.err(409, "card_not_active");
+    const c = await customer();
+    if (!c?.safehaven_account_number) return d.err(409, "customer_has_no_bank_account");
+    const rate = await usdRate(sb);
+    if (!rate) return d.err(503, "usd_rate_not_set");
+    let cents = b.amount ? toCents(b.amount) : 0;
+    if (!b.amount) {
+      const live = await maplerad("GET", `/issuing/${liveId}`);
+      if (!live.ok || !live.data?.data) return d.err(502, "card_unavailable");
+      cents = Math.max(0, Math.floor(Number(live.data.data.balance ?? 0)) || 0);
+    }
+    if (cents <= 0) return d.err(409, "card_empty");
+    const usd = fromCents(cents);
+    const ngn = usdToNgn(toUnits(usd), rate, "down");
+    const opened = await openTx(d, p, { kind: "usd_card_withdrawal", provider: "maplerad", customer_id: c.id, currency: "ngn", amount: fromUnits(ngn, 2), fee: 0n, idempotency_key: b.idempotency_key, status: "pending", details: { card_id: card.id, rate, usd: { amount: usd } } });
+    if ("replayed" in opened) return d.json({ transaction: opened.replayed, replayed: true });
+    const r = await maplerad("POST", `/issuing/${liveId}/withdraw`, { amount: cents });
+    if (r.ok && r.data?.status !== false) {
+      const payout = await refundNgn(d, c.safehaven_account_number, ngn, `${b.idempotency_key}-payout`);
+      const paid = payout === "refunded";
+      return d.json({ transaction: await closeTx(sb, opened.tx, paid ? "successful" : "pending", { card_withdrawal: "done", payout: paid ? "paid" : "owed" }, r.data?.data?.id ?? null) }, paid ? 201 : 202);
+    }
+    if (definiteRefusal(r)) return d.json({ error: "card_withdrawal_failed", message: "The card provider refused the withdrawal.", transaction: await closeTx(sb, opened.tx, "failed", {}) }, r.status === 503 ? 503 : 422);
+    return d.json({ transaction: await closeTx(sb, opened.tx, "pending", { card_withdrawal: "unconfirmed", reconcile: true }) }, 202);
+  }
+
+  return d.err(404, "not_found");
+}
+
+/** Maplerad alerts: signed, only for cards Rails issued, each money effect applied once, re-sent until the partner accepts. */
+export async function handleMapleradWebhook(req: Request, raw: string, d: UsdCardDeps): Promise<Response> {
+  const secret = process.env["MAPLERAD_WEBHOOK_SECRET"] ?? "";
+  const eventId = req.headers.get("svix-id");
+  if (!(await verifySvix(secret, { id: eventId, timestamp: req.headers.get("svix-timestamp"), signature: req.headers.get("svix-signature") }, raw)) || !eventId) return d.err(401, "bad_signature");
+  let payload: any;
+  try { payload = JSON.parse(raw); } catch { return d.err(400, "invalid_json"); }
+  const ev = mapleradEvent(payload);
+  if (!ev) return d.json({ ok: true, ignored: true });
+  const sb = await d.db();
+  const lookup = sb.from("rails_cards").select("*").eq("provider", "maplerad");
+  const { data: card } = await (ev.kind === "activity" ? lookup.eq("provider_card_id", ev.cardId) : lookup.eq("provider_reference", ev.reference)).maybeSingle();
+  if (!card) return d.json({ ok: true, ignored: true });
+  const ref = { id: card.id as string, customer_id: card.customer_id as string };
+  const name = ev.kind === "created" ? "card.created" : ev.kind === "failed" ? "card.failed" : ev.build(ref).type;
+  const stored = ev.kind === "activity" ? ev.stored(ref) : { type: name, data: { card_id: ref.id, customer_id: ref.customer_id } };
+  const stop = await d.claimEvent("maplerad", eventId, name, stored);
+  if (stop) return stop;
+
+  let event: { type: string; data: Record<string, unknown> };
+  if (ev.kind === "activity") {
+    if (ev.status && ev.status !== card.status) await sb.from("rails_cards").update({ status: ev.status, updated_at: new Date().toISOString() }).eq("id", card.id);
+    event = ev.build(ref);
+  } else {
+    const txKey = `card-${card.idempotency_key}`;
+    const { data: tx } = await sb.from("rails_transactions").select("*").eq("partner_id", card.partner_id).eq("idempotency_key", txKey).maybeSingle();
+    if (ev.kind === "created") {
+      // Only the pending → active step has effects, so a repeated alert changes nothing.
+      const { data: moved } = await sb.from("rails_cards").update({ ...ev.card, updated_at: new Date().toISOString() }).eq("id", card.id).eq("status", "pending").select("*").maybeSingle();
+      if (moved && tx) await closeTx(sb, tx, "successful", { card_funding: "funded" }, ev.card.provider_card_id);
+      event = { type: "card.created", data: publicCard(moved ?? { ...card, ...ev.card }) };
+    } else {
+      const { data: moved } = await sb.from("rails_cards").update({ status: "failed", updated_at: new Date().toISOString() }).eq("id", card.id).eq("status", "pending").select("*").maybeSingle();
+      let refund: string = tx?.details?.refund ?? "owed";
+      if (moved && tx) {
+        const { data: c } = await sb.from("rails_customers").select("safehaven_account_number").eq("id", card.customer_id).maybeSingle();
+        const total = toUnits(String(tx.amount)) + toUnits(String(tx.fee));
+        refund = c?.safehaven_account_number ? await refundNgn(d, c.safehaven_account_number, total, `${card.idempotency_key}-refund`) : "owed";
+        await closeTx(sb, tx, "failed", { refund });
+      }
+      event = { type: "card.failed", data: { card_id: ref.id, customer_id: ref.customer_id, status: "failed", reason: "The card provider could not create the card.", refund } };
+    }
+  }
+  const delivered = await d.forward(card.partner_id, event);
+  if (delivered) await sb.from("rails_webhook_events").update({ processed_at: new Date().toISOString() }).eq("provider", "maplerad").eq("event_id", eventId);
+  return delivered ? d.json({ ok: true, delivered }) : d.err(502, "partner_delivery_failed");
+}

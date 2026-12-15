@@ -67,6 +67,7 @@ const s = (v: unknown) => (typeof v === "string" || typeof v === "number" ? Stri
 export function cardRecord(d: any) {
   return {
     sudo_card_id: s(d?._id) ?? "",
+    provider: "sudo", provider_card_id: s(d?._id),
     brand: s(d?.brand),
     masked_pan: s(d?.maskedPan),
     expiry_month: s(d?.expiryMonth),
@@ -79,7 +80,7 @@ export function cardRecord(d: any) {
 
 export function publicCard(row: any) {
   const { id, customer_id, brand, masked_pan, expiry_month, expiry_year, status, currency, type, created_at } = row;
-  return { id, customer_id, brand, masked_pan, expiry_month, expiry_year, status, currency, type, created_at };
+  return { id, customer_id, name: row.card_name ?? null, brand, masked_pan, expiry_month, expiry_year, status, currency, type, created_at };
 }
 
 /** First active NGN settlement account from GET /accounts (Sudo `data` array). */

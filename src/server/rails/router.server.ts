@@ -20,6 +20,8 @@ import { publicBalance, publicStatementEntry } from "./banking";
 import { transactionEvent } from "./transaction-event";
 import { cardTransaction, sudoCardEvent, sudoWebhookToken } from "./card-events";
 import { CardTopupInput, cardAccountId, CardholderInput, CardInput, CardStatusInput, cardRecord, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload } from "./cards";
+import { UsdRateInput } from "./usd-cards";
+import type { UsdCardDeps } from "./usd-cards.server";
 import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenConfigured, sha256Hex, sudo, sudoConfigured } from "./providers.server";
 
 type Partner = { id: string; name: string; status: string; revenue_share_pct: number; fee_schedule: FeeSchedule; webhook_url: string | null };
@@ -169,6 +171,18 @@ export async function handleRails(req: Request, path: string): Promise<Response>
       const { data } = await sb.from("rails_partners").select("id").eq("id", seg[2]).maybeSingle();
       if (!data) return err(404, "not_found");
       return json({ api_key: await issueKey(data.id, b.mode ?? "test") }, 201);
+    }
+    // Naira charged per dollar loaded onto a USD card. USD cards refuse to load until this is set.
+    if (at("admin", "rates", "usd") && (m === "GET" || m === "PUT")) {
+      const { USD_RATE_KEY, usdRate } = await import("./usd-cards.server");
+      if (m === "PUT") {
+        const b = await body(req, UsdRateInput);
+        if (b instanceof Response) return b;
+        if (toUnits(b.rate) <= 0n) return err(422, "invalid_rate");
+        const { error } = await sb.from("system_settings").upsert({ key: USD_RATE_KEY, value: { rate: b.rate }, description: "Rails: naira per US dollar for USD card loads", updated_at: new Date().toISOString() }, { onConflict: "key" });
+        if (error) return err(500, "db_error", error.message);
+      }
+      return json({ currency_pair: "USD/NGN", rate: await usdRate(sb) });
     }
     if (m === "GET" && at("admin", "statement")) {
       const u = new URL(req.url);
@@ -367,6 +381,10 @@ export async function handleRails(req: Request, path: string): Promise<Response>
   if (m === "POST" && at("customers", "*", "cards")) {
     const c = await customerOf(p, seg[1]!);
     if (!c) return err(404, "not_found");
+    // USD cards are company cards from Maplerad: no cardholder step, paid in naira at the set rate.
+    let peek: any = null;
+    try { peek = await req.clone().json(); } catch { /* reported by the schema below */ }
+    if (typeof peek?.currency === "string" && peek.currency.toUpperCase() === "USD") return (await import("./usd-cards.server")).issueUsdCard(req, p, c, usdDeps);
     if (!c.sudo_customer_id) return err(409, "cardholder_required", "Create the cardholder first: POST /customers/{id}/cardholder");
     const b = await body(req, CardInput);
     if (b instanceof Response) return b;
@@ -394,9 +412,12 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     return json({ data: (data ?? []).map(publicCard) });
   }
 
+  if (m === "GET" && at("cards", "usd", "quote")) return (await import("./usd-cards.server")).usdQuote(req, p, usdDeps);
+
   if (seg[0] === "cards" && seg[1]) {
     const { data: card } = await sb.from("rails_cards").select("*").eq("partner_id", p.id).eq("id", seg[1]).maybeSingle();
     if (!card) return err(404, "not_found");
+    if (card.provider === "maplerad") return (await import("./usd-cards.server")).usdCardRoute(req, m, seg, p, card, usdDeps);
     if (m === "GET" && at("cards", "*")) {
       const r = await sudo("GET", `/cards/${encodeURIComponent(card.sudo_card_id)}`);
       if (r.ok && r.data?.data) {
@@ -825,6 +846,7 @@ export async function handleRailsWebhook(req: Request, provider: string): Promis
   const raw = await req.text();
   const { hmacHex, safeEqual } = await import("./providers.server");
   if (provider === "sudo") return handleSudoCardWebhook(req, raw, safeEqual);
+  if (provider === "maplerad") return (await import("./usd-cards.server")).handleMapleradWebhook(req, raw, usdDeps);
   if (provider === "quidax") {
     const secret = process.env["QUIDAX_WEBHOOK_SECRET"];
     const sig = req.headers.get("quidax-signature") ?? "";
@@ -898,18 +920,29 @@ async function handleSudoCardWebhook(req: Request, raw: string, safeEqual: (a: s
   const ref = { id: card.id as string, customer_id: card.customer_id as string };
   const idPart = payload?._id ?? payload?.data?._id;
   const eventId = typeof idPart === "string" && idPart ? idPart : await sha256Hex(raw);
-  const { error: dup } = await sb.from("rails_webhook_events").insert({ provider: "sudo", event_id: eventId, event_type: String(payload.type), payload: ev.stored(ref) });
-  if (dup?.code === "23505") {
-    const { data: seen } = await sb.from("rails_webhook_events").select("processed_at, created_at").eq("provider", "sudo").eq("event_id", eventId).maybeSingle();
-    if (seen?.processed_at) return json({ ok: true, duplicate: true });
-    // A first delivery may still be in flight: only a later re-send (30s+) tries again.
-    if (seen?.created_at && Date.now() - Date.parse(seen.created_at) < 30_000) return json({ ok: true, duplicate: true, in_progress: true }, 202);
-  } else if (dup) return err(500, "webhook_store_failed");
+  const stop = await claimCardEvent("sudo", eventId, String(payload.type), ev.stored(ref));
+  if (stop) return stop;
   if (ev.status && ev.status !== card.status) await sb.from("rails_cards").update({ status: ev.status, updated_at: new Date().toISOString() }).eq("id", card.id);
   const delivered = await forwardToPartner(card.partner_id, ev.build(ref));
   if (delivered) await sb.from("rails_webhook_events").update({ processed_at: new Date().toISOString() }).eq("provider", "sudo").eq("event_id", eventId);
   // Not accepted by the partner: answer with an error so the issuer keeps the event for re-sending.
   return delivered ? json({ ok: true, delivered }) : err(502, "partner_delivery_failed");
+}
+
+/**
+ * Stores a card event once. Returns the answer to send when it must not be handled now
+ * (already delivered, or a first delivery still in flight); null means handle it.
+ */
+async function claimCardEvent(provider: string, eventId: string, eventType: string, payload: unknown): Promise<Response | null> {
+  const sb = await db();
+  const { error: dup } = await sb.from("rails_webhook_events").insert({ provider, event_id: eventId, event_type: eventType, payload });
+  if (dup?.code === "23505") {
+    const { data: seen } = await sb.from("rails_webhook_events").select("processed_at, created_at").eq("provider", provider).eq("event_id", eventId).maybeSingle();
+    if (seen?.processed_at) return json({ ok: true, duplicate: true });
+    // A first delivery may still be in flight: only a later re-send (30s+) tries again.
+    if (seen?.created_at && Date.now() - Date.parse(seen.created_at) < 30_000) return json({ ok: true, duplicate: true, in_progress: true }, 202);
+  } else if (dup) return err(500, "webhook_store_failed");
+  return null;
 }
 
 /** True when the partner accepted the event, or has no receiver to send it to. */
@@ -925,3 +958,5 @@ async function forwardToPartner(partnerId: string, event: unknown): Promise<bool
     return res.ok;
   } catch { return false; /* partner endpoint down; event stays stored */ }
 }
+
+const usdDeps: UsdCardDeps = { json, err, body, db, record, replay, hasFunds, transfer: transferWithinSafeHaven, forward: forwardToPartner, claimEvent: claimCardEvent };

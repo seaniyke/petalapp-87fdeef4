@@ -206,3 +206,11 @@
 - [x] Supply stack-neutral, Node, Python and Laravel forwarding guidance in `Hashit-SafeHaven-Rails-Forwarding.md`.
 - [ ] Deploy the forwarder on Hashit's server — blocked on server-side access/deployment; Safe Haven's destination must remain unchanged.
 - [ ] Add Monex push/email alerts separately — its current receiver verifies and records Rails events only; changes must be made in the Monex project.
+
+## Rails: USD agent cards via Maplerad (15 Dec)
+- [x] Company USD cards on the shared card routes (issue, load, withdraw, freeze, close, history, full details with access log)
+- [x] Loads charged in naira to the customer's bank account at the owner-set USD rate; $3 per card + 1.5% per load (min $0.50), all platform
+- [x] Signed Maplerad alerts (card ready/failed, purchases, declines, refunds, charges) forwarded to partners
+- [x] Relay support for Maplerad, tests (167 Rails tests), partner guide `Custard-AI-USD-Cards-Integration.md`
+- [ ] Owner: add Maplerad key + webhook secret, update the Contabo relay, approve its address at Maplerad, set the USD rate, publish
+- [ ] First live card — blocked on the owner steps above; closing a card (`/terminate`) and company-card alerts are unverified until then

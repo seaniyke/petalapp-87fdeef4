@@ -21,6 +21,9 @@ export const OPERATIONS = [
   "vas_utility",
   "card_issuance",
   "card_topup",
+  "usd_card_issuance",
+  "usd_card_topup",
+  "usd_card_withdrawal",
 ] as const;
 export type Operation = (typeof OPERATIONS)[number];
 
@@ -63,6 +66,10 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   // Cards (13 Dec 2026): pre-funded NGN cards. Fees go to the platform revenue account, split by revenue share.
   card_issuance: { flat: "1000" },
   card_topup: { percent: 1, min: "50", cap: "500" },
+  // USD cards (15 Dec 2026): rules are in dollars, charged in naira at the owner-set rate; 100% platform.
+  usd_card_issuance: { flat: "3", partner_pct: 0 },
+  usd_card_topup: { percent: 1.5, min: "0.50", partner_pct: 0 },
+  usd_card_withdrawal: { flat: "0" },
 };
 
 const SCALE = 8;
@@ -133,7 +140,7 @@ export function splitFee(fee: bigint, revenueSharePct: number, decimals = 2): Sp
 
 export function decimalsFor(currency: string): number {
   const c = currency.toLowerCase();
-  if (c === "ngn") return 2;
+  if (c === "ngn" || c === "usd") return 2;
   if (c === "btc") return 8;
   if (c === "usdt" || c === "usdc") return 6;
   return 8;
@@ -223,4 +230,11 @@ export function vasDiscount(amount: string, debited: unknown): bigint {
   if (debited == null || !/^\d+(\.\d+)?$/.test(String(debited))) return 0n;
   const diff = toUnits(amount) - toUnits(String(debited));
   return diff > 0n ? diff : 0n;
+}
+
+/** Dollars → naira at a naira-per-dollar rate, to the kobo: rounded up when collecting, down when paying back. */
+export function usdToNgn(usd: bigint, rate: string, round: "up" | "down" = "up"): bigint {
+  const raw = (usd * toUnits(rate)) / ONE;
+  const kobo = ONE / 100n;
+  return ((raw + (round === "up" ? kobo - 1n : 0n)) / kobo) * kobo;
 }
