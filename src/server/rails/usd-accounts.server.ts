@@ -112,7 +112,7 @@ async function read(c: any, d: UsdCardDeps): Promise<Response> {
 function payout(amount: string, fx: { base: string; rate: string; source: string }) {
   const usd = toUnits(amount), ngn = usdToNgn(usd, fx.rate, "down"), atBase = usdToNgn(usd, fx.base, "down");
   const shown = fromUnits(ngn, 2);
-  return { usd, ngn, body: { rate: fx.rate, usd: { amount: fromUnits(usd, 2) }, ngn: { amount: shown }, payout: { currency: "ngn", amount: shown, fee: "0.00" } }, fx: { source: fx.source, spread_bps: USD_FX_SPREAD_BPS, margin: fromUnits(atBase > ngn ? atBase - ngn : 0n, 2) } };
+  return { usd, ngn, body: { rate: fx.rate, usd: { amount: fromUnits(usd, 2) }, ngn: { amount: shown }, receives: { currency: "ngn", amount: shown, fee: "0.00" } }, fx: { source: fx.source, spread_bps: USD_FX_SPREAD_BPS, margin: fromUnits(atBase > ngn ? atBase - ngn : 0n, 2) } };
 }
 
 /** Payouts use only a live rate: a hand-set fallback could be stale, and a payout cannot be taken back. */
@@ -144,7 +144,7 @@ async function priceLocal(c: any, amount: string, type: PayoutType, d: UsdCardDe
   const q = localPayout(amount, live.base, USD_FX_SPREAD_BPS, corridor, type);
   if (!q.inRange) return d.err(422, "amount_out_of_range", q.limit ? `A payout must deliver between ${q.limit.min} and ${q.limit.max} ${corridor.currency}.` : "The amount is too small to pay out.");
   const currency = corridor.currency.toLowerCase();
-  return { corridor, q, base: live.base, body: { rate: q.rate, usd: { amount: fromUnits(q.usd, 2) }, payout: { currency, amount: fromUnits(q.receive, 2), fee: fromUnits(q.charge, 2) } } };
+  return { corridor, q, base: live.base, body: { rate: q.rate, usd: { amount: fromUnits(q.usd, 2) }, receives: { currency, amount: fromUnits(q.receive, 2), fee: fromUnits(q.charge, 2) } } };
 }
 
 /** GET …/usd-account/quote?amount=250.00[&type=mobile_money] */
@@ -296,7 +296,7 @@ async function convertLocal(sb: any, p: Partner, c: any, d: UsdCardDeps, amount:
 /** What a partner is told when a local payout settles. */
 const payoutEvent = (tx: any) => ({
   type: `usd_payout.${tx.status === "successful" ? "successful" : "failed"}`,
-  data: { id: tx.id, customer_id: tx.customer_id, status: tx.status, usd: tx.details?.usd ?? null, payout: tx.details?.payout ?? null, destination: tx.details?.destination ?? null },
+  data: { id: tx.id, customer_id: tx.customer_id, status: tx.status, usd: tx.details?.usd ?? null, receives: tx.details?.receives ?? null, destination: tx.details?.destination ?? null },
 });
 
 /** Signed Maplerad account alerts: only for accounts Rails opened, each effect applied once, re-sent until the partner accepts. */

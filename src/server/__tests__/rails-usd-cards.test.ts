@@ -169,6 +169,7 @@ const deps: UsdCardDeps = {
   replay: async (_p, key) => (state.tables["rails_transactions"] ?? []).find((r) => r["idempotency_key"] === key) ?? null,
   hasFunds: async () => true,
   transfer: async (from, to, amount, ref) => { if (state.transferResult !== "failed") state.transfers.push({ from, to, amount: fromUnits(amount, 2), ref }); return state.transferResult; },
+  resolveBank: async () => null, sendBank: async () => "failed", banks: async () => null,
   forward: async (_id, event) => { state.forwarded.push(event); return true; },
   claimEvent: async (provider, event_id, event_type, payload) => {
     const rows = (state.tables["rails_webhook_events"] ??= []);

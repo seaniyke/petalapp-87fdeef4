@@ -276,7 +276,7 @@ describe("converting dollars to naira", () => {
   beforeEach(() => { state.tables["rails_usd_accounts"] = [{ ...openAccount }]; state.tables["rails_transactions"] = [credit("1000.00", "10.00")]; });
 
   it("pays naira from the platform account at the live rate less 3%, once", async () => {
-    expect(await (await get(["quote"], "?amount=100.00")).json()).toEqual({ rate: "1552.0000", usd: { amount: "100.00" }, ngn: { amount: "155200.00" }, payout: { currency: "ngn", amount: "155200.00", fee: "0.00" } });
+    expect(await (await get(["quote"], "?amount=100.00")).json()).toEqual({ rate: "1552.0000", usd: { amount: "100.00" }, ngn: { amount: "155200.00" }, receives: { currency: "ngn", amount: "155200.00", fee: "0.00" } });
     const res = await convert("100.00", "convert-0001");
     expect(res.status).toBe(201);
     expect(state.transfers).toEqual([{ from: "0110000009", to: "5010000001", amount: "155200.00", ref: "convert-0001-payout" }]);
@@ -379,7 +379,7 @@ describe("a customer outside Nigeria", () => {
   });
 
   it("sees what will arrive and where it can be sent", async () => {
-    expect(await (await getAs(kenyan, ["quote"], "?amount=100.00")).json()).toEqual({ rate: "125.1300", usd: { amount: "100.00" }, payout: { currency: "kes", amount: "12148.54", fee: "364.46" } });
+    expect(await (await getAs(kenyan, ["quote"], "?amount=100.00")).json()).toEqual({ rate: "125.1300", usd: { amount: "100.00" }, receives: { currency: "kes", amount: "12148.54", fee: "364.46" } });
     expect(await (await getAs(kenyan, ["destinations"])).json()).toMatchObject({ country: "KE", currency: "kes", types: ["mobile_money", "bank"], type: "mobile_money", data: [{ code: "1271", name: "MPESA" }] });
     expect(sent("/institutions?country=KE&type=MOMO")).toHaveLength(1);
   });
@@ -390,13 +390,13 @@ describe("a customer outside Nigeria", () => {
     expect(sent("/fx")).toEqual([{ quote_reference: "q-9701" }]);
     expect(sent("/transfers")).toEqual([expect.objectContaining({ bank_code: "1271", account_number: "254712345678", amount: 1214854, currency: "KES", meta: { scheme: "MOBILEMONEY", counterparty: { name: "Wanjiru Kamau" } } })]);
     const tx = (await res.json()).transaction;
-    expect(tx).toMatchObject({ kind: "usd_conversion", provider: "maplerad", amount: "100.00", status: "pending", provider_ref: "ml-transfer", details: { payout: { currency: "kes", amount: "12148.54", fee: "364.46" }, destination: { type: "mobile_money", account: "********5678" }, exchanged_usd: "97.01" } });
+    expect(tx).toMatchObject({ kind: "usd_conversion", provider: "maplerad", amount: "100.00", status: "pending", provider_ref: "ml-transfer", details: { receives: { currency: "kes", amount: "12148.54", fee: "364.46" }, destination: { type: "mobile_money", account: "********5678" }, exchanged_usd: "97.01" } });
     expect(state.transfers).toHaveLength(0); // no naira and no Safe Haven account involved
     expect((await (await getAs(kenyan)).json()).usd_account.balance.available).toBe("890.00");
 
     await handleUsdAccountEvent({ kind: "payout", transferId: "ml-transfer", status: "successful" }, "msg_p1", deps);
     expect(state.tables["rails_transactions"]?.[1]).toMatchObject({ status: "successful", details: { payout: "paid" } });
-    expect(state.forwarded[0]).toMatchObject({ type: "usd_payout.successful", data: { customer_id: "cust-1", status: "successful", payout: { currency: "kes", amount: "12148.54" } } });
+    expect(state.forwarded[0]).toMatchObject({ type: "usd_payout.successful", data: { customer_id: "cust-1", status: "successful", receives: { currency: "kes", amount: "12148.54" } } });
     // A later "failed" for a payout already paid changes nothing.
     await handleUsdAccountEvent({ kind: "payout", transferId: "ml-transfer", status: "failed" }, "msg_p2", deps);
     expect(state.tables["rails_transactions"]?.[1]?.["status"]).toBe("successful");
