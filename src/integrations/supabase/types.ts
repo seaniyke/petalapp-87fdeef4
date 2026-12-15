@@ -5186,6 +5186,7 @@ export type Database = {
         Row: {
           account_type: string
           company_name: string | null
+          country: string
           created_at: string
           email: string
           external_ref: string
@@ -5207,6 +5208,7 @@ export type Database = {
         Insert: {
           account_type?: string
           company_name?: string | null
+          country?: string
           created_at?: string
           email: string
           external_ref: string
@@ -5227,6 +5229,7 @@ export type Database = {
         Update: {
           account_type?: string
           company_name?: string | null
+          country?: string
           created_at?: string
           email?: string
           external_ref?: string

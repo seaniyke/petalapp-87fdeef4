@@ -148,6 +148,13 @@
       "when": 1797346634656,
       "tag": "0020_rails_usd_accounts_and_card_freeze",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797352847669,
+      "tag": "0021_rails_customer_country",
+      "breakpoints": true
     }
   ]
 }

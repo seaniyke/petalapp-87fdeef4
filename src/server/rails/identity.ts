@@ -26,6 +26,8 @@ export const CustomerInput = z.object({
   bvn: Number11.optional(), nin: Number11.optional(),
   identity_type: z.enum(["BVN", "NIN"]).optional(), identity_number: Number11.optional(),
   identity_id: IdentityId.optional(), otp: Otp.optional(),
+  /** ISO-2 country the customer lives in. Bank and crypto accounts are opened in Nigeria only. */
+  country: z.string().regex(/^[A-Za-z]{2}$/, "two-letter country code, e.g. KE").transform((v) => v.toUpperCase()).default("NG"),
   enable_crypto: z.boolean().default(false),
   account_type: z.enum(["individual", "business"]).default("individual"),
   business: z.object({
@@ -34,6 +36,10 @@ export const CustomerInput = z.object({
   }).optional(),
 }).superRefine((b, ctx) => {
   const issue = (message: string) => ctx.addIssue({ code: "custom", path: ["identity_type"], message });
+  if (b.country !== "NG" && (b.account_type === "business" || b.enable_crypto || b.bvn || b.nin || b.identity_number || b.identity_id || b.otp)) {
+    ctx.addIssue({ code: "custom", path: ["country"], message: "Naira bank, business and crypto accounts are opened for customers in Nigeria only; send name, email, phone and country alone" });
+    return;
+  }
   if (b.account_type === "business") {
     if (!b.business) ctx.addIssue({ code: "custom", path: ["business"], message: "Business accounts need company_name and registration_number" });
     if (!b.identity_id) ctx.addIssue({ code: "custom", path: ["identity_id"], message: "Business accounts need a verified director identity_id" });

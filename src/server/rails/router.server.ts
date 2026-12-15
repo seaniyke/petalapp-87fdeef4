@@ -295,7 +295,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
       if (r.ok && !(r.data?.statusCode && r.data.statusCode >= 400)) sh = r.data?.data ?? r.data; else errors["safehaven"] = r.data?.message ?? r.status;
     } else errors["safehaven"] = "skipped: BVN or NIN, identity_id and otp are needed to open the bank account";
     const { data: c, error } = await sb.from("rails_customers").insert({
-      partner_id: p.id, external_ref: b.external_ref, first_name: b.first_name, last_name: b.last_name, email: b.email, phone: b.phone,
+      partner_id: p.id, external_ref: b.external_ref, first_name: b.first_name, last_name: b.last_name, email: b.email, phone: b.phone, country: b.country,
       quidax_user_id: qx?.ok ? (qx.data?.data?.id ?? null) : null,
       safehaven_account_id: sh?._id ?? sh?.id ?? null, safehaven_account_number: sh?.accountNumber ?? null,
       status: customerStatus(Boolean(sh), Boolean(b.enable_crypto), Boolean(qx?.ok)), provider_errors: errors,
@@ -766,7 +766,7 @@ function publicCustomer(c: any) {
   return {
     id: c.id, external_ref: c.external_ref, account_type: c.account_type ?? "individual", funding: isPooled(c) ? "pooled" : "account",
     business: c.account_type === "business" ? { company_name: c.company_name, registration_number: c.registration_number } : null,
-    first_name: c.first_name, last_name: c.last_name, email: c.email, phone: c.phone, status: c.status,
+    first_name: c.first_name, last_name: c.last_name, email: c.email, phone: c.phone, country: c.country ?? "NG", status: c.status,
     bank_account: c.safehaven_account_number ? { account_number: c.safehaven_account_number, bank: "Safe Haven MFB" } : null,
     crypto_account: Boolean(c.quidax_user_id), setup_issues: c.provider_errors ?? {}, created_at: c.created_at,
     banking: {
@@ -826,10 +826,24 @@ async function transferWithinSafeHaven(from: string, to: string, amount: bigint,
  */
 async function transferOutcome(from: string, to: string, amount: bigint, ref: string, narration: string): Promise<"confirmed" | "failed" | "uncertain"> {
   if (amount <= 0n) return "confirmed";
-  const enq = await safeHaven("POST", "/transfers/name-enquiry", { bankCode: "090286", accountNumber: to });
+  const found = await resolveBankAccount("090286", to);
+  if (!found) return "failed"; // nothing was sent
+  return sendBankOutcome(from, found.session, "090286", to, amount, ref, narration);
+}
+
+/** Looks up an account at any Nigerian bank: the holder's name and the reference a payment to it must carry. */
+async function resolveBankAccount(bankCode: string, account: string): Promise<{ name: string | null; session: string } | null> {
+  const enq = await safeHaven("POST", "/transfers/name-enquiry", { bankCode, accountNumber: account });
   const session = enq.data?.data?.sessionId;
-  if (!enq.ok || !session) return "failed"; // nothing was sent
-  const r = await safeHaven("POST", "/transfers", { nameEnquiryReference: session, debitAccountNumber: from, beneficiaryBankCode: "090286", beneficiaryAccountNumber: to, amount: Number(fromUnits(amount, 2)), saveBeneficiary: false, narration, paymentReference: ref });
+  if (!enq.ok || typeof session !== "string" || !session) return null;
+  const name = enq.data?.data?.accountName;
+  return { name: typeof name === "string" && name.trim() ? name.trim() : null, session };
+}
+
+/** One payment to a looked-up account, with the three-way answer described on `transferOutcome`. */
+async function sendBankOutcome(from: string, session: string, bankCode: string, to: string, amount: bigint, ref: string, narration: string): Promise<"confirmed" | "failed" | "uncertain"> {
+  if (amount <= 0n) return "confirmed";
+  const r = await safeHaven("POST", "/transfers", { nameEnquiryReference: session, debitAccountNumber: from, beneficiaryBankCode: bankCode, beneficiaryAccountNumber: to, amount: Number(fromUnits(amount, 2)), saveBeneficiary: false, narration, paymentReference: ref });
   const refused = (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) || (r.ok && Number(r.data?.statusCode) >= 400);
   if (refused) return "failed";
   if (!r.ok) return "uncertain";
@@ -837,6 +851,11 @@ async function transferOutcome(from: string, to: string, amount: bigint, ref: st
   const status = mapStatus(t.status);
   if (status === "failed") return "failed";
   return (status === "successful" || t.responseCode === "00") && t.isReversed !== true ? "confirmed" : "uncertain";
+}
+
+async function nigerianBanks(): Promise<{ code: string; name: string }[] | null> {
+  const r = await safeHaven("GET", "/transfers/banks");
+  return r.ok && Array.isArray(r.data?.data) ? r.data.data.map((x: any) => ({ code: String(x.bankCode), name: String(x.name) })) : null;
 }
 
 /** Moves an NGN fee from the customer's account into the platform revenue account, when one is set. */
@@ -1018,4 +1037,4 @@ async function forwardToPartner(partnerId: string, event: unknown): Promise<bool
   } catch { return false; /* partner endpoint down; event stays stored */ }
 }
 
-const usdDeps: UsdCardDeps = { json, err, body, db, record, replay, hasFunds, transfer: transferOutcome, forward: forwardToPartner, claimEvent: claimCardEvent };
+const usdDeps: UsdCardDeps = { json, err, body, db, record, replay, hasFunds, transfer: transferOutcome, resolveBank: resolveBankAccount, sendBank: sendBankOutcome, banks: nigerianBanks, forward: forwardToPartner, claimEvent: claimCardEvent };

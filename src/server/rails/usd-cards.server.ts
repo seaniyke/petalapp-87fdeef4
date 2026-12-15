@@ -29,6 +29,12 @@ export type UsdCardDeps = {
   replay: (p: any, key: string | undefined) => Promise<any>;
   hasFunds: (c: { safehaven_account_id: string | null }, need: bigint) => Promise<boolean>;
   transfer: (from: string, to: string, amount: bigint, ref: string, narration: string) => Promise<"confirmed" | "failed" | "uncertain">;
+  /** Looks up a Nigerian bank account: its holder's name and the reference a payment to it must carry. Null when it cannot be found. */
+  resolveBank: (bankCode: string, account: string) => Promise<{ name: string | null; session: string } | null>;
+  /** One payment from a platform account to a looked-up account at any Nigerian bank, with the same three-way answer as `transfer`. */
+  sendBank: (from: string, session: string, bankCode: string, account: string, amount: bigint, ref: string, narration: string) => Promise<"confirmed" | "failed" | "uncertain">;
+  /** Nigerian banks a payout can go to; null when the list cannot be read. */
+  banks: () => Promise<{ code: string; name: string }[] | null>;
   forward: (partnerId: string, event: unknown) => Promise<boolean>;
   claimEvent: (provider: string, eventId: string, eventType: string, payload: unknown) => Promise<Response | null>;
 };

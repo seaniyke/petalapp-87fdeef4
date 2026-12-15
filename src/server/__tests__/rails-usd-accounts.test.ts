@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { computeFee, fromUnits, ruleFor, toUnits } from "../rails/economics";
-import { UsdAccountInput, accountDetails, depositFee, enrollPayload, publicUsdAccount, splitNgPhone, usdAccountEvent, usdDeposit } from "../rails/usd-accounts";
+import { USD_ACCOUNT_COUNTRIES, UsdAccountInput, accountDetails, depositFee, enrollPayload, localPayout, publicUsdAccount, sameHolder, splitNgPhone, splitPhone, usdAccountEvent, usdDeposit } from "../rails/usd-accounts";
 
 const input = { date_of_birth: "1994-03-09", bvn: "22212345678", address: { street: "12 Admiralty Way", city: "Lekki", state: "Lagos", postal_code: "105102" }, redirect_url: "https://app.example/usd/done" };
 
@@ -28,6 +28,42 @@ describe("USD account rules", () => {
     expect(UsdAccountInput.safeParse({ ...input, redirect_url: "http://app.example" }).success).toBe(false);
     expect(UsdAccountInput.safeParse({ ...input, bvn: "123" }).success).toBe(false);
   });
+  it("takes a customer outside Nigeria with their own country's ID number and phone, and no BVN", () => {
+    const b = UsdAccountInput.parse({ ...input, bvn: undefined, identification_number: "A1234567" });
+    const wanjiru = { first_name: "Wanjiru", last_name: "Kamau", email: "w@example.com", phone: "+254712345678", country: "KE" };
+    expect(enrollPayload(wanjiru, b)).toMatchObject({ country: "KE", identification_number: "A1234567", phone: { phone_country_code: "+254", phone_number: "712345678" }, address: { country: "KE" } });
+    // A BVN is not an ID outside Nigeria, and a Nigerian still needs one.
+    expect(enrollPayload(wanjiru, UsdAccountInput.parse(input))).toBeNull();
+    expect(enrollPayload({ ...wanjiru, country: "NG", phone: "08031234567" }, b)).toBeNull();
+    // The phone must belong to the customer's country.
+    expect(splitPhone("+233241234567", "KE")).toBeNull();
+    expect(splitPhone("0712345678", "KE")?.phone_number).toBe("712345678");
+    expect(splitPhone("+14155552671", "US")).toBeNull();
+  });
+  it("opens accounts only where the money can be taken out", () => {
+    expect(Object.keys(USD_ACCOUNT_COUNTRIES).sort()).toEqual(["BJ", "CI", "CM", "GH", "KE", "NG"]);
+  });
+  it("prices a payout outside Nigeria at the live rate less 3%, with the provider's 3% charge taken from what arrives", () => {
+    const ke = USD_ACCOUNT_COUNTRIES["KE"]!;
+    // $100 at 129 shillings: the customer's rate is 125.13, so 12,513.00 shillings; 12,148.54 arrives and 364.46 is the charge.
+    const q = localPayout("100.00", "129.000000", 300, ke, "mobile_money");
+    expect([q.rate, fromUnits(q.receive, 2), fromUnits(q.charge, 2), fromUnits(q.need, 2), q.inRange]).toEqual(["125.1300", "12148.54", "364.46", "12513.00", true]);
+    // The charge is never under 100 shillings.
+    const small = localPayout("10.00", "129.000000", 300, ke, "mobile_money");
+    expect([fromUnits(small.receive, 2), fromUnits(small.charge, 2)]).toEqual(["1151.30", "100.00"]);
+    // Mobile money in Kenya carries at most 250,000 shillings; a bank payout carries more.
+    expect(localPayout("2500.00", "129.000000", 300, ke, "mobile_money").inRange).toBe(false);
+    expect(localPayout("2500.00", "129.000000", 300, ke, "bank").inRange).toBe(true);
+    expect(localPayout("0.50", "129.000000", 300, ke, "mobile_money").inRange).toBe(false);
+  });
+  it("pays out only to an account in the customer's own name", () => {
+    const ada = { first_name: "Ada", last_name: "Obi" };
+    expect(sameHolder(ada, "OBI ADA CHIOMA")).toBe(true);
+    expect(sameHolder(ada, "Obi, Ada")).toBe(true);
+    expect(sameHolder(ada, "ADA NWOSU")).toBe(false);
+    expect(sameHolder(ada, "EMEKA OBI")).toBe(false);
+    expect(sameHolder(ada, null)).toBe(false);
+  });
   it("shows receiving details and never provider references", () => {
     const row = { id: "ua-1", customer_id: "cust-1", status: "active", provider_customer_id: "ml-cust", provider_reference: "ml-ref", provider_account_id: "ml-acct", kyc_link: "https://kyc.example/x", decline_reasons: [] };
     const shown = publicUsdAccount(row);
@@ -43,6 +79,8 @@ describe("USD account rules", () => {
     expect(usdAccountEvent({ event: "account.creation.change_request", id: "", reference: "ml-ref", decline_reason: ["Receipts are not acceptable"] })).toMatchObject({ status: "action_required" });
     expect(usdAccountEvent({ event: "account.status", id: "ml-acct", status: "FROZEN" })).toEqual({ kind: "status", accountId: "ml-acct", status: "frozen" });
     expect(usdAccountEvent({ event: "collection.successful", id: "ml-tx" })).toEqual({ kind: "deposit", transactionId: "ml-tx" });
+    expect(usdAccountEvent({ event: "transfer.successful", id: "ml-transfer", status: "SUCCESS" })).toEqual({ kind: "payout", transferId: "ml-transfer", status: "successful" });
+    expect(usdAccountEvent({ event: "transfer.failed", id: "ml-transfer" })).toEqual({ kind: "payout", transferId: "ml-transfer", status: "failed" });
     expect(usdAccountEvent({ event: "issuing.transaction", card_id: "c" })).toBeNull();
   });
   it("counts only a successful dollar credit as a payment received", () => {
@@ -56,7 +94,7 @@ describe("USD account rules", () => {
 });
 
 // ───── flows ─────
-const state = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, any>[]>, maplerad: vi.fn(), transfers: [] as { from: string; to: string; amount: string; ref: string }[], transferResult: "confirmed" as "confirmed" | "failed" | "uncertain", forwarded: [] as any[], forwardOk: true }));
+const state = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, any>[]>, maplerad: vi.fn(), transfers: [] as { from: string; to: string; amount: string; ref: string; bank?: string }[], bankName: "OBI ADA CHIOMA" as string | null, transferResult: "confirmed" as "confirmed" | "failed" | "uncertain", forwarded: [] as any[], forwardOk: true }));
 vi.mock("../rails/providers.server", () => ({ maplerad: (...a: unknown[]) => state.maplerad(...a), mapleradConfigured: () => true }));
 
 function fakeDb() {
@@ -109,6 +147,9 @@ const deps: UsdCardDeps = {
   replay: async (_p, key) => (state.tables["rails_transactions"] ?? []).find((r) => r["idempotency_key"] === key) ?? null,
   hasFunds: async () => true,
   transfer: async (from, to, amount, ref) => { if (state.transferResult !== "failed") state.transfers.push({ from, to, amount: fromUnits(amount, 2), ref }); return state.transferResult; },
+  resolveBank: async (_bank, account) => (state.bankName === null ? null : { name: state.bankName, session: `sess-${account}` }),
+  sendBank: async (from, _session, bank, to, amount, ref) => { if (state.transferResult !== "failed") state.transfers.push({ from, to, amount: fromUnits(amount, 2), ref, bank }); return state.transferResult; },
+  banks: async () => [{ code: "000013", name: "GTBank" }],
   forward: async (_id, event) => { if (state.forwardOk) state.forwarded.push(event); return state.forwardOk; },
   claimEvent: async (provider, event_id, event_type, payload) => {
     const rows = (state.tables["rails_webhook_events"] ??= []);
@@ -120,6 +161,8 @@ const deps: UsdCardDeps = {
 const ok = (data: unknown = {}) => ({ ok: true, status: 200, data: { status: true, data } });
 const post = (path: string[], body: unknown) => usdAccountRoute(new Request("https://api.example/x", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), "POST", ["customers", "cust-1", "usd-account", ...path], partner, customer, deps);
 const get = (path: string[] = [], qs = "") => usdAccountRoute(new Request(`https://api.example/x${qs}`), "GET", ["customers", "cust-1", "usd-account", ...path], partner, customer, deps);
+const postAs = (c: Record<string, unknown>, path: string[], body: unknown) => usdAccountRoute(new Request("https://api.example/x", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), "POST", ["customers", "cust-1", "usd-account", ...path], partner, c, deps);
+const getAs = (c: Record<string, unknown>, path: string[] = [], qs = "") => usdAccountRoute(new Request(`https://api.example/x${qs}`), "GET", ["customers", "cust-1", "usd-account", ...path], partner, c, deps);
 const calls = () => state.maplerad.mock.calls.map((c) => `${c[0]} ${c[1]}`);
 const openAccount = { id: "ua-1", partner_id: "p1", customer_id: "cust-1", provider: "maplerad", provider_customer_id: "ml-cust", provider_reference: "ml-ref", provider_account_id: "ml-acct", status: "active", decline_reasons: [] };
 const credit = (amount: string, fee = "0.00") => ({ id: "dep", customer_id: "cust-1", kind: "usd_deposit", currency: "usd", status: "successful", amount, fee });
@@ -128,7 +171,7 @@ const fxQuote = ok({ source: { currency: "NGN", amount: 100000000 }, target: { c
 
 beforeEach(() => {
   state.tables = { rails_customers: [customer], rails_partners: [{ id: "p1", revenue_share_pct: 80, fee_schedule: {} }] };
-  state.transfers = []; state.transferResult = "confirmed"; state.forwarded = []; state.forwardOk = true;
+  state.transfers = []; state.transferResult = "confirmed"; state.forwarded = []; state.forwardOk = true; state.bankName = "OBI ADA CHIOMA";
   state.maplerad = vi.fn(async (_m: string, path: string, body?: any) => path === "/fx/quote" ? (body?.source_currency === "NGN" ? fxQuote : { ok: false, status: 400, data: { message: "currency pair exchange is disabled" } }) : ok());
   resetUsdFxCache();
   process.env["SAFEHAVEN_REVENUE_ACCOUNT"] = "0110000009";
@@ -155,6 +198,19 @@ describe("applying for a USD account", () => {
     state.maplerad = vi.fn(async () => ok({ reference: "ml-ref-2", kyc_link: "https://kyc.example/y" }));
     expect((await post([], input)).status).toBe(202);
     expect(calls()).toEqual(["POST /collections/usd/kyc_link"]);
+  });
+  it("registers a customer in Kenya with their national ID, and refuses a country with no way to take money out", async () => {
+    const kenyan = { ...customer, first_name: "Wanjiru", last_name: "Kamau", phone: "+254712345678", country: "KE", safehaven_account_number: null };
+    state.maplerad = vi.fn(async (_m: string, path: string) => (path === "/customers/enroll" ? ok({ id: "ml-cust" }) : ok({ reference: "ml-ref", kyc_link: "https://kyc.example/x" })));
+    const noId = await postAs(kenyan, [], input);
+    expect([noId.status, (await noId.json()).error]).toEqual([422, "identification_required"]);
+    expect(state.maplerad).not.toHaveBeenCalled();
+    expect((await postAs(kenyan, [], { ...input, bvn: undefined, identification_number: "A1234567" })).status).toBe(202);
+    expect(state.maplerad.mock.calls[0]?.[2]).toMatchObject({ country: "KE", identification_number: "A1234567", phone: { phone_country_code: "+254" } });
+    const us = await postAs({ ...kenyan, country: "US", phone: "+14155552671" }, [], { ...input, bvn: undefined, identification_number: "123456789" });
+    expect([us.status, (await us.json()).error]).toEqual([422, "country_not_supported"]);
+    const ngNoBvn = await postAs({ ...customer, safehaven_account_number: null }, [], { ...input, bvn: undefined });
+    expect((await ngNoBvn.json()).error).toBe("identification_required");
   });
   it("opens accounts for individuals only", async () => {
     const res = await usdAccountRoute(new Request("https://api.example/x", { method: "POST", body: JSON.stringify(input) }), "POST", ["customers", "cust-1", "usd-account"], partner, { ...customer, account_type: "business" }, deps);
@@ -220,7 +276,7 @@ describe("converting dollars to naira", () => {
   beforeEach(() => { state.tables["rails_usd_accounts"] = [{ ...openAccount }]; state.tables["rails_transactions"] = [credit("1000.00", "10.00")]; });
 
   it("pays naira from the platform account at the live rate less 3%, once", async () => {
-    expect(await (await get(["quote"], "?amount=100.00")).json()).toEqual({ rate: "1552.0000", usd: { amount: "100.00" }, ngn: { amount: "155200.00" } });
+    expect(await (await get(["quote"], "?amount=100.00")).json()).toEqual({ rate: "1552.0000", usd: { amount: "100.00" }, ngn: { amount: "155200.00" }, payout: { currency: "ngn", amount: "155200.00", fee: "0.00" } });
     const res = await convert("100.00", "convert-0001");
     expect(res.status).toBe(201);
     expect(state.transfers).toEqual([{ from: "0110000009", to: "5010000001", amount: "155200.00", ref: "convert-0001-payout" }]);
@@ -263,8 +319,126 @@ describe("converting dollars to naira", () => {
     await convert("100.00", "convert-0005");
     expect(state.transfers).toHaveLength(1);
   });
-  it("needs the customer's own naira account to pay into", async () => {
-    const res = await usdAccountRoute(new Request("https://api.example/x", { method: "POST", body: JSON.stringify({ amount: "10.00", idempotency_key: "convert-0006" }) }), "POST", ["customers", "cust-1", "usd-account", "convert"], partner, { ...customer, safehaven_account_number: null }, deps);
-    expect(res.status).toBe(409);
+});
+
+describe("a Nigerian with only a USD account", () => {
+  const usdOnly = { ...customer, safehaven_account_number: null };
+  const gtb = { type: "bank", bank_code: "000013", account_number: "0123456789" };
+  const convert = (key: string, destination?: unknown) => postAs(usdOnly, ["convert"], { amount: "100.00", idempotency_key: key, ...(destination ? { destination } : {}) });
+  beforeEach(() => { state.tables["rails_usd_accounts"] = [{ ...openAccount }]; state.tables["rails_transactions"] = [credit("1000.00", "10.00")]; });
+
+  it("is asked where to pay, and offered the Nigerian banks", async () => {
+    const res = await convert("bank-0001");
+    expect([res.status, (await res.json()).error]).toEqual([422, "payout_destination_required"]);
+    expect(await (await getAs(usdOnly, ["destinations"])).json()).toMatchObject({ country: "NG", currency: "ngn", types: ["bank"], own_account: false, data: [{ code: "000013", name: "GTBank" }] });
+  });
+  it("is paid in naira to their own account at any bank, at the same rate, without a Safe Haven account", async () => {
+    const res = await convert("bank-0002", gtb);
+    expect(res.status).toBe(201);
+    expect(state.transfers).toEqual([{ from: "0110000009", to: "0123456789", amount: "155200.00", ref: "bank-0002-payout", bank: "000013" }]);
+    const tx = (await res.json()).transaction;
+    expect(tx).toMatchObject({ status: "successful", details: { destination: { type: "bank", bank_code: "000013", account: "******6789", account_name: "OBI ADA CHIOMA" } } });
+    expect(JSON.stringify(tx)).not.toContain("0123456789");
+  });
+  it("is never paid into someone else's account or one that does not exist, and nothing is held", async () => {
+    state.bankName = "EMEKA NWOSU";
+    const other = await convert("bank-0003", gtb);
+    expect([other.status, (await other.json()).error]).toEqual([422, "destination_name_mismatch"]);
+    state.bankName = null;
+    expect((await (await convert("bank-0004", gtb)).json()).error).toBe("destination_not_found");
+    expect((await (await convert("bank-0005", { ...gtb, type: "mobile_money" })).json()).error).toBe("invalid_destination");
+    expect(state.transfers).toHaveLength(0);
+    expect(state.tables["rails_transactions"]).toHaveLength(1);
+  });
+  it("gets the dollars back when the bank refuses", async () => {
+    state.transferResult = "failed";
+    expect((await convert("bank-0006", gtb)).status).toBe(502);
+    expect((await (await getAs(usdOnly)).json()).usd_account.balance.available).toBe("990.00");
+  });
+});
+
+describe("a customer outside Nigeria", () => {
+  const kenyan = { ...customer, first_name: "Wanjiru", last_name: "Kamau", phone: "+254712345678", country: "KE", safehaven_account_number: null };
+  const mpesa = { type: "mobile_money", bank_code: "1271", account_number: "254712345678" };
+  const convert = (key: string, destination: unknown = mpesa, amount = "100.00") => postAs(kenyan, ["convert"], { amount, idempotency_key: key, ...(destination ? { destination } : {}) });
+  let walletKes = 0, transfer: () => unknown = () => ok({ id: "ml-transfer", status: "PENDING" }), exchange: () => unknown = () => ok({});
+  // 129 shillings per dollar at the provider.
+  const provider = () => vi.fn(async (m: string, path: string, body?: any) => {
+    if (path === "/fx/quote") return body?.target_currency === "KES" ? ok({ reference: `q-${body.amount}`, source: { currency: "USD", amount: body.amount }, target: { currency: "KES", amount: body.amount * 129 }, rate: 129 }) : { ok: false, status: 400, data: { status: false, message: "could not convert" } };
+    if (path === "/wallets") return ok([{ currency: "USD", available_balance: 500000 }, { currency: "KES", available_balance: walletKes }]);
+    if (path === "/fx") return exchange();
+    if (path === "/transfers") return transfer();
+    if (m === "GET" && path.startsWith("/institutions")) return ok([{ name: "MPESA", code: "1271" }, { name: "", code: "9" }]);
+    return ok();
+  });
+  const sent = (path: string) => state.maplerad.mock.calls.filter((c) => c[1] === path).map((c) => c[2]);
+  beforeEach(() => {
+    state.tables["rails_usd_accounts"] = [{ ...openAccount }]; state.tables["rails_transactions"] = [credit("1000.00", "10.00")];
+    walletKes = 0; transfer = () => ok({ id: "ml-transfer", status: "PENDING" }); exchange = () => ok({});
+    state.maplerad = provider();
+  });
+
+  it("sees what will arrive and where it can be sent", async () => {
+    expect(await (await getAs(kenyan, ["quote"], "?amount=100.00")).json()).toEqual({ rate: "125.1300", usd: { amount: "100.00" }, payout: { currency: "kes", amount: "12148.54", fee: "364.46" } });
+    expect(await (await getAs(kenyan, ["destinations"])).json()).toMatchObject({ country: "KE", currency: "kes", types: ["mobile_money", "bank"], type: "mobile_money", data: [{ code: "1271", name: "MPESA" }] });
+    expect(sent("/institutions?country=KE&type=MOMO")).toHaveLength(1);
+  });
+  it("is paid to mobile money: the shillings are bought, sent in the customer's own name, and settled by the provider's answer", async () => {
+    const res = await convert("local-0001");
+    expect(res.status).toBe(202);
+    // 12,513.00 shillings are needed (payout + charge): $97.01 buys them, never more than the $100 converted.
+    expect(sent("/fx")).toEqual([{ quote_reference: "q-9701" }]);
+    expect(sent("/transfers")).toEqual([expect.objectContaining({ bank_code: "1271", account_number: "254712345678", amount: 1214854, currency: "KES", meta: { scheme: "MOBILEMONEY", counterparty: { name: "Wanjiru Kamau" } } })]);
+    const tx = (await res.json()).transaction;
+    expect(tx).toMatchObject({ kind: "usd_conversion", provider: "maplerad", amount: "100.00", status: "pending", provider_ref: "ml-transfer", details: { payout: { currency: "kes", amount: "12148.54", fee: "364.46" }, destination: { type: "mobile_money", account: "********5678" }, exchanged_usd: "97.01" } });
+    expect(state.transfers).toHaveLength(0); // no naira and no Safe Haven account involved
+    expect((await (await getAs(kenyan)).json()).usd_account.balance.available).toBe("890.00");
+
+    await handleUsdAccountEvent({ kind: "payout", transferId: "ml-transfer", status: "successful" }, "msg_p1", deps);
+    expect(state.tables["rails_transactions"]?.[1]).toMatchObject({ status: "successful", details: { payout: "paid" } });
+    expect(state.forwarded[0]).toMatchObject({ type: "usd_payout.successful", data: { customer_id: "cust-1", status: "successful", payout: { currency: "kes", amount: "12148.54" } } });
+    // A later "failed" for a payout already paid changes nothing.
+    await handleUsdAccountEvent({ kind: "payout", transferId: "ml-transfer", status: "failed" }, "msg_p2", deps);
+    expect(state.tables["rails_transactions"]?.[1]?.["status"]).toBe("successful");
+    // Asking again with the same key sends nothing more.
+    expect((await (await convert("local-0001")).json()).replayed).toBe(true);
+    expect(sent("/transfers")).toHaveLength(1);
+  });
+  it("gets the dollars back when the provider later says the payout failed, and ignores other businesses' transfers", async () => {
+    await convert("local-0002");
+    expect(await (await handleUsdAccountEvent({ kind: "payout", transferId: "someone-else", status: "failed" }, "msg_x", deps)).json()).toEqual({ ok: true, ignored: true });
+    await handleUsdAccountEvent({ kind: "payout", transferId: "ml-transfer", status: "failed" }, "msg_f", deps);
+    expect(state.forwarded[0]).toMatchObject({ type: "usd_payout.failed" });
+    expect((await (await getAs(kenyan)).json()).usd_account.balance.available).toBe("990.00");
+  });
+  it("uses shillings the wallet already holds instead of buying more", async () => {
+    walletKes = 2_000_000;
+    expect((await convert("local-0003")).status).toBe(202);
+    expect(sent("/fx")).toHaveLength(0);
+    expect(sent("/transfers")).toHaveLength(1);
+  });
+  it("returns the dollars when the provider refuses, and holds them when its answer is unclear", async () => {
+    transfer = () => ({ ok: false, status: 400, data: { status: false, message: "invalid account" } });
+    const no = await convert("local-0004");
+    expect([no.status, (await no.json()).error]).toEqual([502, "conversion_payout_failed"]);
+    expect((await (await getAs(kenyan)).json()).usd_account.balance.available).toBe("990.00");
+    transfer = () => ({ ok: false, status: 504, data: {} });
+    const unclear = await convert("local-0005");
+    expect(unclear.status).toBe(202);
+    expect((await unclear.json()).transaction).toMatchObject({ status: "pending", details: { payout: "unconfirmed", reconcile: true } });
+    // An exchange that gave no clear answer sends nothing and keeps the dollars held.
+    exchange = () => ({ ok: false, status: 502, data: {} });
+    const before = sent("/transfers").length;
+    expect((await convert("local-0006")).status).toBe(202);
+    expect(sent("/transfers")).toHaveLength(before);
+    expect((await (await getAs(kenyan)).json()).usd_account.balance.available).toBe("790.00");
+  });
+  it("needs a destination of a kind the country has, an amount within the limits, and enough dollars", async () => {
+    expect((await (await convert("local-0007", null)).json()).error).toBe("payout_destination_required");
+    expect((await (await postAs({ ...kenyan, country: "CM", phone: "+237670000000" }, ["convert"], { amount: "10.00", idempotency_key: "local-0008", destination: { ...mpesa, type: "bank" } })).json()).error).toBe("payout_type_not_supported");
+    expect((await (await convert("local-0009", mpesa, "0.50")).json()).error).toBe("amount_out_of_range");
+    expect((await convert("local-0010", mpesa, "995.00")).status).toBe(402);
+    expect(sent("/transfers")).toHaveLength(0);
+    expect(state.tables["rails_transactions"]).toHaveLength(1);
   });
 });
