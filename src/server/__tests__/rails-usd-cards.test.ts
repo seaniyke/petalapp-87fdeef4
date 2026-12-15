@@ -114,7 +114,7 @@ describe("Maplerad webhook signature", () => {
 });
 
 // ───── money flow ─────
-const state = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, any>[]>, maplerad: vi.fn(), fx: vi.fn(), transfers: [] as { from: string; to: string; amount: string; ref: string }[], transferResult: "confirmed" as "confirmed" | "failed" | "uncertain", forwarded: [] as any[], balanceDown: false }));
+const state = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, any>[]>, maplerad: vi.fn(), fx: vi.fn(), transfers: [] as { from: string; to: string; amount: string; ref: string }[], transferResult: "confirmed" as "confirmed" | "failed" | "uncertain", forwarded: [] as any[], balanceDown: false, txUpdateDown: false }));
 vi.mock("../rails/providers.server", () => ({ maplerad: (...a: unknown[]) => (a[1] === "/fx/quote" ? state.fx(...a) : state.maplerad(...a)), mapleradConfigured: () => true }));
 
 function fakeDb() {
@@ -137,6 +137,7 @@ function fakeDb() {
           if (table === "rails_cards" && rows.some((r) => r["partner_id"] === values["partner_id"] && r["idempotency_key"] === values["idempotency_key"])) return { data: null, error: { code: "23505" } };
           const row = { id: `${table}-${rows.length + 1}`, ...values }; rows.push(row); return { data: row, error: null };
         }
+        if (op === "update" && table === "rails_transactions" && state.txUpdateDown && values["status"] === "failed") return { data: null, error: { message: "down" } };
         const hit = rows.find((r) => filters.every(([k, v]) => (k === "payload->>reference" ? r["payload"]?.reference : r[k]) === v));
         if (op === "update" && hit) Object.assign(hit, values);
         return { data: hit ?? null, error: null };
@@ -180,7 +181,7 @@ const issue = (key = "agent-card-0001") => issueUsdCard(req({ currency: "USD", i
 
 beforeEach(() => {
   state.tables = { system_settings: [{ key: "rails_usd_ngn_rate", value: { rate: "1500" } }], rails_customers: [customer] };
-  state.transfers = []; state.transferResult = "confirmed"; state.forwarded = []; state.balanceDown = false;
+  state.transfers = []; state.transferResult = "confirmed"; state.forwarded = []; state.balanceDown = false; state.txUpdateDown = false;
   state.maplerad = vi.fn(async () => ({ ok: true, status: 200, data: { status: true, data: { Reference: "ml-ref-1" } } }));
   // Provider rates: ₦1,600 per dollar to buy dollars, ₦1,580 when selling them back. The owner's fallback is ₦1,500.
   state.fx = vi.fn(async (_m: string, _p: string, b: { source_currency: string }) => ({ ok: true, status: 200, data: { status: true, data: b.source_currency === "NGN"
@@ -431,6 +432,13 @@ describe("a company customer funded from the platform's own account (pooled)", (
     // The full ₦40,000 is spendable again.
     state.maplerad = vi.fn(async () => ({ ok: true, status: 200, data: { status: true, data: { Reference: "ml-ref-9" } } }));
     expect((await issuePooled("pool-card-0008", strict)).status).toBe(202);
+  });
+  it("says the money is still owed, not returned, when the release could not be saved", async () => {
+    collected("40000.00");
+    state.maplerad = vi.fn(async () => ({ ok: false, status: 400, data: { message: "bad" } }));
+    state.txUpdateDown = true;
+    expect((await (await issuePooled("pool-card-0009", strict)).json()).refund).toBe("owed");
+    expect(state.tables["rails_transactions"]?.find((r) => r["idempotency_key"] === "card-pool-card-0009")?.["status"]).toBe("pending");
   });
   it("loads an existing card from collected money only", async () => {
     const card = { id: "c1", partner_id: "p1", customer_id: company.id, provider: "maplerad", provider_card_id: "ml-card-1", status: "active", idempotency_key: "k" };

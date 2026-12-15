@@ -141,7 +141,15 @@ async function collect(sb: any, d: UsdCardDeps, c: Payer, settlement: string, am
 /** Closes a movement as failed with the refund recorded as owed BEFORE the refund is tried, so a crash or bank failure never loses it. */
 async function failAndRefund(sb: any, d: UsdCardDeps, tx: any, c: Payer | null | undefined, amount: bigint, ref: string, extra: Record<string, unknown> = {}) {
   // Pooled: the money never left the platform account, so closing the row as failed gives it back to the balance.
-  if (isPooled(c)) return { refund: "refunded" as const, tx: await closeTx(sb, tx, "failed", { ...extra, refund: "refunded", refund_to: "balance", refund_amount: fromUnits(amount, 2) }) };
+  // It counts as returned only once the saved row is confirmed failed; otherwise the hold still stands and it is owed.
+  if (isPooled(c)) {
+    const details = { ...(tx.details ?? {}), ...extra, refund: "refunded", refund_to: "balance", refund_amount: fromUnits(amount, 2) };
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { data, error } = await sb.from("rails_transactions").update({ status: "failed", fee: 0, partner_share: 0, platform_share: 0, details, updated_at: new Date().toISOString() }).eq("id", tx.id).select("*").maybeSingle();
+      if (!error && data?.status === "failed") return { refund: "refunded" as const, tx: data };
+    }
+    return { refund: "owed" as const, tx };
+  }
   const account = c?.safehaven_account_number;
   const owed = await closeTx(sb, tx, "failed", { ...extra, refund: "owed", refund_amount: fromUnits(amount, 2) });
   const refund = account ? await refundNgn(d, account, amount, ref) : "owed";
@@ -350,8 +358,9 @@ async function applyCreation(sb: any, d: UsdCardDeps, card: any, tx: any, ev: Ou
   const { data: moved } = await sb.from("rails_cards").update({ status: "failed", updated_at: now }).eq("id", card.id).eq("status", "pending").select("*").maybeSingle();
   if (!moved && card.status !== "failed") return null;
   let refund: string = tx?.details?.refund ?? "owed";
-  if (moved && tx) {
-    const { data: c } = await sb.from("rails_customers").select("id, pooled, safehaven_account_number").eq("id", card.customer_id).maybeSingle();
+  const { data: c } = tx ? await sb.from("rails_customers").select("id, pooled, safehaven_account_number").eq("id", card.customer_id).maybeSingle() : { data: null };
+  // A pooled hold that could not be released earlier is released on the provider's re-sent answer (no bank transfer, so repeating is safe).
+  if (tx && (moved || (isPooled(c) && tx.status === "pending"))) {
     refund = (await failAndRefund(sb, d, tx, c, toUnits(String(tx.amount)) + toUnits(String(tx.fee)), `${card.idempotency_key}-refund`)).refund;
   }
   return { type: "card.failed", data: { card_id: card.id, customer_id: card.customer_id, status: "failed", reason: "The card provider could not create the card.", refund } };
