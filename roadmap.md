@@ -4,7 +4,10 @@
 - [x] Partner cash balance (earnings) with cash-out through Safe Haven to the partner's registered bank account only; 250 banking tests pass; wallet and fee pages answered on the preview with Custard's key.
 - [ ] Register each partner's payout bank account and run one real cash-out — requires the partner's bank details from the owner and publishing; no real payout sent yet.
 - [ ] Credits side of the wallet (free starting grant, moving earnings into credits, what happens at zero) — waits on the owner's decisions; only the balance of a linked credits account is shown today.
-- [ ] Phases 2–4 (Didit identity, hosted embed with Custard AI support, partner back office and usequarter.com) — to be discussed with the owner before building.
+- [x] Phase 2: hosted sessions and Didit identity checks (16 Dec) — built and tested against a stand-in provider.
+- [ ] Phase 2 go-live — waits on the owner's Didit API key, webhook secret and workflow ID (form declined 16 Dec), then one real check.
+- [ ] Charging partners for identity checks — waits on the credits decision; each decided check is recorded as owed.
+- [ ] Phases 3–4 (hosted embed with Custard AI support, partner back office and usequarter.com) — to be discussed with the owner before building.
 ## Card purchase history and spend alerts (15 Dec)
 - [x] Add `GET /cards/:id/transactions` and Sudo card alerts (purchase, refund, decline, one-time code, status) with safe fields only; 142 Rails tests pass.
 - [ ] Switch on live alerts — requires the owner to save `SUDO_WEBHOOK_TOKEN`, add the address and token in the Sudo dashboard, and publish; no real card purchase observed yet.
