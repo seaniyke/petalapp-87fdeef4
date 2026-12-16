@@ -2,7 +2,7 @@
  * Customer levels with I/O: the editable rules, keeping each customer's stored level in step with the evidence,
  * the one gate every product route asks, and the partner/owner endpoints.
  */
-import { toUnits } from "./economics";
+import { fromUnits, toUnits } from "./economics";
 import {
   DEFAULT_LEVELS, LEVELS, LevelRuleZ, asLevel, customerLevel, enforcedFor, evidenceOf, hasLevels, lagosDayStart, levelGate,
   levelRulesFromRows, publicLadder, publicLevel, type Evidence, type Level, type LevelRules, type Product,
@@ -12,14 +12,18 @@ const TTL_MS = 60_000;
 let cache: { at: number; rules: LevelRules } | null = null;
 export const resetLevelCache = () => { cache = null; };
 
-/** The level rules in force, read at most once a minute per worker; an unreadable table falls back to the code rules. */
-export async function levelRules(sb: any): Promise<LevelRules> {
+/** The stored level rules, read at most once a minute per worker; null when they cannot be read. */
+async function storedRules(sb: any): Promise<LevelRules | null> {
   if (cache && Date.now() - cache.at < TTL_MS) return cache.rules;
   try {
     const { data, error } = await sb.from("rails_level_rules").select("level, rule");
     if (!error && Array.isArray(data)) { cache = { at: Date.now(), rules: levelRulesFromRows(data) }; return cache.rules; }
-  } catch { /* fall back to the code rules */ }
-  return DEFAULT_LEVELS;
+  } catch { /* reported as unreadable */ }
+  return null;
+}
+/** The rules to SHOW: an unreadable table falls back to the code rules. Never used to decide a refusal. */
+export async function levelRules(sb: any): Promise<LevelRules> {
+  return (await storedRules(sb)) ?? DEFAULT_LEVELS;
 }
 
 export type LevelState = { customer: any; evidence: Evidence; level: Level | null };
@@ -55,29 +59,46 @@ export type LevelDeps = {
  * Nothing is read and nothing is refused while the partner's switch is off. When it is on and the check cannot be
  * made, the request is refused rather than let through.
  */
-export async function levelRefusal(sb: any, p: Partner, c: any, product: Product, d: Pick<LevelDeps, "json" | "err">, opts: { amount?: string } = {}): Promise<Response | null> {
+export async function levelRefusal(sb: any, p: Partner, c: any, product: Product, d: Pick<LevelDeps, "json" | "err">, opts: { amount?: string; key?: string } = {}): Promise<Response | null> {
   if (!c || !enforcedFor(p, c)) return null;
   const state = await levelState(sb, c.id, c);
   if (!state || state.level === null) return null;
-  const rules = await levelRules(sb);
-  let amount: bigint | undefined, spent = 0n;
-  if (opts.amount !== undefined) {
-    amount = toUnits(opts.amount);
-    if (rules[state.level].daily_transfer_ngn !== null) {
-      const { data, error } = await sb.from("rails_transactions").select("amount").eq("customer_id", c.id).eq("kind", "bank_transfer")
-        .neq("status", "failed").gte("created_at", lagosDayStart(Date.now())).limit(5000);
-      if (error || !Array.isArray(data)) return d.err(503, "limit_check_unavailable", "The customer's daily limit could not be checked. Nothing was sent.");
-      for (const r of data) spent += toUnits(String(r.amount ?? "0"));
-    }
-  }
-  const no = levelGate(state.level, rules, product, amount, spent);
-  return no ? d.json({ error: no.code, message: no.message, level: no.level, required_level: no.required_level }, 403) : null;
+  // The owner's own rules decide; the code fallback could be looser than what the owner set.
+  const rules = await storedRules(sb);
+  if (!rules) return d.err(503, "limit_check_unavailable", "The customer's level rules could not be read. Nothing was done.");
+  const refuse = (no: NonNullable<ReturnType<typeof levelGate>>) => d.json({ error: no.code, message: no.message, level: no.level, required_level: no.required_level }, 403);
+  const amount = opts.amount === undefined ? undefined : toUnits(opts.amount);
+  const no = levelGate(state.level, rules, product, amount);
+  if (no) return refuse(no);
+  const cap = rules[state.level].daily_transfer_ngn;
+  if (amount === undefined || cap === null) return null;
+  // The day's allowance is held in the database, one customer at a time, before any money moves: two transfers
+  // sent together cannot both fit under the limit.
+  if (!opts.key) return d.err(503, "limit_check_unavailable", "The customer's daily limit could not be checked. Nothing was sent.");
+  const { data, error } = await sb.rpc("rails_reserve_daily_transfer", {
+    p_partner: p.id, p_customer: c.id, p_key: opts.key, p_amount: fromUnits(amount, 2), p_cap: fromUnits(toUnits(cap), 2), p_since: lagosDayStart(Date.now()),
+  });
+  if (error || !data || typeof data.ok !== "boolean") return d.err(503, "limit_check_unavailable", "The customer's daily limit could not be checked. Nothing was sent.");
+  if (data.ok) return null;
+  const over = levelGate(state.level, rules, product, amount, toUnits(String(data.spent ?? "0")));
+  return over ? refuse(over) : d.err(503, "limit_check_unavailable", "The customer's daily limit could not be checked. Nothing was sent.");
 }
 
-/** Whether a customer about to be created (level 1 at most) may be given `product` at sign-up. */
-export async function signupRefusal(sb: any, p: Partner, product: Product, d: Pick<LevelDeps, "json">): Promise<Response | null> {
+/** Gives back a held allowance after the bank definitely refused the transfer. A no-op while the switch is off. */
+export async function releaseTransferHold(sb: any, p: Partner, key: string): Promise<void> {
+  if (p.level_enforcement !== "new" && p.level_enforcement !== "all") return;
+  await sb.from("rails_transfer_holds").update({ released_at: new Date().toISOString() }).eq("partner_id", p.id).eq("idempotency_key", key).then(() => undefined, () => undefined);
+}
+
+/**
+ * Whether a customer being created may be given `product`, at the level they will actually have: 1 once the bank
+ * has opened their account, 0 otherwise. Null while the partner's switch is off.
+ */
+export async function signupRefusal(sb: any, p: Partner, level: 0 | 1, product: Product, d: Pick<LevelDeps, "json" | "err">): Promise<Response | null> {
   if (p.level_enforcement !== "new" && p.level_enforcement !== "all") return null;
-  const no = levelGate(1, await levelRules(sb), product);
+  const rules = await storedRules(sb);
+  if (!rules) return d.err(503, "limit_check_unavailable", "The customer's level rules could not be read. Nothing was done.");
+  const no = levelGate(level, rules, product);
   return no ? d.json({ error: no.code, message: no.message, level: no.level, required_level: no.required_level }, 403) : null;
 }
 

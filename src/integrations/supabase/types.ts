@@ -5670,6 +5670,49 @@ export type Database = {
           },
         ]
       }
+      rails_transfer_holds: {
+        Row: {
+          amount: number
+          created_at: string
+          customer_id: string
+          idempotency_key: string
+          partner_id: string
+          released_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          customer_id: string
+          idempotency_key: string
+          partner_id: string
+          released_at?: string | null
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          customer_id?: string
+          idempotency_key?: string
+          partner_id?: string
+          released_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_transfer_holds_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_transfer_holds_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_usd_accounts: {
         Row: {
           created_at: string
@@ -7631,6 +7674,17 @@ export type Database = {
         }[]
       }
       rails_pooled_balance: { Args: { p_customer: string }; Returns: number }
+      rails_reserve_daily_transfer: {
+        Args: {
+          p_amount: number
+          p_cap: number
+          p_customer: string
+          p_key: string
+          p_partner: string
+          p_since: string
+        }
+        Returns: Json
+      }
       rails_reserve_partner_payout: {
         Args: {
           p_amount: number

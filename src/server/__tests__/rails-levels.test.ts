@@ -128,10 +128,11 @@ describe("whether levels block anyone", () => {
 });
 
 /** A stand-in database: fixed rows per table, and a record of what was asked. */
-function fakeDb(rows: Record<string, any[]>, fail: string[] = []) {
+function fakeDb(rows: Record<string, any[]>, fail: string[] = [], reserve: (a: any) => unknown = () => ({ ok: true, spent: "0" })) {
   const asked: string[] = [];
   return {
     asked,
+    rpc: async (fn: string, args: any) => { asked.push(fn); return fail.includes(fn) ? { data: null, error: { message: "down" } } : { data: reserve(args), error: null }; },
     from(table: string) {
       asked.push(table);
       const q: any = {
@@ -163,18 +164,27 @@ describe("the gate each product asks", () => {
     expect(res?.status).toBe(403);
     expect(await res!.json()).toMatchObject({ error: "level_required", level: 1, required_level: 2 });
   });
-  it("when on, counts today's transfers that did not fail towards the daily limit", async () => {
+  it("when on, holds the day's allowance in the database before money moves, and refuses what does not fit", async () => {
     resetLevelCache();
-    const sb = fakeDb({ rails_transactions: [{ amount: "30000.00" }, { amount: "15000" }] });
     const p = { id: "p1", level_enforcement: "all" };
-    expect(await levelRefusal(sb, p, { ...customer }, "bank_transfer", d, { amount: "5000" })).toBeNull();
-    const res = await levelRefusal(sb, p, { ...customer }, "bank_transfer", d, { amount: "5000.01" });
+    let held: any = null;
+    const fits = fakeDb({}, [], (a) => { held = a; return { ok: true, spent: "45000" }; });
+    expect(await levelRefusal(fits, p, { ...customer }, "bank_transfer", d, { amount: "5000", key: "transfer-0001" })).toBeNull();
+    expect(held).toMatchObject({ p_partner: "p1", p_customer: "c1", p_key: "transfer-0001", p_amount: "5000.00", p_cap: "50000.00" });
+    const full = fakeDb({}, [], () => ({ ok: false, spent: "45000" }));
+    const res = await levelRefusal(full, p, { ...customer }, "bank_transfer", d, { amount: "5000.01", key: "transfer-0002" });
+    expect(res?.status).toBe(403);
     expect(await res!.json()).toMatchObject({ error: "daily_limit_exceeded", required_level: 2 });
   });
-  it("when on and today's transfers cannot be read, sends nothing", async () => {
+  it("when on and the day's allowance or the owner's rules cannot be read, sends nothing", async () => {
     resetLevelCache();
-    const res = await levelRefusal(fakeDb({}, ["rails_transactions"]), { id: "p1", level_enforcement: "all" }, { ...customer }, "bank_transfer", d, { amount: "100" });
-    expect(res?.status).toBe(503);
+    const p = { id: "p1", level_enforcement: "all" };
+    expect((await levelRefusal(fakeDb({}, ["rails_reserve_daily_transfer"]), p, { ...customer }, "bank_transfer", d, { amount: "100", key: "transfer-0003" }))?.status).toBe(503);
+    expect((await levelRefusal(fakeDb({}), p, { ...customer }, "bank_transfer", d, { amount: "100" }))?.status).toBe(503); // nothing to hold it under
+    resetLevelCache();
+    // The fallback rules may be looser than what the owner set, so they never decide.
+    expect((await levelRefusal(fakeDb({}, ["rails_level_rules"]), p, { ...customer }, "bank_transfer", d, { amount: "100", key: "transfer-0004" }))?.status).toBe(503);
+    expect((await signupRefusal(fakeDb({}, ["rails_level_rules"]), p, 1, "bank_account", d))?.status).toBe(503);
   });
   it("uses the evidence, not the stored number, so a stale level cannot unlock anything", async () => {
     resetLevelCache();
@@ -183,8 +193,16 @@ describe("the gate each product asks", () => {
   });
   it("does not open crypto at sign-up when levels are on, and does when they are off", async () => {
     resetLevelCache();
-    expect(await signupRefusal(fakeDb({}), { id: "p1", level_enforcement: "off" }, "crypto", d)).toBeNull();
-    expect((await signupRefusal(fakeDb({}), { id: "p1", level_enforcement: "new" }, "crypto", d))?.status).toBe(403);
+    expect(await signupRefusal(fakeDb({}), { id: "p1", level_enforcement: "off" }, 0, "crypto", d)).toBeNull();
+    expect((await signupRefusal(fakeDb({}), { id: "p1", level_enforcement: "new" }, 1, "crypto", d))?.status).toBe(403);
+    // A new person is judged at the level they will really have: the bank account at 1, nothing at 0.
+    expect(await signupRefusal(fakeDb({}), { id: "p1", level_enforcement: "new" }, 1, "bank_account", d)).toBeNull();
+    expect((await signupRefusal(fakeDb({}), { id: "p1", level_enforcement: "new" }, 0, "bank_account", d))?.status).toBe(403);
+    resetLevelCache();
+    const crypto1 = fakeDb({ rails_level_rules: [{ level: 1, rule: { name: "Starter", products: ["bank_account", "crypto"], single_transfer_ngn: "50000", daily_transfer_ngn: "50000", max_balance_ngn: "300000" } }] });
+    expect(await signupRefusal(crypto1, { id: "p1", level_enforcement: "new" }, 1, "crypto", d)).toBeNull();
+    expect((await signupRefusal(crypto1, { id: "p1", level_enforcement: "new" }, 0, "crypto", d))?.status).toBe(403);
+    resetLevelCache();
   });
 });
 

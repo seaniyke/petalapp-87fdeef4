@@ -19,7 +19,7 @@ import {
 import { platformSchedule, resetPricingCache, withPricing } from "./pricing.server";
 import { handlePartnerWallet, handleWalletAdmin } from "./partner-wallet.server";
 import type { VerificationDeps } from "./verification.server";
-import { handleLevelAdmin, handleLevels, levelRefusal, signupRefusal, type LevelDeps } from "./levels.server";
+import { handleLevelAdmin, handleLevels, levelRefusal, releaseTransferHold, signupRefusal, type LevelDeps } from "./levels.server";
 import { hasLevels } from "./levels";
 import { trustedAppOrigin } from "@/server/public-origin";
 import { publicBalance, publicStatementEntry } from "./banking";
@@ -304,12 +304,13 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     }
     const { data: existing } = await sb.from("rails_customers").select("*").eq("partner_id", p.id).eq("external_ref", b.external_ref).maybeSingle();
     if (existing) return json({ customer: publicCustomer(existing), replayed: true });
-    if (b.enable_crypto && b.account_type !== "business") { const no = await signupRefusal(sb, p, "crypto", levelDeps); if (no) return no; }
+    // When levels block for this partner, a new person gets only what their starting level allows: 1 if the bank
+    // opens their account, 0 otherwise. Checked before any provider is called.
+    const person = b.account_type !== "business";
+    const willBank = person && Boolean(identity && b.identity_id && b.otp);
+    if (willBank) { const no = await signupRefusal(sb, p, 1, "bank_account", levelDeps); if (no) return no; }
+    if (person && b.enable_crypto) { const no = await signupRefusal(sb, p, willBank ? 1 : 0, "crypto", levelDeps); if (no) return no; }
     const errors: Record<string, unknown> = {};
-    const qx = b.enable_crypto
-      ? await quidax("POST", "/users", { email: b.email, first_name: b.first_name, last_name: b.last_name, phone_number: b.phone })
-      : null;
-    if (qx && !qx.ok) errors["quidax"] = qx.data?.message ?? qx.status;
     let sh: any = null;
     if (b.account_type === "business") {
       // Corporate sub-account: a director verified through Rails (vID) + the company's RC/BN number.
@@ -331,6 +332,16 @@ export async function handleRails(req: Request, path: string): Promise<Response>
       // Safe Haven can answer HTTP 201 with a 400 statusCode in the body; that is a refusal, not an account.
       if (r.ok && !(r.data?.statusCode && r.data.statusCode >= 400)) sh = r.data?.data ?? r.data; else errors["safehaven"] = r.data?.message ?? r.status;
     } else errors["safehaven"] = "skipped: BVN or NIN, identity_id and otp are needed to open the bank account";
+    // Crypto opens after the bank step, so a person whose bank account did not open is judged at level 0.
+    let cryptoAllowed = Boolean(b.enable_crypto);
+    if (cryptoAllowed && person && willBank && !sh && (await signupRefusal(sb, p, 0, "crypto", levelDeps))) {
+      cryptoAllowed = false;
+      errors["quidax"] = "skipped: the bank account did not open, so crypto can be activated once it does";
+    }
+    const qx = cryptoAllowed
+      ? await quidax("POST", "/users", { email: b.email, first_name: b.first_name, last_name: b.last_name, phone_number: b.phone })
+      : null;
+    if (qx && !qx.ok) errors["quidax"] = qx.data?.message ?? qx.status;
     const { data: c, error } = await sb.from("rails_customers").insert({
       partner_id: p.id, external_ref: b.external_ref, first_name: b.first_name, last_name: b.last_name, email: b.email, phone: b.phone, country: b.country,
       quidax_user_id: qx?.ok ? (qx.data?.data?.id ?? null) : null,
@@ -649,13 +660,17 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     const prev = await replay(p, b.idempotency_key); if (prev) return json({ transaction: prev, replayed: true });
     const c = await customerOf(p, b.customer_id);
     if (!c?.safehaven_account_number) return err(409, "customer_has_no_bank_account");
-    { const no = await levelRefusal(sb, p, c, "bank_transfer", levelDeps, { amount: b.amount }); if (no) return no; }
+    { const no = await levelRefusal(sb, p, c, "bank_transfer", levelDeps, { amount: b.amount, key: b.idempotency_key }); if (no) return no; }
     const fee = computeFee(b.amount, ruleFor("bank_transfer", p.fee_schedule));
     const r = await safeHaven("POST", "/transfers", {
       nameEnquiryReference: b.session_id, debitAccountNumber: c.safehaven_account_number, beneficiaryBankCode: b.bank_code,
       beneficiaryAccountNumber: b.account_number, amount: Number(b.amount), saveBeneficiary: false, narration: b.narration, paymentReference: b.idempotency_key,
     });
-    if (!r.ok) return providerFail("safehaven", r);
+    if (!r.ok) {
+      // Only a definite refusal gives the day's allowance back; an unclear answer keeps it held.
+      if (r.status >= 400 && r.status < 500) await releaseTransferHold(sb, p, b.idempotency_key);
+      return providerFail("safehaven", r);
+    }
     const d = r.data?.data ?? {};
     const feeCollection = await collectNgnFee(c.safehaven_account_number, fee, b.idempotency_key);
     const tx = await record(p, { kind: "bank_transfer", provider: "safehaven", customer_id: c.id, currency: "ngn", amount: b.amount, fee, idempotency_key: b.idempotency_key, provider_ref: d.sessionId ?? null, status: mapStatus(d.status), details: { beneficiary: b.account_number, bank_code: b.bank_code, fee_collection: feeCollection } });
