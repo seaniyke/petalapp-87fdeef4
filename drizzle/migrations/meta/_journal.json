@@ -162,6 +162,13 @@
       "when": 1797448644839,
       "tag": "0022_rails_fee_defaults_and_partner_payouts",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797449088196,
+      "tag": "0023_rails_partner_wallet_collected_only",
+      "breakpoints": true
     }
   ]
 }

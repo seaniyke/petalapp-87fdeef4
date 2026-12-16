@@ -59,6 +59,12 @@ describe("fees come from the stored fee list, not from code", () => {
     expect(isPlatformOnly("usd_card_issuance", platform)).toBe(true);
     expect(isPlatformOnly("card_issuance", platform)).toBe(false);
   });
+  it("keeps dollar income platform-only even when the owner saves a price-only rule", () => {
+    const priceOnly = platformRules(scheduleFromRows([{ operation: "usd_card_issuance", rule: { flat: "2.50" } }, { operation: "card_topup", rule: { percent: 1, platform_only: true } }]));
+    expect(isPlatformOnly("usd_card_issuance", priceOnly)).toBe(true);
+    expect(isPlatformOnly("usd_deposit", priceOnly)).toBe(true);
+    expect(isPlatformOnly("card_topup", priceOnly)).toBe(true);
+  });
   it("accepts the flat crypto fee and refuses unknown fields on a rule", () => {
     expect(FeeRuleZ.safeParse({ spread_bps: 200, usdt_fee: "1" }).success).toBe(true);
     expect(FeeRuleZ.strict().safeParse({ flat: "1", surprise: 1 }).success).toBe(false);

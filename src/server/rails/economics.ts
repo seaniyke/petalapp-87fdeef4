@@ -287,7 +287,9 @@ export function vasDiscount(amount: string, debited: unknown): bigint {
 }
 
 /** USD card fees, exchange margin and USD account fees are never shared, whatever a partner's own schedule or revenue share says. */
-export const isPlatformOnly = (op: Operation, platform?: FeeSchedule | null): boolean => platformRules(platform)[op]?.platform_only === true;
+const ALWAYS_PLATFORM_ONLY: readonly Operation[] = ["usd_card_issuance", "usd_card_topup", "usd_card_withdrawal", "usd_deposit", "usd_conversion"];
+/** Dollar card and dollar account income is platform-only whatever any stored rule says; a platform rule can mark more operations with `platform_only`. */
+export const isPlatformOnly = (op: Operation, platform?: FeeSchedule | null): boolean => ALWAYS_PLATFORM_ONLY.includes(op) || platformRules(platform)[op]?.platform_only === true;
 
 /** The naira-per-dollar rate a customer gets: provider rate plus the margin when loading ("buy"), minus it when withdrawing ("sell"). */
 export function usdCustomerRate(base: string, side: "buy" | "sell", bps: number = usdSpreadBps(side)): string {

@@ -1,7 +1,7 @@
 # Execution-engine replacement roadmap
 ## Quarter phase one: editable fees and partner cash-out (16 Dec)
 - [x] Move every fee, share and margin into an editable fee list (owner can change any of them with the master key); naira card 1,000 with 400 to the partner, dollar card $2.50.
-- [x] Partner cash balance (earnings) with cash-out through Safe Haven to the partner's registered bank account only; 249 banking tests pass; wallet and fee pages answered on the preview with Custard's key.
+- [x] Partner cash balance (earnings) with cash-out through Safe Haven to the partner's registered bank account only; 250 banking tests pass; wallet and fee pages answered on the preview with Custard's key.
 - [ ] Register each partner's payout bank account and run one real cash-out — requires the partner's bank details from the owner and publishing; no real payout sent yet.
 - [ ] Credits side of the wallet (free starting grant, moving earnings into credits, what happens at zero) — waits on the owner's decisions; only the balance of a linked credits account is shown today.
 - [ ] Phases 2–4 (Didit identity, hosted embed with Custard AI support, partner back office and usequarter.com) — to be discussed with the owner before building.
