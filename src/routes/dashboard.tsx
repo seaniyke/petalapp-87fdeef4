@@ -1,5 +1,5 @@
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -25,8 +25,14 @@ export const Route = createFileRoute("/dashboard")({
     const p = s["partner"];
     return typeof p === "string" && UUID.test(p) ? { partner: p } : {};
   },
-  component: DashboardLayout,
+  component: DashboardRoot,
 });
+
+/** The dashboard keeps its own data cache; the rest of the app does not use one. */
+function DashboardRoot() {
+  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } }));
+  return <QueryClientProvider client={client}><DashboardLayout /></QueryClientProvider>;
+}
 
 function Centered({ children }: { children: React.ReactNode }) {
   return <main className="flex min-h-[100dvh] items-center justify-center bg-background px-4 py-10">{children}</main>;

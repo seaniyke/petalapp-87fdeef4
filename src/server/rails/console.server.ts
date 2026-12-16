@@ -124,8 +124,8 @@ export async function signUp(sb: any, userId: string, input: unknown) {
   const { count, error: e } = await sb.from("rails_partners").select("id", { count: "exact", head: true }).eq("owner_user_id", userId);
   if (e) return fail("not_saved", "We could not check your account. Try again.");
   if ((count ?? 0) > 0) return fail("already_registered", "This account already has a business.");
-  const { randomToken } = await import("./providers.server");
-  const { data, error } = await sb.from("rails_partners").insert({ name: parsed.data.name, status: "testing", revenue_share_pct: 0, fee_schedule: {}, webhook_secret: randomToken("whsec_", 32), owner_user_id: userId }).select(PARTNER).single();
+  // No alert secret yet: it is made, and shown once, when the first alert address is saved.
+  const { data, error } = await sb.from("rails_partners").insert({ name: parsed.data.name, status: "testing", revenue_share_pct: 0, fee_schedule: {}, owner_user_id: userId }).select(PARTNER).single();
   if (error || !data) return fail("not_saved", "Your business could not be registered. Try again.");
   return { ok: true as const, partner: publicConsolePartner(data) };
 }

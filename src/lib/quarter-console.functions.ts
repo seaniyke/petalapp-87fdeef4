@@ -15,6 +15,21 @@ async function open(userId: string, wanted: string | undefined) {
   return { sb: supabaseAdmin as any, ...(await consolePartner(supabaseAdmin, userId, wanted ?? null)) };
 }
 
+const OFF = { ok: false as const, code: "business_off", message: "This business is switched off. Contact Quarter to turn it back on." };
+const NOT_LIVE = { ok: false as const, code: "approval_required", message: "This opens once Quarter approves this business." };
+/**
+ * For anything that changes a business: its owner may only while it is working or in test mode; the platform
+ * owner always may. `bank` is for steps that reach the bank, which a business in test mode never does.
+ */
+async function manage(userId: string, wanted: string | undefined, bank = false) {
+  const o = await open(userId, wanted);
+  if (!o.partner) return { ...o, partner: null, refusal: NOT_YOURS };
+  const { mayCall } = await import("@/server/rails/console");
+  if (bank && o.partner.status !== "active") return { ...o, partner: null, refusal: o.partner.status === "testing" ? NOT_LIVE : OFF };
+  if (!o.access.admin && !mayCall(o.partner.status)) return { ...o, partner: null, refusal: OFF };
+  return { ...o, refusal: null };
+}
+
 /** Everything the dashboard's first screen needs: who you are, the business, its earnings and cash-outs. */
 export const getQuarterConsole = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -76,15 +91,18 @@ export const quarterSaveSettings = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => Partner.extend({ settings: z.object({ brand_color: z.string().max(20).nullable(), support_agent_id: z.string().max(200).nullable(), embed_origins: z.array(z.string().max(200)).max(20), webhook_url: z.string().max(500).nullable() }) }).parse(d))
   .handler(async ({ data, context }) => {
-    const { sb, partner } = await open(context.userId, data.partner);
-    if (!partner) return NOT_YOURS;
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
     const { saveSettings } = await import("@/server/rails/console.server");
     return saveSettings(sb, partner.id, data.settings);
   });
 
 export const quarterBanks = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async () => {
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { partner } = await manage(context.userId, data.partner, true);
+    if (!partner) return { banks: [] };
     const { nigerianBanks } = await import("@/server/rails/router.server");
     const banks = await nigerianBanks();
     return { banks: (banks ?? []).sort((a, b) => a.name.localeCompare(b.name)) };
@@ -95,8 +113,8 @@ export const quarterPayoutAccount = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => Partner.extend({ bank_code: z.string().max(10), account_number: z.string().max(10), save: z.boolean() }).parse(d))
   .handler(async ({ data, context }) => {
-    const { sb, access, partner } = await open(context.userId, data.partner);
-    if (!partner) return NOT_YOURS;
+    const { sb, access, partner, refusal } = await manage(context.userId, data.partner, true);
+    if (!partner) return refusal ?? NOT_YOURS;
     const { payoutAccount } = await import("@/server/rails/console.server");
     return payoutAccount(sb, partner, access.admin, { bank_code: data.bank_code, account_number: data.account_number }, data.save);
   });
@@ -115,8 +133,8 @@ export const quarterCreateKey = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => Partner.extend({ mode: z.enum(["test", "live"]) }).parse(d))
   .handler(async ({ data, context }) => {
-    const { sb, partner } = await open(context.userId, data.partner);
-    if (!partner) return NOT_YOURS;
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
     const { createKey } = await import("@/server/rails/console.server");
     return createKey(sb, partner.id, data.mode);
   });

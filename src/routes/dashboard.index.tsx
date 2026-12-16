@@ -41,14 +41,14 @@ function EarningsPage() {
         {cash.filter((x) => x.currency !== "ngn" && Number(x.earned) > 0).map((x) => (
           <p key={x.currency} className="mt-3 text-sm text-muted-foreground">Also earned: {money(x.currency, x.earned)}. Only naira can be cashed out for now.</p>
         ))}
-        <p className="mt-4 text-sm text-muted-foreground">You keep {partner.revenue_share_pct}% of the fees your customers pay.</p>
+        {live ? <p className="mt-4 text-sm text-muted-foreground">You keep {partner.revenue_share_pct}% of the fees your customers pay.</p> : null}
       </section>
 
       {!wallet ? (
         <p className={`${panel} text-sm text-muted-foreground`}>{live ? "Your earnings could not be loaded just now. Refresh to try again." : "Your earnings will appear here."}</p>
       ) : (
         <div className="grid gap-6 lg:grid-cols-2">
-          <PayoutAccount settlement={wallet.settlement_account ?? null} scope={c.scope} admin={c.data?.access.admin ?? false} />
+          <PayoutAccount settlement={wallet.settlement_account ?? null} scope={c.scope} admin={c.data?.access.admin ?? false} live={live} />
           <CashOut available={ngn?.available ?? "0"} fee={wallet.payout_fee?.flat ?? "0"} settlement={wallet.settlement_account ?? null} live={live} scope={c.scope} />
         </div>
       )}
@@ -84,7 +84,7 @@ function EarningsPage() {
   );
 }
 
-function PayoutAccount({ settlement, scope, admin }: { settlement: Settlement; scope: { partner?: string }; admin: boolean }) {
+function PayoutAccount({ settlement, scope, admin, live }: { settlement: Settlement; scope: { partner?: string }; admin: boolean; live: boolean }) {
   const queryClient = useQueryClient();
   const loadBanks = useServerFn(quarterBanks);
   const check = useServerFn(quarterPayoutAccount);
@@ -95,7 +95,7 @@ function PayoutAccount({ settlement, scope, admin }: { settlement: Settlement; s
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const open = editing || !settlement;
-  const banks = useQuery({ queryKey: ["quarter-banks"], queryFn: () => loadBanks(), enabled: open, staleTime: 3_600_000 });
+  const banks = useQuery({ queryKey: ["quarter-banks"], queryFn: () => loadBanks({ data: scope }), enabled: open && live, staleTime: 3_600_000 });
 
   async function run(save: boolean) {
     setBusy(true); setError(null);
@@ -111,7 +111,7 @@ function PayoutAccount({ settlement, scope, admin }: { settlement: Settlement; s
   return (
     <section aria-labelledby="acct-h" className={panel}>
       <h2 id="acct-h" className="font-display text-base font-semibold text-foreground">Where your money is paid</h2>
-      {settlement && !editing ? (
+      {!live ? <p className="mt-3 text-sm text-muted-foreground">You can add your bank account once Quarter approves this business.</p> : settlement && !editing ? (
         <>
           <p className="mt-3 text-sm font-medium text-foreground">{settlement.account_name ?? "Your account"}</p>
           <p className="text-sm text-muted-foreground">{settlement.account_number}</p>
