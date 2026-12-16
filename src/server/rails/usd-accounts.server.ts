@@ -7,7 +7,7 @@
  * elsewhere the provider's local payout (mobile money or bank). The pending ledger row is the hold; a payout
  * that was not confirmed is never re-sent.
  */
-import { USD_FX_SPREAD_BPS, computeFee, fromUnits, ruleFor, toUnits, usdToNgn, type FeeSchedule } from "./economics";
+import { usdSpreadBps, computeFee, fromUnits, ruleFor, toUnits, usdToNgn, type FeeSchedule } from "./economics";
 import { pooledBalanceUnits } from "./pooled";
 import { maplerad, mapleradConfigured } from "./providers.server";
 import { definiteRefusal, fromCents } from "./usd-cards";
@@ -17,6 +17,7 @@ import {
   maskAccount, publicUsdAccount, publicUsdBalance, reasons, requestStatus, sameHolder, usdDeposit, type PayoutDestination, type UsdAccountEvent,
 } from "./usd-accounts";
 
+import { platformSchedule, withPricing } from "./pricing.server";
 type Partner = { id: string; fee_schedule: FeeSchedule };
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 const said = (r: { data: any }) => str(r.data?.message)?.slice(0, 300) ?? "The provider refused the request.";
@@ -109,10 +110,10 @@ async function read(c: any, d: UsdCardDeps): Promise<Response> {
 }
 
 /** What `usd` dollars pay out in naira right now. Rounded down to the kobo. */
-function payout(amount: string, fx: { base: string; rate: string; source: string }) {
+function payout(amount: string, fx: { base: string; rate: string; source: string; spread_bps: number }) {
   const usd = toUnits(amount), ngn = usdToNgn(usd, fx.rate, "down"), atBase = usdToNgn(usd, fx.base, "down");
   const shown = fromUnits(ngn, 2);
-  return { usd, ngn, body: { rate: fx.rate, usd: { amount: fromUnits(usd, 2) }, ngn: { amount: shown }, receives: { currency: "ngn", amount: shown, fee: "0.00" } }, fx: { source: fx.source, spread_bps: USD_FX_SPREAD_BPS, margin: fromUnits(atBase > ngn ? atBase - ngn : 0n, 2) } };
+  return { usd, ngn, body: { rate: fx.rate, usd: { amount: fromUnits(usd, 2) }, ngn: { amount: shown }, receives: { currency: "ngn", amount: shown, fee: "0.00" } }, fx: { source: fx.source, spread_bps: fx.spread_bps, margin: fromUnits(atBase > ngn ? atBase - ngn : 0n, 2) } };
 }
 
 /** Payouts use only a live rate: a hand-set fallback could be stale, and a payout cannot be taken back. */
@@ -141,10 +142,11 @@ async function priceLocal(c: any, amount: string, type: PayoutType, d: UsdCardDe
   if (!corridor.types.includes(type)) return d.err(422, "payout_type_not_supported", `Payouts in ${countryOf(c)} go to: ${corridor.types.join(", ")}.`);
   const live = await localQuote(corridor.currency, minor(toUnits(amount)));
   if (!live) return d.err(503, "usd_rate_unavailable", "No live exchange rate right now. Nothing was converted; try again shortly.");
-  const q = localPayout(amount, live.base, USD_FX_SPREAD_BPS, corridor, type);
+  const bps = usdSpreadBps("sell", await platformSchedule(await d.db()));
+  const q = localPayout(amount, live.base, bps, corridor, type);
   if (!q.inRange) return d.err(422, "amount_out_of_range", q.limit ? `A payout must deliver between ${q.limit.min} and ${q.limit.max} ${corridor.currency}.` : "The amount is too small to pay out.");
   const currency = corridor.currency.toLowerCase();
-  return { corridor, q, base: live.base, body: { rate: q.rate, usd: { amount: fromUnits(q.usd, 2) }, receives: { currency, amount: fromUnits(q.receive, 2), fee: fromUnits(q.charge, 2) } } };
+  return { corridor, q, base: live.base, bps, body: { rate: q.rate, usd: { amount: fromUnits(q.usd, 2) }, receives: { currency, amount: fromUnits(q.receive, 2), fee: fromUnits(q.charge, 2) } } };
 }
 
 /** GET …/usd-account/quote?amount=250.00[&type=mobile_money] */
@@ -256,7 +258,7 @@ async function convertLocal(sb: any, p: Partner, c: any, d: UsdCardDeps, amount:
   const { corridor, q } = priced;
   const tx = await hold(sb, d, p, c, q.usd, key, "maplerad", {
     ...priced.body, destination: { type: dest.type, bank_code: dest.bank_code, account: maskAccount(dest.account_number) },
-    fx: { source: "live", spread_bps: USD_FX_SPREAD_BPS, base: priced.base },
+    fx: { source: "live", spread_bps: priced.bps, base: priced.base },
   });
   if (tx instanceof Response) return tx;
 
@@ -325,13 +327,14 @@ export async function handleUsdAccountEvent(ev: UsdAccountEvent, eventId: string
     if (!dep) return ignored();
     const { data: account } = await accounts().eq("provider_account_id", dep.accountId).maybeSingle();
     if (!account) return ignored();
-    const { data: partner } = await sb.from("rails_partners").select("id, revenue_share_pct, fee_schedule").eq("id", account.partner_id).maybeSingle();
-    if (!partner) return ignored();
+    const { data: found } = await sb.from("rails_partners").select("id, revenue_share_pct, fee_schedule").eq("id", account.partner_id).maybeSingle();
+    if (!found) return ignored();
+    const partner = await withPricing(sb, found);
     const stop = await d.claimEvent("maplerad", eventId, "usd_account.deposit", { usd_account_id: account.id, customer_id: account.customer_id });
     if (stop) return stop;
     const key = `usd-deposit-${await opaque(ev.transactionId)}`;
     const fee = depositFee(dep.amount, computeFee(dep.amount, ruleFor("usd_deposit", partner.fee_schedule)), dep.providerFee);
-    const opened = await openTx(d, { ...partner, revenue_share_pct: Number(partner.revenue_share_pct) }, {
+    const opened = await openTx(d, partner, {
       kind: "usd_deposit", provider: "maplerad", customer_id: account.customer_id, currency: "usd", amount: dep.amount, fee, idempotency_key: key,
       status: "successful", details: { source: "verified_deposit", provider_fee: dep.providerFee, payer: dep.payer, rail: dep.rail },
     });

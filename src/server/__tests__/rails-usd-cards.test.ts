@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { computeFee, ruleFor, toUnits, fromUnits, usdToNgn, usdCustomerRate, isPlatformOnly, OPERATIONS, USD_FX_SPREAD_BPS } from "../rails/economics";
+import { computeFee, ruleFor, toUnits, fromUnits, usdToNgn, usdCustomerRate, isPlatformOnly, OPERATIONS, usdSpreadBps } from "../rails/economics";
 import { ZERO_BALANCE, freezeAction, UsdCardInput, definiteRefusal, fromCents, fxBaseRate, mapleradCardPayload, mapleradEvent, secureCard, toCents, usdCardTransaction, verifySvix } from "../rails/usd-cards";
 
 const card = { id: "rails-card-1", customer_id: "cust-1" };
 
 describe("USD card fees (15 Dec 2026)", () => {
-  it("charges $3.00 for a new card, kept entirely by the platform", () => {
-    expect(fromUnits(computeFee("0", ruleFor("usd_card_issuance", null)), 2)).toBe("3.00");
+  it("charges $2.50 for a new card, kept entirely by the platform", () => {
+    expect(fromUnits(computeFee("0", ruleFor("usd_card_issuance", null)), 2)).toBe("2.50");
     expect(ruleFor("usd_card_issuance", null).partner_pct).toBe(0);
   });
   it("charges 1.5% per load with a $0.50 minimum", () => {
@@ -19,10 +19,10 @@ describe("USD card fees (15 Dec 2026)", () => {
     expect(ruleFor("usd_card_withdrawal", null).partner_pct).toBe(0);
   });
   it("never shares USD card earnings with a partner, whatever the partner's own settings", () => {
-    expect(OPERATIONS.filter(isPlatformOnly)).toEqual(["usd_card_issuance", "usd_card_topup", "usd_card_withdrawal", "usd_deposit", "usd_conversion"]);
+    expect(OPERATIONS.filter((op) => isPlatformOnly(op))).toEqual(["usd_card_issuance", "usd_card_topup", "usd_card_withdrawal", "usd_deposit", "usd_conversion"]);
   });
   it("adds 3% to the provider rate on loads and takes 3% off on withdrawals", () => {
-    expect(USD_FX_SPREAD_BPS).toBe(300);
+    expect([usdSpreadBps("buy"), usdSpreadBps("sell")]).toEqual([300, 300]);
     expect(usdCustomerRate("1500", "buy")).toBe("1545.0000");
     expect(usdCustomerRate("1500", "sell")).toBe("1455.0000");
     // $100 at a provider rate of ₦1,500: the customer pays ₦154,500 to load and gets ₦145,500 back.
@@ -195,14 +195,14 @@ beforeEach(() => {
 });
 
 describe("issuing a USD card", () => {
-  it("charges the customer in naira for the load plus $3 and 1.5%, once", async () => {
+  it("charges the customer in naira for the load plus $2.50 and 1.5%, once", async () => {
     const res = await issue();
     expect(res.status).toBe(202);
-    // $20 load + $3.00 card + $0.50 load fee (1.5% is below the minimum) = $23.50 × ₦1,648 (provider ₦1,600 + 3%)
-    expect(state.transfers).toEqual([{ from: "5010000001", to: "0110000009", amount: "38728.00", ref: "agent-card-0001-load" }]);
-    expect(await res.json()).toMatchObject({ card: { status: "pending", currency: "USD", name: "AGENT ONE" }, rate: "1648.0000", ngn: { amount: "32960.00", fee: "5768.00", total: "38728.00" } });
-    // The ledger keeps the dollars' cost (20 × 1,600) apart from what the platform earned: ₦5,768 fees + ₦960 exchange margin.
-    expect(state.tables["rails_transactions"]?.[0]).toMatchObject({ amount: "32000.00", fee: "6728.00", details: { fx: { source: "live", spread_bps: 300, margin: "960.00" } } });
+    // $20 load + $2.50 card + $0.50 load fee (1.5% is below the minimum) = $23.00 × ₦1,648 (provider ₦1,600 + 3%)
+    expect(state.transfers).toEqual([{ from: "5010000001", to: "0110000009", amount: "37904.00", ref: "agent-card-0001-load" }]);
+    expect(await res.json()).toMatchObject({ card: { status: "pending", currency: "USD", name: "AGENT ONE" }, rate: "1648.0000", ngn: { amount: "32960.00", fee: "4944.00", total: "37904.00" } });
+    // The ledger keeps the dollars' cost (20 × 1,600) apart from what the platform earned: ₦4,944 fees + ₦960 exchange margin.
+    expect(state.tables["rails_transactions"]?.[0]).toMatchObject({ amount: "32000.00", fee: "5904.00", details: { fx: { source: "live", spread_bps: 300, margin: "960.00" } } });
     expect(state.maplerad).toHaveBeenCalledWith("POST", "/issuing/business", expect.objectContaining({ amount: 2000, currency: "USD" }));
     expect((await (await issue()).json()).replayed).toBe(true);
     expect(state.transfers).toHaveLength(1);
@@ -211,8 +211,8 @@ describe("issuing a USD card", () => {
   it("falls back to the owner's rate, with the same 3%, when the provider gives no rate", async () => {
     state.fx = vi.fn(async () => ({ ok: false, status: 502, data: {} }));
     await issue();
-    // $23.50 × ₦1,545 (fallback ₦1,500 + 3%)
-    expect(state.transfers[0]?.amount).toBe("36307.50");
+    // $23.00 × ₦1,545 (fallback ₦1,500 + 3%)
+    expect(state.transfers[0]?.amount).toBe("35535.00");
     expect(state.tables["rails_transactions"]?.[0]).toMatchObject({ details: { fx: { source: "fallback" } } });
   });
   it("asks the provider for a rate at most once in five minutes", async () => {
@@ -249,7 +249,7 @@ describe("issuing a USD card", () => {
   it("keeps the refund on record as owed when the bank does not confirm it", async () => {
     state.maplerad = vi.fn(async () => { state.transferResult = "uncertain"; return { ok: false, status: 400, data: {} }; });
     expect((await (await issue()).json()).refund).toBe("owed");
-    expect(state.tables["rails_transactions"]?.[0]).toMatchObject({ status: "failed", details: { refund: "owed", refund_amount: "38728.00" } });
+    expect(state.tables["rails_transactions"]?.[0]).toMatchObject({ status: "failed", details: { refund: "owed", refund_amount: "37904.00" } });
   });
   it("uses a provider answer that arrived before the card request finished", async () => {
     await hook({ event: "issuing.created.successful", reference: "ml-ref-1", card: { id: "ml-card-1", masked_pan: "536898******1914", issuer: "VISA", status: "ACTIVE" } }, "msg_early");
@@ -271,7 +271,7 @@ describe("issuing a USD card", () => {
     const res = await issue();
     expect(res.status).toBe(422);
     expect((await res.json()).refund).toBe("refunded");
-    expect(state.transfers[1]).toEqual({ from: "0110000009", to: "5010000001", amount: "38728.00", ref: "agent-card-0001-refund" });
+    expect(state.transfers[1]).toEqual({ from: "0110000009", to: "5010000001", amount: "37904.00", ref: "agent-card-0001-refund" });
     expect(state.tables["rails_transactions"]?.[0]).toMatchObject({ status: "failed", fee: 0 });
   });
   it("neither refunds nor repeats when the provider gives no clear answer", async () => {
@@ -308,7 +308,7 @@ describe("Maplerad alerts", () => {
     const failed = { eventId: "e1", eventType: "issuing.created.failed", payload: { event: "issuing.created.failed", reference: "ml-ref-1", reason: "internal detail" } };
     await hook(failed, "msg_a");
     await hook(failed, "msg_b"); // a second, differently numbered copy must not refund again
-    expect(state.transfers.filter((t) => t.ref.endsWith("-refund"))).toEqual([{ from: "0110000009", to: "5010000001", amount: "38728.00", ref: "agent-card-0001-refund" }]);
+    expect(state.transfers.filter((t) => t.ref.endsWith("-refund"))).toEqual([{ from: "0110000009", to: "5010000001", amount: "37904.00", ref: "agent-card-0001-refund" }]);
     expect(state.forwarded[0]).toMatchObject({ type: "card.failed", data: { status: "failed", refund: "refunded" } });
     expect(JSON.stringify(state.forwarded)).not.toContain("internal detail");
   });

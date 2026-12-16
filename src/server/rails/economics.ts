@@ -2,11 +2,15 @@
  * Rails economics — pure rules, no I/O.
  *
  * Every billable operation has a fee rule: flat + percent of amount, clamped
- * to [min, cap]. The fee is split: the partner keeps `revenue_share_pct` of
+ * to [min, cap]. The numbers in force are the platform rows in `rails_fee_defaults`
+ * (read by pricing.server.ts); DEFAULT_SCHEDULE below is only the fallback used when a row
+ * is missing or unreadable. The fee is split: the partner keeps `revenue_share_pct` of
  * it, the platform keeps the rest. Conversions also carry a spread (bps) on
  * the provider rate. All money is handled as decimal strings via scaled
  * BigInt so kobo and satoshis never drift.
  */
+
+import { z } from "zod";
 
 export const OPERATIONS = [
   "virtual_account",
@@ -26,6 +30,9 @@ export const OPERATIONS = [
   "usd_card_withdrawal",
   "usd_deposit",
   "usd_conversion",
+  "partner_payout",
+  "kyc_verification",
+  "support_resolution",
 ] as const;
 export type Operation = (typeof OPERATIONS)[number];
 
@@ -41,7 +48,26 @@ export type FeeRule = {
   tiers?: { from: string; fee: string; platform: string }[];
   /** Fixed partner share of this fee (%), overriding the partner's revenue share. */
   partner_pct?: number;
+  /** Bill payments: the partner's share (%) of the provider's commission or collected discount. */
+  commission_partner_pct?: number;
+  /** Platform rule only: the fee and margin of this operation are never shared, whatever a partner's schedule says. */
+  platform_only?: boolean;
 };
+
+const Dec = z.string().regex(/^\d+(\.\d+)?$/);
+/** The one validated shape of a fee rule, for platform rows and partner overrides alike. */
+export const FeeRuleZ = z.object({
+  flat: Dec.optional(),
+  percent: z.number().min(0).max(100).optional(),
+  min: Dec.optional(),
+  cap: Dec.optional(),
+  usdt_fee: Dec.optional(),
+  spread_bps: z.number().int().min(0).max(5000).optional(),
+  tiers: z.array(z.object({ from: Dec, fee: Dec, platform: Dec })).max(20).optional(),
+  partner_pct: z.number().min(0).max(100).optional(),
+  commission_partner_pct: z.number().min(0).max(100).optional(),
+  platform_only: z.boolean().optional(),
+});
 
 /** Agreed NGN bank-transfer bands (30 Nov 2026). */
 export const BANK_TRANSFER_TIERS = [
@@ -52,7 +78,7 @@ export const BANK_TRANSFER_TIERS = [
 ];
 export type FeeSchedule = Partial<Record<Operation, FeeRule>>;
 
-/** Platform defaults; a partner's own schedule overrides per operation. */
+/** Fallback platform rules (the database rows win); a partner's own schedule overrides per operation. */
 export const DEFAULT_SCHEDULE: FeeSchedule = {
   virtual_account: { flat: "0" },
   bank_transfer: { tiers: BANK_TRANSFER_TIERS },
@@ -61,25 +87,42 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   crypto_deposit: { flat: "0" },
   conversion: { spread_bps: 200, usdt_fee: "1" },
   // Bill payments (3 Dec 2026): ₦100 bill fee split 50/50 with the partner.
-  vas_airtime: { flat: "0" },
-  vas_data: { flat: "0" },
+  vas_airtime: { flat: "0", commission_partner_pct: 50 },
+  vas_data: { flat: "0", commission_partner_pct: 0 },
   vas_cable_tv: { flat: "100", partner_pct: 50 },
   vas_utility: { flat: "100", partner_pct: 50 },
   // Cards (13 Dec 2026): pre-funded NGN cards. Fees go to the platform revenue account, split by revenue share.
-  card_issuance: { flat: "1000" },
+  card_issuance: { flat: "1000", partner_pct: 40 }, // customer pays 1,000; the partner keeps 400 (16 Dec 2026)
   card_topup: { percent: 1, min: "50", cap: "500" },
   // USD cards (15 Dec 2026): rules are in dollars, charged in naira at the customer rate; fees and exchange margin are 100% platform.
-  usd_card_issuance: { flat: "3", partner_pct: 0 },
-  usd_card_topup: { percent: 1.5, min: "0.50", partner_pct: 0 },
-  usd_card_withdrawal: { flat: "0", partner_pct: 0 },
+  usd_card_issuance: { flat: "2.50", partner_pct: 0, platform_only: true }, // provider charges $2 per card (16 Dec 2026)
+  usd_card_topup: { percent: 1.5, min: "0.50", partner_pct: 0, platform_only: true, spread_bps: 300 }, // spread_bps: exchange margin on loads
+  usd_card_withdrawal: { flat: "0", partner_pct: 0, platform_only: true },
   // USD accounts (15 Dec 2026): 1% of each dollar payment received, minimum $1, 100% platform; partners add their own markup.
-  usd_deposit: { percent: 1, min: "1", partner_pct: 0 },
-  // Dollars paid out in naira from the platform account: no fee, the platform keeps the exchange margin (USD_FX_SPREAD_BPS).
-  usd_conversion: { flat: "0", partner_pct: 0 },
+  usd_deposit: { percent: 1, min: "1", partner_pct: 0, platform_only: true },
+  // Dollars paid out from the platform account: no fee, the platform keeps the exchange margin (spread_bps).
+  usd_conversion: { flat: "0", partner_pct: 0, platform_only: true, spread_bps: 300 },
+  // Partner cash-out of earnings to its own bank account, in naira, taken from the earnings on top of the amount.
+  partner_payout: { flat: "25" },
+  // Priced in dollars; not charged yet.
+  kyc_verification: { flat: "0.75" },
+  support_resolution: { flat: "0.15" },
 };
 
-/** USD card exchange margin (15 Dec 2026): loads pay the provider rate + 3%, withdrawals get the provider rate − 3%; 100% platform. */
-export const USD_FX_SPREAD_BPS = 300;
+/** The platform rules in force: stored rows over the fallback, one whole rule per operation. */
+export function platformRules(stored: FeeSchedule | null | undefined): FeeSchedule {
+  return { ...DEFAULT_SCHEDULE, ...(stored ?? {}) };
+}
+
+/** What a partner is charged: its own rule for an operation, else the platform's. */
+export function effectiveSchedule(platform: FeeSchedule | null | undefined, partner: FeeSchedule | null | undefined): FeeSchedule {
+  return { ...platformRules(platform), ...(partner ?? {}) };
+}
+
+/** Exchange margin on dollars: loads ("buy") pay the provider rate plus it, payouts ("sell") get the rate minus it; 100% platform. */
+export function usdSpreadBps(side: "buy" | "sell", platform?: FeeSchedule | null): number {
+  return platformRules(platform)[side === "buy" ? "usd_card_topup" : "usd_conversion"]?.spread_bps ?? 0;
+}
 
 const SCALE = 8;
 const ONE = 10n ** BigInt(SCALE);
@@ -224,11 +267,13 @@ export function usdtFeeIn(currency: string, usdt: string, usdtPriceInCurrency: s
   return (fee * toUnits(usdtPriceInCurrency)) / ONE;
 }
 
-/** Share of Safe Haven's bill commission each partner gets (%): airtime only, 50/50 (3 Dec 2026). */
-export const VAS_COMMISSION_PARTNER_PCT: Partial<Record<Operation, number>> = { vas_airtime: 50 };
+/** Share of Safe Haven's bill commission each partner gets (%), from the platform rule (airtime 50/50, 3 Dec 2026). */
+export function vasCommissionPct(op: Operation, platform?: FeeSchedule | null): number {
+  return platformRules(platform)[op]?.commission_partner_pct ?? 0;
+}
 
-export function vasCommissionSplit(op: Operation, commission: bigint, decimals = 2): Split {
-  return splitFee(commission, VAS_COMMISSION_PARTNER_PCT[op] ?? 0, decimals);
+export function vasCommissionSplit(op: Operation, commission: bigint, decimals = 2, platform?: FeeSchedule | null): Split {
+  return splitFee(commission, vasCommissionPct(op, platform), decimals);
 }
 
 /**
@@ -242,10 +287,10 @@ export function vasDiscount(amount: string, debited: unknown): bigint {
 }
 
 /** USD card fees, exchange margin and USD account fees are never shared, whatever a partner's own schedule or revenue share says. */
-export const isPlatformOnly = (op: Operation): boolean => op === "usd_card_issuance" || op === "usd_card_topup" || op === "usd_card_withdrawal" || op === "usd_deposit" || op === "usd_conversion";
+export const isPlatformOnly = (op: Operation, platform?: FeeSchedule | null): boolean => platformRules(platform)[op]?.platform_only === true;
 
 /** The naira-per-dollar rate a customer gets: provider rate plus the margin when loading ("buy"), minus it when withdrawing ("sell"). */
-export function usdCustomerRate(base: string, side: "buy" | "sell", bps: number = USD_FX_SPREAD_BPS): string {
+export function usdCustomerRate(base: string, side: "buy" | "sell", bps: number = usdSpreadBps(side)): string {
   const b = toUnits(base), f = BigInt(Math.max(0, Math.round(bps)));
   return fromUnits(side === "buy" ? (b * (10_000n + f) + 9_999n) / 10_000n : (b * (10_000n - f)) / 10_000n, 4);
 }

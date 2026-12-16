@@ -5257,6 +5257,28 @@ export type Database = {
           },
         ]
       }
+      rails_fee_defaults: {
+        Row: {
+          note: string | null
+          operation: string
+          rule: NonNullable<Json>
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          note?: string | null
+          operation: string
+          rule?: NonNullable<Json>
+          updated_at?: string
+        }
+        Update: {
+          note?: string | null
+          operation?: string
+          rule?: NonNullable<Json>
+          updated_at?: string
+        }
+        Relationships: []
+      }
       rails_identity_sessions: {
         Row: {
           created_at: string
@@ -5365,6 +5387,63 @@ export type Database = {
           },
         ]
       }
+      rails_partner_payouts: {
+        Row: {
+          account_name: string | null
+          account_number: string
+          amount: number
+          bank_code: string
+          created_at: string
+          currency: string
+          details: NonNullable<Json>
+          fee: number
+          id: string
+          idempotency_key: string
+          partner_id: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_name?: string | null
+          account_number: string
+          amount: number
+          bank_code: string
+          created_at?: string
+          currency?: string
+          details?: NonNullable<Json>
+          fee?: number
+          id?: string
+          idempotency_key: string
+          partner_id: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          account_name?: string | null
+          account_number?: string
+          amount?: number
+          bank_code?: string
+          created_at?: string
+          currency?: string
+          details?: NonNullable<Json>
+          fee?: number
+          id?: string
+          idempotency_key?: string
+          partner_id?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_partner_payouts_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_partners: {
         Row: {
           card_details_access: boolean
@@ -5372,7 +5451,12 @@ export type Database = {
           fee_schedule: NonNullable<Json>
           id: string
           name: string
+          owner_user_id: string | null
           revenue_share_pct: number
+          settlement_account_name: string | null
+          settlement_account_number: string | null
+          settlement_bank_code: string | null
+          settlement_bank_name: string | null
           status: string
           updated_at: string
           webhook_secret: string | null
@@ -5385,7 +5469,12 @@ export type Database = {
           fee_schedule?: NonNullable<Json>
           id?: string
           name: string
+          owner_user_id?: string | null
           revenue_share_pct?: number
+          settlement_account_name?: string | null
+          settlement_account_number?: string | null
+          settlement_bank_code?: string | null
+          settlement_bank_name?: string | null
           status?: string
           updated_at?: string
           webhook_secret?: string | null
@@ -5397,7 +5486,12 @@ export type Database = {
           fee_schedule?: NonNullable<Json>
           id?: string
           name?: string
+          owner_user_id?: string | null
           revenue_share_pct?: number
+          settlement_account_name?: string | null
+          settlement_account_number?: string | null
+          settlement_bank_code?: string | null
+          settlement_bank_name?: string | null
           status?: string
           updated_at?: string
           webhook_secret?: string | null
@@ -7346,7 +7440,26 @@ export type Database = {
         Args: { p_currency: string; p_delta: number; p_partner: string }
         Returns: number
       }
+      rails_partner_wallet: {
+        Args: { p_partner: string }
+        Returns: {
+          available: number
+          currency: string
+          earned: number
+          paid_out: number
+          pending: number
+        }[]
+      }
       rails_pooled_balance: { Args: { p_customer: string }; Returns: number }
+      rails_reserve_partner_payout: {
+        Args: {
+          p_amount: number
+          p_fee: number
+          p_key: string
+          p_partner: string
+        }
+        Returns: Json
+      }
       rails_usd_balance: { Args: { p_customer: string }; Returns: number }
       read_email_batch: {
         Args: { batch_size: number; queue_name: string; vt: number }

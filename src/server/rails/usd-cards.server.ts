@@ -7,8 +7,9 @@
  */
 import type { z } from "zod";
 import { publicCard } from "./cards";
-import { USD_FX_SPREAD_BPS, computeFee, fromUnits, ruleFor, toUnits, usdCustomerRate, usdToNgn, type FeeSchedule, type Operation } from "./economics";
+import { usdSpreadBps, computeFee, fromUnits, ruleFor, toUnits, usdCustomerRate, usdToNgn, type FeeSchedule, type Operation } from "./economics";
 import { isPooled, pooledBalanceUnits } from "./pooled";
+import { platformSchedule } from "./pricing.server";
 import { maplerad, mapleradConfigured } from "./providers.server";
 import {
   UsdCardInput, UsdCardStatusInput, UsdTopupInput, ZERO_BALANCE, autoFrozen, cardBalanceCents, cardStatus, creationReference, definiteRefusal,
@@ -51,7 +52,7 @@ export async function usdRate(sb: any): Promise<string | null> {
 /** The platform's own naira account that receives USD card payments. */
 export const settlementAccount = () => process.env["USD_CARD_SETTLEMENT_ACCOUNT"] || process.env["SAFEHAVEN_REVENUE_ACCOUNT"] || null;
 
-export type UsdFx = { /** Provider (or fallback) naira per dollar. */ base: string; /** What the customer gets: base ± the margin. */ rate: string; source: "live" | "fallback" };
+export type UsdFx = { /** Provider (or fallback) naira per dollar. */ base: string; /** What the customer gets: base ± the margin. */ rate: string; source: "live" | "fallback"; /** The margin applied, from the platform fee rules. */ spread_bps: number };
 type FxSide = "buy" | "sell";
 const FX_TTL_MS = 5 * 60_000;
 const fxCache = new Map<FxSide, { base: string; at: number }>();
@@ -75,7 +76,9 @@ export async function usdFx(sb: any, side: FxSide): Promise<UsdFx | null> {
   // direction's live rate is the same market rate, and is preferred over the hand-set fallback.
   if (!base && side === "sell") { const buy = await usdFx(sb, "buy"); if (buy?.source === "live") base = buy.base; }
   if (!base) { base = await usdRate(sb); source = "fallback"; }
-  return base ? { base, rate: usdCustomerRate(base, side), source } : null;
+  if (!base) return null;
+  const spread_bps = usdSpreadBps(side, await platformSchedule(sb));
+  return { base, rate: usdCustomerRate(base, side, spread_bps), source, spread_bps };
 }
 
 /**
@@ -95,7 +98,7 @@ const quoteBody = (q: ReturnType<typeof price>, fx: UsdFx) => ({
   ngn: { amount: fromUnits(q.ngn, 2), fee: fromUnits(q.ngnFee, 2), total: fromUnits(q.total, 2) },
 });
 /** Saved on the ledger row: the customer's quote plus where the rate came from and the exchange margin earned. */
-const ledgerDetails = (q: ReturnType<typeof price>, fx: UsdFx) => ({ ...quoteBody(q, fx), fx: { source: fx.source, spread_bps: USD_FX_SPREAD_BPS, margin: fromUnits(q.revenue - q.ngnFee, 2) } });
+const ledgerDetails = (q: ReturnType<typeof price>, fx: UsdFx) => ({ ...quoteBody(q, fx), fx: { source: fx.source, spread_bps: fx.spread_bps, margin: fromUnits(q.revenue - q.ngnFee, 2) } });
 
 /** GET /cards/usd/quote?amount=25.00&new_card=true — what a load costs the customer in naira right now. */
 export async function usdQuote(req: Request, p: Partner, d: UsdCardDeps): Promise<Response> {

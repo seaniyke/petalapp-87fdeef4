@@ -14,8 +14,10 @@ import {
   OPERATIONS, computeFee, decimalsFor, fromUnits, ruleFor, splitFee, tierSplit, toUnits,
   type FeeSchedule, type Operation, applyConversionMarkup, markupRate, conversionSplit, usdtFeeIn,
   customerStatus,
-  vasCommissionSplit, vasDiscount, USD_FX_SPREAD_BPS, isPlatformOnly,
+  vasCommissionSplit, vasDiscount, usdSpreadBps, isPlatformOnly, FeeRuleZ,
 } from "./economics";
+import { platformSchedule, resetPricingCache, withPricing } from "./pricing.server";
+import { handlePartnerWallet, handleWalletAdmin } from "./partner-wallet.server";
 import { publicBalance, publicStatementEntry } from "./banking";
 import { isPooled, pooledRouteAllowed, publicPooledBalance } from "./pooled";
 import { transactionEvent } from "./transaction-event";
@@ -25,7 +27,8 @@ import { UsdRateInput } from "./usd-cards";
 import type { UsdCardDeps } from "./usd-cards.server";
 import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenConfigured, sha256Hex, sudo, sudoConfigured } from "./providers.server";
 
-type Partner = { id: string; name: string; status: string; revenue_share_pct: number; fee_schedule: FeeSchedule; webhook_url: string | null };
+/** `fee_schedule` is what the partner is charged (its own rules over the platform's); `platform_schedule` is the platform rules in force. */
+type Partner = { id: string; name: string; status: string; revenue_share_pct: number; fee_schedule: FeeSchedule; platform_schedule?: FeeSchedule; webhook_url: string | null };
 
 function json(data: unknown, status = 200): Response {
   const response = apiJson(data, status);
@@ -57,7 +60,7 @@ async function partnerFromKey(req: Request): Promise<Partner | Response> {
   const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, webhook_url").eq("id", k.partner_id).maybeSingle();
   if (!p || p.status !== "active") return err(403, "partner_inactive");
   void sb.from("rails_partner_keys").update({ last_used_at: new Date().toISOString() }).eq("id", k.id).then(() => undefined, () => undefined);
-  return { ...p, revenue_share_pct: Number(p.revenue_share_pct) };
+  return withPricing(sb, p);
 }
 
 async function issueKey(partnerId: string, mode: "test" | "live") {
@@ -98,7 +101,7 @@ async function record(p: Partner, row: { kind: Operation; provider: string; cust
   const dec = decimalsFor(row.currency);
   const split = row.kind === "conversion"
     ? conversionSplit(row.fee, row.flat_fee ?? 0n, p.revenue_share_pct, dec)
-    : isPlatformOnly(row.kind) ? splitFee(row.fee, 0, dec)
+    : isPlatformOnly(row.kind, p.platform_schedule) ? splitFee(row.fee, 0, dec)
     : tierSplit(row.amount, ruleFor(row.kind, p.fee_schedule), dec) ?? splitFee(row.fee, ruleFor(row.kind, p.fee_schedule).partner_pct ?? p.revenue_share_pct, dec);
   const sb = await db();
   const { data, error } = await sb.from("rails_transactions").insert({
@@ -122,17 +125,9 @@ const providerFail = (name: string, r: { status: number; data: any }) =>
 
 // ───────────────────────────── schemas ─────────────────────────────
 
-const FeeRuleZ = z.object({
-  flat: z.string().regex(/^\d+(\.\d+)?$/).optional(),
-  percent: z.number().min(0).max(100).optional(),
-  min: z.string().regex(/^\d+(\.\d+)?$/).optional(),
-  cap: z.string().regex(/^\d+(\.\d+)?$/).optional(),
-  spread_bps: z.number().int().min(0).max(5000).optional(),
-  tiers: z.array(z.object({ from: z.string().regex(/^\d+(\.\d+)?$/), fee: z.string().regex(/^\d+(\.\d+)?$/), platform: z.string().regex(/^\d+(\.\d+)?$/) })).max(20).optional(),
-  partner_pct: z.number().min(0).max(100).optional(),
-});
 const ScheduleZ = z.record(z.enum(OPERATIONS), FeeRuleZ);
 const PartnerZ = z.object({
+  owner_user_id: z.string().uuid().nullable().optional(),
   name: z.string().min(2).max(120),
   revenue_share_pct: z.number().min(0).max(100),
   fee_schedule: ScheduleZ.optional(),
@@ -193,6 +188,24 @@ export async function handleRails(req: Request, path: string): Promise<Response>
       if (!data) return err(404, "not_found");
       return json({ api_key: await issueKey(data.id, b.mode ?? "test") }, 201);
     }
+    // The platform's fee rules: every fee, share and margin, one rule per operation. A change applies within a minute.
+    if (m === "GET" && at("admin", "fees")) {
+      resetPricingCache();
+      const schedule = await platformSchedule(sb);
+      return json({ schedule: Object.fromEntries(OPERATIONS.map((op) => [op, ruleFor(op, schedule)])) });
+    }
+    if (m === "PUT" && at("admin", "fees", "*")) {
+      const op = seg[2]!;
+      if (!(OPERATIONS as readonly string[]).includes(op)) return err(404, "unknown_operation");
+      const b = await body(req, FeeRuleZ.strict());
+      if (b instanceof Response) return b;
+      const { error } = await sb.from("rails_fee_defaults").upsert({ operation: op, rule: b, updated_at: new Date().toISOString() }, { onConflict: "operation" });
+      if (error) return err(500, "db_error", error.message);
+      resetPricingCache();
+      return json({ operation: op, rule: b });
+    }
+    const walletAdmin = await handleWalletAdmin(req, m, seg, walletDeps);
+    if (walletAdmin) return walletAdmin;
     // Fallback naira per dollar for USD cards, used only when Maplerad's live rate is unavailable. GET also shows the rates in force.
     if (at("admin", "rates", "usd") && (m === "GET" || m === "PUT")) {
       const { USD_RATE_KEY, usdRate, usdFx } = await import("./usd-cards.server");
@@ -204,7 +217,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
         if (error) return err(500, "db_error", error.message);
       }
       const load = await usdFx(sb, "buy");
-      return json({ currency_pair: "USD/NGN", rate: await usdRate(sb), spread_bps: USD_FX_SPREAD_BPS, load, withdrawal: null, withdrawals_supported: false });
+      return json({ currency_pair: "USD/NGN", rate: await usdRate(sb), spread_bps: usdSpreadBps("buy", await platformSchedule(sb)), load, withdrawal: null, withdrawals_supported: false });
     }
     if (m === "GET" && at("admin", "statement")) {
       const u = new URL(req.url);
@@ -235,6 +248,9 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     const schedule = Object.fromEntries(OPERATIONS.map((op) => [op, ruleFor(op, p.fee_schedule)]));
     return json({ revenue_share_pct: p.revenue_share_pct, schedule });
   }
+
+  const wallet = await handlePartnerWallet(req, m, seg, p, walletDeps);
+  if (wallet) return wallet;
 
   if (m === "GET" && at("statement")) {
     const u = new URL(req.url);
@@ -669,7 +685,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     const rawCommission = d.commission ?? d.commissionAmount ?? d.providerCommission ?? null;
     const reported = rawCommission != null && /^\d+(\.\d+)?$/.test(String(rawCommission)) ? toUnits(String(rawCommission)) : 0n;
     const earned = discount > 0n ? discount : reported;
-    const commission = status !== "failed" && earned > 0n ? { ...vasCommissionSplit(kind.op, earned), source: discount > 0n ? "discount_collected" : "provider_reported" } : null;
+    const commission = status !== "failed" && earned > 0n ? { ...vasCommissionSplit(kind.op, earned, 2, p.platform_schedule), source: discount > 0n ? "discount_collected" : "provider_reported" } : null;
     const tx = await record(p, { kind: kind.op, provider: "safehaven", customer_id: c.id, currency: "ngn", amount: b.amount, fee: status === "failed" ? 0n : fee, idempotency_key: b.idempotency_key, provider_ref: d._id ?? d.reference ?? null, status, details: { service_category_id: b.service_category_id, beneficiary: b.phone_number ?? b.card_number ?? b.meter_number, bundle_code: b.bundle_code, token: d.utilityToken ?? d.token ?? undefined, fee_collection: feeCollection, commission } });
     return json({ transaction: tx }, 201);
   }
@@ -970,7 +986,7 @@ export async function handleRailsWebhook(req: Request, provider: string): Promis
         const currency = isCrypto ? String(d?.currency ?? "usdt").toLowerCase() : "ngn";
         const amount = String(d?.amount ?? "0");
         const kind: Operation = isCrypto ? "crypto_deposit" : "bank_deposit";
-        const partner = { ...p, revenue_share_pct: Number(p.revenue_share_pct) } as Partner;
+        const partner = await withPricing(sb, p) as Partner;
         const fee = computeFee(amount, ruleFor(kind, partner.fee_schedule));
         const row = await record(partner, { kind, provider, customer_id: c.id, currency, amount, fee, provider_ref: ref || eventId, status, details: { source: "webhook" } });
         partnerId = p.id;
@@ -1037,4 +1053,5 @@ async function forwardToPartner(partnerId: string, event: unknown): Promise<bool
   } catch { return false; /* partner endpoint down; event stays stored */ }
 }
 
+const walletDeps = { json, err, body, db, resolveBank: resolveBankAccount, sendBank: sendBankOutcome };
 const usdDeps: UsdCardDeps = { json, err, body, db, record, replay, hasFunds, transfer: transferOutcome, resolveBank: resolveBankAccount, sendBank: sendBankOutcome, banks: nigerianBanks, forward: forwardToPartner, claimEvent: claimCardEvent };
