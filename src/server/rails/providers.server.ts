@@ -150,6 +150,21 @@ export async function maplerad(method: string, path: string, body?: unknown): Pr
   });
 }
 
+// ───────────────────────────── Didit (identity checks) ─────────────────────────────
+
+export function diditConfigured(): boolean { return Boolean(process.env["DIDIT_API_KEY"] && process.env["DIDIT_WORKFLOW_ID"]); }
+const diditBase = () => (process.env["DIDIT_BASE_URL"] || "https://verification.didit.me/v3").replace(/\/$/, "");
+
+/** Didit has no address allow-list, so calls go direct with the application key. */
+export async function didit(method: string, path: string, body?: unknown): Promise<ProviderResult> {
+  if (!diditConfigured()) return { ok: false, status: 503, data: { message: "didit_not_configured" } };
+  return call(`${diditBase()}${path}`, {
+    method,
+    headers: { "Content-Type": "application/json", "x-api-key": process.env["DIDIT_API_KEY"] ?? "" },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+}
+
 // ───────────────────────────── crypto ─────────────────────────────
 
 export async function sha256Hex(s: string): Promise<string> {

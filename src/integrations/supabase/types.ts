@@ -5192,6 +5192,8 @@ export type Database = {
           external_ref: string
           first_name: string
           id: string
+          kyc_status: string
+          kyc_verified_at: string | null
           last_name: string
           partner_id: string
           phone: string
@@ -5214,6 +5216,8 @@ export type Database = {
           external_ref: string
           first_name: string
           id?: string
+          kyc_status?: string
+          kyc_verified_at?: string | null
           last_name: string
           partner_id: string
           phone: string
@@ -5235,6 +5239,8 @@ export type Database = {
           external_ref?: string
           first_name?: string
           id?: string
+          kyc_status?: string
+          kyc_verified_at?: string | null
           last_name?: string
           partner_id?: string
           phone?: string
@@ -5499,6 +5505,58 @@ export type Database = {
         }
         Relationships: []
       }
+      rails_sessions: {
+        Row: {
+          capabilities: string[]
+          created_at: string
+          customer_id: string
+          expires_at: string
+          id: string
+          last_seen_at: string | null
+          partner_id: string
+          return_url: string | null
+          token_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          capabilities?: string[]
+          created_at?: string
+          customer_id: string
+          expires_at: string
+          id?: string
+          last_seen_at?: string | null
+          partner_id: string
+          return_url?: string | null
+          token_hash: string
+        }
+        Update: {
+          capabilities?: string[]
+          created_at?: string
+          customer_id?: string
+          expires_at?: string
+          id?: string
+          last_seen_at?: string | null
+          partner_id?: string
+          return_url?: string | null
+          token_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_sessions_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_sessions_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_transactions: {
         Row: {
           amount: number
@@ -5626,6 +5684,85 @@ export type Database = {
           },
           {
             foreignKeyName: "rails_usd_accounts_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_verifications: {
+        Row: {
+          charge: number
+          charge_currency: string
+          charge_status: string
+          created_at: string
+          customer_id: string
+          decided_at: string | null
+          document_hash: string | null
+          id: string
+          name_match: boolean | null
+          notified_status: string | null
+          partner_id: string
+          provider: string
+          provider_session_id: string | null
+          provider_url: string | null
+          reason: string | null
+          result: NonNullable<Json>
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          charge?: number
+          charge_currency?: string
+          charge_status?: string
+          created_at?: string
+          customer_id: string
+          decided_at?: string | null
+          document_hash?: string | null
+          id?: string
+          name_match?: boolean | null
+          notified_status?: string | null
+          partner_id: string
+          provider?: string
+          provider_session_id?: string | null
+          provider_url?: string | null
+          reason?: string | null
+          result?: NonNullable<Json>
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          charge?: number
+          charge_currency?: string
+          charge_status?: string
+          created_at?: string
+          customer_id?: string
+          decided_at?: string | null
+          document_hash?: string | null
+          id?: string
+          name_match?: boolean | null
+          notified_status?: string | null
+          partner_id?: string
+          provider?: string
+          provider_session_id?: string | null
+          provider_url?: string | null
+          reason?: string | null
+          result?: NonNullable<Json>
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_verifications_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_verifications_partner_id_fkey"
             columns: ["partner_id"]
             isOneToOne: false
             referencedRelation: "rails_partners"

@@ -1,0 +1,220 @@
+/**
+ * Identity checks and hosted sessions: the one door a partner opens for a customer (`POST /sessions`), the
+ * provider's alerts, and what the hosted page reads. The provider's own answer (`GET /session/:id/decision/`)
+ * is the only source of an outcome: an alert or a page visit only triggers a fresh read.
+ */
+import { computeFee, fromUnits, ruleFor, type FeeSchedule } from "./economics";
+import { isPooled } from "./pooled";
+import { withPricing } from "./pricing.server";
+import { didit, diditConfigured, hmacHex, randomToken, safeEqual, sha256Hex } from "./providers.server";
+import {
+  MAX_CHECKS_PER_DAY, ResolveInput, SessionInput, customerKyc, diditSessionPayload, documentKey, freshTimestamp, hostedState, identityEvent,
+  isDecision, mayApply, outcome, publicVerification, type HostedState, type VerificationStatus,
+} from "./verification";
+
+type Partner = { id: string; name?: string; fee_schedule: FeeSchedule };
+export type VerificationDeps = {
+  json: (data: unknown, status?: number) => Response;
+  err: (status: number, code: string, message?: string) => Response;
+  body: <T>(req: Request, schema: any) => Promise<T | Response>;
+  db: () => Promise<any>;
+  forward: (partnerId: string, event: unknown) => Promise<boolean>;
+  origin: (req: Request) => string;
+};
+
+const now = () => new Date().toISOString();
+const latest = async (sb: any, customerId: string) =>
+  (await sb.from("rails_verifications").select("*").eq("customer_id", customerId).order("created_at", { ascending: false }).limit(1).maybeSingle()).data as any | null;
+
+/** What the partner owes for a decided check, from its fee rule (dollars). */
+async function chargeFor(sb: any, partnerId: string): Promise<string> {
+  const { data: p } = await sb.from("rails_partners").select("id, revenue_share_pct, fee_schedule").eq("id", partnerId).maybeSingle();
+  const priced = await withPricing(sb, p ?? { fee_schedule: {} });
+  return fromUnits(computeFee("0", ruleFor("kyc_verification", priced.fee_schedule)), 2);
+}
+
+/**
+ * Tells the partner about a check's outcome once. The delivery is claimed in the database before sending, so two
+ * requests handling the same outcome send one alert; a refused delivery releases the claim and is tried again later.
+ */
+async function notify(sb: any, row: any, forward: VerificationDeps["forward"]): Promise<boolean> {
+  const event = identityEvent(row);
+  if (!event || row.notified_status === row.status) return true;
+  const { data: claimed } = await sb.from("rails_verifications").update({ notified_status: row.status }).eq("id", row.id).eq("status", row.status)
+    .or(`notified_status.is.null,notified_status.neq.${row.status}`).select("id").maybeSingle();
+  if (!claimed) return true; // another request is delivering this outcome
+  const delivered = await forward(row.partner_id, event);
+  if (!delivered) await sb.from("rails_verifications").update({ notified_status: null }).eq("id", row.id).eq("notified_status", row.status);
+  return delivered;
+}
+
+/**
+ * Saves a new state for a check, moves the customer's identity status with it, and tells the partner. The write
+ * applies only while the check is still in the state this request read, so a decision made meanwhile (by the
+ * owner or another request) is never overwritten.
+ */
+async function settle(sb: any, row: any, next: { status: VerificationStatus; reason: string | null; name_match?: boolean | null; result?: unknown; document_hash?: string | null; billable?: boolean }, forward: VerificationDeps["forward"]) {
+  const patch: Record<string, unknown> = { status: next.status, reason: next.reason, updated_at: now() };
+  if (next.name_match !== undefined) patch["name_match"] = next.name_match;
+  if (next.result !== undefined) patch["result"] = next.result;
+  if (next.document_hash) patch["document_hash"] = next.document_hash;
+  if (next.status !== "pending" && !row.decided_at) patch["decided_at"] = now();
+  if (next.billable && row.charge_status === "none") { patch["charge"] = await chargeFor(sb, row.partner_id); patch["charge_status"] = "owed"; }
+  const { data: saved, error } = await sb.from("rails_verifications").update(patch).eq("id", row.id).eq("status", row.status).select("*").maybeSingle();
+  if (error || !saved) return { row, delivered: true, saved: false };
+  const { data: c } = await sb.from("rails_customers").select("kyc_status").eq("id", row.customer_id).maybeSingle();
+  const kyc = customerKyc(c?.kyc_status, row.status, next.status);
+  if (kyc && kyc !== c?.kyc_status) {
+    await sb.from("rails_customers").update({ kyc_status: kyc, kyc_verified_at: kyc === "verified" ? (saved.decided_at ?? now()) : null }).eq("id", row.customer_id);
+  }
+  return { row: saved, delivered: await notify(sb, saved, forward), saved: true };
+}
+
+/** Reads the provider's current answer for a check and applies it. Leaves the check untouched when it cannot be read. */
+export async function syncVerification(sb: any, row: any, forward: VerificationDeps["forward"]): Promise<{ row: any; delivered: boolean; read: boolean }> {
+  if (!row?.provider_session_id) return { row, delivered: true, read: false };
+  // Settled by the owner: the provider no longer decides, but an alert the partner missed is still owed.
+  if (typeof row.reason === "string" && row.reason.startsWith("owner_")) return { row, delivered: await notify(sb, row, forward), read: true };
+  const r = await didit("GET", `/session/${encodeURIComponent(row.provider_session_id)}/decision/`);
+  // The answer must be for this very check: the id we handed the provider comes back on it.
+  if (!r.ok || !r.data || typeof r.data !== "object" || r.data.vendor_data !== row.id) return { row, delivered: true, read: false };
+  const { data: c } = await sb.from("rails_customers").select("first_name, last_name").eq("id", row.customer_id).maybeSingle();
+  if (!c) return { row, delivered: true, read: false };
+  const out = outcome(c, r.data);
+  if (!mayApply(row, out.status)) return { row, delivered: await notify(sb, row, forward), read: true };
+  const key = documentKey(r.data);
+  if (out.status === row.status && (out.reason ?? null) === (row.reason ?? null)) return { row, delivered: await notify(sb, row, forward), read: true };
+  const done = await settle(sb, row, { ...out, document_hash: key ? await sha256Hex(key) : null, billable: isDecision(r.data.status) }, forward);
+  return { row: done.row, delivered: done.delivered, read: true };
+}
+
+/** POST /sessions: opens the hosted session for a customer and, when they are not verified yet, their identity check. */
+export async function startSession(req: Request, p: Partner, d: VerificationDeps): Promise<Response> {
+  const b = await d.body<any>(req, SessionInput);
+  if (b instanceof Response) return b;
+  const sb = await d.db();
+  const { data: c } = await sb.from("rails_customers").select("*").eq("partner_id", p.id).eq("id", b.customer_id).maybeSingle();
+  if (!c) return d.err(404, "customer_not_found");
+  if (isPooled(c)) return d.err(403, "not_available_for_pooled_account");
+  if ((c.account_type ?? "individual") !== "individual") return d.err(422, "individuals_only", "Hosted identity checks are for individual customers.");
+
+  const token = randomToken("qs_", 40);
+  const url = `${d.origin(req)}/embed/${token}`;
+  let v: any | null = null;
+  if (b.capabilities.includes("identity") && c.kyc_status !== "verified") {
+    const open = await latest(sb, c.id);
+    if (open && (open.status === "pending" || open.status === "in_review")) {
+      v = (await syncVerification(sb, open, d.forward)).row;
+      // Still untouched: this session gets its own check so the person returns to this session's page.
+      if (v.status === "pending") {
+        await sb.from("rails_verifications").update({ status: "expired", reason: "superseded", updated_at: now() }).eq("id", v.id).eq("status", "pending");
+        v = null;
+      }
+    }
+    if (!v || v.status === "declined" || v.status === "expired") {
+      if (!diditConfigured()) return d.err(503, "identity_not_configured", "Identity checks are not switched on yet.");
+      const since = new Date(Date.now() - 86_400_000).toISOString();
+      const { count } = await sb.from("rails_verifications").select("id", { count: "exact", head: true }).eq("customer_id", c.id).gte("created_at", since);
+      if ((count ?? 0) >= MAX_CHECKS_PER_DAY) return d.err(429, "too_many_attempts", "This customer has started too many identity checks today.");
+      const { data: row, error } = await sb.from("rails_verifications").insert({ partner_id: p.id, customer_id: c.id }).select("*").single();
+      if (error || !row) return d.err(error?.code === "23505" ? 409 : 503, error?.code === "23505" ? "identity_check_in_progress" : "identity_store_unavailable");
+      const r = await didit("POST", "/session/", diditSessionPayload(row.id, c, process.env["DIDIT_WORKFLOW_ID"] ?? "", url));
+      const sid = r.data?.session_id, link = r.data?.url;
+      if (!r.ok || typeof sid !== "string" || typeof link !== "string" || !link.startsWith("https://")) {
+        await sb.from("rails_verifications").update({ status: "expired", reason: "provider_failed", updated_at: now() }).eq("id", row.id);
+        return d.err(r.status === 503 ? 503 : 502, "identity_provider_failed", "The identity check could not be started. Try again shortly.");
+      }
+      v = (await sb.from("rails_verifications").update({ provider_session_id: sid, provider_url: link, updated_at: now() }).eq("id", row.id).select("*").maybeSingle()).data ?? { ...row, provider_session_id: sid, provider_url: link };
+      if (c.kyc_status !== "pending") await sb.from("rails_customers").update({ kyc_status: "pending" }).eq("id", c.id);
+    }
+  }
+  const expires_at = new Date(Date.now() + b.expires_in_minutes * 60_000).toISOString();
+  const { data: s, error } = await sb.from("rails_sessions").insert({
+    partner_id: p.id, customer_id: c.id, token_hash: await sha256Hex(token), capabilities: b.capabilities, return_url: b.return_url ?? null, expires_at,
+  }).select("id, capabilities, return_url, expires_at, created_at").single();
+  if (error || !s) return d.err(503, "session_store_unavailable");
+  const fresh = (await sb.from("rails_customers").select("kyc_status, kyc_verified_at").eq("id", c.id).maybeSingle()).data ?? c;
+  return d.json({
+    session: { ...s, url },
+    customer: { id: c.id, identity: { status: fresh.kyc_status ?? "unverified", verified_at: fresh.kyc_verified_at ?? null } },
+    verification: publicVerification(v),
+  }, 201);
+}
+
+/** GET /customers/:id/verification: the customer's identity status and their latest check. */
+export async function readVerification(c: any, d: VerificationDeps): Promise<Response> {
+  if ((c.account_type ?? "individual") !== "individual") return d.err(422, "individuals_only", "Hosted identity checks are for individual customers.");
+  const sb = await d.db();
+  let v = await latest(sb, c.id);
+  if (v && (v.status === "pending" || v.status === "in_review")) v = (await syncVerification(sb, v, d.forward)).row;
+  else if (v) await notify(sb, v, d.forward); // an outcome the partner did not accept earlier
+  const fresh = (await sb.from("rails_customers").select("kyc_status, kyc_verified_at").eq("id", c.id).maybeSingle()).data ?? c;
+  return d.json({ customer_id: c.id, identity: { status: fresh.kyc_status ?? "unverified", verified_at: fresh.kyc_verified_at ?? null }, verification: publicVerification(v) });
+}
+
+/** Didit alerts: signed over the exact body; the alert's own contents are never trusted, the decision is read again. */
+export async function handleDiditWebhook(req: Request, raw: string, d: VerificationDeps): Promise<Response> {
+  const secret = process.env["DIDIT_WEBHOOK_SECRET"] ?? "";
+  const sig = (req.headers.get("x-signature") ?? "").trim().toLowerCase();
+  if (secret.length < 16 || !sig || !freshTimestamp(req.headers.get("x-timestamp"), Date.now()) || !safeEqual(await hmacHex(secret, raw), sig)) return d.err(401, "bad_signature");
+  let payload: any;
+  try { payload = JSON.parse(raw); } catch { return d.err(400, "invalid_json"); }
+  // The header can be rewritten on a replay; the signed body carries its own time.
+  if (!freshTimestamp(String(payload?.timestamp ?? ""), Date.now())) return d.err(401, "stale_alert");
+  const sid = payload?.session_id;
+  if (payload?.webhook_type !== "status.updated" || typeof sid !== "string" || !sid) return d.json({ ok: true, ignored: true });
+  const sb = await d.db();
+  const { data: row } = await sb.from("rails_verifications").select("*").eq("provider", "didit").eq("provider_session_id", sid).maybeSingle();
+  if (!row) return d.json({ ok: true, ignored: true }); // a check another product on the same Didit account started
+  const done = await syncVerification(sb, row, d.forward);
+  if (!done.read) return d.err(503, "decision_unavailable"); // the provider re-sends
+  return done.delivered ? d.json({ ok: true }) : d.err(502, "partner_delivery_failed");
+}
+
+/** Owner tools: list checks waiting for review, and settle one by hand. */
+export async function handleVerificationAdmin(req: Request, m: string, seg: string[], d: VerificationDeps): Promise<Response | null> {
+  if (seg[1] !== "verifications") return null;
+  const sb = await d.db();
+  if (m === "GET" && seg.length === 2) {
+    const status = new URL(req.url).searchParams.get("status") ?? "in_review";
+    const { data } = await sb.from("rails_verifications").select("id, partner_id, customer_id, status, reason, name_match, result, charge, charge_currency, charge_status, created_at, decided_at")
+      .eq("status", status).order("created_at", { ascending: false }).limit(200);
+    return d.json({ data: data ?? [] });
+  }
+  if (m === "PATCH" && seg.length === 3) {
+    const b = await d.body<any>(req, ResolveInput);
+    if (b instanceof Response) return b;
+    const { data: row } = await sb.from("rails_verifications").select("*").eq("id", seg[2]).maybeSingle();
+    if (!row) return d.err(404, "not_found");
+    // The same decision sent again only re-sends the partner's alert; it never reopens the check or its charge.
+    if (row.status === b.status && row.reason === `owner_${b.status === "verified" ? "approved" : "declined"}`) return d.json({ verification: publicVerification(row), partner_notified: await notify(sb, row, d.forward) });
+    if (row.status !== "in_review") return d.err(409, "not_in_review", "Only a check waiting for review can be settled by hand.");
+    const done = await settle(sb, row, { status: b.status, reason: b.status === "verified" ? "owner_approved" : "owner_declined" }, d.forward);
+    if (!done.saved) return d.err(409, "not_in_review", "This check was decided a moment ago; read it again.");
+    return d.json({ verification: publicVerification(done.row), partner_notified: done.delivered });
+  }
+  return null;
+}
+
+export type HostedView = { state: HostedState; partner: string | null; first_name: string | null; verify_url: string | null; return_url: string | null };
+
+/** What the hosted page shows for a session link. The link's secret is the only credential; nothing private is returned. */
+export async function hostedSession(token: string, sb: any, forward: VerificationDeps["forward"]): Promise<HostedView> {
+  const none: HostedView = { state: "expired", partner: null, first_name: null, verify_url: null, return_url: null };
+  if (!/^qs_[A-Za-z0-9]{40}$/.test(token)) return none;
+  const { data: s } = await sb.from("rails_sessions").select("id, partner_id, customer_id, return_url, expires_at").eq("token_hash", await sha256Hex(token)).maybeSingle();
+  if (!s || Date.parse(s.expires_at) <= Date.now()) return none;
+  void sb.from("rails_sessions").update({ last_seen_at: now() }).eq("id", s.id).then(() => undefined, () => undefined);
+  const [{ data: partner }, { data: c0 }] = await Promise.all([
+    sb.from("rails_partners").select("name").eq("id", s.partner_id).maybeSingle(),
+    sb.from("rails_customers").select("first_name, kyc_status").eq("id", s.customer_id).maybeSingle(),
+  ]);
+  let v = await latest(sb, s.customer_id);
+  let kyc = c0?.kyc_status;
+  if (kyc !== "verified" && v && (v.status === "pending" || v.status === "in_review")) {
+    v = (await syncVerification(sb, v, forward)).row;
+    if (v.status === "verified") kyc = "verified";
+  }
+  const state = hostedState(s, kyc, v, Date.now());
+  return { state, partner: partner?.name ?? null, first_name: c0?.first_name ?? null, verify_url: state === "verify" ? v.provider_url : null, return_url: s.return_url ?? null };
+}

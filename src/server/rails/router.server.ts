@@ -18,6 +18,8 @@ import {
 } from "./economics";
 import { platformSchedule, resetPricingCache, withPricing } from "./pricing.server";
 import { handlePartnerWallet, handleWalletAdmin } from "./partner-wallet.server";
+import type { VerificationDeps } from "./verification.server";
+import { trustedAppOrigin } from "@/server/public-origin";
 import { publicBalance, publicStatementEntry } from "./banking";
 import { isPooled, pooledRouteAllowed, publicPooledBalance } from "./pooled";
 import { transactionEvent } from "./transaction-event";
@@ -204,6 +206,8 @@ export async function handleRails(req: Request, path: string): Promise<Response>
       resetPricingCache();
       return json({ operation: op, rule: b });
     }
+    const checks = await (await import("./verification.server")).handleVerificationAdmin(req, m, seg, verifyDeps);
+    if (checks) return checks;
     const walletAdmin = await handleWalletAdmin(req, m, seg, walletDeps);
     if (walletAdmin) return walletAdmin;
     // Fallback naira per dollar for USD cards, used only when Maplerad's live rate is unavailable. GET also shows the rates in force.
@@ -408,6 +412,14 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     const rows = Array.isArray(r.data?.data) ? r.data.data : [];
     const pg = r.data?.pagination ?? {};
     return json({ customer_id: c.id, data: rows.map(publicStatementEntry), pagination: { page, limit, total: Number(pg.total ?? rows.length), pages: Number(pg.pages ?? 1) } });
+  }
+
+  // ───── Identity: one hosted session per customer visit; the identity check runs inside it. ─────
+  if (m === "POST" && at("sessions")) return (await import("./verification.server")).startSession(req, p, verifyDeps);
+  if (m === "GET" && at("customers", "*", "verification")) {
+    const c = await customerOf(p, seg[1]!);
+    if (!c) return err(404, "not_found");
+    return (await import("./verification.server")).readVerification(c, verifyDeps);
   }
 
   // ───── USD accounts (Maplerad): a US account in the customer's own name, approved after an identity check. ─────
@@ -790,6 +802,7 @@ function publicCustomer(c: any) {
       account_number: c.safehaven_account_number ?? null,
     },
     crypto: { status: c.quidax_user_id ? "active" : c.provider_errors?.quidax ? "failed" : "unactivated" },
+    identity: { status: c.kyc_status ?? "unverified", verified_at: c.kyc_verified_at ?? null },
   };
 }
 
@@ -939,6 +952,7 @@ export async function handleRailsWebhook(req: Request, provider: string): Promis
   const raw = await req.text();
   const { hmacHex, safeEqual } = await import("./providers.server");
   if (provider === "sudo") return handleSudoCardWebhook(req, raw, safeEqual);
+  if (provider === "didit") return (await import("./verification.server")).handleDiditWebhook(req, raw, verifyDeps);
   if (provider === "maplerad") return (await import("./usd-cards.server")).handleMapleradWebhook(req, raw, usdDeps);
   if (provider === "quidax") {
     const secret = process.env["QUIDAX_WEBHOOK_SECRET"];
@@ -1040,7 +1054,7 @@ async function claimCardEvent(provider: string, eventId: string, eventType: stri
 }
 
 /** True when the partner accepted the event, or has no receiver to send it to. */
-async function forwardToPartner(partnerId: string, event: unknown): Promise<boolean> {
+export async function forwardToPartner(partnerId: string, event: unknown): Promise<boolean> {
   const sb = await db();
   const { data: p } = await sb.from("rails_partners").select("webhook_url, webhook_secret").eq("id", partnerId).maybeSingle();
   if (!p?.webhook_url || !p.webhook_secret) return true;
@@ -1053,5 +1067,8 @@ async function forwardToPartner(partnerId: string, event: unknown): Promise<bool
   } catch { return false; /* partner endpoint down; event stays stored */ }
 }
 
+/** Where hosted session links point: the Quarter address when set, else this app's public address. */
+const embedOrigin = (req: Request) => (process.env["QUARTER_EMBED_ORIGIN"] || trustedAppOrigin(req.url)).replace(/\/+$/, "");
+const verifyDeps: VerificationDeps = { json, err, body: body as VerificationDeps["body"], db, forward: forwardToPartner, origin: embedOrigin };
 const walletDeps = { json, err, body, db, resolveBank: resolveBankAccount, sendBank: sendBankOutcome };
 const usdDeps: UsdCardDeps = { json, err, body, db, record, replay, hasFunds, transfer: transferOutcome, resolveBank: resolveBankAccount, sendBank: sendBankOutcome, banks: nigerianBanks, forward: forwardToPartner, claimEvent: claimCardEvent };

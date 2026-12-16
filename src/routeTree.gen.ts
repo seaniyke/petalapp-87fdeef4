@@ -45,6 +45,7 @@ import { Route as ApiTranscribeRouteImport } from './routes/api/transcribe'
 import { Route as ApiTriageRouteImport } from './routes/api/triage'
 import { Route as ApiVisitorsRouteImport } from './routes/api/visitors'
 import { Route as EmailUnsubscribeRouteImport } from './routes/email/unsubscribe'
+import { Route as EmbedTokenRouteImport } from './routes/embed.$token'
 import { Route as ApiAdminAiProvidersRouteImport } from './routes/api/admin/ai-providers'
 import { Route as ApiAdminCreditsRouteImport } from './routes/api/admin/credits'
 import { Route as ApiAdminDigestsRouteImport } from './routes/api/admin/digests'
@@ -325,6 +326,11 @@ const ApiVisitorsRoute = ApiVisitorsRouteImport.update({
 const EmailUnsubscribeRoute = EmailUnsubscribeRouteImport.update({
   id: '/email/unsubscribe',
   path: '/email/unsubscribe',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EmbedTokenRoute = EmbedTokenRouteImport.update({
+  id: '/embed/$token',
+  path: '/embed/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAdminAiProvidersRoute = ApiAdminAiProvidersRouteImport.update({
@@ -925,6 +931,7 @@ export interface FileRoutesByFullPath {
   '/api/triage': typeof ApiTriageRoute
   '/api/visitors': typeof ApiVisitorsRoute
   '/email/unsubscribe': typeof EmailUnsubscribeRoute
+  '/embed/$token': typeof EmbedTokenRoute
   '/admin/': typeof AdminIndexRoute
   '/api/admin/ai-providers': typeof ApiAdminAiProvidersRoute
   '/api/admin/credits': typeof ApiAdminCreditsRoute
@@ -1064,6 +1071,7 @@ export interface FileRoutesByTo {
   '/api/triage': typeof ApiTriageRoute
   '/api/visitors': typeof ApiVisitorsRoute
   '/email/unsubscribe': typeof EmailUnsubscribeRoute
+  '/embed/$token': typeof EmbedTokenRoute
   '/admin': typeof AdminIndexRoute
   '/api/admin/ai-providers': typeof ApiAdminAiProvidersRoute
   '/api/admin/credits': typeof ApiAdminCreditsRoute
@@ -1204,6 +1212,7 @@ export interface FileRoutesById {
   '/api/triage': typeof ApiTriageRoute
   '/api/visitors': typeof ApiVisitorsRoute
   '/email/unsubscribe': typeof EmailUnsubscribeRoute
+  '/embed/$token': typeof EmbedTokenRoute
   '/admin/': typeof AdminIndexRoute
   '/api/admin/ai-providers': typeof ApiAdminAiProvidersRoute
   '/api/admin/credits': typeof ApiAdminCreditsRoute
@@ -1345,6 +1354,7 @@ export interface FileRouteTypes {
     | '/api/triage'
     | '/api/visitors'
     | '/email/unsubscribe'
+    | '/embed/$token'
     | '/admin/'
     | '/api/admin/ai-providers'
     | '/api/admin/credits'
@@ -1484,6 +1494,7 @@ export interface FileRouteTypes {
     | '/api/triage'
     | '/api/visitors'
     | '/email/unsubscribe'
+    | '/embed/$token'
     | '/admin'
     | '/api/admin/ai-providers'
     | '/api/admin/credits'
@@ -1623,6 +1634,7 @@ export interface FileRouteTypes {
     | '/api/triage'
     | '/api/visitors'
     | '/email/unsubscribe'
+    | '/embed/$token'
     | '/admin/'
     | '/api/admin/ai-providers'
     | '/api/admin/credits'
@@ -1763,6 +1775,7 @@ export interface RootRouteChildren {
   ApiTriageRoute: typeof ApiTriageRoute
   ApiVisitorsRoute: typeof ApiVisitorsRoute
   EmailUnsubscribeRoute: typeof EmailUnsubscribeRoute
+  EmbedTokenRoute: typeof EmbedTokenRoute
   AdminIndexRoute: typeof AdminIndexRoute
   ApiAdminAiProvidersRoute: typeof ApiAdminAiProvidersRoute
   ApiAdminCreditsRoute: typeof ApiAdminCreditsRoute
@@ -2094,6 +2107,13 @@ declare module '@tanstack/react-router' {
       path: '/email/unsubscribe'
       fullPath: '/email/unsubscribe'
       preLoaderRoute: typeof EmailUnsubscribeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/embed/$token': {
+      id: '/embed/$token'
+      path: '/embed/$token'
+      fullPath: '/embed/$token'
+      preLoaderRoute: typeof EmbedTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/admin/ai-providers': {
@@ -2984,6 +3004,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTriageRoute: ApiTriageRoute,
   ApiVisitorsRoute: ApiVisitorsRoute,
   EmailUnsubscribeRoute: EmailUnsubscribeRoute,
+  EmbedTokenRoute: EmbedTokenRoute,
   AdminIndexRoute: AdminIndexRoute,
   ApiAdminAiProvidersRoute: ApiAdminAiProvidersRoute,
   ApiAdminCreditsRoute: ApiAdminCreditsRoute,
