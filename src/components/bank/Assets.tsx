@@ -1,18 +1,23 @@
-import { useState, type FormEvent } from "react";
-import { ArrowDownLeft, ArrowLeftRight, Bitcoin, DollarSign, Landmark } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Bitcoin, Clock, DollarSign, Landmark, Plus } from "lucide-react";
 import type { Explained } from "@/server/rails/insights";
 import { Confirm } from "./Pay";
 import { Btn, CopyButton, Empty, Field, Group, Notice, Pick, Row, Sheet, Skeleton, Success, coinAmount, dollars, lost, money, naira, newKey, useAct, useBank, useLoad } from "./kit";
 
 // ───── Crypto ─────
-type CryptoHome = { open: boolean; wallets: { coin: string; balance: string }[] | null; prices: { coin: string; buy: string; sell: string; market: string }[]; exchange_fee_pct: number; can_pay: boolean };
+type Networks = Record<string, { id: string; label: string }[]>;
+type Order = { id: string; coin: string; coins: string; naira: string; at: string | null };
+type CryptoHome = { open: boolean; wallets: { coin: string; balance: string }[] | null; prices: { coin: string; buy: string; sell: string; market: string }[]; orders: Order[]; networks: Networks; exchange_fee_pct: number; can_pay: boolean; can_buy: boolean };
 const COIN: Record<string, string> = { usdt: "Tether", btc: "Bitcoin", eth: "Ethereum", ngn: "Naira" };
 const Coin = ({ c }: { c: string }) => <span className="text-[12px] font-bold uppercase">{c.slice(0, 4)}</span>;
 
 export function CryptoTab() {
   const { data, reload } = useLoad<CryptoHome>("crypto.home");
   const act = useAct();
-  const [panel, setPanel] = useState<"swap" | "receive" | null>(null);
+  const [panel, setPanel] = useState<"buy" | "send" | "swap" | "receive" | null>(null);
+  const waiting = data ? data.orders?.length ?? 0 : 0;
+  // While an order is being completed, look again every 20 seconds so it moves into the wallet by itself.
+  useEffect(() => { if (!waiting) return; const t = window.setInterval(reload, 20_000); return () => window.clearInterval(t); }, [waiting, reload]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Explained | null>(null);
   if (data === null) return <div className="flex flex-col gap-4"><Skeleton className="h-40 rounded-[22px]" /><Skeleton className="h-48 rounded-[22px]" /></div>;
@@ -41,9 +46,16 @@ export function CryptoTab() {
   return (
     <div className="flex flex-col gap-5">
       <div className="grid grid-cols-2 gap-2.5">
-        <Btn onClick={() => setPanel("swap")} disabled={!data.can_pay}><ArrowLeftRight className="h-4 w-4" />Swap</Btn>
+        <Btn onClick={() => setPanel("buy")} disabled={!data.can_pay || !data.can_buy}><Plus className="h-4 w-4" />Buy</Btn>
+        <Btn tone="soft" className="bg-card shadow-(--qb-shadow)" onClick={() => setPanel("send")} disabled={!data.can_pay}><ArrowUpRight className="h-4 w-4" />Send</Btn>
+        <Btn tone="soft" className="bg-card shadow-(--qb-shadow)" onClick={() => setPanel("swap")} disabled={!data.can_pay}><ArrowLeftRight className="h-4 w-4" />Swap</Btn>
         <Btn tone="soft" className="bg-card shadow-(--qb-shadow)" onClick={() => setPanel("receive")}><ArrowDownLeft className="h-4 w-4" />Receive</Btn>
       </div>
+      {data.orders?.length ? (
+        <Group title="Being completed">
+          {data.orders.map((o) => <Row key={o.id} icon={<Clock className="h-5 w-5 animate-pulse" />} title={coinAmount(o.coins, o.coin)} sub={`Paid ${naira(o.naira)} · arrives within minutes`} right={<span className="text-[13px] font-semibold text-muted-foreground">Processing</span>} />)}
+        </Group>
+      ) : null}
       <Group title="Your wallets">
         {data.wallets === null ? <p className="p-4 text-[14px] text-muted-foreground">Your wallets can't be shown right now.</p>
           : data.wallets.length === 0 ? <p className="p-4 text-[14px] text-muted-foreground">Nothing here yet. Tap Receive to get your first coins.</p>
@@ -51,9 +63,111 @@ export function CryptoTab() {
       </Group>
       {prices}
       {data.exchange_fee_pct > 0 ? <p className="px-1 text-[13px] text-muted-foreground">Prices include a {data.exchange_fee_pct}% exchange fee.</p> : null}
+      <Sheet open={panel === "buy"} onClose={() => setPanel(null)} title="Buy crypto">{panel === "buy" ? <Buy onDone={() => { setPanel(null); reload(); }} /> : null}</Sheet>
+      <Sheet open={panel === "send"} onClose={() => setPanel(null)} title="Send crypto">{panel === "send" ? <Send wallets={data.wallets ?? []} networks={data.networks ?? {}} onDone={() => { setPanel(null); reload(); }} /> : null}</Sheet>
       <Sheet open={panel === "swap"} onClose={() => setPanel(null)} title="Swap">{panel === "swap" ? <Swap wallets={data.wallets ?? []} onDone={() => { setPanel(null); reload(); }} /> : null}</Sheet>
       <Sheet open={panel === "receive"} onClose={() => setPanel(null)} title="Receive crypto">{panel === "receive" ? <Receive /> : null}</Sheet>
     </div>
+  );
+}
+
+const BUYABLE = ["usdt", "btc", "eth"];
+type BuyQuote = { coin: string; pay: string; rate: string; get: string; exchange_fee: string };
+/** Buys a coin with the naira bank balance. The price is fixed when the customer approves; the coins arrive at once or within minutes. */
+function Buy({ onDone }: { onDone: () => void }) {
+  const act = useAct(), { refresh } = useBank();
+  const [coin, setCoin] = useState("usdt");
+  const [amount, setAmount] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<Explained | null>(null);
+  const [quote, setQuote] = useState<BuyQuote | null>(null);
+  const [key, setKey] = useState(newKey);
+  const [done, setDone] = useState<"now" | "soon" | null>(null);
+  async function price(keep?: Explained) {
+    setBusy(true); setRefusal(keep ?? null);
+    try { const r = await act("crypto.buy_quote", { coin, amount }); if (r?.ok) setQuote(r); else { setQuote(null); setRefusal(r?.explained ?? lost); } } catch { setRefusal(lost); }
+    setBusy(false);
+  }
+  async function go(pin: string) {
+    if (!quote) return;
+    setBusy(true); setRefusal(null);
+    try {
+      const r = await act("crypto.buy", { coin, amount, rate: quote.rate, pin, key });
+      if (r?.ok) { void refresh(); setDone(r.status === "successful" ? "now" : "soon"); }
+      else if (r?.moved) { setKey(newKey()); await price(r.explained); return; }
+      else { if (r?.explained?.nothingMoved) setKey(newKey()); setRefusal(r?.explained ?? lost); }
+    } catch { setRefusal(lost); }
+    setBusy(false);
+  }
+  if (done && quote) {
+    return done === "now"
+      ? <Success title="Bought" body={`${coinAmount(quote.get, coin)} is in your wallet.`} onDone={onDone} />
+      : <Success title="Order received" body={`You've paid ${naira(quote.pay)}. Your ${coinAmount(quote.get, coin)} is being completed at this price and will be in your wallet within about 10 minutes. There's nothing more you need to do.`} onDone={onDone} />;
+  }
+  if (quote) {
+    return <Confirm busy={busy} refusal={refusal} cta={`Buy ${coin.toUpperCase()}`} onPay={(pin) => { void go(pin); }} onBack={() => { setQuote(null); setRefusal(null); }}
+      rows={[["You pay", naira(quote.pay)], ["Price", `${naira(quote.rate)} per ${coin.toUpperCase()}`], ...(Number(quote.exchange_fee) > 0 ? [["Exchange fee (included)", naira(quote.exchange_fee)] as [string, string]] : []), ["You get", coinAmount(quote.get, coin), true]]}>
+      <p className="text-center text-[13px] text-muted-foreground">Paid from your naira balance. This is the price you get once you approve.</p>
+    </Confirm>;
+  }
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); if (!busy) void price(); }} className="flex flex-col gap-4">
+      <Pick label="Coin" value={coin} onChange={(e) => setCoin(e.target.value)}>{BUYABLE.map((c) => <option key={c} value={c}>{COIN[c]} ({c.toUpperCase()})</option>)}</Pick>
+      <Field label="Amount (₦)" required inputMode="decimal" placeholder="0" value={amount} onChange={(e) => setAmount(money(e.target.value, 12))} className="text-[22px] font-bold tabular-nums" hint="Paid from your naira balance. ₦100 or more." />
+      <Btn type="submit" busy={busy} disabled={!(Number(amount) >= 100)}>See the price</Btn>
+      {refusal ? <Notice e={refusal} /> : null}
+    </form>
+  );
+}
+
+/** Sends a coin to a wallet somewhere else. */
+function Send({ wallets, networks, onDone }: { wallets: { coin: string; balance: string }[]; networks: Networks; onDone: () => void }) {
+  const act = useAct();
+  const [coin, setCoin] = useState("usdt");
+  const nets = networks[coin] ?? [];
+  const [network, setNetwork] = useState("trc20");
+  const [address, setAddress] = useState("");
+  const [amount, setAmount] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<Explained | null>(null);
+  const [fee, setFee] = useState<string | null>(null);
+  const [key, setKey] = useState(newKey);
+  const [done, setDone] = useState<string | null>(null);
+  const have = wallets.find((w) => w.coin === coin)?.balance ?? null;
+  const net = nets.find((n) => n.id === network) ?? nets[0];
+  const details = { coin, network: net?.id ?? "", address: address.trim(), amount };
+  async function check(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true); setRefusal(null);
+    try { const r = await act("crypto.send_check", details); if (r?.ok) setFee(String(r.fee ?? "0")); else setRefusal(r?.explained ?? lost); } catch { setRefusal(lost); }
+    setBusy(false);
+  }
+  async function go(pin: string) {
+    setBusy(true); setRefusal(null);
+    try {
+      const r = await act("crypto.send", { ...details, pin, key });
+      if (r?.ok) setDone(r.status === "successful" ? "It has been sent." : "It's on its way. Most arrive within a few minutes.");
+      else { if (r?.explained?.nothingMoved) setKey(newKey()); setRefusal(r?.explained ?? lost); }
+    } catch { setRefusal(lost); }
+    setBusy(false);
+  }
+  if (done) return <Success title="Sent" body={`${coinAmount(amount, coin)} to ${address.trim().slice(0, 6)}…${address.trim().slice(-4)}. ${done}`} onDone={onDone} />;
+  if (fee !== null) {
+    return <Confirm busy={busy} refusal={refusal} cta={`Send ${coin.toUpperCase()}`} onPay={(pin) => { void go(pin); }} onBack={() => { setFee(null); setRefusal(null); }}
+      rows={[["You send", coinAmount(amount, coin), true], ["To", <span key="a" className="break-all font-mono text-[13px]">{address.trim()}</span>], ["Network", net?.label ?? ""], ...(Number(fee) > 0 ? [["Fee", coinAmount(fee, coin)] as [string, string]] : [])]}>
+      <p className="rounded-2xl bg-[var(--qb-warn)]/15 p-3.5 text-[13px] leading-snug text-foreground">Check the address and network once more. Crypto sent to the wrong address or network can't be brought back.</p>
+    </Confirm>;
+  }
+  return (
+    <form onSubmit={(e) => { void check(e); }} className="flex flex-col gap-4">
+      <Pick label="Coin" value={coin} onChange={(e) => { setCoin(e.target.value); setNetwork(networks[e.target.value]?.[0]?.id ?? ""); }}>{BUYABLE.map((c) => <option key={c} value={c}>{COIN[c]} ({c.toUpperCase()})</option>)}</Pick>
+      {nets.length > 1 ? <Pick label="Network" value={net?.id ?? ""} onChange={(e) => setNetwork(e.target.value)}>{nets.map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}</Pick> : null}
+      <Field label="Wallet address" required autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={120} value={address} onChange={(e) => setAddress(e.target.value.replace(/\s/g, ""))} className="font-mono text-[14px]" hint={net ? `A ${net.label} address.` : undefined} />
+      <Field label={`Amount (${coin.toUpperCase()})`} required inputMode="decimal" placeholder="0" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, "").slice(0, 18))} className="text-[22px] font-bold tabular-nums" hint={have !== null ? `You have ${coinAmount(have, coin)}.` : undefined} />
+      <Btn type="submit" busy={busy} disabled={!(Number(amount) > 0) || address.trim().length < 20}>Continue</Btn>
+      {refusal ? <Notice e={refusal} /> : null}
+    </form>
   );
 }
 

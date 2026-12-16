@@ -157,6 +157,25 @@ export const CardSecretInput = z.object({ card_id: Uuid, pin: Pin });
 const Coin = z.string().regex(/^[a-z0-9]{2,10}$/);
 export const SwapQuoteInput = z.object({ from: Coin, to: Coin, amount: z.string().regex(/^\d{1,13}(\.\d{1,8})?$/).refine((v) => Number(v) > 0) }).refine((b) => b.from !== b.to, "Choose two different currencies.");
 export const SwapInput = z.object({ quote_id: z.string().regex(/^[A-Za-z0-9_-]{4,80}$/), pin: Pin, key: Key });
+/** Buying crypto with naira from the bank balance: `rate` is the price the customer was shown and approved. */
+export const BuyQuoteRequest = z.object({ coin: z.enum(["usdt", "btc", "eth"]), amount: z.string().regex(/^\d{3,9}(\.\d{1,2})?$/, "an amount in naira, at least 100") });
+export const BuyRequest = BuyQuoteRequest.extend({ rate: z.string().regex(/^\d{1,12}(\.\d{1,8})?$/), pin: Pin, key: Key });
+/** The networks a coin can be sent out on; the first is the default. `id` is what the crypto provider calls it (none = the coin's own network). */
+export const SEND_NETWORKS: Record<string, { id: string; label: string; send?: string }[]> = {
+  usdt: [{ id: "trc20", label: "Tron (TRC20)", send: "trc20" }, { id: "bep20", label: "BNB (BEP20)", send: "bep20" }, { id: "erc20", label: "Ethereum (ERC20)", send: "erc20" }],
+  btc: [{ id: "btc", label: "Bitcoin" }],
+  eth: [{ id: "erc20", label: "Ethereum (ERC20)" }],
+};
+const ADDRESS: Record<string, RegExp> = { trc20: /^T[1-9A-HJ-NP-Za-km-z]{33}$/, bep20: /^0x[0-9a-fA-F]{40}$/, erc20: /^0x[0-9a-fA-F]{40}$/, btc: /^(bc1[0-9a-z]{25,62}|[13][1-9A-HJ-NP-Za-km-z]{25,34})$/ };
+/** Why an address cannot be right for this coin and network, in the customer's words; null when it has the right shape. */
+export function addressProblem(coin: string, network: string, address: string): string | null {
+  const nets = SEND_NETWORKS[coin];
+  if (!nets) return "Choose a coin you can send.";
+  if (!nets.some((n) => n.id === network)) return "Choose the network the other wallet uses.";
+  return ADDRESS[network]!.test(address.trim()) ? null : `That doesn't look like a ${nets.find((n) => n.id === network)!.label} address. Check it carefully.`;
+}
+export const SendCryptoCheck = z.object({ coin: z.enum(["usdt", "btc", "eth"]), network: z.string().regex(/^[a-z0-9]{2,10}$/), address: z.string().trim().min(20).max(120), amount: z.string().regex(/^\d{1,13}(\.\d{1,8})?$/).refine((v) => Number(v) > 0, "more than zero") });
+export const SendCryptoInput = SendCryptoCheck.extend({ pin: Pin, key: Key });
 export const DollarAccountInput = z.object({ date_of_birth: Dob, bvn: Eleven, address: z.object({ street: Line(120), city: Line(60), state: Line(60), postal_code: z.string().trim().min(3).max(12) }) });
 export const DollarConvertInput = z.object({ amount: Usd, pin: Pin, key: Key });
 /** The name printed on a customer's dollar card: their own, in the letters the card maker accepts. */

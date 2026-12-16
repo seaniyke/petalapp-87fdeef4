@@ -27,6 +27,7 @@ import { template as cryptoPaymentConfirmed } from './crypto-payment-confirmed'
 import { template as partnerLowBalance } from './partner-low-balance'
 import { template as aiGatewayDown } from './ai-gateway-down'
 import { template as customerSignInCode } from './customer-sign-in-code'
+import { template as cryptoOrdersWaiting } from './crypto-orders-waiting'
 
 export const TEMPLATES: Record<string, TemplateEntry> = {
   'backend-renewal-reminder': backendRenewalReminder,
@@ -43,4 +44,5 @@ export const TEMPLATES: Record<string, TemplateEntry> = {
   'partner-low-balance': partnerLowBalance,
   'ai-gateway-down': aiGatewayDown,
   'customer-sign-in-code': customerSignInCode,
+  'crypto-orders-waiting': cryptoOrdersWaiting,
 }

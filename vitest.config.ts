@@ -16,7 +16,7 @@ export default defineConfig({
       "src/server/__tests__/rails-collections.test.ts",
       "src/server/__tests__/rails-pricing.test.ts",
       "src/server/__tests__/rails-levels.test.ts",
-      "src/server/__tests__/rails-hosted.test.ts", "src/server/__tests__/rails-console.test.ts", "src/server/__tests__/rails-bank.test.ts", "src/server/__tests__/rails-assistant.test.ts",
+      "src/server/__tests__/rails-hosted.test.ts", "src/server/__tests__/rails-console.test.ts", "src/server/__tests__/rails-bank.test.ts", "src/server/__tests__/rails-assistant.test.ts", "src/server/__tests__/rails-crypto-orders.test.ts",
       "src/server/__tests__/rails-verification.test.ts",
       "src/server/__tests__/rails-verification-flow.test.ts",
       "src/server/__tests__/rails-banking.test.ts",

@@ -4,7 +4,7 @@
  * the ledger and repeat protection are the API's. This file decides only who may ask, checks the PIN before
  * anything that moves money, and never lets a customer touch a card that is not theirs.
  */
-import { BILL_ROUTE, BillInput, CardFreezeInput, CardSecretInput, CardTopupRequest, DollarAccountInput, DollarCardInput, DollarConvertInput, NairaCardInput, SwapInput, SwapQuoteInput, billBody, cardName, lastFour, paymentKey, type BillKind } from "./bank";
+import { BILL_ROUTE, BillInput, BuyQuoteRequest, BuyRequest, SEND_NETWORKS, SendCryptoCheck, SendCryptoInput, addressProblem, CardFreezeInput, CardSecretInput, CardTopupRequest, DollarAccountInput, DollarCardInput, DollarConvertInput, NairaCardInput, SwapInput, SwapQuoteInput, billBody, cardName, lastFour, paymentKey, type BillKind } from "./bank";
 import { EXPIRED, call, checkPin, done, gate, has, refusalContext, type Gate, type PaymentResult } from "./bank.server";
 import { computeFee, fromUnits, type FeeRule } from "./economics";
 import { explainRefusal, type Explained } from "./insights";
@@ -22,8 +22,11 @@ const PLAIN: Record<string, [string, string]> = {
   usd_rate_not_set: ["There's no exchange rate right now", "Nothing was charged. Try again in a few minutes."],
   usd_rate_unavailable: ["There's no exchange rate right now", "Nothing was moved. Try again in a few minutes."],
   customer_has_no_crypto_account: ["Turn on crypto first", "Your crypto wallet isn't open yet."],
+  crypto_buy_not_configured: ["Buying crypto isn't available here yet", "Nothing was taken. Please check back soon."],
+  customer_has_no_bank_account: ["You need your bank account first", "Finish opening your account, then you can buy with your balance."],
+  payment_failed: ["The bank didn't take the payment", "Nothing was taken and no order was placed. You can try again."],
   amount_below_fee: ["That amount is too small", "Try a larger amount. Nothing was swapped."],
-  fee_rate_unavailable: ["There's no price right now", "Nothing was swapped. Try again in a moment."],
+  fee_rate_unavailable: ["There's no price right now", "Nothing was taken. Try again in a moment."],
   card_not_active: ["This card isn't active", "Unfreeze it first. Nothing was charged."],
   card_needs_funding: ["This card is empty", "Add money to it and it switches back on by itself."],
   card_has_balance: ["This card still has money on it", "Spend what's left before closing it, or keep it frozen."],
@@ -207,7 +210,9 @@ async function cryptoHome(c: Ctx) {
   const prices = rates.status === 200 && rates.data?.rates ? Object.entries(rates.data.rates as Record<string, any>).filter(([, v]) => v && !v.error).map(([, v]) => ({ coin: String(v.base), buy: String(v.buy_price), sell: String(v.sell_price), market: String(v.market_price) })) : [];
   const held = wallets ? rows(wallets).filter((w) => COINS.includes(String(w?.currency)) || Number(w?.balance) > 0).map((w) => ({ coin: String(w.currency), balance: String(w.balance ?? "0") })) : [];
   held.sort((a, b) => (COINS.indexOf(a.coin) + 99) % 99 - (COINS.indexOf(b.coin) + 99) % 99);
-  return { open, wallets: wallets && wallets.status !== 200 ? null : held, prices, exchange_fee_pct: Number(rates.data?.exchange_fee_pct ?? 0), can_pay: has(c.g.s, "payments") };
+  const list = open ? await call(c.g.partner.id, c.baseUrl, "GET", `${me(c)}/crypto/orders`) : null;
+  const orders = list ? rows(list).filter((o) => o?.status === "processing").slice(0, 10).map((o) => ({ id: String(o.id), coin: String(o.coin), coins: String(o.coins), naira: String(o.naira), at: text(o.created_at, 40) })) : [];
+  return { open, wallets: wallets && wallets.status !== 200 ? null : held, prices, orders, networks: Object.fromEntries(Object.entries(SEND_NETWORKS).map(([k, v]) => [k, v.map((n) => ({ id: n.id, label: n.label }))])), exchange_fee_pct: Number(rates.data?.exchange_fee_pct ?? 0), can_pay: has(c.g.s, "payments"), can_buy: Boolean(c.g.customer.safehaven_account_number) };
 }
 async function cryptoOpen(c: Ctx) {
   const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/crypto/activate`);
@@ -233,6 +238,47 @@ async function swap(c: Ctx, input: unknown): Promise<PaymentResult> {
   const stop = await withPin(c, b.data.pin);
   if (stop) return stop;
   const r = await call(c.g.partner.id, c.baseUrl, "POST", `/conversions/${encodeURIComponent(b.data.quote_id)}/execute`, { customer_id: c.g.customer.id, idempotency_key: key(c, b.data.key) });
+  return done(r) ?? (await sorry(c, r));
+}
+
+async function buyQuote(c: Ctx, input: unknown) {
+  const b = BuyQuoteRequest.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/crypto/buy/quote`, b.data);
+  if (r.status !== 200 || !r.data?.rate) return sorry(c, r);
+  return { ok: true as const, coin: b.data.coin, pay: String(r.data.pay), rate: String(r.data.rate), get: String(r.data.get), exchange_fee: String(r.data.exchange_fee?.amount ?? "0") };
+}
+/** Pays for crypto from the bank balance. The order is complete at once, or "pending" while the coins are on their way. */
+async function buy(c: Ctx, input: unknown): Promise<PaymentResult | (Failed & { moved?: boolean })> {
+  const b = BuyRequest.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const stop = await withPin(c, b.data.pin);
+  if (stop) return stop;
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/crypto/buy`, { coin: b.data.coin, amount: b.data.amount, max_rate: b.data.rate, idempotency_key: key(c, b.data.key) });
+  if (r.status === 409 && r.data?.error === "price_moved") return { ...no("The price just moved", "Nothing was taken. Look at the new price and approve again."), moved: true };
+  return done(r) ?? (await sorry(c, r, { amount: b.data.amount }));
+}
+async function sendFee(c: Ctx, amount: string): Promise<string> {
+  const r = await call(c.g.partner.id, c.baseUrl, "GET", "/fees");
+  const rule = r.status === 200 ? (r.data?.schedule?.crypto_withdrawal as FeeRule | undefined) : undefined;
+  try { return rule ? fromUnits(computeFee(amount, rule)) : "0"; } catch { return "0"; }
+}
+async function sendCheck(c: Ctx, input: unknown) {
+  const b = SendCryptoCheck.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const wrong = addressProblem(b.data.coin, b.data.network, b.data.address);
+  if (wrong) return no("Check the address", wrong);
+  return { ok: true as const, fee: await sendFee(c, b.data.amount) };
+}
+async function sendCrypto(c: Ctx, input: unknown): Promise<PaymentResult> {
+  const b = SendCryptoInput.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const wrong = addressProblem(b.data.coin, b.data.network, b.data.address);
+  if (wrong) return no("Check the address", wrong);
+  const stop = await withPin(c, b.data.pin);
+  if (stop) return stop;
+  const net = SEND_NETWORKS[b.data.coin]?.find((n) => n.id === b.data.network)?.send;
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", "/transfers/crypto", { customer_id: c.g.customer.id, currency: b.data.coin, amount: b.data.amount, address: b.data.address.trim(), ...(net ? { network: net } : {}), idempotency_key: key(c, b.data.key) });
   return done(r) ?? (await sorry(c, r));
 }
 
@@ -279,6 +325,7 @@ const ACTIONS: Record<string, { cap: string; run: (c: Ctx, input: unknown) => Pr
   "cards.home": { cap: "cards", run: cardsHome }, "cards.naira": { cap: "cards", run: nairaCard }, "cards.dollar_quote": { cap: "cards", run: dollarCardQuote }, "cards.dollar": { cap: "cards", run: dollarCard },
   "cards.topup": { cap: "cards", run: cardTopup }, "cards.freeze": { cap: "cards", run: cardFreeze }, "cards.secret": { cap: "cards", run: cardSecret }, "cards.activity": { cap: "cards", run: cardActivity },
   "crypto.home": { cap: "crypto", run: cryptoHome }, "crypto.open": { cap: "crypto", run: cryptoOpen }, "crypto.address": { cap: "crypto", run: cryptoAddress }, "crypto.quote": { cap: "crypto", run: swapQuote }, "crypto.swap": { cap: "crypto", run: swap },
+  "crypto.buy_quote": { cap: "crypto", run: buyQuote }, "crypto.buy": { cap: "crypto", run: buy }, "crypto.send_check": { cap: "crypto", run: sendCheck }, "crypto.send": { cap: "crypto", run: sendCrypto },
   "dollars.home": { cap: "usd", run: dollarsHome }, "dollars.apply": { cap: "usd", run: dollarsApply }, "dollars.quote": { cap: "usd", run: dollarsQuote }, "dollars.convert": { cap: "usd", run: dollarsConvert },
 };
 export const BANK_ACTIONS = Object.keys(ACTIONS);

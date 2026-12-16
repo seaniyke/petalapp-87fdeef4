@@ -105,7 +105,7 @@ async function pooledGuard(req: Request, m: string, seg: string[], p: Partner): 
 /** Records a ledger row with the fee split; returns the existing row on idempotent replay. */
 async function record(p: Partner, row: { kind: Operation; provider: string; customer_id: string | null; currency: string; amount: string; fee: bigint; flat_fee?: bigint; partner_fee?: bigint; idempotency_key?: string | undefined; provider_ref?: string | null; status: string; details: unknown }) {
   const dec = decimalsFor(row.currency);
-  const split = row.kind === "conversion"
+  const split = row.kind === "conversion" || row.kind === "crypto_buy"
     ? conversionSplit(row.fee, row.flat_fee ?? 0n, p.revenue_share_pct, dec, row.partner_fee ?? 0n)
     : isPlatformOnly(row.kind, p.platform_schedule) ? splitFee(row.fee, 0, dec)
     : tierSplit(row.amount, ruleFor(row.kind, p.fee_schedule), dec) ?? splitFee(row.fee, ruleFor(row.kind, p.fee_schedule).partner_pct ?? p.revenue_share_pct, dec);
@@ -266,6 +266,7 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       const { data } = await q.limit(10000);
       return json({ data: summarize(data ?? [], (r) => `${r.partner_id}:${r.currency}`) });
     }
+    if (seg[1] === "crypto-orders") return (await import("./crypto-orders.server")).adminCryptoOrders(req, m, seg, cryptoDeps);
     return err(404, "not_found");
   }
 
@@ -294,6 +295,9 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     const schedule = Object.fromEntries(OPERATIONS.map((op) => [op, ruleFor(op, p.fee_schedule)]));
     return json({ revenue_share_pct: p.revenue_share_pct, schedule });
   }
+
+  // Buying crypto with naira: pay first, the coins follow (at once, or within minutes when the platform is short).
+  if (seg[0] === "customers" && seg[2] === "crypto" && (seg[3] === "buy" || seg[3] === "orders")) return (await import("./crypto-orders.server")).handleCryptoOrders(req, m, seg, p, cryptoDeps);
 
   const wallet = await handlePartnerWallet(req, m, seg, p, walletDeps);
   if (wallet) return wallet;
@@ -1162,5 +1166,6 @@ export async function forwardToPartner(partnerId: string, event: unknown): Promi
 const embedOrigin = (req: Request) => (process.env["QUARTER_EMBED_ORIGIN"] || trustedAppOrigin(req.url)).replace(/\/+$/, "");
 const verifyDeps: VerificationDeps = { json, err, body: body as VerificationDeps["body"], db, forward: forwardToPartner, origin: embedOrigin };
 const levelDeps: LevelDeps = { json, err, body: body as LevelDeps["body"], db };
+const cryptoDeps: import("./crypto-orders.server").CryptoOrderDeps = { json, err, body: body as any, db, record, replay, hasFunds, transfer: transferOutcome, customerOf, level: async (p, c) => levelRefusal(await db(), p, c, "crypto", levelDeps) };
 const walletDeps = { json, err, body, db, resolveBank: resolveBankAccount, sendBank: sendBankOutcome };
 const usdDeps: UsdCardDeps = { json, err, body, db, record, replay, hasFunds, transfer: transferOutcome, resolveBank: resolveBankAccount, sendBank: sendBankOutcome, banks: nigerianBanks, forward: forwardToPartner, claimEvent: claimCardEvent };

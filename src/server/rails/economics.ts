@@ -19,6 +19,7 @@ export const OPERATIONS = [
   "crypto_withdrawal",
   "crypto_deposit",
   "conversion",
+  "crypto_buy",
   "vas_airtime",
   "vas_data",
   "vas_cable_tv",
@@ -90,6 +91,8 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   crypto_deposit: { flat: "0" },
   // Crypto (16 Dec 2026): the rate margin is the platform's only income, no flat fee; each partner adds its own exchange fee and keeps all of it.
   conversion: { spread_bps: 200, usdt_fee: "0", partner_max_bps: 500 },
+  // Buying crypto with naira: priced by the conversion rule (rate margin + the partner's own exchange fee); no fee of its own.
+  crypto_buy: { flat: "0" },
   // Bill payments (3 Dec 2026): ₦100 bill fee split 50/50 with the partner.
   vas_airtime: { flat: "0", commission_partner_pct: 50 },
   vas_data: { flat: "0", commission_partner_pct: 0 },
