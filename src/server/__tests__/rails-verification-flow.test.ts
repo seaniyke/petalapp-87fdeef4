@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const provider = vi.hoisted(() => ({ didit: vi.fn(), configured: true }));
+const provider = vi.hoisted(() => ({ didit: vi.fn(), safeHaven: vi.fn(), configured: true }));
 vi.mock("../rails/providers.server", async () => {
   const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
   return {
-    didit: provider.didit, diditConfigured: () => provider.configured,
+    didit: provider.didit, diditConfigured: () => provider.configured, safeHaven: provider.safeHaven,
     sha256Hex: async (s: string) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))),
     hmacHex: async (secret: string, msg: string) => {
       const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -17,6 +17,7 @@ vi.mock("../rails/providers.server", async () => {
 
 import { handleDiditWebhook, handleVerificationAdmin, hostedSession, readVerification, startSession, type VerificationDeps } from "../rails/verification.server";
 import { SessionInput } from "../rails/verification";
+import { framePolicyFor, hostedPage, startHostedUpgrade } from "../rails/hosted.server";
 
 type Row = Record<string, any>;
 const tables: Record<string, Row[]> = {};
@@ -86,7 +87,7 @@ beforeEach(() => {
   tables["rails_partners"] = [{ id: "p1", name: "Monex", revenue_share_pct: 80, fee_schedule: {} }, { id: "p2", name: "Other", revenue_share_pct: 80, fee_schedule: {} }];
   tables["rails_customers"] = [{ id: C, partner_id: "p1", first_name: "Ada", last_name: "Okafor", account_type: "individual", pooled: false, kyc_status: "unverified", kyc_verified_at: null }];
   tables["rails_fee_defaults"] = [{ operation: "kyc_verification", rule: { flat: "0.75" } }];
-  sent.length = 0; accept = true; provider.configured = true; provider.didit.mockReset();
+  sent.length = 0; accept = true; provider.configured = true; provider.didit.mockReset(); provider.safeHaven.mockReset();
   process.env["DIDIT_WORKFLOW_ID"] = "wf"; process.env["DIDIT_WEBHOOK_SECRET"] = SECRET; delete process.env["DIDIT_ADDRESS_WORKFLOW_ID"];
   provider.didit.mockImplementation(async (m: string) => (m === "POST" ? { ok: true, status: 201, data: { session_id: "ds1", url: "https://verify.didit.me/session/ds1" } } : { ok: false, status: 500, data: null }));
 });
@@ -334,5 +335,94 @@ describe("moving up the levels", () => {
     tables["rails_verifications"]!.find((r) => r["target_level"] === 3)!["status"] = "pending";
     expect((await hostedSession(TOKEN, sb, d.forward)).state).toBe("declined");
     expect(tables["rails_customers"]![0]).toMatchObject({ kyc_status: "verified", kyc_level: 2 });
+  });
+});
+
+describe("the hosted wallet page", () => {
+  const TOKEN = `qs_${"A".repeat(40)}`;
+  const banked = () => Object.assign(tables["rails_customers"]![0]!, { safehaven_account_id: "acc1", safehaven_account_number: "5018968664", country: "NG" });
+  const bank = () => provider.safeHaven.mockImplementation(async (_m: string, path: string) => path.includes("/statement")
+    ? { ok: true, status: 200, data: { data: [{ _id: "t1", type: "Credit", amount: 5000, narration: "From Ada", transactionDate: "2026-12-16T10:00:00Z", paymentReference: "SECRET-REF", runningBalance: 4975, providerChannel: "NIP" }] } }
+    : { ok: true, status: 200, data: { data: { accountNumber: "5018968664", accountName: "Ada Okafor", accountBalance: 4975, lienBalance: 0, bvn: "22222222222" } } });
+
+  it("shows the customer their balance, account, activity, cards and level, and nothing a customer should not see", async () => {
+    banked(); bank();
+    Object.assign(tables["rails_partners"]![0]!, { brand_color: "#006B68", support_agent_id: "agent_42" });
+    tables["rails_cards"] = [{ id: "card1", partner_id: "p1", customer_id: C, brand: "verve", masked_pan: "5061 **** **** 1234", expiry_month: 4, expiry_year: 2029, status: "active", currency: "NGN", sudo_card_id: "sudo-secret", created_at: "2026-12-10T00:00:00Z" }];
+    await open({ capabilities: ["identity", "account", "cards", "support"], return_url: "monex://home" });
+    const page = await hostedPage(TOKEN, sb, d.forward);
+    expect(page.kind).toBe("wallet");
+    if (page.kind !== "wallet") return;
+    expect(page.wallet).toMatchObject({
+      partner: { name: "Monex", color: "#006b68", on_color: "#ffffff" }, first_name: "Ada", return_url: "monex://home",
+      account: { account_number: "5018968664", account_name: "Ada Okafor", balance: "4975.00" },
+      activity: [{ direction: "credit", amount: "5000.00", narration: "From Ada" }],
+      cards: [{ masked_pan: "5061 **** **** 1234", status: "active", expiry: "04/29" }],
+      level: { level: 1, name: "Starter", next: { level: 2 } },
+      support: { agent: "agent_42" },
+    });
+    expect(JSON.stringify(page)).not.toMatch(/22222222222|SECRET-REF|sudo-secret|runningBalance|qs_/);
+  });
+  it("shows only what the partner opened the session for", async () => {
+    banked(); bank();
+    Object.assign(tables["rails_partners"]![0]!, { support_agent_id: "agent_42" });
+    tables["rails_cards"] = [{ id: "card1", partner_id: "p1", customer_id: C, masked_pan: "5061 **** **** 1234", status: "active", currency: "NGN" }];
+    await open({ capabilities: ["account"] });
+    const page = await hostedPage(TOKEN, sb, d.forward);
+    if (page.kind !== "wallet") throw new Error("expected the wallet");
+    expect(page.wallet.cards).toBeUndefined();
+    expect(page.wallet.support).toBeNull();
+    expect(page.wallet.upgrade.state).toBe("off");
+    expect(provider.didit).not.toHaveBeenCalled(); // no identity check was asked for
+    expect((await startHostedUpgrade(TOKEN, "https://embed.usequarter.com", sb, d.forward)).error).toBe("not_allowed");
+  });
+  it("says so when the bank cannot be reached, instead of showing a zero balance", async () => {
+    banked();
+    provider.safeHaven.mockResolvedValue({ ok: false, status: 503, data: null });
+    await open({ capabilities: ["account"] });
+    const page = await hostedPage(TOKEN, sb, d.forward);
+    if (page.kind !== "wallet") throw new Error("expected the wallet");
+    expect(page.wallet.account).toBeNull();
+    expect(page.wallet.activity).toBeNull();
+  });
+  it("keeps an identity-only session on the identity page, and shows nothing for a dead link", async () => {
+    await open();
+    expect((await hostedPage(TOKEN, sb, d.forward)).kind).toBe("identity");
+    const dead = await hostedPage(`qs_${"B".repeat(40)}`, sb, d.forward);
+    expect(dead).toMatchObject({ kind: "identity", view: { state: "expired" } });
+    expect(provider.safeHaven).not.toHaveBeenCalled();
+  });
+  it("lets the customer start their next level from the page, returning to the same page", async () => {
+    banked(); bank();
+    Object.assign(tables["rails_customers"]![0]!, { kyc_status: "verified", kyc_level: 2 });
+    tables["rails_verifications"] = [{ id: "v0", customer_id: C, partner_id: "p1", status: "verified", notified_status: "verified", created_at: "2026-12-01T00:00:00Z", result: { checks: PASSED } }];
+    // The partner asked for level 2, which is already held, so no check starts with the session.
+    await open({ capabilities: ["identity", "account"], level: 2 });
+    expect(provider.didit).not.toHaveBeenCalled();
+    const before = await hostedPage(TOKEN, sb, d.forward);
+    if (before.kind !== "wallet") throw new Error("expected the wallet");
+    expect(before.wallet.upgrade).toEqual({ state: "available", verify_url: null });
+    const started = await startHostedUpgrade(TOKEN, "https://embed.usequarter.com/", sb, d.forward);
+    expect(started).toEqual({ url: "https://verify.didit.me/session/ds1", error: null });
+    expect(provider.didit.mock.calls[0]![2]).toMatchObject({ callback: `https://embed.usequarter.com/embed/${TOKEN}` });
+    expect(tables["rails_verifications"]!.find((r) => r["target_level"] === 3)).toBeTruthy();
+    const after = await hostedPage(TOKEN, sb, d.forward);
+    if (after.kind !== "wallet") throw new Error("expected the wallet");
+    expect(after.wallet.upgrade).toEqual({ state: "in_progress", verify_url: "https://verify.didit.me/session/ds1" });
+  });
+  it("does not start a check from a dead link or for a customer with nothing left to prove", async () => {
+    expect(await startHostedUpgrade(`qs_${"B".repeat(40)}`, "https://x", sb, d.forward)).toEqual({ url: null, error: "expired" });
+    // No bank account yet in Nigeria: BVN or NIN comes first, in the partner's own app.
+    await open({ capabilities: ["identity", "account"] });
+    provider.didit.mockClear();
+    expect((await startHostedUpgrade(TOKEN, "https://x", sb, d.forward)).error).toBe("nothing_to_do");
+    expect(provider.didit).not.toHaveBeenCalled();
+  });
+  it("lets only the partner's listed websites frame the page", async () => {
+    await open({ capabilities: ["account"] });
+    expect(await framePolicyFor(TOKEN, sb)).toBe("frame-ancestors 'self'");
+    Object.assign(tables["rails_partners"]![0]!, { embed_origins: ["https://app.getmonex.app", "http://evil.example", "https://x.example/path"] });
+    expect(await framePolicyFor(TOKEN, sb)).toBe("frame-ancestors 'self' https://app.getmonex.app");
+    expect(await framePolicyFor("nonsense", sb)).toBe("frame-ancestors 'self'");
   });
 });

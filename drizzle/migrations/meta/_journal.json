@@ -204,6 +204,13 @@
       "when": 1797451392276,
       "tag": "0028_rails_daily_transfer_holds",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797451658855,
+      "tag": "0029_rails_partner_embed_settings",
+      "breakpoints": true
     }
   ]
 }

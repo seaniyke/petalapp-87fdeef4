@@ -1,0 +1,82 @@
+/**
+ * The hosted pages a partner opens for a customer: what a session may show, how it is branded, where it may be
+ * framed, and the customer-safe shape of each section. Pure rules, no I/O.
+ *
+ * A session's link is the only credential, so these pages only SHOW things and start the customer's own level
+ * upgrade. Nothing here moves money.
+ */
+export const HOSTED_CAPABILITIES = ["identity", "account", "cards", "support"] as const;
+export type HostedCapability = (typeof HOSTED_CAPABILITIES)[number];
+
+/** A link that shows money details lives at most this long, whatever the partner asked for. */
+export const MAX_ACCOUNT_SESSION_MINUTES = 120;
+export function sessionMinutes(capabilities: readonly string[], asked: number): number {
+  return capabilities.includes("account") || capabilities.includes("cards") ? Math.min(asked, MAX_ACCOUNT_SESSION_MINUTES) : asked;
+}
+/** The wallet page is shown when the session may show the account or cards; otherwise only the identity check. */
+export const showsWallet = (capabilities: unknown): boolean => Array.isArray(capabilities) && (capabilities.includes("account") || capabilities.includes("cards"));
+
+const HEX = /^#[0-9a-fA-F]{6}$/;
+export const brandColor = (v: unknown): string | null => (typeof v === "string" && HEX.test(v) ? v.toLowerCase() : null);
+/** Black or white text, whichever reads better on the partner's colour. */
+export function onColor(hex: string): "#ffffff" | "#111111" {
+  const n = parseInt(hex.slice(1), 16);
+  const lin = (c: number) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
+  const l = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  return l > 0.4 ? "#111111" : "#ffffff";
+}
+
+/** A website allowed to frame the pages: an https origin and nothing else (no path, no wildcard). */
+export function embedOrigin(v: unknown): string | null {
+  if (typeof v !== "string" || v.length > 200 || !/^https:\/\/[a-z0-9.-]+(:\d{1,5})?\/?$/i.test(v)) return null;
+  try {
+    const u = new URL(v);
+    return u.protocol === "https:" && u.origin === v.replace(/\/$/, "") && !u.username && !u.password ? u.origin : null;
+  } catch { return null; }
+}
+/** The framing rule for a hosted page: itself plus the partner's listed websites. With none listed, no other site may frame it. */
+export function frameAncestors(origins: unknown): string {
+  const ok = (Array.isArray(origins) ? origins : []).map(embedOrigin).filter((o): o is string => Boolean(o));
+  return `frame-ancestors ${["'self'", ...new Set(ok)].join(" ")}`;
+}
+
+const AGENT = /^[A-Za-z0-9_\-.:]{1,200}$/;
+export const supportAgent = (v: unknown): string | null => (typeof v === "string" && AGENT.test(v.trim()) ? v.trim() : null);
+
+const money = (v: unknown): string | null => (typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v) ? v : null);
+const str = (v: unknown, max = 140): string | null => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+
+/** The account as the customer sees it. */
+export function hostedAccount(b: any) {
+  const available = money(b?.available_balance);
+  if (!b || available === null) return null;
+  return { account_number: str(b.account_number, 20), account_name: str(b.account_name), bank: str(b.bank) ?? "Safe Haven MFB", balance: available, currency: "ngn" as const };
+}
+/** One line of activity: no references, channels or running balances. */
+export function hostedActivity(rows: unknown, max = 10) {
+  return (Array.isArray(rows) ? rows : []).slice(0, max).map((e: any) => ({
+    id: String(e?.id ?? ""), direction: e?.direction === "credit" ? ("credit" as const) : ("debit" as const),
+    amount: money(e?.amount) ?? "0.00", narration: str(e?.narration, 80) ?? (e?.direction === "credit" ? "Money in" : "Money out"), at: str(e?.at, 40),
+  }));
+}
+/** A card as the customer sees it: the masked number only. */
+export function hostedCards(rows: unknown) {
+  return (Array.isArray(rows) ? rows : []).map((c: any) => ({
+    id: String(c?.id ?? ""), brand: str(c?.brand, 20), masked_pan: str(c?.masked_pan, 30), currency: String(c?.currency ?? "ngn").toLowerCase(),
+    status: str(c?.status, 20) ?? "unknown", expiry: c?.expiry_month && c?.expiry_year ? `${String(c.expiry_month).padStart(2, "0")}/${String(c.expiry_year).slice(-2)}` : null,
+  }));
+}
+
+export type UpgradeState = "available" | "in_progress" | "in_review" | "declined" | "bank_first" | "top" | "off";
+/**
+ * What the level card offers. `next` is the step still missing; `open` is the customer's unfinished check, if any;
+ * `canVerify` is whether this session may start identity checks at all.
+ */
+export function upgradeState(next: { via: string } | null, open: { status?: unknown } | null, lastDeclined: boolean, canVerify: boolean): UpgradeState {
+  if (!next) return "top";
+  if (next.via === "bank_identity") return "bank_first"; // BVN or NIN is confirmed in the partner's own app
+  if (open?.status === "in_review") return "in_review";
+  if (!canVerify) return "off";
+  if (open?.status === "pending") return "in_progress";
+  return lastDeclined ? "declined" : "available";
+}

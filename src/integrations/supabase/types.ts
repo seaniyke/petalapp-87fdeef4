@@ -5483,8 +5483,10 @@ export type Database = {
       }
       rails_partners: {
         Row: {
+          brand_color: string | null
           card_details_access: boolean
           created_at: string
+          embed_origins: string[]
           fee_schedule: NonNullable<Json>
           id: string
           level_enforced_from: string | null
@@ -5497,14 +5499,17 @@ export type Database = {
           settlement_bank_code: string | null
           settlement_bank_name: string | null
           status: string
+          support_agent_id: string | null
           updated_at: string
           webhook_secret: string | null
           webhook_url: string | null
         }
         ComputedFields: never
         Insert: {
+          brand_color?: string | null
           card_details_access?: boolean
           created_at?: string
+          embed_origins?: string[]
           fee_schedule?: NonNullable<Json>
           id?: string
           level_enforced_from?: string | null
@@ -5517,13 +5522,16 @@ export type Database = {
           settlement_bank_code?: string | null
           settlement_bank_name?: string | null
           status?: string
+          support_agent_id?: string | null
           updated_at?: string
           webhook_secret?: string | null
           webhook_url?: string | null
         }
         Update: {
+          brand_color?: string | null
           card_details_access?: boolean
           created_at?: string
+          embed_origins?: string[]
           fee_schedule?: NonNullable<Json>
           id?: string
           level_enforced_from?: string | null
@@ -5536,6 +5544,7 @@ export type Database = {
           settlement_bank_code?: string | null
           settlement_bank_name?: string | null
           status?: string
+          support_agent_id?: string | null
           updated_at?: string
           webhook_secret?: string | null
           webhook_url?: string | null

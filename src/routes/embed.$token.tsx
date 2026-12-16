@@ -1,9 +1,11 @@
 import { createFileRoute, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import type { HostedView } from "@/server/rails/verification.server";
 import { getHostedSession } from "@/lib/embed-session.functions";
+import { HostedWallet } from "@/components/embed/HostedWallet";
 
-const TITLE = "Verify your identity — Quarter";
-const DESCRIPTION = "A secure identity check, hosted by Quarter.";
+const TITLE = "Your account — Quarter";
+const DESCRIPTION = "Your secure account page, hosted by Quarter.";
 
 export const Route = createFileRoute("/embed/$token")({
   head: () => ({
@@ -66,10 +68,15 @@ function HostedSessionError({ reset }: ErrorComponentProps) {
 }
 
 function HostedSessionPage() {
-  const view = Route.useLoaderData();
+  const page = Route.useLoaderData();
   const search = Route.useSearch();
+  const { token } = Route.useParams();
+  if (page.kind === "wallet") return <HostedWallet token={token} wallet={page.wallet} returned={Boolean(search.verificationSessionId)} />;
+  return <IdentityCheck view={page.view} returned={Boolean(search.verificationSessionId)} />;
+}
+
+function IdentityCheck({ view, returned }: { view: HostedView; returned: boolean }) {
   const router = useRouter();
-  const returned = Boolean(search.verificationSessionId);
   const waiting = returned && view.state === "verify";
   const [gaveUp, setGaveUp] = useState(false);
 

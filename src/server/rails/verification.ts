@@ -6,13 +6,14 @@
  * Only an allow-listed summary of the outcome is kept: never an ID number or a picture.
  */
 import { z } from "zod";
+import { HOSTED_CAPABILITIES } from "./hosted";
 
 export type VerificationStatus = "pending" | "in_review" | "verified" | "declined" | "expired";
 export type KycStatus = "unverified" | VerificationStatus;
 export type CheckResult = "passed" | "failed" | "review" | "pending" | "not_run";
 
 /** What a session can be opened for. Products join this list as their hosted screens are built. */
-export const CAPABILITIES = ["identity"] as const;
+export const CAPABILITIES = HOSTED_CAPABILITIES;
 /** Runaway guard, not a price: checks one customer may start in a day. */
 export const MAX_CHECKS_PER_DAY = 5;
 

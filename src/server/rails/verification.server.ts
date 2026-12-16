@@ -6,6 +6,7 @@
 import { computeFee, fromUnits, ruleFor, type FeeSchedule } from "./economics";
 import { levelRules, levelState } from "./levels.server";
 import { publicLevel, targetMet } from "./levels";
+import { sessionMinutes } from "./hosted";
 import { isPooled } from "./pooled";
 import { withPricing } from "./pricing.server";
 import { didit, diditConfigured, hmacHex, randomToken, safeEqual, sha256Hex } from "./providers.server";
@@ -25,7 +26,7 @@ export type VerificationDeps = {
 };
 
 const now = () => new Date().toISOString();
-const latest = async (sb: any, customerId: string) =>
+export const latest = async (sb: any, customerId: string) =>
   (await sb.from("rails_verifications").select("*").eq("customer_id", customerId).order("created_at", { ascending: false }).limit(1).maybeSingle()).data as any | null;
 
 /** What the partner owes for a decided check, from its fee rule (dollars). */
@@ -94,6 +95,43 @@ export async function syncVerification(sb: any, row: any, forward: VerificationD
   return { row: done.row, delivered: done.delivered, read: true };
 }
 
+type Began = { v: any | null } | { error: [number, string, string?] };
+/**
+ * Starts (or picks up) the customer's document check for `target`. An unfinished check is read again first; one
+ * the person never touched is replaced so they return to the page that started this one. `callback` is that page.
+ */
+export async function beginCheck(sb: any, partnerId: string, c: any, target: 2 | 3, callback: string, forward: VerificationDeps["forward"]): Promise<Began> {
+  const workflow = target === 3 ? (process.env["DIDIT_ADDRESS_WORKFLOW_ID"] || process.env["DIDIT_WORKFLOW_ID"] || "") : (process.env["DIDIT_WORKFLOW_ID"] ?? "");
+  let v: any | null = null;
+  const open = await latest(sb, c.id);
+  if (open && (open.status === "pending" || open.status === "in_review")) {
+    v = (await syncVerification(sb, open, forward)).row;
+    // Still untouched: this session gets its own check so the person returns to this session's page.
+    if (v.status === "pending") {
+      await sb.from("rails_verifications").update({ status: "expired", reason: "superseded", updated_at: now() }).eq("id", v.id).eq("status", "pending");
+      v = null;
+    }
+  }
+  if (!v || v.status === "declined" || v.status === "expired") {
+    if (!diditConfigured()) return { error: [503, "identity_not_configured", "Identity checks are not switched on yet."] };
+    const since = new Date(Date.now() - 86_400_000).toISOString();
+    const { count } = await sb.from("rails_verifications").select("id", { count: "exact", head: true }).eq("customer_id", c.id).gte("created_at", since);
+    if ((count ?? 0) >= MAX_CHECKS_PER_DAY) return { error: [429, "too_many_attempts", "This customer has started too many identity checks today."] };
+    const { data: row, error } = await sb.from("rails_verifications").insert({ partner_id: partnerId, customer_id: c.id, target_level: target }).select("*").single();
+    if (error || !row) return { error: [error?.code === "23505" ? 409 : 503, error?.code === "23505" ? "identity_check_in_progress" : "identity_store_unavailable"] };
+    const r = await didit("POST", "/session/", diditSessionPayload(row.id, c, workflow, callback));
+    const sid = r.data?.session_id, link = r.data?.url;
+    if (!r.ok || typeof sid !== "string" || typeof link !== "string" || !link.startsWith("https://")) {
+      await sb.from("rails_verifications").update({ status: "expired", reason: "provider_failed", updated_at: now() }).eq("id", row.id);
+      return { error: [r.status === 503 ? 503 : 502, "identity_provider_failed", "The identity check could not be started. Try again shortly."] };
+    }
+    v = (await sb.from("rails_verifications").update({ provider_session_id: sid, provider_url: link, updated_at: now() }).eq("id", row.id).select("*").maybeSingle()).data ?? { ...row, provider_session_id: sid, provider_url: link };
+    // A customer verified at level 2 stays verified while their level 3 check runs.
+    if (c.kyc_status !== "pending" && c.kyc_status !== "verified") await sb.from("rails_customers").update({ kyc_status: "pending" }).eq("id", c.id);
+  }
+  return { v };
+}
+
 /** POST /sessions: opens the hosted session for a customer and, when they are not verified yet, their identity check. */
 export async function startSession(req: Request, p: Partner, d: VerificationDeps): Promise<Response> {
   const b = await d.body<any>(req, SessionInput);
@@ -110,40 +148,16 @@ export async function startSession(req: Request, p: Partner, d: VerificationDeps
   // Levels are taken in order: proof of address is only asked of someone whose ID is already verified.
   if (target === 3 && !ev.identity) return d.err(422, "previous_level_required", "Level 3 follows level 2: verify the customer's ID first.");
   const needsDocuments = target === 2 ? !ev.identity : !ev.address;
-  const workflow = target === 3 ? (process.env["DIDIT_ADDRESS_WORKFLOW_ID"] || process.env["DIDIT_WORKFLOW_ID"] || "") : (process.env["DIDIT_WORKFLOW_ID"] ?? "");
 
   const token = randomToken("qs_", 40);
   const url = `${d.origin(req)}/embed/${token}`;
   let v: any | null = null;
   if (b.capabilities.includes("identity") && needsDocuments) {
-    const open = await latest(sb, c.id);
-    if (open && (open.status === "pending" || open.status === "in_review")) {
-      v = (await syncVerification(sb, open, d.forward)).row;
-      // Still untouched: this session gets its own check so the person returns to this session's page.
-      if (v.status === "pending") {
-        await sb.from("rails_verifications").update({ status: "expired", reason: "superseded", updated_at: now() }).eq("id", v.id).eq("status", "pending");
-        v = null;
-      }
-    }
-    if (!v || v.status === "declined" || v.status === "expired") {
-      if (!diditConfigured()) return d.err(503, "identity_not_configured", "Identity checks are not switched on yet.");
-      const since = new Date(Date.now() - 86_400_000).toISOString();
-      const { count } = await sb.from("rails_verifications").select("id", { count: "exact", head: true }).eq("customer_id", c.id).gte("created_at", since);
-      if ((count ?? 0) >= MAX_CHECKS_PER_DAY) return d.err(429, "too_many_attempts", "This customer has started too many identity checks today.");
-      const { data: row, error } = await sb.from("rails_verifications").insert({ partner_id: p.id, customer_id: c.id, target_level: target }).select("*").single();
-      if (error || !row) return d.err(error?.code === "23505" ? 409 : 503, error?.code === "23505" ? "identity_check_in_progress" : "identity_store_unavailable");
-      const r = await didit("POST", "/session/", diditSessionPayload(row.id, c, workflow, url));
-      const sid = r.data?.session_id, link = r.data?.url;
-      if (!r.ok || typeof sid !== "string" || typeof link !== "string" || !link.startsWith("https://")) {
-        await sb.from("rails_verifications").update({ status: "expired", reason: "provider_failed", updated_at: now() }).eq("id", row.id);
-        return d.err(r.status === 503 ? 503 : 502, "identity_provider_failed", "The identity check could not be started. Try again shortly.");
-      }
-      v = (await sb.from("rails_verifications").update({ provider_session_id: sid, provider_url: link, updated_at: now() }).eq("id", row.id).select("*").maybeSingle()).data ?? { ...row, provider_session_id: sid, provider_url: link };
-      // A customer verified at level 2 stays verified while their level 3 check runs.
-      if (c.kyc_status !== "pending" && c.kyc_status !== "verified") await sb.from("rails_customers").update({ kyc_status: "pending" }).eq("id", c.id);
-    }
+    const began = await beginCheck(sb, p.id, c, target, url, d.forward);
+    if ("error" in began) return d.err(began.error[0], began.error[1], began.error[2]);
+    v = began.v;
   }
-  const expires_at = new Date(Date.now() + b.expires_in_minutes * 60_000).toISOString();
+  const expires_at = new Date(Date.now() + sessionMinutes(b.capabilities, b.expires_in_minutes) * 60_000).toISOString();
   const { data: s, error } = await sb.from("rails_sessions").insert({
     partner_id: p.id, customer_id: c.id, token_hash: await sha256Hex(token), capabilities: b.capabilities, return_url: b.return_url ?? null, expires_at, target_level: target,
   }).select("id, capabilities, return_url, expires_at, created_at").single();
@@ -220,9 +234,9 @@ export type HostedView = {
 };
 const NONE: HostedView = { state: "expired", partner: null, first_name: null, verify_url: null, return_url: null, level: 2, asks: "id" };
 
-async function liveSession(token: string, sb: any) {
+export async function liveSession(token: string, sb: any) {
   if (!/^qs_[A-Za-z0-9]{40}$/.test(token)) return null;
-  const { data: s } = await sb.from("rails_sessions").select("id, partner_id, customer_id, return_url, expires_at, target_level").eq("token_hash", await sha256Hex(token)).maybeSingle();
+  const { data: s } = await sb.from("rails_sessions").select("id, partner_id, customer_id, return_url, expires_at, target_level, capabilities").eq("token_hash", await sha256Hex(token)).maybeSingle();
   return s && Date.parse(s.expires_at) > Date.now() ? s : null;
 }
 

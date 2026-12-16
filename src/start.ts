@@ -98,7 +98,26 @@ const attachSupabaseAuth = createMiddleware({ type: "function" }).client(
   },
 );
 
+/**
+ * Hosted Quarter pages (/embed/<session link>) show a customer's money details, so only the websites the partner
+ * listed may show them inside their own page. Any other site trying to frame one is refused by the browser.
+ */
+const hostedPageFraming = createMiddleware().server(async ({ next }) => {
+  const { pathname } = new URL(getRequest().url);
+  if (!pathname.startsWith("/embed/")) return next();
+  let policy = "frame-ancestors 'self'";
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { framePolicyFor } = await import("@/server/rails/hosted.server");
+    policy = await framePolicyFor(decodeURIComponent(pathname.split("/")[2] ?? ""), supabaseAdmin);
+  } catch { /* keep the closed default */ }
+  setResponseHeader("Content-Security-Policy", policy);
+  // A partner's page that frames this one is another website, so the page must be allowed to load there.
+  setResponseHeader("Cross-Origin-Resource-Policy", "cross-origin");
+  return next();
+});
+
 export const startInstance = createStart(() => ({
-  requestMiddleware: [customDomainProxy, crossOriginIsolation],
+  requestMiddleware: [customDomainProxy, crossOriginIsolation, hostedPageFraming],
   functionMiddleware: [attachSupabaseAuth],
 }));

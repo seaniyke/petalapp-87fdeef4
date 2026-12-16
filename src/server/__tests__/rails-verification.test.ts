@@ -93,7 +93,7 @@ describe("hosted session", () => {
     expect(SessionInput.safeParse({ customer_id: "7a1c37cb-640b-4aeb-8678-37c6a3e2a2ad", return_url: "javascript:alert(1)" }).success).toBe(false);
     const ok = SessionInput.parse({ customer_id: "7a1c37cb-640b-4aeb-8678-37c6a3e2a2ad" });
     expect(ok).toMatchObject({ capabilities: ["identity"], expires_in_minutes: 60 });
-    expect(SessionInput.safeParse({ customer_id: "7a1c37cb-640b-4aeb-8678-37c6a3e2a2ad", capabilities: ["cards"] }).success).toBe(false);
+    expect(SessionInput.safeParse({ customer_id: "7a1c37cb-640b-4aeb-8678-37c6a3e2a2ad", capabilities: ["payments"] }).success).toBe(false); // a session never moves money
   });
   it("shows the right screen for each state", () => {
     const now = Date.parse("2026-12-16T12:00:00Z");

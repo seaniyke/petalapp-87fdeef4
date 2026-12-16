@@ -21,6 +21,7 @@ import { handlePartnerWallet, handleWalletAdmin } from "./partner-wallet.server"
 import type { VerificationDeps } from "./verification.server";
 import { handleLevelAdmin, handleLevels, levelRefusal, releaseTransferHold, signupRefusal, type LevelDeps } from "./levels.server";
 import { hasLevels } from "./levels";
+import { embedOrigin as embedSite, supportAgent } from "./hosted";
 import { trustedAppOrigin } from "@/server/public-origin";
 import { publicBalance, publicStatementEntry } from "./banking";
 import { isPooled, pooledRouteAllowed, publicPooledBalance } from "./pooled";
@@ -138,6 +139,10 @@ const PartnerZ = z.object({
   webhook_url: z.string().url().max(500).optional(),
   /** Whether customer levels block products: off, only customers created after the switch, or everyone. */
   level_enforcement: z.enum(["off", "new", "all"]).optional(),
+  /** Hosted pages: the partner's Custard AI agent, its accent colour, and the websites allowed to frame the pages. */
+  support_agent_id: z.string().refine((v) => supportAgent(v) !== null, "letters, numbers and - _ . : only").nullable().optional(),
+  brand_color: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'a colour like "#006B68"').nullable().optional(),
+  embed_origins: z.array(z.string().refine((v) => embedSite(v) !== null, 'an https address with no path, e.g. "https://app.example.com"')).max(20).optional(),
 });
 const Amount = z.string().regex(/^\d+(\.\d{1,8})?$/, "decimal string, e.g. \"5000.00\"");
 const Idem = z.string().min(8).max(100).optional();
@@ -177,7 +182,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
       return json({ partner: p, api_key: await issueKey(p.id, b.mode ?? "test"), webhook_secret, note: "Store the key and webhook secret now; they are not shown again." }, 201);
     }
     if (m === "GET" && at("admin", "partners")) {
-      const { data } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, webhook_url, level_enforcement, level_enforced_from, created_at").order("created_at", { ascending: false });
+      const { data } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, webhook_url, level_enforcement, level_enforced_from, support_agent_id, brand_color, embed_origins, created_at").order("created_at", { ascending: false });
       return json({ data });
     }
     if (m === "PATCH" && at("admin", "partners", "*")) {
@@ -189,7 +194,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
         const { data: cur } = await sb.from("rails_partners").select("level_enforcement, level_enforced_from").eq("id", seg[2]).maybeSingle();
         if (cur?.level_enforcement !== "new" || !cur.level_enforced_from) since = { level_enforced_from: new Date().toISOString() };
       }
-      const { data, error } = await sb.from("rails_partners").update({ ...b, ...since, updated_at: new Date().toISOString() }).eq("id", seg[2]).select("id, name, status, revenue_share_pct, fee_schedule, webhook_url, level_enforcement, level_enforced_from").maybeSingle();
+      const { data, error } = await sb.from("rails_partners").update({ ...b, ...since, updated_at: new Date().toISOString() }).eq("id", seg[2]).select("id, name, status, revenue_share_pct, fee_schedule, webhook_url, level_enforcement, level_enforced_from, support_agent_id, brand_color, embed_origins").maybeSingle();
       if (error) return err(500, "db_error", error.message);
       return data ? json({ partner: data }) : err(404, "not_found");
     }
