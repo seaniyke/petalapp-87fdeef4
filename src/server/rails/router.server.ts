@@ -177,7 +177,9 @@ export async function handleRails(req: Request, path: string): Promise<Response>
       const webhook_secret = randomToken("whsec_", 32);
       const { data: p, error } = await sb.from("rails_partners").insert({
         name: b.name, revenue_share_pct: b.revenue_share_pct, fee_schedule: b.fee_schedule ?? {}, webhook_url: b.webhook_url ?? null, webhook_secret,
-      }).select("id, name, revenue_share_pct, fee_schedule, webhook_url, created_at").single();
+        ...(b.support_agent_id != null ? { support_agent_id: b.support_agent_id } : {}), ...(b.brand_color != null ? { brand_color: b.brand_color } : {}),
+        ...(b.embed_origins ? { embed_origins: b.embed_origins } : {}),
+      }).select("id, name, revenue_share_pct, fee_schedule, webhook_url, support_agent_id, brand_color, embed_origins, created_at").single();
       if (error) return err(500, "db_error", error.message);
       return json({ partner: p, api_key: await issueKey(p.id, b.mode ?? "test"), webhook_secret, note: "Store the key and webhook secret now; they are not shown again." }, 201);
     }

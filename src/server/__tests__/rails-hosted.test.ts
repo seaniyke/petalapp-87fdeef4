@@ -18,9 +18,10 @@ describe("what a hosted session may be opened for", () => {
     expect(sessionMinutes(["cards"], 600)).toBe(120);
     expect(sessionMinutes(["account"], 30)).toBe(30);
   });
-  it("shows the wallet only when the account or cards were asked for", () => {
+  it("keeps the identity page for identity alone and shows the wallet for anything more", () => {
     expect(showsWallet(["identity"])).toBe(false);
-    expect(showsWallet(["identity", "support"])).toBe(false);
+    expect(showsWallet(["identity", "support"])).toBe(true);
+    expect(showsWallet(["support"])).toBe(true);
     expect(showsWallet(["account"])).toBe(true);
     expect(showsWallet(["cards", "identity"])).toBe(true);
     expect(showsWallet(null)).toBe(false);
@@ -37,9 +38,10 @@ describe("a partner's look and where its pages may appear", () => {
   it("allows framing only by exact https websites the partner listed", () => {
     expect(embedOrigin("https://app.getmonex.app")).toBe("https://app.getmonex.app");
     for (const bad of ["http://app.getmonex.app", "https://app.getmonex.app/wallet", "https://*.getmonex.app", "https://user:pw@getmonex.app", "javascript:alert(1)", "*", 7]) expect(embedOrigin(bad)).toBeNull();
-    expect(frameAncestors([])).toBe("frame-ancestors 'self'");
-    expect(frameAncestors(null)).toBe("frame-ancestors 'self'");
-    expect(frameAncestors(["https://a.example", "https://a.example", "*", "https://b.example; script-src *"])).toBe("frame-ancestors 'self' https://a.example");
+    expect(frameAncestors([])).toBe("frame-ancestors 'none'");
+    expect(frameAncestors(null)).toBe("frame-ancestors 'none'");
+    expect(frameAncestors(["*", "http://x.example"])).toBe("frame-ancestors 'none'");
+    expect(frameAncestors(["https://a.example", "https://a.example", "*", "https://b.example; script-src *"])).toBe("frame-ancestors https://a.example");
   });
   it("accepts a plain Custard agent ID only", () => {
     expect(supportAgent(" agent_42 ")).toBe("agent_42");
@@ -58,13 +60,13 @@ describe("what the customer is shown", () => {
     const rows = Array.from({ length: 14 }, (_, i) => ({ id: `t${i}`, reference: "REF", direction: i % 2 ? "debit" : "credit", amount: "100.00", narration: "", balance_after: "9.00", channel: "NIP", at: "2026-12-16T10:00:00Z" }));
     const out = hostedActivity(rows);
     expect(out).toHaveLength(10);
-    expect(out[0]).toEqual({ id: "t0", direction: "credit", amount: "100.00", narration: "Money in", at: "2026-12-16T10:00:00Z" });
+    expect(out[0]).toEqual({ direction: "credit", amount: "100.00", narration: "Money in", at: "2026-12-16T10:00:00Z" });
     expect(out[1]!.narration).toBe("Money out");
     expect(hostedActivity(undefined)).toEqual([]);
   });
   it("shows a card by its masked number only", () => {
     expect(hostedCards([{ id: "c1", brand: "verve", masked_pan: "5061 **** **** 1234", currency: "NGN", status: "active", expiry_month: 4, expiry_year: 2029, sudo_card_id: "x", customer_id: "u" }]))
-      .toEqual([{ id: "c1", brand: "verve", masked_pan: "5061 **** **** 1234", currency: "ngn", status: "active", expiry: "04/29" }]);
+      .toEqual([{ brand: "verve", masked_pan: "5061 **** **** 1234", currency: "ngn", status: "active", expiry: "04/29" }]);
   });
   it("offers the upgrade only when there is a next step this page can take", () => {
     const hosted = { via: "hosted_session" };

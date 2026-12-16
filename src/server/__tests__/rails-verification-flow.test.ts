@@ -361,7 +361,7 @@ describe("the hosted wallet page", () => {
       level: { level: 1, name: "Starter", next: { level: 2 } },
       support: { agent: "agent_42" },
     });
-    expect(JSON.stringify(page)).not.toMatch(/22222222222|SECRET-REF|sudo-secret|runningBalance|qs_/);
+    expect(JSON.stringify(page)).not.toMatch(/22222222222|SECRET-REF|sudo-secret|runningBalance|qs_|card1|"t1"/);
   });
   it("shows only what the partner opened the session for", async () => {
     banked(); bank();
@@ -410,6 +410,19 @@ describe("the hosted wallet page", () => {
     if (after.kind !== "wallet") throw new Error("expected the wallet");
     expect(after.wallet.upgrade).toEqual({ state: "in_progress", verify_url: "https://verify.didit.me/session/ds1" });
   });
+  it("never shows an identity check on a link that was not opened for one", async () => {
+    Object.assign(tables["rails_partners"]![0]!, { support_agent_id: "agent_42" });
+    Object.assign(tables["rails_customers"]![0]!, { safehaven_account_number: "5018968664", country: "NG" });
+    // Another session left a check unfinished.
+    tables["rails_verifications"] = [{ id: "v9", customer_id: C, partner_id: "p1", status: "pending", provider: "didit", provider_session_id: "old", provider_url: "https://verify.didit.me/session/old", created_at: "2026-12-16T00:00:00Z", target_level: 2 }];
+    await open({ capabilities: ["support"] });
+    const page = await hostedPage(TOKEN, sb, d.forward);
+    if (page.kind !== "wallet") throw new Error("expected the wallet");
+    expect(page.wallet.support).toEqual({ agent: "agent_42" });
+    expect(page.wallet.upgrade).toEqual({ state: "off", verify_url: null });
+    expect(JSON.stringify(page)).not.toContain("verify.didit.me");
+    expect(page.wallet.account).toBeUndefined();
+  });
   it("does not start a check from a dead link or for a customer with nothing left to prove", async () => {
     expect(await startHostedUpgrade(`qs_${"B".repeat(40)}`, "https://x", sb, d.forward)).toEqual({ url: null, error: "expired" });
     // No bank account yet in Nigeria: BVN or NIN comes first, in the partner's own app.
@@ -420,9 +433,9 @@ describe("the hosted wallet page", () => {
   });
   it("lets only the partner's listed websites frame the page", async () => {
     await open({ capabilities: ["account"] });
-    expect(await framePolicyFor(TOKEN, sb)).toBe("frame-ancestors 'self'");
+    expect(await framePolicyFor(TOKEN, sb)).toBe("frame-ancestors 'none'");
     Object.assign(tables["rails_partners"]![0]!, { embed_origins: ["https://app.getmonex.app", "http://evil.example", "https://x.example/path"] });
-    expect(await framePolicyFor(TOKEN, sb)).toBe("frame-ancestors 'self' https://app.getmonex.app");
-    expect(await framePolicyFor("nonsense", sb)).toBe("frame-ancestors 'self'");
+    expect(await framePolicyFor(TOKEN, sb)).toBe("frame-ancestors https://app.getmonex.app");
+    expect(await framePolicyFor("nonsense", sb)).toBe("frame-ancestors 'none'");
   });
 });

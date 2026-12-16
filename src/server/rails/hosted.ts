@@ -13,8 +13,8 @@ export const MAX_ACCOUNT_SESSION_MINUTES = 120;
 export function sessionMinutes(capabilities: readonly string[], asked: number): number {
   return capabilities.includes("account") || capabilities.includes("cards") ? Math.min(asked, MAX_ACCOUNT_SESSION_MINUTES) : asked;
 }
-/** The wallet page is shown when the session may show the account or cards; otherwise only the identity check. */
-export const showsWallet = (capabilities: unknown): boolean => Array.isArray(capabilities) && (capabilities.includes("account") || capabilities.includes("cards"));
+/** The wallet page is shown for anything beyond identity alone; a session opened only for identity keeps the identity-check page. */
+export const showsWallet = (capabilities: unknown): boolean => Array.isArray(capabilities) && capabilities.some((c) => c !== "identity");
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 export const brandColor = (v: unknown): string | null => (typeof v === "string" && HEX.test(v) ? v.toLowerCase() : null);
@@ -34,10 +34,10 @@ export function embedOrigin(v: unknown): string | null {
     return u.protocol === "https:" && u.origin === v.replace(/\/$/, "") && !u.username && !u.password ? u.origin : null;
   } catch { return null; }
 }
-/** The framing rule for a hosted page: itself plus the partner's listed websites. With none listed, no other site may frame it. */
+/** The framing rule for a hosted page: only the partner's listed websites. With none listed, no site may frame it. */
 export function frameAncestors(origins: unknown): string {
-  const ok = (Array.isArray(origins) ? origins : []).map(embedOrigin).filter((o): o is string => Boolean(o));
-  return `frame-ancestors ${["'self'", ...new Set(ok)].join(" ")}`;
+  const ok = [...new Set((Array.isArray(origins) ? origins : []).map(embedOrigin).filter((o): o is string => Boolean(o)))];
+  return `frame-ancestors ${ok.length ? ok.join(" ") : "'none'"}`;
 }
 
 const AGENT = /^[A-Za-z0-9_\-.:]{1,200}$/;
@@ -52,17 +52,17 @@ export function hostedAccount(b: any) {
   if (!b || available === null) return null;
   return { account_number: str(b.account_number, 20), account_name: str(b.account_name), bank: str(b.bank) ?? "Safe Haven MFB", balance: available, currency: "ngn" as const };
 }
-/** One line of activity: no references, channels or running balances. */
+/** One line of activity: no ids, references, channels or running balances. */
 export function hostedActivity(rows: unknown, max = 10) {
   return (Array.isArray(rows) ? rows : []).slice(0, max).map((e: any) => ({
-    id: String(e?.id ?? ""), direction: e?.direction === "credit" ? ("credit" as const) : ("debit" as const),
+    direction: e?.direction === "credit" ? ("credit" as const) : ("debit" as const),
     amount: money(e?.amount) ?? "0.00", narration: str(e?.narration, 80) ?? (e?.direction === "credit" ? "Money in" : "Money out"), at: str(e?.at, 40),
   }));
 }
 /** A card as the customer sees it: the masked number only. */
 export function hostedCards(rows: unknown) {
   return (Array.isArray(rows) ? rows : []).map((c: any) => ({
-    id: String(c?.id ?? ""), brand: str(c?.brand, 20), masked_pan: str(c?.masked_pan, 30), currency: String(c?.currency ?? "ngn").toLowerCase(),
+    brand: str(c?.brand, 20), masked_pan: str(c?.masked_pan, 30), currency: String(c?.currency ?? "ngn").toLowerCase(),
     status: str(c?.status, 20) ?? "unknown", expiry: c?.expiry_month && c?.expiry_year ? `${String(c.expiry_month).padStart(2, "0")}/${String(c.expiry_year).slice(-2)}` : null,
   }));
 }

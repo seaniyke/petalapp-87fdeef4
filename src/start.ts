@@ -105,7 +105,7 @@ const attachSupabaseAuth = createMiddleware({ type: "function" }).client(
 const hostedPageFraming = createMiddleware().server(async ({ next }) => {
   const { pathname } = new URL(getRequest().url);
   if (!pathname.startsWith("/embed/")) return next();
-  let policy = "frame-ancestors 'self'";
+  let policy = "frame-ancestors 'none'";
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { framePolicyFor } = await import("@/server/rails/hosted.server");

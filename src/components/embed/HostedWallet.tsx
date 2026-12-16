@@ -161,8 +161,8 @@ export function HostedWallet({ token, wallet, returned }: { token: string; walle
             <p className={label}>Cards</p>
             {wallet.cards.length ? (
               <ul className="mt-3 flex flex-col divide-y divide-border">
-                {wallet.cards.map((c) => (
-                  <li key={c.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3 first:pt-0 last:pb-0">
+                {wallet.cards.map((c, i) => (
+                  <li key={i} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3 first:pt-0 last:pb-0">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium tabular-nums text-card-foreground">{c.masked_pan ?? "Card"}</p>
                       <p className="text-xs text-muted-foreground">{[c.brand, c.currency.toUpperCase(), c.expiry ? `Expires ${c.expiry}` : null].filter(Boolean).join(" · ")}</p>
@@ -182,8 +182,8 @@ export function HostedWallet({ token, wallet, returned }: { token: string; walle
               : wallet.activity.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">Nothing yet. Money you receive or send will appear here.</p>
               : (
                 <ul className="mt-3 flex flex-col divide-y divide-border">
-                  {wallet.activity.map((a) => (
-                    <li key={a.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3 first:pt-0 last:pb-0">
+                  {wallet.activity.map((a, i) => (
+                    <li key={i} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3 first:pt-0 last:pb-0">
                       <div className="min-w-0">
                         <p className="truncate text-sm text-card-foreground">{a.narration}</p>
                         <p className="text-xs text-muted-foreground">{day(a.at)}</p>
