@@ -84,7 +84,7 @@ export function settingsPatch(s: ConsoleSettings) {
 export const BankSettingsInput = z.object({
   site_slug: z.string().refine((v) => siteSlug(v) !== null, "3 to 40 letters, numbers or dashes").nullable(),
   site_host: z.string().refine((v) => siteHost(v) !== null, 'an address you own, e.g. "banking.yourbusiness.com"').nullable(),
-  exchange_fee_pct: z.number().min(0).max(50).refine((v) => Number.isInteger(Math.round(v * 100)) && Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, "at most two decimal places"),
+  exchange_fee_pct: z.number().min(0, "The fee can't be below zero").max(100, "Enter the fee as a percentage").refine((v) => Number.isInteger(Math.round(v * 100)) && Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, "at most two decimal places"),
   assistant_enabled: z.boolean(),
 });
 export type BankSettings = z.infer<typeof BankSettingsInput>;

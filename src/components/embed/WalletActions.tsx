@@ -349,7 +349,7 @@ function Assistant({ scope, accent, canPay, onAction }: { scope: { token?: strin
       else {
         setReply(r.reply);
         const a = r.action;
-        if (a && a.type !== "none") setNext({ type: a.type, fill: { ...(a.amount ? { amount: a.amount } : {}), ...(a.account_number ? { account_number: a.account_number } : {}), ...(a.bank_name ? { bank_name: a.bank_name } : {}), ...(a.phone ? { phone: a.phone } : {}), ...(a.network ? { network: a.network } : {}) } });
+        if (a) setNext({ type: a.type, fill: { ...(a.amount ? { amount: a.amount } : {}), ...(a.account_number ? { account_number: a.account_number } : {}), ...(a.bank_name ? { bank_name: a.bank_name } : {}), ...(a.phone ? { phone: a.phone } : {}), ...(a.network ? { network: a.network } : {}) } });
       }
     } catch { setReply("The assistant isn't answering right now. You can still use the buttons above."); }
     setBusy(false);
