@@ -31,6 +31,8 @@ export const SessionInput = z.object({
   capabilities: z.array(z.enum(CAPABILITIES)).min(1).max(10).default(["identity"]),
   return_url: z.string().max(500).refine(safeReturnUrl, "an https address or your app's own link, e.g. myapp://done").optional(),
   expires_in_minutes: z.number().int().min(5).max(1440).default(60),
+  /** The level this session should take the customer to. Left out, it is the next one above their own. */
+  level: z.union([z.literal(2), z.literal(3)]).optional(),
 });
 
 export const ResolveInput = z.object({ status: z.enum(["verified", "declined"]), note: z.string().trim().max(300).optional() });
@@ -77,7 +79,7 @@ export function decisionResult(decision: unknown) {
     date_of_birth: day(id["date_of_birth"]),
     nationality: text(id["nationality"]),
     document: { type: text(id["document_type"]), issuing_country: text(id["issuing_state"]), expires_on: day(id["expiration_date"]) },
-    address: text(poa["formatted_address"]) ?? text(poa["address"]) ?? text(id["formatted_address"]) ?? text(id["address"]),
+    address: text(poa["poa_formatted_address"]) ?? text(poa["poa_address"]) ?? text(poa["formatted_address"]) ?? text(poa["address"]) ?? text(id["formatted_address"]) ?? text(id["address"]),
     checks: {
       document: checkOf(d["id_verifications"]), liveness: checkOf(d["liveness_checks"]), face_match: checkOf(d["face_matches"]),
       sanctions: checkOf(d["aml_screenings"]), address: checkOf(d["poa_verifications"]), records: checkOf(d["database_validations"]),
@@ -113,7 +115,9 @@ export function outcome(customer: Person, decision: unknown) {
   const result = decisionResult(decision);
   let status = providerStatus((decision as Record<string, unknown> | null)?.["status"]);
   let reason: string | null = null;
-  const name_match = result.full_name ? sameIdentityName(customer, result.full_name) : null;
+  // An address-only check has no ID in it: the name printed on the bill or statement is the one compared.
+  const shown = result.full_name ?? text(list((decision as Record<string, unknown> | null)?.["poa_verifications"])[0]?.["name_on_document"]);
+  const name_match = shown ? sameIdentityName(customer, shown) : null;
   if (status === "verified" && name_match !== true) { status = "in_review"; reason = name_match === false ? "name_mismatch" : "name_unreadable"; }
   return { status, reason, name_match, result };
 }
@@ -154,18 +158,17 @@ export function publicVerification(v: any) {
 }
 
 /** The alert a partner receives when a check reaches an outcome; nothing is sent while it is still pending. */
-export function identityEvent(v: any) {
+export function identityEvent(v: any, level?: number | null) {
   if (!v || v.status === "pending") return null;
-  return { type: `identity.${v.status}`, event_id: `${v.id}:${v.status}`, data: { verification_id: v.id, customer_id: v.customer_id, status: v.status, reason: v.reason ?? null, name_match: v.name_match ?? null, checks: v.result?.checks ?? null, decided_at: v.decided_at ?? null } };
+  return { type: `identity.${v.status}`, event_id: `${v.id}:${v.status}`, data: { verification_id: v.id, customer_id: v.customer_id, status: v.status, reason: v.reason ?? null, name_match: v.name_match ?? null, checks: v.result?.checks ?? null, decided_at: v.decided_at ?? null, ...(v.target_level ? { target_level: v.target_level } : {}), ...(typeof level === "number" ? { level } : {}) } };
 }
 
 export type HostedState = "verify" | "in_review" | "verified" | "declined" | "expired" | "unavailable";
-/** What the hosted page shows for a session. */
-export function hostedState(session: { expires_at: string } | null, kyc: unknown, v: { status?: unknown; provider_url?: unknown } | null, nowMs: number): HostedState {
+/** What the hosted page shows for a session. `done` is whether everything the session was opened for is held. */
+export function hostedState(session: { expires_at: string } | null, done: boolean, v: { status?: unknown; provider_url?: unknown } | null, nowMs: number): HostedState {
   if (!session || Date.parse(session.expires_at) <= nowMs) return "expired";
-  if (kyc === "verified") return "verified";
+  if (done) return "verified";
   if (!v) return "unavailable";
-  if (v.status === "verified") return "verified";
   if (v.status === "in_review") return "in_review";
   if (v.status === "declined") return "declined";
   if (v.status === "pending" && typeof v.provider_url === "string" && v.provider_url.startsWith("https://")) return "verify";

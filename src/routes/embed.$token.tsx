@@ -29,6 +29,13 @@ export const Route = createFileRoute("/embed/$token")({
   notFoundComponent: () => <Frame title="This link is not valid" body="Go back to the app and start again." />,
 });
 
+/** What the person is told to have ready, by what this link's check asks for. */
+const INTRO = {
+  id: "Have your ID ready. You'll take a photo of it and a short selfie. It takes about two minutes.",
+  address: "Have a recent utility bill or bank statement ready, dated within the last three months. You'll upload a photo or PDF of it.",
+  both: "Have your ID and a recent utility bill or bank statement ready. You'll take a photo of your ID, a short selfie, and upload the bill.",
+} as const;
+
 /** How long the page keeps asking for a result after the person comes back from the check. */
 const WAIT_MS = 90_000;
 
@@ -76,7 +83,7 @@ function HostedSessionPage() {
   const back = view.return_url ? <a className={view.state === "verify" ? quiet : primary} href={view.return_url}>Return to {view.partner ?? "the app"}</a> : null;
   const name = view.first_name ? `, ${view.first_name}` : "";
 
-  if (view.state === "verified") return <Frame partner={view.partner} title="You're verified" body="Your identity has been confirmed. You can go back and carry on.">{back}</Frame>;
+  if (view.state === "verified") return <Frame partner={view.partner} title={view.level === 3 ? "You're fully verified" : "You're verified"} body={view.level === 3 ? "Your address has been confirmed. You can go back and carry on." : "Your identity has been confirmed. You can go back and carry on."}>{back}</Frame>;
   if (view.state === "in_review") return <Frame partner={view.partner} title="We're reviewing your details" body="Your check is with our team. You'll be told as soon as it's decided; there is nothing more to do now.">{back}</Frame>;
   if (view.state === "declined") return <Frame partner={view.partner} title="We couldn't verify you" body="The check did not pass. Go back to the app to try again or get help.">{back}</Frame>;
   if (view.state === "expired") return <Frame title="This link has expired" body="Go back to the app and start again to get a new link." />;
@@ -92,8 +99,8 @@ function HostedSessionPage() {
   return (
     <Frame
       partner={view.partner}
-      title={returned ? "Your check isn't finished yet" : `Verify your identity${name}`}
-      body={returned ? "We haven't received a result. You can continue the check where you left off." : "Have your ID and a proof of address ready. You'll take a photo of your ID and a short selfie. It takes about two minutes."}
+      title={returned ? "Your check isn't finished yet" : view.asks === "address" ? `Confirm your address${name}` : `Verify your identity${name}`}
+      body={returned ? "We haven't received a result. You can continue the check where you left off." : INTRO[view.asks]}
     >
       {view.verify_url ? <a className={primary} href={view.verify_url} rel="noreferrer">{returned ? "Continue the check" : "Start"}</a> : null}
       {back}

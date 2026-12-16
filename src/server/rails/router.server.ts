@@ -19,6 +19,8 @@ import {
 import { platformSchedule, resetPricingCache, withPricing } from "./pricing.server";
 import { handlePartnerWallet, handleWalletAdmin } from "./partner-wallet.server";
 import type { VerificationDeps } from "./verification.server";
+import { handleLevelAdmin, handleLevels, levelRefusal, signupRefusal, type LevelDeps } from "./levels.server";
+import { hasLevels } from "./levels";
 import { trustedAppOrigin } from "@/server/public-origin";
 import { publicBalance, publicStatementEntry } from "./banking";
 import { isPooled, pooledRouteAllowed, publicPooledBalance } from "./pooled";
@@ -30,7 +32,7 @@ import type { UsdCardDeps } from "./usd-cards.server";
 import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenConfigured, sha256Hex, sudo, sudoConfigured } from "./providers.server";
 
 /** `fee_schedule` is what the partner is charged (its own rules over the platform's); `platform_schedule` is the platform rules in force. */
-type Partner = { id: string; name: string; status: string; revenue_share_pct: number; fee_schedule: FeeSchedule; platform_schedule?: FeeSchedule; webhook_url: string | null };
+type Partner = { id: string; name: string; status: string; revenue_share_pct: number; fee_schedule: FeeSchedule; platform_schedule?: FeeSchedule; webhook_url: string | null; level_enforcement?: string; level_enforced_from?: string | null };
 
 function json(data: unknown, status = 200): Response {
   const response = apiJson(data, status);
@@ -59,7 +61,7 @@ async function partnerFromKey(req: Request): Promise<Partner | Response> {
   const sb = await db();
   const { data: k } = await sb.from("rails_partner_keys").select("id, partner_id, revoked_at").eq("key_hash", await sha256Hex(key)).maybeSingle();
   if (!k || k.revoked_at) return err(401, "unauthorized");
-  const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, webhook_url").eq("id", k.partner_id).maybeSingle();
+  const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, webhook_url, level_enforcement, level_enforced_from").eq("id", k.partner_id).maybeSingle();
   if (!p || p.status !== "active") return err(403, "partner_inactive");
   void sb.from("rails_partner_keys").update({ last_used_at: new Date().toISOString() }).eq("id", k.id).then(() => undefined, () => undefined);
   return withPricing(sb, p);
@@ -134,6 +136,8 @@ const PartnerZ = z.object({
   revenue_share_pct: z.number().min(0).max(100),
   fee_schedule: ScheduleZ.optional(),
   webhook_url: z.string().url().max(500).optional(),
+  /** Whether customer levels block products: off, only customers created after the switch, or everyone. */
+  level_enforcement: z.enum(["off", "new", "all"]).optional(),
 });
 const Amount = z.string().regex(/^\d+(\.\d{1,8})?$/, "decimal string, e.g. \"5000.00\"");
 const Idem = z.string().min(8).max(100).optional();
@@ -173,13 +177,19 @@ export async function handleRails(req: Request, path: string): Promise<Response>
       return json({ partner: p, api_key: await issueKey(p.id, b.mode ?? "test"), webhook_secret, note: "Store the key and webhook secret now; they are not shown again." }, 201);
     }
     if (m === "GET" && at("admin", "partners")) {
-      const { data } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, webhook_url, created_at").order("created_at", { ascending: false });
+      const { data } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, webhook_url, level_enforcement, level_enforced_from, created_at").order("created_at", { ascending: false });
       return json({ data });
     }
     if (m === "PATCH" && at("admin", "partners", "*")) {
       const b = await body(req, PartnerZ.partial().extend({ status: z.enum(["active", "suspended"]).optional() }));
       if (b instanceof Response) return b;
-      const { data, error } = await sb.from("rails_partners").update({ ...b, updated_at: new Date().toISOString() }).eq("id", seg[2]).select("id, name, status, revenue_share_pct, fee_schedule, webhook_url").maybeSingle();
+      // "New customers only" counts from the moment it is switched on; switching it on again later does not move that moment back.
+      let since: Record<string, string> = {};
+      if (b.level_enforcement === "new") {
+        const { data: cur } = await sb.from("rails_partners").select("level_enforcement, level_enforced_from").eq("id", seg[2]).maybeSingle();
+        if (cur?.level_enforcement !== "new" || !cur.level_enforced_from) since = { level_enforced_from: new Date().toISOString() };
+      }
+      const { data, error } = await sb.from("rails_partners").update({ ...b, ...since, updated_at: new Date().toISOString() }).eq("id", seg[2]).select("id, name, status, revenue_share_pct, fee_schedule, webhook_url, level_enforcement, level_enforced_from").maybeSingle();
       if (error) return err(500, "db_error", error.message);
       return data ? json({ partner: data }) : err(404, "not_found");
     }
@@ -206,6 +216,8 @@ export async function handleRails(req: Request, path: string): Promise<Response>
       resetPricingCache();
       return json({ operation: op, rule: b });
     }
+    const levelAdmin = await handleLevelAdmin(req, m, seg, levelDeps);
+    if (levelAdmin) return levelAdmin;
     const checks = await (await import("./verification.server")).handleVerificationAdmin(req, m, seg, verifyDeps);
     if (checks) return checks;
     const walletAdmin = await handleWalletAdmin(req, m, seg, walletDeps);
@@ -248,6 +260,10 @@ export async function handleRails(req: Request, path: string): Promise<Response>
   const refused = await pooledGuard(req, m, seg, p);
   if (refused) return refused;
 
+  // ───── Customer levels: the ladder and one customer's level. ─────
+  const levels = await handleLevels(m, seg, p, (id) => customerOf(p, id), levelDeps);
+  if (levels) return levels;
+
   if (m === "GET" && at("fees")) {
     const schedule = Object.fromEntries(OPERATIONS.map((op) => [op, ruleFor(op, p.fee_schedule)]));
     return json({ revenue_share_pct: p.revenue_share_pct, schedule });
@@ -288,6 +304,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     }
     const { data: existing } = await sb.from("rails_customers").select("*").eq("partner_id", p.id).eq("external_ref", b.external_ref).maybeSingle();
     if (existing) return json({ customer: publicCustomer(existing), replayed: true });
+    if (b.enable_crypto && b.account_type !== "business") { const no = await signupRefusal(sb, p, "crypto", levelDeps); if (no) return no; }
     const errors: Record<string, unknown> = {};
     const qx = b.enable_crypto
       ? await quidax("POST", "/users", { email: b.email, first_name: b.first_name, last_name: b.last_name, phone_number: b.phone })
@@ -321,6 +338,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
       status: customerStatus(Boolean(sh), Boolean(b.enable_crypto), Boolean(qx?.ok)), provider_errors: errors,
       account_type: b.account_type, company_name: b.business?.company_name ?? null,
       registration_number: b.business ? registrationDigits(b.business.registration_number) : null,
+      kyc_level: b.account_type !== "business" && sh ? 1 : 0, // a bank account means the bank confirmed the BVN or NIN
     }).select("*").single();
     if (error) return err(500, "db_error", error.message);
     return json({ customer: publicCustomer(c) }, 201);
@@ -366,6 +384,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     const c = await customerOf(p, seg[1]!);
     if (!c) return err(404, "not_found");
     if (c.quidax_user_id) return json({ customer: publicCustomer(c), replayed: true });
+    { const no = await levelRefusal(sb, p, c, "crypto", levelDeps); if (no) return no; }
     const qx = await quidax("POST", "/users", { email: c.email, first_name: c.first_name, last_name: c.last_name, phone_number: c.phone });
     const errors = { ...(c.provider_errors ?? {}) } as Record<string, unknown>;
     if (!qx.ok) {
@@ -426,6 +445,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
   if (seg[0] === "customers" && seg[1] && seg[2] === "usd-account") {
     const c = await customerOf(p, seg[1]);
     if (!c) return err(404, "not_found");
+    if (m === "POST" && seg.length === 3) { const no = await levelRefusal(sb, p, c, "usd_account", levelDeps); if (no) return no; }
     return (await import("./usd-accounts.server")).usdAccountRoute(req, m, seg, p, c, usdDeps);
   }
 
@@ -450,13 +470,17 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     // USD cards are company cards from Maplerad: no cardholder step, paid in naira at the set rate.
     let peek: any = null;
     try { peek = await req.clone().json(); } catch { /* reported by the schema below */ }
-    if (typeof peek?.currency === "string" && peek.currency.toUpperCase() === "USD") return (await import("./usd-cards.server")).issueUsdCard(req, p, c, usdDeps);
+    if (typeof peek?.currency === "string" && peek.currency.toUpperCase() === "USD") {
+      const no = await levelRefusal(sb, p, c, "usd_card", levelDeps);
+      return no ?? (await import("./usd-cards.server")).issueUsdCard(req, p, c, usdDeps);
+    }
     if (isPooled(c)) return err(403, "not_available_for_pooled_account", POOLED_REFUSAL);
     if (!c.sudo_customer_id) return err(409, "cardholder_required", "Create the cardholder first: POST /customers/{id}/cardholder");
     const b = await body(req, CardInput);
     if (b instanceof Response) return b;
     const { data: prev } = await sb.from("rails_cards").select("*").eq("partner_id", p.id).eq("idempotency_key", b.idempotency_key).maybeSingle();
     if (prev) return json({ card: publicCard(prev), replayed: true });
+    { const no = await levelRefusal(sb, p, c, "ngn_card", levelDeps); if (no) return no; }
     if (!c.safehaven_account_number) return err(409, "customer_has_no_bank_account");
     const issueFee = computeFee("0", ruleFor("card_issuance", p.fee_schedule));
     if (issueFee > 0n && !(await hasFunds(c, issueFee))) return err(402, "insufficient_funds", `The card costs ₦${fromUnits(issueFee, 2)}.`);
@@ -625,6 +649,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     const prev = await replay(p, b.idempotency_key); if (prev) return json({ transaction: prev, replayed: true });
     const c = await customerOf(p, b.customer_id);
     if (!c?.safehaven_account_number) return err(409, "customer_has_no_bank_account");
+    { const no = await levelRefusal(sb, p, c, "bank_transfer", levelDeps, { amount: b.amount }); if (no) return no; }
     const fee = computeFee(b.amount, ruleFor("bank_transfer", p.fee_schedule));
     const r = await safeHaven("POST", "/transfers", {
       nameEnquiryReference: b.session_id, debitAccountNumber: c.safehaven_account_number, beneficiaryBankCode: b.bank_code,
@@ -680,6 +705,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     const prev = await replay(p, b.idempotency_key); if (prev) return json({ transaction: prev, replayed: true });
     const c = await customerOf(p, b.customer_id);
     if (!c?.safehaven_account_number) return err(409, "customer_has_no_bank_account");
+    { const no = await levelRefusal(sb, p, c, "bill_payments", levelDeps); if (no) return no; }
     const fee = computeFee(b.amount, ruleFor(kind.op, p.fee_schedule));
     const r = await safeHaven("POST", kind.path, {
       serviceCategoryId: b.service_category_id, amount: Number(b.amount), channel: "WEB", debitAccountNumber: c.safehaven_account_number,
@@ -734,6 +760,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     const prev = await replay(p, b.idempotency_key); if (prev) return json({ transaction: prev, replayed: true });
     const c = await customerOf(p, b.customer_id);
     if (!c?.quidax_user_id) return err(409, "customer_has_no_crypto_account");
+    { const no = await levelRefusal(sb, p, c, "crypto", levelDeps); if (no) return no; }
     const cur = b.currency.toLowerCase();
     const fee = computeFee(b.amount, ruleFor("crypto_withdrawal", p.fee_schedule));
     const r = await quidax("POST", `/users/${c.quidax_user_id}/withdraws`, {
@@ -771,6 +798,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     const prev = await replay(p, b.idempotency_key); if (prev) return json({ transaction: prev, replayed: true });
     const c = await customerOf(p, b.customer_id);
     if (!c?.quidax_user_id) return err(409, "customer_has_no_crypto_account");
+    { const no = await levelRefusal(sb, p, c, "crypto", levelDeps); if (no) return no; }
     const r = await quidax("POST", `/users/${c.quidax_user_id}/swap_quotation/${encodeURIComponent(seg[1]!)}/confirm`);
     if (!r.ok) return providerFail("quidax", r);
     const s = r.data?.data ?? {};
@@ -803,6 +831,7 @@ function publicCustomer(c: any) {
     },
     crypto: { status: c.quidax_user_id ? "active" : c.provider_errors?.quidax ? "failed" : "unactivated" },
     identity: { status: c.kyc_status ?? "unverified", verified_at: c.kyc_verified_at ?? null },
+    level: hasLevels(c) ? (c.kyc_level ?? 0) : null,
   };
 }
 
@@ -1070,5 +1099,6 @@ export async function forwardToPartner(partnerId: string, event: unknown): Promi
 /** Where hosted session links point: the Quarter address when set, else this app's public address. */
 const embedOrigin = (req: Request) => (process.env["QUARTER_EMBED_ORIGIN"] || trustedAppOrigin(req.url)).replace(/\/+$/, "");
 const verifyDeps: VerificationDeps = { json, err, body: body as VerificationDeps["body"], db, forward: forwardToPartner, origin: embedOrigin };
+const levelDeps: LevelDeps = { json, err, body: body as LevelDeps["body"], db };
 const walletDeps = { json, err, body, db, resolveBank: resolveBankAccount, sendBank: sendBankOutcome };
 const usdDeps: UsdCardDeps = { json, err, body, db, record, replay, hasFunds, transfer: transferOutcome, resolveBank: resolveBankAccount, sendBank: sendBankOutcome, banks: nigerianBanks, forward: forwardToPartner, claimEvent: claimCardEvent };

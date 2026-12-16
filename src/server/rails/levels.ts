@@ -1,0 +1,172 @@
+/**
+ * Customer levels: what an individual customer has proved about themselves, and what each level unlocks.
+ * Pure rules, no I/O.
+ *
+ *   0  Guest     registered, nothing proved
+ *   1  Starter   BVN or NIN confirmed by the bank (a bank account exists)
+ *   2  Verified  ID document, live selfie with face match, sanctions screening
+ *   3  Full      proof of address
+ *
+ * A level is never set by hand: it is worked out from the evidence held for the customer. What each level
+ * unlocks and its limits are editable rows (`rails_level_rules`); the values here are only the fallback.
+ */
+import { z } from "zod";
+import { fromUnits, toUnits } from "./economics";
+
+export const LEVELS = [0, 1, 2, 3] as const;
+export type Level = (typeof LEVELS)[number];
+export const PRODUCTS = ["bank_account", "bill_payments", "bank_transfer", "ngn_card", "crypto", "usd_account", "usd_card"] as const;
+export type Product = (typeof PRODUCTS)[number];
+
+const Money = z.string().regex(/^\d{1,13}(\.\d{1,2})?$/, 'naira as a decimal string, e.g. "50000"');
+/** `null` on a limit means "no limit". */
+export const LevelRuleZ = z.object({
+  name: z.string().trim().min(2).max(40),
+  products: z.array(z.enum(PRODUCTS)).max(PRODUCTS.length),
+  single_transfer_ngn: Money.nullable(),
+  daily_transfer_ngn: Money.nullable(),
+  max_balance_ngn: Money.nullable(),
+}).strict();
+export type LevelRule = z.infer<typeof LevelRuleZ>;
+export type LevelRules = Record<Level, LevelRule>;
+
+const L1: Product[] = ["bank_account", "bill_payments", "bank_transfer"];
+const L2: Product[] = [...L1, "ngn_card", "crypto"];
+/** Fallback only, used for a level whose stored row is missing or invalid. */
+export const DEFAULT_LEVELS: LevelRules = {
+  0: { name: "Guest", products: [], single_transfer_ngn: "0", daily_transfer_ngn: "0", max_balance_ngn: "0" },
+  1: { name: "Starter", products: L1, single_transfer_ngn: "50000", daily_transfer_ngn: "50000", max_balance_ngn: "300000" },
+  2: { name: "Verified", products: L2, single_transfer_ngn: "200000", daily_transfer_ngn: "500000", max_balance_ngn: "500000" },
+  3: { name: "Full", products: [...L2, "usd_account", "usd_card"], single_transfer_ngn: "5000000", daily_transfer_ngn: "5000000", max_balance_ngn: null },
+};
+
+const isLevel = (v: unknown): v is Level => typeof v === "number" && (LEVELS as readonly number[]).includes(v);
+export const asLevel = (v: unknown): Level => (isLevel(v) ? v : 0);
+
+/** Stored rows over the fallback; a row for an unknown level or with an invalid rule is skipped. */
+export function levelRulesFromRows(rows: unknown): LevelRules {
+  const out: LevelRules = { ...DEFAULT_LEVELS };
+  if (!Array.isArray(rows)) return out;
+  for (const r of rows) {
+    const level = (r as { level?: unknown } | null)?.level;
+    const rule = LevelRuleZ.safeParse((r as { rule?: unknown } | null)?.rule);
+    if (isLevel(level) && rule.success) out[level] = rule.data;
+  }
+  return out;
+}
+
+type CheckRow = { status?: unknown; reason?: unknown; result?: { checks?: Record<string, unknown> | null } | null };
+export type Evidence = { identity: boolean; address: boolean };
+
+/**
+ * What the customer's verified checks prove. A part counts when the provider passed it; a part the provider left
+ * for review counts only on a check the owner approved by hand. A failed part never counts.
+ */
+export function evidenceOf(rows: readonly CheckRow[] | null | undefined): Evidence {
+  const out: Evidence = { identity: false, address: false };
+  for (const row of rows ?? []) {
+    if (row?.status !== "verified") continue;
+    const owner = row.reason === "owner_approved";
+    const checks = row.result?.checks ?? {};
+    const ok = (k: string) => checks[k] === "passed" || (owner && checks[k] === "review");
+    if (ok("document") && ok("liveness") && ok("face_match") && ok("sanctions")) out.identity = true;
+    if (ok("address")) out.address = true;
+  }
+  return out;
+}
+
+type CustomerFacts = { account_type?: unknown; pooled?: unknown; country?: unknown; safehaven_account_number?: unknown };
+const filled = (v: unknown) => typeof v === "string" && v.trim().length > 0;
+/** Levels describe a person; a company or a pooled company customer has none. */
+export const hasLevels = (c: CustomerFacts): boolean => (c.account_type ?? "individual") === "individual" && c.pooled !== true;
+/** BVN and NIN exist only in Nigeria; elsewhere the ID document is the first proof. */
+const needsBankIdentity = (c: CustomerFacts) => String(c.country ?? "NG").toUpperCase() === "NG";
+
+/** The level the evidence supports. Each level needs the one before it. `null` when levels do not apply. */
+export function customerLevel(c: CustomerFacts, ev: Evidence): Level | null {
+  if (!hasLevels(c)) return null;
+  const bank = filled(c.safehaven_account_number);
+  if (needsBankIdentity(c) && !bank) return 0;
+  if (!ev.identity) return bank ? 1 : 0;
+  return ev.address ? 3 : 2;
+}
+
+export type Requirement = "bvn_or_nin" | "id_document_and_selfie" | "proof_of_address";
+/** What is still missing for the next level, and how it is collected. `null` at the top or when levels do not apply. */
+export function nextStep(c: CustomerFacts, ev: Evidence): { level: Level; requires: Requirement[]; via: "bank_identity" | "hosted_session" } | null {
+  const level = customerLevel(c, ev);
+  if (level === null || level === 3) return null;
+  if (level === 0 && needsBankIdentity(c)) return { level: 1, requires: ["bvn_or_nin"], via: "bank_identity" };
+  if (!ev.identity) return { level: 2, requires: ["id_document_and_selfie"], via: "hosted_session" };
+  return { level: 3, requires: ["proof_of_address"], via: "hosted_session" };
+}
+
+/** Whether a hosted session opened for `target` has nothing left to collect. */
+export function targetMet(target: 2 | 3, ev: Evidence): boolean {
+  return target === 2 ? ev.identity : ev.identity && ev.address;
+}
+
+const limit = (v: string | null) => (v === null ? null : fromUnits(toUnits(v), 2));
+export function publicRule(level: Level, rule: LevelRule) {
+  return {
+    level, name: rule.name, unlocks: rule.products,
+    limits: { single_transfer: limit(rule.single_transfer_ngn), daily_transfer: limit(rule.daily_transfer_ngn), max_balance: limit(rule.max_balance_ngn), currency: "ngn" },
+  };
+}
+const REQUIRES: Record<Level, Requirement[]> = { 0: [], 1: ["bvn_or_nin"], 2: ["id_document_and_selfie"], 3: ["proof_of_address"] };
+/** The whole ladder, for a partner to show in its own app. */
+export const publicLadder = (rules: LevelRules) => LEVELS.map((l) => ({ ...publicRule(l, rules[l]), requires: REQUIRES[l] }));
+
+/** A customer's level as a partner sees it. */
+export function publicLevel(c: CustomerFacts, ev: Evidence, rules: LevelRules) {
+  const level = customerLevel(c, ev);
+  if (level === null) return null;
+  const next = nextStep(c, ev);
+  return { ...publicRule(level, rules[level]), next: next ? { ...next, name: rules[next.level].name } : null };
+}
+
+export type Enforcement = "off" | "new" | "all";
+/** Whether levels block this customer: never while off; with "new", only customers created after the switch. */
+export function enforcedFor(p: { level_enforcement?: unknown; level_enforced_from?: unknown }, c: CustomerFacts & { created_at?: unknown }): boolean {
+  if (!hasLevels(c)) return false;
+  if (p.level_enforcement === "all") return true;
+  if (p.level_enforcement !== "new") return false;
+  const from = Date.parse(String(p.level_enforced_from ?? "")), made = Date.parse(String(c.created_at ?? ""));
+  // An unreadable date counts as a new customer: the switch is on, so the doubt is not resolved in the open direction.
+  return !Number.isFinite(from) || !Number.isFinite(made) || made >= from;
+}
+
+export type Refusal = { code: "level_required" | "transfer_limit_exceeded" | "daily_limit_exceeded"; message: string; level: Level; required_level: Level | null };
+const naira = (units: bigint) => `₦${fromUnits(units, 2).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
+
+/**
+ * Why a customer at `level` may not use `product` (or move `amount` on top of `spentToday`), or null when they may.
+ * `required_level` is the lowest level that would allow it; null when no level does.
+ */
+export function levelGate(level: Level, rules: LevelRules, product: Product, amount?: bigint, spentToday = 0n): Refusal | null {
+  const above = LEVELS.filter((l) => l > level);
+  if (!rules[level].products.includes(product)) {
+    const need = LEVELS.find((l) => rules[l].products.includes(product)) ?? null;
+    return { code: "level_required", level, required_level: need !== null && need > level ? need : null, message: need !== null && need > level ? `This needs level ${need} (${rules[need].name}).` : "This is not available on the customer's level." };
+  }
+  if (amount === undefined) return null;
+  const cap = (l: Level, k: "single_transfer_ngn" | "daily_transfer_ngn") => (rules[l][k] === null ? null : toUnits(rules[l][k] as string));
+  const single = cap(level, "single_transfer_ngn");
+  if (single !== null && amount > single) {
+    const need = above.find((l) => { const s = cap(l, "single_transfer_ngn"); return s === null || amount <= s; }) ?? null;
+    return { code: "transfer_limit_exceeded", level, required_level: need, message: `Level ${level} (${rules[level].name}) can send up to ${naira(single)} at a time.` };
+  }
+  const daily = cap(level, "daily_transfer_ngn");
+  if (daily !== null && spentToday + amount > daily) {
+    const need = above.find((l) => { const d = cap(l, "daily_transfer_ngn"); return d === null || spentToday + amount <= d; }) ?? null;
+    return { code: "daily_limit_exceeded", level, required_level: need, message: `Level ${level} (${rules[level].name}) can send up to ${naira(daily)} a day; ${naira(spentToday)} has gone out today.` };
+  }
+  return null;
+}
+
+/** The start of today in Lagos (UTC+1, no daylight saving): the day a daily limit counts over. */
+export function lagosDayStart(nowMs: number): string {
+  const shifted = new Date(nowMs + 3_600_000);
+  return new Date(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()) - 3_600_000).toISOString();
+}
+

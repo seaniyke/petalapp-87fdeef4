@@ -71,7 +71,8 @@ const d: VerificationDeps = {
 const P = { id: "p1", name: "Monex", fee_schedule: {} };
 const C = "7a1c37cb-640b-4aeb-8678-37c6a3e2a2ad";
 const open = (b: Record<string, unknown> = {}) => startSession(new Request("https://x/sessions", { method: "POST", body: JSON.stringify({ customer_id: C, ...b }) }), P, d);
-const decision = (status: string, vendor: string, name = "Ada Okafor") => ({ ok: true, status: 200, data: { status, vendor_data: vendor, id_verifications: [{ status, full_name: name, document_number: "A1", issuing_state: "NGA" }] } });
+const decision = (status: string, vendor: string, name = "Ada Okafor") => ({ ok: true, status: 200, data: { status, vendor_data: vendor, id_verifications: [{ status, full_name: name, document_number: "A1", issuing_state: "NGA" }], liveness_checks: [{ status }], face_matches: [{ status }], aml_screenings: [{ status }] } });
+const PASSED = { document: "passed", liveness: "passed", face_match: "passed", sanctions: "passed", address: "not_run" };
 const SECRET = "whsec_0123456789abcdef";
 async function alert(body: Record<string, unknown>, opts: { sig?: string; ts?: number; header?: number } = {}) {
   const raw = JSON.stringify({ timestamp: opts.ts ?? Math.floor(Date.now() / 1000), ...body });
@@ -86,7 +87,7 @@ beforeEach(() => {
   tables["rails_customers"] = [{ id: C, partner_id: "p1", first_name: "Ada", last_name: "Okafor", account_type: "individual", pooled: false, kyc_status: "unverified", kyc_verified_at: null }];
   tables["rails_fee_defaults"] = [{ operation: "kyc_verification", rule: { flat: "0.75" } }];
   sent.length = 0; accept = true; provider.configured = true; provider.didit.mockReset();
-  process.env["DIDIT_WORKFLOW_ID"] = "wf"; process.env["DIDIT_WEBHOOK_SECRET"] = SECRET;
+  process.env["DIDIT_WORKFLOW_ID"] = "wf"; process.env["DIDIT_WEBHOOK_SECRET"] = SECRET; delete process.env["DIDIT_ADDRESS_WORKFLOW_ID"];
   provider.didit.mockImplementation(async (m: string) => (m === "POST" ? { ok: true, status: 201, data: { session_id: "ds1", url: "https://verify.didit.me/session/ds1" } } : { ok: false, status: 500, data: null }));
 });
 
@@ -122,7 +123,8 @@ describe("opening a hosted session", () => {
   });
   it("does not start a new check for a verified customer", async () => {
     Object.assign(tables["rails_customers"]![0]!, { kyc_status: "verified" });
-    const out = await (await open()).json();
+    tables["rails_verifications"] = [{ id: "v0", customer_id: C, partner_id: "p1", status: "verified", created_at: "2026-12-01T00:00:00Z", result: { checks: PASSED } }];
+    const out = await (await open({ level: 2 })).json();
     expect(out.customer.identity.status).toBe("verified");
     expect(provider.didit).not.toHaveBeenCalled();
   });
@@ -263,11 +265,11 @@ describe("the hosted page and the partner's view", () => {
   it("shows the start link only for a live session, and nothing for a wrong or expired one", async () => {
     await open({ return_url: "https://app.example.com/done" });
     const token = `qs_${"A".repeat(40)}`;
-    expect(await hostedSession(token, sb, d.forward)).toEqual({ state: "verify", partner: "Monex", first_name: "Ada", verify_url: "https://verify.didit.me/session/ds1", return_url: "https://app.example.com/done" });
+    expect(await hostedSession(token, sb, d.forward)).toEqual({ state: "verify", partner: "Monex", first_name: "Ada", verify_url: "https://verify.didit.me/session/ds1", return_url: "https://app.example.com/done", level: 2, asks: "id" });
     expect((await hostedSession(`qs_${"B".repeat(40)}`, sb, d.forward)).state).toBe("expired");
     expect((await hostedSession("../../etc", sb, d.forward)).state).toBe("expired");
     tables["rails_sessions"]![0]!["expires_at"] = new Date(Date.now() - 1000).toISOString();
-    expect(await hostedSession(token, sb, d.forward)).toEqual({ state: "expired", partner: null, first_name: null, verify_url: null, return_url: null });
+    expect(await hostedSession(token, sb, d.forward)).toEqual({ state: "expired", partner: null, first_name: null, verify_url: null, return_url: null, level: 2, asks: "id" });
   });
   it("picks up the result when the person returns before the alert arrives", async () => {
     await open();
@@ -277,5 +279,60 @@ describe("the hosted page and the partner's view", () => {
     const read = await (await readVerification(tables["rails_customers"]![0], d)).json();
     expect(read).toMatchObject({ identity: { status: "verified" }, verification: { status: "verified", name_match: true } });
     expect(JSON.stringify(read)).not.toMatch(/provider_url|document_hash|ds1|charge/);
+  });
+});
+
+describe("moving up the levels", () => {
+  const TOKEN = `qs_${"A".repeat(40)}`;
+  const address = (status: string, vendor: string, name = "ADA N OKAFOR") => ({ ok: true, status: 200, data: { status, vendor_data: vendor, poa_verifications: [{ status, name_on_document: name, poa_formatted_address: "12 Allen Avenue, Ikeja, Lagos" }] } });
+  /** A customer with a bank account whose ID check passed: level 2. */
+  const levelTwo = () => {
+    Object.assign(tables["rails_customers"]![0]!, { kyc_status: "verified", kyc_level: 2, safehaven_account_number: "5018968664", country: "NG" });
+    tables["rails_verifications"] = [{ id: "v0", customer_id: C, partner_id: "p1", status: "verified", notified_status: "verified", created_at: "2026-12-01T00:00:00Z", result: { checks: PASSED } }];
+  };
+
+  it("a bank account alone is level 1, and a passed ID check makes it level 2", async () => {
+    Object.assign(tables["rails_customers"]![0]!, { safehaven_account_number: "5018968664", country: "NG" });
+    const out = await (await open()).json();
+    expect(out.session.level).toBe(2);
+    expect(out.customer.level).toMatchObject({ level: 1, name: "Starter", next: { level: 2, requires: ["id_document_and_selfie"], via: "hosted_session" } });
+    provider.didit.mockImplementation(async () => decision("Approved", tables["rails_verifications"]![0]!["id"]));
+    expect((await alert({ webhook_type: "status.updated", session_id: "ds1" })).status).toBe(200);
+    expect(tables["rails_customers"]![0]).toMatchObject({ kyc_status: "verified", kyc_level: 2 });
+    expect(sent.at(-1)).toMatchObject({ type: "identity.verified", data: { target_level: 2, level: 2 } });
+  });
+  it("refuses to ask for proof of address before the ID is verified", async () => {
+    Object.assign(tables["rails_customers"]![0]!, { safehaven_account_number: "5018968664" });
+    const res = await open({ level: 3 });
+    expect(res.status).toBe(422);
+    expect((await res.json()).error).toBe("previous_level_required");
+    expect(provider.didit).not.toHaveBeenCalled();
+  });
+  it("takes a level 2 customer to level 3 with a proof of address, staying verified throughout", async () => {
+    levelTwo();
+    process.env["DIDIT_ADDRESS_WORKFLOW_ID"] = "wf-address";
+    const out = await (await open()).json();
+    expect(out.session.level).toBe(3);
+    expect(provider.didit.mock.calls[0]![2]).toMatchObject({ workflow_id: "wf-address" });
+    expect(tables["rails_customers"]![0]!["kyc_status"]).toBe("verified");
+    expect(await hostedSession(TOKEN, sb, d.forward)).toMatchObject({ state: "verify", level: 3, asks: "address" });
+    expect(tables["rails_customers"]![0]!["kyc_level"]).toBe(2);
+    const check = tables["rails_verifications"]!.find((r) => r["target_level"] === 3)!;
+    provider.didit.mockImplementation(async () => address("Approved", check["id"]));
+    expect((await hostedSession(TOKEN, sb, d.forward)).state).toBe("verified");
+    expect(tables["rails_customers"]![0]).toMatchObject({ kyc_status: "verified", kyc_level: 3 });
+    expect(sent.at(-1)).toMatchObject({ type: "identity.verified", data: { target_level: 3, level: 3 } });
+  });
+  it("keeps the customer verified at level 2 when the proof of address is declined or in another name", async () => {
+    levelTwo();
+    await open();
+    const check = tables["rails_verifications"]!.find((r) => r["target_level"] === 3)!;
+    provider.didit.mockImplementation(async () => address("Approved", check["id"], "CHIDI OBI"));
+    expect((await hostedSession(TOKEN, sb, d.forward)).state).toBe("in_review");
+    expect(tables["rails_customers"]![0]).toMatchObject({ kyc_status: "verified", kyc_level: 2 });
+    provider.didit.mockImplementation(async () => address("Declined", check["id"]));
+    tables["rails_verifications"]!.find((r) => r["target_level"] === 3)!["status"] = "pending";
+    expect((await hostedSession(TOKEN, sb, d.forward)).state).toBe("declined");
+    expect(tables["rails_customers"]![0]).toMatchObject({ kyc_status: "verified", kyc_level: 2 });
   });
 });

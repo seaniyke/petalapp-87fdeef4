@@ -5192,12 +5192,16 @@ export type Database = {
           external_ref: string
           first_name: string
           id: string
+          income_source: string | null
+          kyc_level: number
           kyc_status: string
           kyc_verified_at: string | null
           last_name: string
+          occupation: string | null
           partner_id: string
           phone: string
           pooled: boolean
+          profile_declared_at: string | null
           provider_errors: NonNullable<Json>
           quidax_user_id: string | null
           registration_number: string | null
@@ -5216,12 +5220,16 @@ export type Database = {
           external_ref: string
           first_name: string
           id?: string
+          income_source?: string | null
+          kyc_level?: number
           kyc_status?: string
           kyc_verified_at?: string | null
           last_name: string
+          occupation?: string | null
           partner_id: string
           phone: string
           pooled?: boolean
+          profile_declared_at?: string | null
           provider_errors?: NonNullable<Json>
           quidax_user_id?: string | null
           registration_number?: string | null
@@ -5239,12 +5247,16 @@ export type Database = {
           external_ref?: string
           first_name?: string
           id?: string
+          income_source?: string | null
+          kyc_level?: number
           kyc_status?: string
           kyc_verified_at?: string | null
           last_name?: string
+          occupation?: string | null
           partner_id?: string
           phone?: string
           pooled?: boolean
+          profile_declared_at?: string | null
           provider_errors?: NonNullable<Json>
           quidax_user_id?: string | null
           registration_number?: string | null
@@ -5320,6 +5332,25 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      rails_level_rules: {
+        Row: {
+          level: number
+          rule: NonNullable<Json>
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          level: number
+          rule?: NonNullable<Json>
+          updated_at?: string
+        }
+        Update: {
+          level?: number
+          rule?: NonNullable<Json>
+          updated_at?: string
+        }
+        Relationships: []
       }
       rails_partner_balances: {
         Row: {
@@ -5456,6 +5487,8 @@ export type Database = {
           created_at: string
           fee_schedule: NonNullable<Json>
           id: string
+          level_enforced_from: string | null
+          level_enforcement: string
           name: string
           owner_user_id: string | null
           revenue_share_pct: number
@@ -5474,6 +5507,8 @@ export type Database = {
           created_at?: string
           fee_schedule?: NonNullable<Json>
           id?: string
+          level_enforced_from?: string | null
+          level_enforcement?: string
           name: string
           owner_user_id?: string | null
           revenue_share_pct?: number
@@ -5491,6 +5526,8 @@ export type Database = {
           created_at?: string
           fee_schedule?: NonNullable<Json>
           id?: string
+          level_enforced_from?: string | null
+          level_enforcement?: string
           name?: string
           owner_user_id?: string | null
           revenue_share_pct?: number
@@ -5515,6 +5552,7 @@ export type Database = {
           last_seen_at: string | null
           partner_id: string
           return_url: string | null
+          target_level: number
           token_hash: string
         }
         ComputedFields: never
@@ -5527,6 +5565,7 @@ export type Database = {
           last_seen_at?: string | null
           partner_id: string
           return_url?: string | null
+          target_level?: number
           token_hash: string
         }
         Update: {
@@ -5538,6 +5577,7 @@ export type Database = {
           last_seen_at?: string | null
           partner_id?: string
           return_url?: string | null
+          target_level?: number
           token_hash?: string
         }
         Relationships: [
@@ -5710,6 +5750,7 @@ export type Database = {
           reason: string | null
           result: NonNullable<Json>
           status: string
+          target_level: number
           updated_at: string
         }
         ComputedFields: never
@@ -5731,6 +5772,7 @@ export type Database = {
           reason?: string | null
           result?: NonNullable<Json>
           status?: string
+          target_level?: number
           updated_at?: string
         }
         Update: {
@@ -5751,6 +5793,7 @@ export type Database = {
           reason?: string | null
           result?: NonNullable<Json>
           status?: string
+          target_level?: number
           updated_at?: string
         }
         Relationships: [

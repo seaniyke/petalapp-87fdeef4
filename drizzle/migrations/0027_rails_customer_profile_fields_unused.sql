@@ -1,0 +1,3 @@
+COMMENT ON COLUMN public.rails_customers.occupation IS 'DEPRECATED: not collected; the top level asks for proof of address only (owner decision 16 Dec 2026)';
+COMMENT ON COLUMN public.rails_customers.income_source IS 'DEPRECATED: not collected; the top level asks for proof of address only (owner decision 16 Dec 2026)';
+COMMENT ON COLUMN public.rails_customers.profile_declared_at IS 'DEPRECATED: not collected; the top level asks for proof of address only (owner decision 16 Dec 2026)';

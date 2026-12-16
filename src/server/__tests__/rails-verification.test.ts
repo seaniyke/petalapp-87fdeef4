@@ -99,14 +99,16 @@ describe("hosted session", () => {
     const now = Date.parse("2026-12-16T12:00:00Z");
     const live = { expires_at: "2026-12-16T13:00:00Z" };
     const link = { status: "pending", provider_url: "https://verify.didit.me/session/x" };
-    expect(hostedState(null, "pending", link, now)).toBe("expired");
-    expect(hostedState({ expires_at: "2026-12-16T11:59:59Z" }, "verified", link, now)).toBe("expired");
-    expect(hostedState(live, "verified", null, now)).toBe("verified");
-    expect(hostedState(live, "pending", link, now)).toBe("verify");
-    expect(hostedState(live, "pending", { status: "pending", provider_url: "http://evil" }, now)).toBe("unavailable");
-    expect(hostedState(live, "in_review", { status: "in_review" }, now)).toBe("in_review");
-    expect(hostedState(live, "declined", { status: "declined" }, now)).toBe("declined");
-    expect(hostedState(live, "unverified", null, now)).toBe("unavailable");
+    expect(hostedState(null, false, link, now)).toBe("expired");
+    expect(hostedState({ expires_at: "2026-12-16T11:59:59Z" }, true, link, now)).toBe("expired");
+    expect(hostedState(live, true, null, now)).toBe("verified");
+    expect(hostedState(live, false, link, now)).toBe("verify");
+    expect(hostedState(live, false, { status: "pending", provider_url: "http://evil" }, now)).toBe("unavailable");
+    expect(hostedState(live, false, { status: "in_review" }, now)).toBe("in_review");
+    expect(hostedState(live, false, { status: "declined" }, now)).toBe("declined");
+    expect(hostedState(live, false, null, now)).toBe("unavailable");
+    // A passed check that does not complete what the session was opened for is not shown as verified.
+    expect(hostedState(live, false, { status: "verified" }, now)).toBe("unavailable");
   });
   it("sends the provider our check id and names, nothing else about the person", () => {
     expect(diditSessionPayload("v1", ada, "wf", "https://q/embed/t")).toEqual({ workflow_id: "wf", vendor_data: "v1", callback: "https://q/embed/t", expected_details: { first_name: "Ada", last_name: "Okafor" } });

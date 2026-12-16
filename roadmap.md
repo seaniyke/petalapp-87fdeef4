@@ -5,7 +5,9 @@
 - [ ] Register each partner's payout bank account and run one real cash-out — requires the partner's bank details from the owner and publishing; no real payout sent yet.
 - [ ] Credits side of the wallet (free starting grant, moving earnings into credits, what happens at zero) — waits on the owner's decisions; only the balance of a linked credits account is shown today.
 - [x] Phase 2: hosted sessions and Didit identity checks (16 Dec) — built and tested against a stand-in provider.
-- [ ] Phase 2 go-live — waits on the owner's Didit API key, webhook secret and workflow ID (form declined 16 Dec), then one real check.
+- [x] Customer levels 0–3 (16 Dec): level worked out from evidence, editable unlocks and limits, level-targeted hosted sessions, per-partner blocking switch (off for everyone); 309 banking tests pass; ladder read on the preview with Custard's key.
+- [ ] Turn level blocking on for a partner — waits on the owner's say-so and on confirming the starting limits against Safe Haven's own account tiers.
+- [ ] Phase 2 go-live — waits on the owner's Didit API key, webhook secret and two workflow IDs (level 2: ID + selfie + sanctions; level 3: proof of address), then one real check.
 - [ ] Charging partners for identity checks — waits on the credits decision; each decided check is recorded as owed.
 - [ ] Phases 3–4 (hosted embed with Custard AI support, partner back office and usequarter.com) — to be discussed with the owner before building.
 ## Card purchase history and spend alerts (15 Dec)
