@@ -32,12 +32,12 @@ export type LevelRules = Record<Level, LevelRule>;
 
 const L1: Product[] = ["bank_account", "bill_payments", "bank_transfer"];
 const L2: Product[] = [...L1, "ngn_card", "crypto"];
-/** Fallback only, used for a level whose stored row is missing or invalid. */
+/** Fallback only, used for a level whose stored row is missing or invalid. Amounts follow what Kuda, Moniepoint and OPay publish (16 Dec 2026). */
 export const DEFAULT_LEVELS: LevelRules = {
   0: { name: "Guest", products: [], single_transfer_ngn: "0", daily_transfer_ngn: "0", max_balance_ngn: "0" },
-  1: { name: "Starter", products: L1, single_transfer_ngn: "50000", daily_transfer_ngn: "50000", max_balance_ngn: "300000" },
-  2: { name: "Verified", products: L2, single_transfer_ngn: "200000", daily_transfer_ngn: "500000", max_balance_ngn: "500000" },
-  3: { name: "Full", products: [...L2, "usd_account", "usd_card"], single_transfer_ngn: "5000000", daily_transfer_ngn: "5000000", max_balance_ngn: null },
+  1: { name: "Starter", products: L1, single_transfer_ngn: "50000", daily_transfer_ngn: "300000", max_balance_ngn: "300000" },
+  2: { name: "Verified", products: L2, single_transfer_ngn: "100000", daily_transfer_ngn: "1000000", max_balance_ngn: "500000" },
+  3: { name: "Full", products: [...L2, "usd_account", "usd_card"], single_transfer_ngn: "5000000", daily_transfer_ngn: "25000000", max_balance_ngn: null },
 };
 
 const isLevel = (v: unknown): v is Level => typeof v === "number" && (LEVELS as readonly number[]).includes(v);

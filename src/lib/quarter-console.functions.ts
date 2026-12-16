@@ -36,11 +36,13 @@ export const getQuarterConsole = createServerFn({ method: "POST" })
   .inputValidator((d) => Partner.parse(d))
   .handler(async ({ data, context }) => {
     const { access, partner } = await open(context.userId, data.partner);
-    if (!partner) return { access, partner: null, wallet: null, payouts: [], earnings: [] };
-    const { asPartner } = await import("@/server/rails/console.server");
+    if (!partner) return { access, partner: null, wallet: null, payouts: [], earnings: [], insights: [] };
+    const { asPartner, insightsFor } = await import("@/server/rails/console.server");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const [wallet, payouts, statement] = await Promise.all([asPartner(partner.id, "GET", "/wallet"), asPartner(partner.id, "GET", "/payouts"), asPartner(partner.id, "GET", "/statement")]);
     return {
       access, partner,
+      insights: await insightsFor(supabaseAdmin, partner, wallet.status === 200 ? wallet.data : null),
       wallet: wallet.status === 200 ? wallet.data : null,
       payouts: payouts.status === 200 && Array.isArray(payouts.data?.data) ? payouts.data.data : [],
       earnings: statement.status === 200 && Array.isArray(statement.data?.data) ? statement.data.data : [],
@@ -77,7 +79,7 @@ export const quarterCustomers = createServerFn({ method: "POST" })
 /** Opens a hosted page for one customer and returns its link (shown once). */
 export const quarterOpenSession = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => Partner.extend({ customer_id: z.string().uuid(), capabilities: z.array(z.enum(["identity", "account", "cards", "support"])).min(1).max(4) }).parse(d))
+  .inputValidator((d) => Partner.extend({ customer_id: z.string().uuid(), capabilities: z.array(z.enum(["identity", "account", "cards", "support", "payments", "assistant"])).min(1).max(6) }).parse(d))
   .handler(async ({ data, context }) => {
     const { partner } = await open(context.userId, data.partner);
     if (!partner) return NOT_YOURS;
@@ -95,6 +97,17 @@ export const quarterSaveSettings = createServerFn({ method: "POST" })
     if (!partner) return refusal ?? NOT_YOURS;
     const { saveSettings } = await import("@/server/rails/console.server");
     return saveSettings(sb, partner.id, data.settings);
+  });
+
+/** The business's own bank: short name, own web address, its exchange fee on crypto swaps and the assistant. */
+export const quarterSaveBank = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ bank: z.object({ site_slug: z.string().max(60).nullable(), site_host: z.string().max(260).nullable(), exchange_fee_pct: z.number().min(0).max(100), assistant_enabled: z.boolean() }) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { saveBank } = await import("@/server/rails/console.server");
+    return saveBank(sb, partner, data.bank);
   });
 
 export const quarterBanks = createServerFn({ method: "POST" })

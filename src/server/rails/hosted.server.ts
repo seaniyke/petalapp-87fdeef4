@@ -1,11 +1,13 @@
 /**
  * The hosted wallet page: what a live session link shows its customer, and the level upgrade they can start from
- * it. Everything is read for the session's own customer only; nothing here moves money.
+ * it. Everything is read for the session's own customer only. Payments from the page live in bank.server.ts.
  */
 import { publicBalance, publicStatementEntry } from "./banking";
 import { publicCard } from "./cards";
 import { brandColor, onColor, frameAncestors, hostedAccount, hostedActivity, hostedCards, showsWallet, supportAgent, upgradeState, type UpgradeState } from "./hosted";
-import { nextStep, publicLevel } from "./levels";
+import { customerInsights, type Insight } from "./insights";
+import { moneyFacts, pinState, type PinState } from "./bank.server";
+import { nextStep, publicLadder, publicLevel } from "./levels";
 import { levelRules, levelState } from "./levels.server";
 import { safeHaven, sha256Hex } from "./providers.server";
 import { beginCheck, hostedSession, latest, liveSession, syncVerification, type HostedView, type VerificationDeps } from "./verification.server";
@@ -25,6 +27,14 @@ export type HostedWallet = {
   activity?: ReturnType<typeof hostedActivity> | null;
   cards?: ReturnType<typeof hostedCards>;
   support: { agent: string } | null;
+  /** Set when this page may move money: whether the customer has a PIN yet, and where a PIN code would be sent. */
+  payments: PinState | null;
+  /** Things worth telling the customer now, worked out from their own figures. */
+  insights: Insight[];
+  /** Whether the built-in assistant is on for this page. */
+  assistant: boolean;
+  /** True when the customer signed in themselves on the business's banking address (so they can sign out). */
+  signed_in: boolean;
 };
 export type HostedPage = { kind: "identity"; view: HostedView } | { kind: "wallet"; wallet: HostedWallet };
 
@@ -36,7 +46,7 @@ export async function hostedPage(token: string, sb: any, forward: Forward): Prom
   if (!s || !showsWallet(s.capabilities)) return { kind: "identity", view: await hostedSession(token, sb, forward) };
   void sb.from("rails_sessions").update({ last_seen_at: new Date().toISOString() }).eq("id", s.id).then(() => undefined, () => undefined);
 
-  const { data: partner } = await sb.from("rails_partners").select("name, brand_color, support_agent_id").eq("id", s.partner_id).maybeSingle();
+  const { data: partner } = await sb.from("rails_partners").select("name, brand_color, support_agent_id, assistant_enabled").eq("id", s.partner_id).maybeSingle();
   let v = await latest(sb, s.customer_id);
   if (v && (v.status === "pending" || v.status === "in_review")) v = (await syncVerification(sb, v, forward)).row;
   const held = await levelState(sb, s.customer_id);
@@ -50,6 +60,8 @@ export async function hostedPage(token: string, sb: any, forward: Forward): Prom
     level: held ? publicLevel(c, ev, await levelRules(sb)) : null,
     upgrade: { state, verify_url: state === "in_progress" && typeof open?.provider_url === "string" && open.provider_url.startsWith("https://") ? open.provider_url : null },
     support: has(s, "support") && supportAgent(partner?.support_agent_id) ? { agent: supportAgent(partner?.support_agent_id)! } : null,
+    payments: has(s, "payments") && held ? await pinState(sb, c) : null,
+    insights: [], assistant: has(s, "assistant") && partner?.assistant_enabled === true, signed_in: s.opened_by === "customer",
   };
 
   if (has(s, "account")) {
@@ -61,9 +73,21 @@ export async function hostedPage(token: string, sb: any, forward: Forward): Prom
       if (st.ok && Array.isArray(st.data?.data)) wallet.activity = hostedActivity(st.data.data.map(publicStatementEntry));
     }
   }
+  let cardRows: any[] = [];
   if (has(s, "cards")) {
     const { data } = await sb.from("rails_cards").select("*").eq("partner_id", s.partner_id).eq("customer_id", s.customer_id).order("created_at", { ascending: false });
-    wallet.cards = hostedCards((data ?? []).map(publicCard));
+    cardRows = data ?? [];
+    wallet.cards = hostedCards(cardRows.map(publicCard));
+  }
+  if (wallet.level && held) {
+    const rules = await levelRules(sb);
+    const facts = await moneyFacts(sb, s.customer_id).catch(() => null);
+    const next = wallet.level.next ? publicLadder(rules).find((r) => r.level === wallet.level!.next!.level) ?? null : null;
+    if (facts) wallet.insights = customerInsights({
+      balance: wallet.account?.balance ?? null, level: wallet.level, next, canUpgrade: state === "available" || state === "declined",
+      sentToday: facts.sentToday, month: facts.month, cards: has(s, "cards") ? (wallet.cards ?? []).map((k, i) => ({ currency: k.currency, status: k.status, frozen_reason: cardRows[i]?.frozen_reason ?? null })) : [],
+      payments: wallet.payments !== null, hasPin: wallet.payments?.has_pin ?? false,
+    });
   }
   return { kind: "wallet", wallet };
 }
@@ -74,7 +98,7 @@ export type UpgradeStart = { url: string | null; error: "expired" | "not_allowed
  * Starts the customer's next level check from the wallet page and returns where to send them. Only a live link
  * the partner opened with identity checks may do this, and the usual daily cap on checks applies.
  */
-export async function startHostedUpgrade(token: string, origin: string, sb: any, forward: Forward): Promise<UpgradeStart> {
+export async function startHostedUpgrade(token: string, returnUrl: string, sb: any, forward: Forward): Promise<UpgradeStart> {
   const s = await liveSession(token, sb);
   if (!s) return { url: null, error: "expired" };
   if (!has(s, "identity")) return { url: null, error: "not_allowed" };
@@ -82,7 +106,7 @@ export async function startHostedUpgrade(token: string, origin: string, sb: any,
   const next = held && held.level !== null ? nextStep(held.customer, held.evidence) : null;
   if (!held || !next || next.via !== "hosted_session") return { url: null, error: "nothing_to_do" };
   const target: 2 | 3 = next.level === 3 ? 3 : 2;
-  const began = await beginCheck(sb, s.partner_id, held.customer, target, `${origin.replace(/\/+$/, "")}/embed/${token}`, forward);
+  const began = await beginCheck(sb, s.partner_id, held.customer, target, returnUrl, forward);
   if ("error" in began) return { url: null, error: began.error[0] === 429 ? "too_many_attempts" : "unavailable" };
   await sb.from("rails_sessions").update({ target_level: target }).eq("id", s.id);
   const v = began.v;

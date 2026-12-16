@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { conversionSplit, ruleFor, toUnits, usdtFeeIn } from "@/server/rails/economics";
 
-describe("crypto conversion revenue (3 Dec 2026)", () => {
-  it("charges a 1 USDT fee per buy/sell by default", () => {
-    expect(ruleFor("conversion", {}).usdt_fee).toBe("1");
+describe("crypto conversion revenue (3 Dec 2026; flat fee removed 16 Dec 2026)", () => {
+  it("charges no flat fee per buy/sell by default", () => {
+    expect(ruleFor("conversion", {}).usdt_fee).toBe("0");
   });
-  it("2% spread is 100% platform; Monex gets 80% of the 1 USDT fee only", () => {
+  it("when the owner sets a flat fee again: 2% spread is 100% platform; Monex gets 80% of the flat fee only", () => {
     const s = conversionSplit(toUnits("19.607843"), toUnits("1"), 80, 6);
     expect(s.partner_share).toBe("0.800000");
     expect(s.platform_share).toBe("19.807843");

@@ -23,5 +23,5 @@ export const startHostedUpgrade = createServerFn({ method: "POST" })
     const { forwardToPartner } = await import("@/server/rails/router.server");
     const { trustedAppOrigin } = await import("@/server/public-origin");
     const origin = process.env["QUARTER_EMBED_ORIGIN"] || trustedAppOrigin(getRequest().url);
-    return start(data.token, origin, supabaseAdmin, forwardToPartner);
+    return start(data.token, `${origin.replace(/\/+$/, "")}/embed/${data.token}`, supabaseAdmin, forwardToPartner);
   });

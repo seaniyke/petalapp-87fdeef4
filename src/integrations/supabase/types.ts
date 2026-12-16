@@ -5182,6 +5182,42 @@ export type Database = {
           },
         ]
       }
+      rails_customer_pins: {
+        Row: {
+          customer_id: string
+          failed_attempts: number
+          locked_until: string | null
+          pin_hash: string
+          salt: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          customer_id: string
+          failed_attempts?: number
+          locked_until?: string | null
+          pin_hash: string
+          salt: string
+          updated_at?: string
+        }
+        Update: {
+          customer_id?: string
+          failed_attempts?: number
+          locked_until?: string | null
+          pin_hash?: string
+          salt?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_customer_pins_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: true
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_customers: {
         Row: {
           account_type: string
@@ -5352,6 +5388,58 @@ export type Database = {
         }
         Relationships: []
       }
+      rails_login_codes: {
+        Row: {
+          attempts: number
+          code_hash: string
+          created_at: string
+          customer_id: string
+          expires_at: string
+          id: string
+          partner_id: string
+          purpose: string
+          used_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          code_hash: string
+          created_at?: string
+          customer_id: string
+          expires_at: string
+          id?: string
+          partner_id: string
+          purpose: string
+          used_at?: string | null
+        }
+        Update: {
+          attempts?: number
+          code_hash?: string
+          created_at?: string
+          customer_id?: string
+          expires_at?: string
+          id?: string
+          partner_id?: string
+          purpose?: string
+          used_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_login_codes_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_login_codes_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_partner_balances: {
         Row: {
           balance: number
@@ -5483,10 +5571,12 @@ export type Database = {
       }
       rails_partners: {
         Row: {
+          assistant_enabled: boolean
           brand_color: string | null
           card_details_access: boolean
           created_at: string
           embed_origins: string[]
+          exchange_fee_bps: number
           fee_schedule: NonNullable<Json>
           id: string
           level_enforced_from: string | null
@@ -5498,6 +5588,9 @@ export type Database = {
           settlement_account_number: string | null
           settlement_bank_code: string | null
           settlement_bank_name: string | null
+          site_host: string | null
+          site_host_status: string | null
+          site_slug: string | null
           status: string
           support_agent_id: string | null
           updated_at: string
@@ -5506,10 +5599,12 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          assistant_enabled?: boolean
           brand_color?: string | null
           card_details_access?: boolean
           created_at?: string
           embed_origins?: string[]
+          exchange_fee_bps?: number
           fee_schedule?: NonNullable<Json>
           id?: string
           level_enforced_from?: string | null
@@ -5521,6 +5616,9 @@ export type Database = {
           settlement_account_number?: string | null
           settlement_bank_code?: string | null
           settlement_bank_name?: string | null
+          site_host?: string | null
+          site_host_status?: string | null
+          site_slug?: string | null
           status?: string
           support_agent_id?: string | null
           updated_at?: string
@@ -5528,10 +5626,12 @@ export type Database = {
           webhook_url?: string | null
         }
         Update: {
+          assistant_enabled?: boolean
           brand_color?: string | null
           card_details_access?: boolean
           created_at?: string
           embed_origins?: string[]
+          exchange_fee_bps?: number
           fee_schedule?: NonNullable<Json>
           id?: string
           level_enforced_from?: string | null
@@ -5543,6 +5643,9 @@ export type Database = {
           settlement_account_number?: string | null
           settlement_bank_code?: string | null
           settlement_bank_name?: string | null
+          site_host?: string | null
+          site_host_status?: string | null
+          site_slug?: string | null
           status?: string
           support_agent_id?: string | null
           updated_at?: string
@@ -5553,12 +5656,14 @@ export type Database = {
       }
       rails_sessions: {
         Row: {
+          assistant_calls: number
           capabilities: string[]
           created_at: string
           customer_id: string
           expires_at: string
           id: string
           last_seen_at: string | null
+          opened_by: string
           partner_id: string
           return_url: string | null
           target_level: number
@@ -5566,24 +5671,28 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          assistant_calls?: number
           capabilities?: string[]
           created_at?: string
           customer_id: string
           expires_at: string
           id?: string
           last_seen_at?: string | null
+          opened_by?: string
           partner_id: string
           return_url?: string | null
           target_level?: number
           token_hash: string
         }
         Update: {
+          assistant_calls?: number
           capabilities?: string[]
           created_at?: string
           customer_id?: string
           expires_at?: string
           id?: string
           last_seen_at?: string | null
+          opened_by?: string
           partner_id?: string
           return_url?: string | null
           target_level?: number
@@ -7668,9 +7777,17 @@ export type Database = {
           updated_at: string
         }[]
       }
+      rails_assistant_use: {
+        Args: { p_max: number; p_session: string }
+        Returns: boolean
+      }
       rails_balance_move: {
         Args: { p_currency: string; p_delta: number; p_partner: string }
         Returns: number
+      }
+      rails_code_attempt: {
+        Args: { p_id: string; p_max: number }
+        Returns: boolean
       }
       rails_partner_wallet: {
         Args: { p_partner: string }
@@ -7680,6 +7797,23 @@ export type Database = {
           earned: number
           paid_out: number
           pending: number
+        }[]
+      }
+      rails_partner_weeks: {
+        Args: { p_partner: string }
+        Returns: {
+          currency: string
+          kind: string
+          partner_share: number
+          tx_count: number
+          week: number
+        }[]
+      }
+      rails_pin_failed: {
+        Args: { p_customer: string; p_lock_minutes: number; p_max: number }
+        Returns: {
+          failed_attempts: number
+          locked_until: string
         }[]
       }
       rails_pooled_balance: { Args: { p_customer: string }; Returns: number }

@@ -236,7 +236,7 @@ const NONE: HostedView = { state: "expired", partner: null, first_name: null, ve
 
 export async function liveSession(token: string, sb: any) {
   if (!/^qs_[A-Za-z0-9]{40}$/.test(token)) return null;
-  const { data: s } = await sb.from("rails_sessions").select("id, partner_id, customer_id, return_url, expires_at, target_level, capabilities").eq("token_hash", await sha256Hex(token)).maybeSingle();
+  const { data: s } = await sb.from("rails_sessions").select("id, partner_id, customer_id, return_url, expires_at, target_level, capabilities, opened_by, assistant_calls").eq("token_hash", await sha256Hex(token)).maybeSingle();
   return s && Date.parse(s.expires_at) > Date.now() ? s : null;
 }
 

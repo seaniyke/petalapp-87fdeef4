@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
-import { quarterApprove, quarterSaveSettings, quarterSetOwner } from "@/lib/quarter-console.functions";
+import { quarterApprove, quarterSaveBank, quarterSaveSettings, quarterSetOwner } from "@/lib/quarter-console.functions";
 import { toast } from "@/lib/notify";
 import { field, panel, primaryBtn, quietBtn, useQuarterConsole } from "@/components/quarter/use-console";
 
@@ -14,9 +14,77 @@ function SettingsPage() {
   if (!partner) return null;
   return (
     <div className="space-y-6">
+      <BankSettings key={`b-${partner.id}`} partner={partner} scope={c.scope} />
       <PageSettings key={partner.id} partner={partner} scope={c.scope} />
       {c.data?.access.admin ? <OwnerTools key={`o-${partner.id}`} partnerId={partner.id} status={partner.status} hasOwner={partner.has_owner} share={partner.revenue_share_pct} /> : null}
     </div>
+  );
+}
+
+type B = { id: string; name: string; status: string; site_slug: string | null; site_host: string | null; exchange_fee_pct: number; assistant_enabled: boolean };
+
+/** The business's own bank: where customers reach it, the fee it adds to swaps, and the assistant. */
+function BankSettings({ partner, scope }: { partner: B; scope: { partner?: string } }) {
+  const queryClient = useQueryClient();
+  const save = useServerFn(quarterSaveBank);
+  const [slug, setSlug] = useState(partner.site_slug ?? "");
+  const [host, setHost] = useState(partner.site_host ?? "");
+  const [fee, setFee] = useState(String(partner.exchange_fee_pct));
+  const [assistant, setAssistant] = useState(partner.assistant_enabled);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pointTo, setPointTo] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError(null);
+    try {
+      const r = await save({ data: { ...scope, bank: { site_slug: slug.trim().toLowerCase() || null, site_host: host.trim().toLowerCase() || null, exchange_fee_pct: Number(fee) || 0, assistant_enabled: assistant } } });
+      if (r.ok) { toast.success("Saved"); setPointTo(r.point_to); await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }
+      else setError(r.message);
+    } catch { setError("The settings could not be saved. Try again."); }
+    setBusy(false);
+  }
+
+  return (
+    <form onSubmit={(e) => { void submit(e); }} className="space-y-6">
+      <section aria-labelledby="bank-h" className={panel}>
+        <h2 id="bank-h" className="font-display text-base font-semibold text-foreground">Your own bank</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Your customers sign in with their email, see their account, send money and buy airtime on a page with your name and colour. You don't need a website or an app.</p>
+        <label className="mt-4 block text-sm text-foreground">Short name
+          <input placeholder="yourbusiness" maxLength={40} value={slug} onChange={(e) => setSlug(e.target.value)} className={`${field} mt-1`} />
+        </label>
+        {partner.site_slug ? <p className="mt-2 break-all text-sm text-muted-foreground">Your bank is at <a className="font-medium text-foreground underline underline-offset-4" href={`/bank/${partner.site_slug}`} target="_blank" rel="noreferrer">/bank/{partner.site_slug}</a></p> : null}
+        <label className="mt-4 block text-sm text-foreground">Your own web address (optional)
+          <input placeholder="banking.yourbusiness.com" maxLength={253} value={host} onChange={(e) => setHost(e.target.value)} className={`${field} mt-1`} />
+        </label>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {partner.status !== "active" ? "Your own address opens once Quarter approves your business."
+            : pointTo && host ? `Saved. Where you manage your domain, add a CNAME record for ${host.trim().toLowerCase()} pointing to ${pointTo}. The secure certificate is issued by itself once that is in place.`
+            : "After saving, you'll be shown the one record to add where you manage your domain."}
+        </p>
+      </section>
+
+      <section aria-labelledby="fee-h" className={panel}>
+        <h2 id="fee-h" className="font-display text-base font-semibold text-foreground">Your exchange fee</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Quarter charges no fee on crypto swaps. Whatever you add here is taken from each swap your customers make and is all yours.</p>
+        <label className="mt-4 block max-w-40 text-sm text-foreground">Fee (%)
+          <input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value.replace(/[^\d.]/g, "").slice(0, 5))} className={`${field} mt-1`} />
+        </label>
+      </section>
+
+      <section aria-labelledby="assist-h" className={panel}>
+        <h2 id="assist-h" className="font-display text-base font-semibold text-foreground">Assistant</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Lets your customers ask about their account in plain words and have a transfer or airtime purchase filled in for them. They still check it and enter their PIN. To answer, it reads what the customer's own page shows: first name, balance, level, recent activity and cards.</p>
+        <label className="mt-4 flex items-center gap-3 text-sm text-foreground">
+          <input type="checkbox" checked={assistant} onChange={(e) => setAssistant(e.target.checked)} className="h-4 w-4 rounded border-input" />
+          Turn the assistant on for my customers
+        </label>
+      </section>
+
+      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+      <button type="submit" className={primaryBtn} disabled={busy}>{busy ? "Saving…" : "Save my bank"}</button>
+    </form>
   );
 }
 

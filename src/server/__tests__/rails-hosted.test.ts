@@ -6,10 +6,11 @@ import {
 import { SessionInput } from "../rails/verification";
 
 describe("what a hosted session may be opened for", () => {
-  it("accepts viewing the account, cards, identity and support, and nothing that moves money", () => {
+  it("accepts viewing, support, payments (PIN-guarded) and the assistant, and nothing else", () => {
     const id = "7a1c37cb-640b-4aeb-8678-37c6a3e2a2ad";
     expect(SessionInput.safeParse({ customer_id: id, capabilities: ["identity", "account", "cards", "support"] }).success).toBe(true);
-    for (const cap of ["transfers", "payments", "bills", "withdraw"]) expect(SessionInput.safeParse({ customer_id: id, capabilities: [cap] }).success).toBe(false);
+    expect(SessionInput.safeParse({ customer_id: id, capabilities: ["account", "payments", "assistant"] }).success).toBe(true);
+    for (const cap of ["transfers", "bills", "withdraw", "admin"]) expect(SessionInput.safeParse({ customer_id: id, capabilities: [cap] }).success).toBe(false);
   });
   it("keeps a link that shows money to two hours at most", () => {
     expect(MAX_ACCOUNT_SESSION_MINUTES).toBe(120);

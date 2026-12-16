@@ -2,16 +2,16 @@
  * The hosted pages a partner opens for a customer: what a session may show, how it is branded, where it may be
  * framed, and the customer-safe shape of each section. Pure rules, no I/O.
  *
- * A session's link is the only credential, so these pages only SHOW things and start the customer's own level
- * upgrade. Nothing here moves money.
+ * A session's link (or the customer's own sign-in) is the only credential for LOOKING. Moving money is a separate
+ * capability (`payments`) and always needs the customer's PIN on top; see bank.ts.
  */
-export const HOSTED_CAPABILITIES = ["identity", "account", "cards", "support"] as const;
+export const HOSTED_CAPABILITIES = ["identity", "account", "cards", "support", "payments", "assistant"] as const;
 export type HostedCapability = (typeof HOSTED_CAPABILITIES)[number];
 
 /** A link that shows money details lives at most this long, whatever the partner asked for. */
 export const MAX_ACCOUNT_SESSION_MINUTES = 120;
 export function sessionMinutes(capabilities: readonly string[], asked: number): number {
-  return capabilities.includes("account") || capabilities.includes("cards") ? Math.min(asked, MAX_ACCOUNT_SESSION_MINUTES) : asked;
+  return capabilities.includes("account") || capabilities.includes("cards") || capabilities.includes("payments") ? Math.min(asked, MAX_ACCOUNT_SESSION_MINUTES) : asked;
 }
 /** The wallet page is shown for anything beyond identity alone; a session opened only for identity keeps the identity-check page. */
 export const showsWallet = (capabilities: unknown): boolean => Array.isArray(capabilities) && capabilities.some((c) => c !== "identity");

@@ -8,6 +8,7 @@
 import { z } from "zod";
 import { brandColor, embedOrigin, onColor, supportAgent } from "./hosted";
 import { maskNumber } from "./partner-wallet";
+import { siteHost, siteSlug } from "./bank";
 
 /** The partner routes the dashboard may call for the signed-in owner. Everything else stays key-only. */
 const CONSOLE_ROUTES: readonly [string, readonly string[]][] = [
@@ -76,6 +77,21 @@ export function settingsPatch(s: ConsoleSettings) {
   };
 }
 
+/**
+ * A business's own bank: its short name on Quarter's address, its own web address, the exchange fee it adds to
+ * crypto swaps (all of which it keeps) and whether the built-in assistant is on.
+ */
+export const BankSettingsInput = z.object({
+  site_slug: z.string().refine((v) => siteSlug(v) !== null, "3 to 40 letters, numbers or dashes").nullable(),
+  site_host: z.string().refine((v) => siteHost(v) !== null, 'an address you own, e.g. "banking.yourbusiness.com"').nullable(),
+  exchange_fee_pct: z.number().min(0).max(50).refine((v) => Number.isInteger(Math.round(v * 100)) && Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, "at most two decimal places"),
+  assistant_enabled: z.boolean(),
+});
+export type BankSettings = z.infer<typeof BankSettingsInput>;
+export function bankPatch(s: BankSettings) {
+  return { site_slug: s.site_slug === null ? null : siteSlug(s.site_slug), site_host: s.site_host === null ? null : siteHost(s.site_host), exchange_fee_bps: Math.round(s.exchange_fee_pct * 100), assistant_enabled: s.assistant_enabled };
+}
+
 export function publicConsolePartner(p: any) {
   const color = brandColor(p?.brand_color);
   return {
@@ -84,6 +100,8 @@ export function publicConsolePartner(p: any) {
     embed_origins: (Array.isArray(p?.embed_origins) ? p.embed_origins : []).map(embedOrigin).filter((o: string | null): o is string => Boolean(o)),
     webhook_url: typeof p?.webhook_url === "string" ? p.webhook_url : null, level_enforcement: String(p?.level_enforcement ?? "off"),
     has_owner: Boolean(p?.owner_user_id),
+    site_slug: siteSlug(p?.site_slug), site_host: siteHost(p?.site_host), site_host_status: typeof p?.site_host_status === "string" ? p.site_host_status : null,
+    exchange_fee_pct: Number(p?.exchange_fee_bps ?? 0) / 100, assistant_enabled: p?.assistant_enabled === true,
   };
 }
 export type ConsolePartner = ReturnType<typeof publicConsolePartner>;

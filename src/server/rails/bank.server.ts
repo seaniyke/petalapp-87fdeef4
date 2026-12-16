@@ -1,0 +1,325 @@
+/**
+ * The standalone bank with I/O: finding a business's banking site, signing its customers in with an emailed
+ * code, their PIN, and the payments a hosted page may make. Every payment goes through the partner's own routes
+ * (`handleRailsAsPartner`), so fees, levels, daily limits, the ledger and repeat protection are the same ones the
+ * API uses; this file only decides WHO may ask.
+ */
+import { AirtimeInput, CODES_PER_HOUR, CODE_MAX_ATTEMPTS, CODE_MINUTES, CUSTOMER_SESSION_MINUTES, PIN_LOCK_MINUTES, PIN_MAX_ATTEMPTS, TransferInput, TransferPreviewInput, customerCapabilities, emailHint, hostOf, paymentKey, pinLock, pinProblem, siteSlug } from "./bank";
+import { publicBalance } from "./banking";
+import { computeFee, fromUnits, toUnits, type FeeRule } from "./economics";
+import { brandColor, onColor } from "./hosted";
+import { explainRefusal, type Explained } from "./insights";
+import { hasLevels, lagosDayStart, publicLadder, publicLevel } from "./levels";
+import { levelRules, levelState } from "./levels.server";
+import { hmacHex, randomToken, safeEqual, safeHaven, sha256Hex } from "./providers.server";
+import { liveSession } from "./verification.server";
+import { DEFAULT_PUBLIC_ORIGIN, isPrivateHost } from "@/server/public-origin";
+
+const SITE = "id, name, status, brand_color, site_slug, site_host, support_agent_id, assistant_enabled";
+export type Site = { id: string; name: string; status: string; brand_color: string | null; site_slug: string | null; site_host: string | null; support_agent_id: string | null; assistant_enabled: boolean };
+export type PublicSite = { name: string; color: string | null; on_color: string | null };
+export const publicSite = (p: Site): PublicSite => {
+  const color = brandColor(p.brand_color);
+  return { name: p.name, color, on_color: color ? onColor(color) : null };
+};
+const serves = (p: any): p is Site => Boolean(p) && (p.status === "active" || p.status === "testing");
+
+/** The business whose bank lives at this short name (on Quarter's address) or at this host (the business's own address). */
+export async function siteFor(sb: any, by: { slug?: string | null; host?: string | null }): Promise<Site | null> {
+  const slug = by.slug ? siteSlug(by.slug) : null;
+  if (slug) {
+    const { data } = await sb.from("rails_partners").select(SITE).eq("site_slug", slug).maybeSingle();
+    return serves(data) ? data : null;
+  }
+  const host = by.host ? hostOf(by.host) : "";
+  if (!host) return null;
+  const { data } = await sb.from("rails_partners").select(SITE).eq("site_host", host).maybeSingle();
+  return serves(data) ? data : null;
+}
+
+const hostCache = new Map<string, { at: number; is: boolean }>();
+/**
+ * Whether this host is some business's own banking address; remembered for a minute per worker. When it cannot
+ * be looked up, the last known answer stands; with none, the answer is null and the caller must not serve the host.
+ */
+export async function isSiteHost(sb: any, host: string): Promise<boolean | null> {
+  const h = hostOf(host), hit = hostCache.get(h);
+  if (hit && Date.now() - hit.at < 60_000) return hit.is;
+  let data: any = null, error: unknown = null;
+  try { ({ data, error } = await sb.from("rails_partners").select("id").eq("site_host", h).maybeSingle()); } catch (e) { error = e; }
+  if (error) return hit ? hit.is : null;
+  if (hostCache.size > 500) hostCache.clear();
+  hostCache.set(h, { at: Date.now(), is: Boolean(data) });
+  return Boolean(data);
+}
+
+const secret = () => { const s = process.env["QUARTER_PIN_SECRET"]; return s && s.length >= 32 ? s : null; };
+const codeHash = (key: string, customerId: string, purpose: string, code: string) => hmacHex(key, `code:${purpose}:${customerId}:${code}`);
+const pinHash = (key: string, customerId: string, salt: string, pin: string) => hmacHex(key, `pin:${customerId}:${salt}:${pin}`);
+function sixDigits(): string {
+  const buf = new Uint32Array(1);
+  for (;;) { crypto.getRandomValues(buf); const n = buf[0] ?? 0; if (n < 4_294_000_000) return String(n % 1_000_000).padStart(6, "0"); }
+}
+
+/** Where this app's own email sender is reached: itself while developing, otherwise its public address (never a business's own address). */
+export function emailOrigin(requestUrl: string): string {
+  try { const u = new URL(requestUrl); if (isPrivateHost(u.hostname)) return u.origin; } catch { /* fall through */ }
+  return (process.env["PETAL_PUBLIC_ORIGIN"] || DEFAULT_PUBLIC_ORIGIN).replace(/\/+$/, "");
+}
+
+type CodeResult = "sent" | "too_many" | "no_email" | "unavailable";
+async function sendCode(sb: any, partner: { id: string; name: string }, c: { id: string; email?: string | null; first_name?: string | null }, purpose: "sign_in" | "pin", origin: string): Promise<CodeResult> {
+  const key = secret(), internal = process.env["BUILDER_SHARED_SECRET"];
+  if (!key || !internal) return "unavailable";
+  if (!c.email || !emailHint(c.email)) return "no_email";
+  const { count, error } = await sb.from("rails_login_codes").select("id", { count: "exact", head: true }).eq("customer_id", c.id).gte("created_at", new Date(Date.now() - 3_600_000).toISOString());
+  if (error) return "unavailable";
+  if ((count ?? 0) >= CODES_PER_HOUR) return "too_many";
+  const code = sixDigits();
+  const { data: row, error: e } = await sb.from("rails_login_codes").insert({ partner_id: partner.id, customer_id: c.id, purpose, code_hash: await codeHash(key, c.id, purpose, code), expires_at: new Date(Date.now() + CODE_MINUTES * 60_000).toISOString() }).select("id").single();
+  if (e || !row) return "unavailable";
+  const res = await fetch(`${origin}/lovable/email/transactional/send`, {
+    method: "POST", headers: { "Content-Type": "application/json", "x-petal-internal-secret": internal },
+    body: JSON.stringify({ templateName: "customer-sign-in-code", recipientEmail: c.email, idempotencyKey: `qcode-${row.id}`, templateData: { businessName: partner.name, code, purpose, minutes: CODE_MINUTES, firstName: c.first_name ?? null } }),
+  }).catch(() => null);
+  if (!res?.ok) {
+    await sb.from("rails_login_codes").update({ used_at: new Date().toISOString() }).eq("id", row.id);
+    return "unavailable";
+  }
+  return "sent";
+}
+
+/** Checks a typed code against the customer's newest unused one. Each look uses up one of its few tries; a right code works once. */
+async function redeemCode(sb: any, customerId: string, purpose: "sign_in" | "pin", code: string): Promise<boolean> {
+  const key = secret();
+  if (!key) return false;
+  const { data: row } = await sb.from("rails_login_codes").select("id, code_hash").eq("customer_id", customerId).eq("purpose", purpose).is("used_at", null).gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (!row) return false;
+  const { data: may } = await sb.rpc("rails_code_attempt", { p_id: row.id, p_max: CODE_MAX_ATTEMPTS });
+  if (may !== true || !safeEqual(String(row.code_hash), await codeHash(key, customerId, purpose, code))) return false;
+  const { data: used } = await sb.from("rails_login_codes").update({ used_at: new Date().toISOString() }).eq("id", row.id).is("used_at", null).select("id").maybeSingle();
+  return Boolean(used);
+}
+
+/** The one individual customer of this business with this email, or null when there is none or more than one. */
+async function customerByEmail(sb: any, partnerId: string, email: string) {
+  const like = email.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+  const { data } = await sb.from("rails_customers").select("id, email, first_name, account_type, pooled").eq("partner_id", partnerId).ilike("email", like).limit(3);
+  const rows = (data ?? []).filter((c: any) => hasLevels(c));
+  return rows.length === 1 ? rows[0] : null;
+}
+
+/** Sends a sign-in code when the email belongs to one customer of this business. The answer never says whether it did. */
+export async function requestSignIn(sb: any, site: Site, email: string, origin: string): Promise<{ ok: boolean }> {
+  if (!secret()) return { ok: false };
+  const c = await customerByEmail(sb, site.id, email);
+  if (c) await sendCode(sb, site, c, "sign_in", origin);
+  return { ok: true };
+}
+
+/** A right code signs the customer in: a fresh session of their own, returned once as the token for their cookie. */
+export async function verifySignIn(sb: any, site: Site, email: string, code: string): Promise<{ token: string; maxAge: number } | null> {
+  const c = await customerByEmail(sb, site.id, email);
+  if (!c || !(await redeemCode(sb, c.id, "sign_in", code))) return null;
+  const token = randomToken("qs_", 40);
+  const { error } = await sb.from("rails_sessions").insert({
+    partner_id: site.id, customer_id: c.id, token_hash: await sha256Hex(token), capabilities: customerCapabilities(site), opened_by: "customer",
+    expires_at: new Date(Date.now() + CUSTOMER_SESSION_MINUTES * 60_000).toISOString(),
+  });
+  return error ? null : { token, maxAge: CUSTOMER_SESSION_MINUTES * 60 };
+}
+
+/** The signed-in customer's session for this site: only one they opened themselves, at this business. */
+export async function customerSession(sb: any, token: string | null | undefined, site: Site) {
+  if (!token) return null;
+  const s = await liveSession(token, sb);
+  return s && s.opened_by === "customer" && s.partner_id === site.id ? s : null;
+}
+export async function endSession(sb: any, token: string | null | undefined): Promise<void> {
+  if (!token || !/^qs_[A-Za-z0-9]{40}$/.test(token)) return;
+  await sb.from("rails_sessions").update({ expires_at: new Date().toISOString() }).eq("token_hash", await sha256Hex(token)).eq("opened_by", "customer");
+}
+
+const has = (s: { capabilities?: unknown }, cap: string) => Array.isArray(s.capabilities) && s.capabilities.includes(cap);
+type Gate = { s: any; customer: any; partner: { id: string; name: string } };
+/** Who is asking to pay: a live session allowed to move money, for an individual customer. */
+async function gate(sb: any, token: string): Promise<Gate | null> {
+  const s = await liveSession(token, sb);
+  if (!s || !has(s, "payments")) return null;
+  const [{ data: customer }, { data: partner }] = await Promise.all([
+    sb.from("rails_customers").select("*").eq("id", s.customer_id).eq("partner_id", s.partner_id).maybeSingle(),
+    sb.from("rails_partners").select("id, name").eq("id", s.partner_id).maybeSingle(),
+  ]);
+  return customer && partner && hasLevels(customer) ? { s, customer, partner } : null;
+}
+
+export type PinState = { has_pin: boolean; locked_minutes: number; email_hint: string | null };
+export async function pinState(sb: any, customer: { id: string; email?: string | null }): Promise<PinState> {
+  const { data } = await sb.from("rails_customer_pins").select("locked_until").eq("customer_id", customer.id).maybeSingle();
+  return { has_pin: Boolean(data), locked_minutes: pinLock(data, Date.now()).minutes, email_hint: emailHint(customer.email) };
+}
+
+const CODE_PROBLEM: Record<Exclude<CodeResult, "sent">, string> = {
+  too_many: "You've asked for several codes in the last hour. Please wait a little and try again.",
+  no_email: "There's no email address on your account to send a code to. Add one in the app first.",
+  unavailable: "We couldn't send the code just now. Please try again in a moment.",
+};
+/** Emails the customer the code that lets them set or change their PIN. */
+export async function sendPinCode(sb: any, token: string, origin: string): Promise<{ ok: true; email_hint: string | null } | { ok: false; message: string }> {
+  const g = await gate(sb, token);
+  if (!g) return { ok: false, message: "This page has expired. Open it again." };
+  const r = await sendCode(sb, g.partner, g.customer, "pin", origin);
+  return r === "sent" ? { ok: true, email_hint: emailHint(g.customer.email) } : { ok: false, message: CODE_PROBLEM[r] };
+}
+
+/** Sets the PIN. Needs the emailed code, so having the page open is not enough to choose the PIN that moves money. */
+export async function setPin(sb: any, token: string, code: string, pin: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  const g = await gate(sb, token), key = secret();
+  if (!g || !key) return { ok: false, message: "This page has expired. Open it again." };
+  const weak = pinProblem(pin);
+  if (weak) return { ok: false, message: weak };
+  if (!(await redeemCode(sb, g.customer.id, "pin", code))) return { ok: false, message: "That code isn't right or has expired. Ask for a new one." };
+  const salt = randomToken("", 24);
+  const { error } = await sb.from("rails_customer_pins").upsert({ customer_id: g.customer.id, salt, pin_hash: await pinHash(key, g.customer.id, salt, pin), failed_attempts: 0, locked_until: null, updated_at: new Date().toISOString() }, { onConflict: "customer_id" });
+  return error ? { ok: false, message: "Your PIN could not be saved. Try again." } : { ok: true };
+}
+
+type PinCheck = { ok: true } | { ok: false; explained: Explained; needs_pin?: boolean };
+const pinNo = (title: string, body: string, setPinAction = false): PinCheck => ({ ok: false, needs_pin: setPinAction, explained: { title, body, nothingMoved: true, actions: setPinAction ? [{ kind: "set_pin", label: "Set a new PIN" }] : [] } });
+/** The PIN check in front of every payment: five wrong tries lock it for half an hour. */
+async function checkPin(sb: any, customerId: string, pin: string): Promise<PinCheck> {
+  const key = secret();
+  if (!key) return pinNo("Payments aren't available right now", "Nothing was sent. Please try again later.");
+  const { data: row } = await sb.from("rails_customer_pins").select("pin_hash, salt, failed_attempts, locked_until").eq("customer_id", customerId).maybeSingle();
+  if (!row) return pinNo("Set your PIN first", "You need a PIN to move money. Nothing was sent.", true);
+  const lock = pinLock(row, Date.now());
+  if (lock.locked) return pinNo("Your PIN is locked", `Too many wrong tries. Try again in ${lock.minutes} minute${lock.minutes === 1 ? "" : "s"}, or set a new PIN. Nothing was sent.`, true);
+  if (safeEqual(String(row.pin_hash), await pinHash(key, customerId, String(row.salt), pin))) {
+    if (Number(row.failed_attempts) > 0) await sb.from("rails_customer_pins").update({ failed_attempts: 0 }).eq("customer_id", customerId);
+    return { ok: true };
+  }
+  const { data } = await sb.rpc("rails_pin_failed", { p_customer: customerId, p_max: PIN_MAX_ATTEMPTS, p_lock_minutes: PIN_LOCK_MINUTES });
+  const after = Array.isArray(data) ? data[0] : data;
+  if (pinLock(after, Date.now()).locked) return pinNo("Your PIN is locked", `That was the fifth wrong try. It opens again in ${PIN_LOCK_MINUTES} minutes, or you can set a new PIN. Nothing was sent.`, true);
+  const left = Math.max(1, PIN_MAX_ATTEMPTS - Number(after?.failed_attempts ?? 1));
+  return pinNo("That PIN isn't right", `Nothing was sent. You have ${left} more ${left === 1 ? "try" : "tries"}.`);
+}
+
+/** One call to the partner's own routes for this session's customer. */
+async function call(partnerId: string, baseUrl: string, method: "GET" | "POST", path: string, body?: unknown): Promise<{ status: number; data: any }> {
+  const { handleRailsAsPartner } = await import("./router.server");
+  const url = new URL(path, baseUrl);
+  const res = await handleRailsAsPartner(partnerId, new Request(url, { method, ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) }), url.pathname);
+  let data: any = null;
+  try { data = await res.json(); } catch { /* an empty answer */ }
+  return { status: res.status, data };
+}
+
+/** What this customer has moved: sent today (the day a daily limit counts over) and this month's totals, from the ledger. */
+export async function moneyFacts(sb: any, customerId: string) {
+  const now = Date.now(), day = lagosDayStart(now);
+  const lagos = new Date(now + 3_600_000);
+  const month = new Date(Date.UTC(lagos.getUTCFullYear(), lagos.getUTCMonth(), 1) - 3_600_000).toISOString();
+  const { data } = await sb.from("rails_transactions").select("kind, amount, status, created_at").eq("customer_id", customerId).eq("currency", "ngn").gte("created_at", month).in("kind", ["bank_transfer", "vas_airtime", "vas_data", "vas_cable_tv", "vas_utility"]).neq("status", "failed").order("created_at", { ascending: false }).limit(1000);
+  let today = 0n, tSum = 0n, tCount = 0, bSum = 0n, bCount = 0;
+  for (const r of data ?? []) {
+    const a = toUnits(String(r.amount ?? "0"));
+    if (r.kind === "bank_transfer") { tSum += a; tCount++; if (String(r.created_at) >= day) today += a; } else { bSum += a; bCount++; }
+  }
+  return { sentToday: fromUnits(today, 2), month: { transfers: { count: tCount, total: fromUnits(tSum, 2) }, bills: { count: bCount, total: fromUnits(bSum, 2) } } };
+}
+
+async function refusalContext(sb: any, g: Gate, extra: { amount?: string; fee?: string; balance?: string | null }) {
+  const [state, rules, facts] = await Promise.all([levelState(sb, g.customer.id, g.customer), levelRules(sb), moneyFacts(sb, g.customer.id)]);
+  const mine = state ? publicLevel(state.customer, state.evidence, rules) : null;
+  return { ...extra, level: mine, ladder: publicLadder(rules), sentToday: facts.sentToday, canUpgrade: has(g.s, "identity") && mine?.next?.via === "hosted_session" };
+}
+const EXPIRED: Explained = { title: "This page has expired", body: "Open it again to carry on. Nothing was sent.", nothingMoved: true, actions: [] };
+
+export async function listBanks(sb: any, token: string, baseUrl: string): Promise<{ code: string; name: string }[]> {
+  const g = await gate(sb, token);
+  if (!g) return [];
+  const r = await call(g.partner.id, baseUrl, "GET", "/banks");
+  const seen = new Set<string>();
+  const list: { code: string; name: string }[] = [];
+  for (const b of r.status === 200 && Array.isArray(r.data?.data) ? r.data.data : []) {
+    const code = String(b?.code ?? ""), name = String(b?.name ?? "").trim();
+    if (!code || !name || seen.has(code)) continue;
+    seen.add(code); list.push({ code, name });
+  }
+  return list.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export type TransferPreview = { ok: true; account_name: string; session_id: string; fee: string; total: string } | { ok: false; explained: Explained };
+/** Before the PIN: who the money would go to, what it costs, and whether there is enough. Nothing moves. */
+export async function previewTransfer(sb: any, token: string, input: unknown, baseUrl: string): Promise<TransferPreview> {
+  const g = await gate(sb, token);
+  if (!g) return { ok: false, explained: EXPIRED };
+  const b = TransferPreviewInput.safeParse(input);
+  if (!b.success) return { ok: false, explained: { title: "Check the details", body: b.error.issues[0]?.message ?? "Enter the bank, a 10-digit account number and an amount.", nothingMoved: true, actions: [] } };
+  if (!g.customer.safehaven_account_number) return { ok: false, explained: explainRefusal(409, { error: "customer_has_no_bank_account" }, await refusalContext(sb, g, {})) };
+  const [found, fees, bal] = await Promise.all([
+    call(g.partner.id, baseUrl, "POST", "/transfers/resolve", { bank_code: b.data.bank_code, account_number: b.data.account_number }),
+    call(g.partner.id, baseUrl, "GET", "/fees"),
+    g.customer.safehaven_account_id ? safeHaven("GET", `/accounts/${encodeURIComponent(g.customer.safehaven_account_id)}`) : Promise.resolve(null),
+  ]);
+  if (found.status !== 200 || !found.data?.account_name || !found.data?.session_id) {
+    if (found.status === 403) return { ok: false, explained: explainRefusal(403, found.data, await refusalContext(sb, g, {})) };
+    return { ok: false, explained: { title: "We couldn't find that account", body: "Check the bank and the account number. Nothing was sent.", nothingMoved: true, actions: [] } };
+  }
+  const rule = (fees.status === 200 ? fees.data?.schedule?.bank_transfer : null) as FeeRule | null;
+  const fee = rule ? computeFee(b.data.amount, rule) : 0n;
+  const total = toUnits(b.data.amount) + fee;
+  const balance = bal && bal.ok && bal.data?.data ? String(publicBalance(bal.data.data).available_balance) : null;
+  if (balance !== null && /^\d+(\.\d+)?$/.test(balance) && toUnits(balance) < total) {
+    return { ok: false, explained: explainRefusal(402, { error: "insufficient_funds" }, await refusalContext(sb, g, { amount: b.data.amount, fee: fromUnits(fee, 2), balance })) };
+  }
+  return { ok: true, account_name: String(found.data.account_name), session_id: String(found.data.session_id), fee: fromUnits(fee, 2), total: fromUnits(total, 2) };
+}
+
+export type PaymentResult = { ok: true; status: string; amount: string } | { ok: false; explained: Explained; needs_pin?: boolean };
+/** A recorded payment: successful or still on its way counts as done; one the bank failed is a refusal. */
+function done(r: { status: number; data: any }): PaymentResult | null {
+  if ((r.status !== 201 && r.status !== 200) || !r.data?.transaction) return null;
+  const status = String(r.data.transaction.status ?? "pending");
+  if (status === "failed") return { ok: false, explained: { title: "This payment didn't go through", body: "The bank refused it and nothing was sent. You can try again.", nothingMoved: true, actions: [] } };
+  return { ok: true, status, amount: String(r.data.transaction.amount ?? "") };
+}
+
+/** Sends money to a bank account for the session's customer, after the PIN. */
+export async function sendMoney(sb: any, token: string, input: unknown, baseUrl: string): Promise<PaymentResult> {
+  const g = await gate(sb, token);
+  if (!g) return { ok: false, explained: EXPIRED };
+  const b = TransferInput.safeParse(input);
+  if (!b.success) return { ok: false, explained: { title: "Check the details", body: b.error.issues[0]?.message ?? "Something is missing.", nothingMoved: true, actions: [] } };
+  const pin = await checkPin(sb, g.customer.id, b.data.pin);
+  if (!pin.ok) return pin;
+  const r = await call(g.partner.id, baseUrl, "POST", "/transfers/bank", {
+    customer_id: g.customer.id, session_id: b.data.session_id, bank_code: b.data.bank_code, account_number: b.data.account_number, amount: b.data.amount,
+    narration: b.data.narration || "Transfer", idempotency_key: paymentKey(g.s.id, b.data.key),
+  });
+  return done(r) ?? { ok: false, explained: explainRefusal(r.status, r.data, await refusalContext(sb, g, { amount: b.data.amount })) };
+}
+
+/** The phone networks airtime can be bought for. */
+export async function airtimeNetworks(sb: any, token: string, baseUrl: string): Promise<{ id: string; name: string }[]> {
+  const g = await gate(sb, token);
+  if (!g) return [];
+  const services = await call(g.partner.id, baseUrl, "GET", "/vas/services");
+  const airtime = services.status === 200 ? (services.data?.data ?? []).find((s: any) => s?.type === "airtime") : null;
+  if (!airtime?.id) return [];
+  const cats = await call(g.partner.id, baseUrl, "GET", `/vas/services/${encodeURIComponent(String(airtime.id))}/categories`);
+  return cats.status === 200 && Array.isArray(cats.data?.data) ? cats.data.data.filter((c: any) => c?.id && c?.name).map((c: any) => ({ id: String(c.id), name: String(c.name) })) : [];
+}
+
+/** Buys airtime for the session's customer, after the PIN. */
+export async function buyAirtime(sb: any, token: string, input: unknown, baseUrl: string): Promise<PaymentResult> {
+  const g = await gate(sb, token);
+  if (!g) return { ok: false, explained: EXPIRED };
+  const b = AirtimeInput.safeParse(input);
+  if (!b.success) return { ok: false, explained: { title: "Check the details", body: b.error.issues[0]?.message ?? "Something is missing.", nothingMoved: true, actions: [] } };
+  const pin = await checkPin(sb, g.customer.id, b.data.pin);
+  if (!pin.ok) return pin;
+  const r = await call(g.partner.id, baseUrl, "POST", "/vas/airtime", { customer_id: g.customer.id, service_category_id: b.data.category_id, amount: b.data.amount, phone_number: b.data.phone, idempotency_key: paymentKey(g.s.id, b.data.key) });
+  return done(r) ?? { ok: false, explained: explainRefusal(r.status, r.data, await refusalContext(sb, g, { amount: b.data.amount })) };
+}

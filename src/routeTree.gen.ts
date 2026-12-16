@@ -45,6 +45,8 @@ import { Route as ApiSubdomainRouteImport } from './routes/api/subdomain'
 import { Route as ApiTranscribeRouteImport } from './routes/api/transcribe'
 import { Route as ApiTriageRouteImport } from './routes/api/triage'
 import { Route as ApiVisitorsRouteImport } from './routes/api/visitors'
+import { Route as BankIndexRouteImport } from './routes/bank.index'
+import { Route as BankSlugRouteImport } from './routes/bank.$slug'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard.index'
 import { Route as DashboardCustomersRouteImport } from './routes/dashboard.customers'
 import { Route as DashboardDevelopersRouteImport } from './routes/dashboard.developers'
@@ -331,6 +333,16 @@ const ApiTriageRoute = ApiTriageRouteImport.update({
 const ApiVisitorsRoute = ApiVisitorsRouteImport.update({
   id: '/api/visitors',
   path: '/api/visitors',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BankIndexRoute = BankIndexRouteImport.update({
+  id: '/bank/',
+  path: '/bank/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BankSlugRoute = BankSlugRouteImport.update({
+  id: '/bank/$slug',
+  path: '/bank/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DashboardIndexRoute = DashboardIndexRouteImport.update({
@@ -961,12 +973,14 @@ export interface FileRoutesByFullPath {
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/triage': typeof ApiTriageRoute
   '/api/visitors': typeof ApiVisitorsRoute
+  '/bank/$slug': typeof BankSlugRoute
   '/dashboard/customers': typeof DashboardCustomersRoute
   '/dashboard/developers': typeof DashboardDevelopersRoute
   '/dashboard/settings': typeof DashboardSettingsRoute
   '/email/unsubscribe': typeof EmailUnsubscribeRoute
   '/embed/$token': typeof EmbedTokenRoute
   '/admin/': typeof AdminIndexRoute
+  '/bank/': typeof BankIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/api/admin/ai-providers': typeof ApiAdminAiProvidersRoute
   '/api/admin/credits': typeof ApiAdminCreditsRoute
@@ -1105,12 +1119,14 @@ export interface FileRoutesByTo {
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/triage': typeof ApiTriageRoute
   '/api/visitors': typeof ApiVisitorsRoute
+  '/bank/$slug': typeof BankSlugRoute
   '/dashboard/customers': typeof DashboardCustomersRoute
   '/dashboard/developers': typeof DashboardDevelopersRoute
   '/dashboard/settings': typeof DashboardSettingsRoute
   '/email/unsubscribe': typeof EmailUnsubscribeRoute
   '/embed/$token': typeof EmbedTokenRoute
   '/admin': typeof AdminIndexRoute
+  '/bank': typeof BankIndexRoute
   '/dashboard': typeof DashboardIndexRoute
   '/api/admin/ai-providers': typeof ApiAdminAiProvidersRoute
   '/api/admin/credits': typeof ApiAdminCreditsRoute
@@ -1251,12 +1267,14 @@ export interface FileRoutesById {
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/triage': typeof ApiTriageRoute
   '/api/visitors': typeof ApiVisitorsRoute
+  '/bank/$slug': typeof BankSlugRoute
   '/dashboard/customers': typeof DashboardCustomersRoute
   '/dashboard/developers': typeof DashboardDevelopersRoute
   '/dashboard/settings': typeof DashboardSettingsRoute
   '/email/unsubscribe': typeof EmailUnsubscribeRoute
   '/embed/$token': typeof EmbedTokenRoute
   '/admin/': typeof AdminIndexRoute
+  '/bank/': typeof BankIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/api/admin/ai-providers': typeof ApiAdminAiProvidersRoute
   '/api/admin/credits': typeof ApiAdminCreditsRoute
@@ -1398,12 +1416,14 @@ export interface FileRouteTypes {
     | '/api/transcribe'
     | '/api/triage'
     | '/api/visitors'
+    | '/bank/$slug'
     | '/dashboard/customers'
     | '/dashboard/developers'
     | '/dashboard/settings'
     | '/email/unsubscribe'
     | '/embed/$token'
     | '/admin/'
+    | '/bank/'
     | '/dashboard/'
     | '/api/admin/ai-providers'
     | '/api/admin/credits'
@@ -1542,12 +1562,14 @@ export interface FileRouteTypes {
     | '/api/transcribe'
     | '/api/triage'
     | '/api/visitors'
+    | '/bank/$slug'
     | '/dashboard/customers'
     | '/dashboard/developers'
     | '/dashboard/settings'
     | '/email/unsubscribe'
     | '/embed/$token'
     | '/admin'
+    | '/bank'
     | '/dashboard'
     | '/api/admin/ai-providers'
     | '/api/admin/credits'
@@ -1687,12 +1709,14 @@ export interface FileRouteTypes {
     | '/api/transcribe'
     | '/api/triage'
     | '/api/visitors'
+    | '/bank/$slug'
     | '/dashboard/customers'
     | '/dashboard/developers'
     | '/dashboard/settings'
     | '/email/unsubscribe'
     | '/embed/$token'
     | '/admin/'
+    | '/bank/'
     | '/dashboard/'
     | '/api/admin/ai-providers'
     | '/api/admin/credits'
@@ -1833,9 +1857,11 @@ export interface RootRouteChildren {
   ApiTranscribeRoute: typeof ApiTranscribeRoute
   ApiTriageRoute: typeof ApiTriageRoute
   ApiVisitorsRoute: typeof ApiVisitorsRoute
+  BankSlugRoute: typeof BankSlugRoute
   EmailUnsubscribeRoute: typeof EmailUnsubscribeRoute
   EmbedTokenRoute: typeof EmbedTokenRoute
   AdminIndexRoute: typeof AdminIndexRoute
+  BankIndexRoute: typeof BankIndexRoute
   ApiAdminAiProvidersRoute: typeof ApiAdminAiProvidersRoute
   ApiAdminCreditsRoute: typeof ApiAdminCreditsRoute
   ApiAdminDigestsRoute: typeof ApiAdminDigestsRoute
@@ -2166,6 +2192,20 @@ declare module '@tanstack/react-router' {
       path: '/api/visitors'
       fullPath: '/api/visitors'
       preLoaderRoute: typeof ApiVisitorsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/bank/': {
+      id: '/bank/'
+      path: '/bank'
+      fullPath: '/bank/'
+      preLoaderRoute: typeof BankIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/bank/$slug': {
+      id: '/bank/$slug'
+      path: '/bank/$slug'
+      fullPath: '/bank/$slug'
+      preLoaderRoute: typeof BankSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dashboard/': {
@@ -3116,9 +3156,11 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTranscribeRoute: ApiTranscribeRoute,
   ApiTriageRoute: ApiTriageRoute,
   ApiVisitorsRoute: ApiVisitorsRoute,
+  BankSlugRoute: BankSlugRoute,
   EmailUnsubscribeRoute: EmailUnsubscribeRoute,
   EmbedTokenRoute: EmbedTokenRoute,
   AdminIndexRoute: AdminIndexRoute,
+  BankIndexRoute: BankIndexRoute,
   ApiAdminAiProvidersRoute: ApiAdminAiProvidersRoute,
   ApiAdminCreditsRoute: ApiAdminCreditsRoute,
   ApiAdminDigestsRoute: ApiAdminDigestsRoute,

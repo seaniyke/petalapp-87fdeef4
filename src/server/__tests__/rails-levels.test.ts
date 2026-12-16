@@ -74,16 +74,16 @@ describe("what each level unlocks (starting values, 16 Dec 2026)", () => {
     expect(levelGate(3, R, "usd_card")).toBeNull();
     expect(levelGate(0, R, "bank_transfer")).toMatchObject({ code: "level_required", required_level: 1 });
   });
-  it("level 1 sends up to 50,000 at a time and 50,000 a day", () => {
+  it("level 1 sends up to 50,000 at a time and 300,000 a day", () => {
     expect(levelGate(1, R, "bank_transfer", n("50000"))).toBeNull();
     expect(levelGate(1, R, "bank_transfer", n("50000.01"))).toMatchObject({ code: "transfer_limit_exceeded", required_level: 2 });
-    expect(levelGate(1, R, "bank_transfer", n("20000"), n("30000"))).toBeNull();
-    expect(levelGate(1, R, "bank_transfer", n("20000"), n("30000.01"))).toMatchObject({ code: "daily_limit_exceeded", required_level: 2 });
+    expect(levelGate(1, R, "bank_transfer", n("20000"), n("280000"))).toBeNull();
+    expect(levelGate(1, R, "bank_transfer", n("20000"), n("280000.01"))).toMatchObject({ code: "daily_limit_exceeded", required_level: 2 });
   });
-  it("level 2 sends up to 200,000 at a time and 500,000 a day; level 3 up to 5,000,000", () => {
-    expect(levelGate(2, R, "bank_transfer", n("200000"))).toBeNull();
-    expect(levelGate(2, R, "bank_transfer", n("200001"))).toMatchObject({ code: "transfer_limit_exceeded", required_level: 3 });
-    expect(levelGate(2, R, "bank_transfer", n("100000"), n("400000.01"))).toMatchObject({ code: "daily_limit_exceeded", required_level: 3 });
+  it("level 2 sends up to 100,000 at a time and 1,000,000 a day; level 3 up to 5,000,000", () => {
+    expect(levelGate(2, R, "bank_transfer", n("100000"))).toBeNull();
+    expect(levelGate(2, R, "bank_transfer", n("100001"))).toMatchObject({ code: "transfer_limit_exceeded", required_level: 3 });
+    expect(levelGate(2, R, "bank_transfer", n("100000"), n("900000.01"))).toMatchObject({ code: "daily_limit_exceeded", required_level: 3 });
     expect(levelGate(3, R, "bank_transfer", n("5000000"))).toBeNull();
     expect(levelGate(3, R, "bank_transfer", n("5000000.01"))).toMatchObject({ code: "transfer_limit_exceeded", required_level: null });
   });
@@ -101,7 +101,7 @@ describe("what each level unlocks (starting values, 16 Dec 2026)", () => {
     expect(LevelRuleZ.safeParse({ ...DEFAULT_LEVELS[1], single_transfer_ngn: "-5" }).success).toBe(false);
   });
   it("shows a partner the ladder and one customer's place on it", () => {
-    expect(publicLadder(R).map((l) => [l.level, l.name, l.limits.single_transfer, l.limits.max_balance])).toEqual([[0, "Guest", "0.00", "0.00"], [1, "Starter", "50000.00", "300000.00"], [2, "Verified", "200000.00", "500000.00"], [3, "Full", "5000000.00", null]]);
+    expect(publicLadder(R).map((l) => [l.level, l.name, l.limits.single_transfer, l.limits.max_balance])).toEqual([[0, "Guest", "0.00", "0.00"], [1, "Starter", "50000.00", "300000.00"], [2, "Verified", "100000.00", "500000.00"], [3, "Full", "5000000.00", null]]);
     expect(publicLevel(banked, evidenceOf([idCheck]), R)).toMatchObject({ level: 2, name: "Verified", unlocks: expect.arrayContaining(["ngn_card", "crypto"]), next: { level: 3, name: "Full" } });
     expect(publicLevel({ ...banked, account_type: "business" }, evidenceOf([]), R)).toBeNull();
   });
@@ -168,10 +168,10 @@ describe("the gate each product asks", () => {
     resetLevelCache();
     const p = { id: "p1", level_enforcement: "all" };
     let held: any = null;
-    const fits = fakeDb({}, [], (a) => { held = a; return { ok: true, spent: "45000" }; });
+    const fits = fakeDb({}, [], (a) => { held = a; return { ok: true, spent: "295000" }; });
     expect(await levelRefusal(fits, p, { ...customer }, "bank_transfer", d, { amount: "5000", key: "transfer-0001" })).toBeNull();
-    expect(held).toMatchObject({ p_partner: "p1", p_customer: "c1", p_key: "transfer-0001", p_amount: "5000.00", p_cap: "50000.00" });
-    const full = fakeDb({}, [], () => ({ ok: false, spent: "45000" }));
+    expect(held).toMatchObject({ p_partner: "p1", p_customer: "c1", p_key: "transfer-0001", p_amount: "5000.00", p_cap: "300000.00" });
+    const full = fakeDb({}, [], () => ({ ok: false, spent: "295000" }));
     const res = await levelRefusal(full, p, { ...customer }, "bank_transfer", d, { amount: "5000.01", key: "transfer-0002" });
     expect(res?.status).toBe(403);
     expect(await res!.json()).toMatchObject({ error: "daily_limit_exceeded", required_level: 2 });

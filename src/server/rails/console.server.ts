@@ -3,10 +3,12 @@
  * is then read through the partner's own routes (`asPartner` → `handleRailsAsPartner`), so the dashboard and the
  * API share one copy of every rule. Only page settings, keys, the payout account and the owner link are written here.
  */
-import { ApproveInput, ConsoleSettingsInput, MAX_ACTIVE_KEYS, SignUpInput, consoleRouteAllowed, payoutNameMatches, pickPartner, publicConsolePartner, publicKey, publicLookup, settingsPatch, type ConsoleAccess } from "./console";
+import { ApproveInput, BankSettingsInput, bankPatch, ConsoleSettingsInput, MAX_ACTIVE_KEYS, SignUpInput, consoleRouteAllowed, payoutNameMatches, pickPartner, publicConsolePartner, publicKey, publicLookup, settingsPatch, type ConsoleAccess } from "./console";
 import { SettlementInput, publicSettlement } from "./partner-wallet";
+import { partnerFeeCapBps } from "./economics";
+import { partnerInsights } from "./insights";
 
-const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, embed_origins, owner_user_id";
+const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, assistant_enabled";
 export type Fail = { ok: false; code: string; message: string };
 const fail = (code: string, message: string): Fail => ({ ok: false, code, message });
 
@@ -57,6 +59,55 @@ export async function saveSettings(sb: any, partnerId: string, input: unknown) {
   const { data, error } = await sb.from("rails_partners").update({ ...patch, ...(secret ? { webhook_secret: secret } : {}), updated_at: new Date().toISOString() }).eq("id", partnerId).select(PARTNER).maybeSingle();
   if (error || !data) return fail("not_saved", "The settings could not be saved. Try again.");
   return { ok: true as const, partner: publicConsolePartner(data), webhook_secret: secret };
+}
+
+/**
+ * Saves a business's bank settings. Its exchange fee may not pass the platform's cap; a short name or address
+ * already used by another business is refused; its own web address needs an approved business and is registered
+ * for a certificate here.
+ */
+export async function saveBank(sb: any, partner: { id: string; status: string; site_host: string | null }, input: unknown) {
+  const parsed = BankSettingsInput.safeParse(input);
+  if (!parsed.success) return fail("invalid_settings", parsed.error.issues[0]?.message ?? "Check the values and try again.");
+  const patch = bankPatch(parsed.data);
+  const { platformSchedule } = await import("./pricing.server");
+  const cap = partnerFeeCapBps(await platformSchedule(sb));
+  if (patch.exchange_fee_bps > cap) return fail("fee_too_high", `Your exchange fee can be up to ${cap / 100}%.`);
+  // Left alone when the address did not change.
+  let hostStatus: string | null | undefined = patch.site_host ? undefined : null;
+  if (patch.site_host && patch.site_host !== partner.site_host) {
+    if (partner.status !== "active") return fail("approval_required", "Your own web address opens once Quarter approves this business. Your short name works now.");
+    const { data: taken } = await sb.from("project_domains").select("id").eq("hostname", patch.site_host).limit(1);
+    if (taken?.length) return fail("address_taken", "That address is already connected to something else.");
+    try {
+      const { ensureCustomHostname } = await import("@/server/cloudflare-saas.server");
+      await ensureCustomHostname(patch.site_host);
+    } catch { return fail("address_not_registered", "We couldn't register that address just now. Your other settings were not saved either; try again in a moment."); }
+    hostStatus = "waiting";
+  }
+  const { data, error } = await sb.from("rails_partners").update({ ...patch, ...(hostStatus === undefined ? {} : { site_host_status: hostStatus }), updated_at: new Date().toISOString() }).eq("id", partner.id).select(PARTNER).maybeSingle();
+  if (error) return fail(String(error.code) === "23505" ? "taken" : "not_saved", String(error.code) === "23505" ? "That name or address is already used by another business. Choose another." : "The settings could not be saved. Try again.");
+  if (!data) return fail("not_saved", "The settings could not be saved. Try again.");
+  return { ok: true as const, partner: publicConsolePartner(data), point_to: process.env["CLOUDFLARE_FALLBACK_ORIGIN"] ?? null };
+}
+
+/** What this business should know this week, from its own numbers. */
+export async function insightsFor(sb: any, partner: { id: string; exchange_fee_pct: number; site_slug: string | null; site_host: string | null }, wallet: any) {
+  try {
+    const count = (level: number) => sb.from("rails_customers").select("id", { count: "exact", head: true }).eq("partner_id", partner.id).eq("kyc_level", level).neq("account_type", "business").then((r: any) => r.count ?? 0);
+    const { platformSchedule } = await import("./pricing.server");
+    const [l0, l1, l2, l3, weeks, pending, schedule] = await Promise.all([
+      count(0), count(1), count(2), count(3), sb.rpc("rails_partner_weeks", { p_partner: partner.id }),
+      sb.from("rails_verifications").select("id", { count: "exact", head: true }).eq("partner_id", partner.id).eq("status", "pending"), platformSchedule(sb),
+    ]);
+    const rows = (Array.isArray(weeks.data) ? weeks.data : []).map((r: any) => ({ week: Number(r.week), kind: String(r.kind), currency: String(r.currency), partner_share: String(r.partner_share ?? "0"), count: Number(r.tx_count ?? 0) }));
+    const ngn = (Array.isArray(wallet?.cash) ? wallet.cash : []).find((c: any) => c?.currency === "ngn");
+    return partnerInsights({
+      levels: { 0: l0, 1: l1, 2: l2, 3: l3 }, week: rows.filter((r: any) => r.week === 0), lastWeek: rows.filter((r: any) => r.week === 1), pendingChecks: pending.count ?? 0,
+      exchangeFeeBps: Math.round(partner.exchange_fee_pct * 100), exchangeFeeCapBps: partnerFeeCapBps(schedule), hasSite: Boolean(partner.site_slug || partner.site_host),
+      hasPayoutAccount: Boolean(wallet?.settlement_account), availableNgn: /^\d+(\.\d+)?$/.test(String(ngn?.available ?? "")) ? String(ngn.available) : "0",
+    });
+  } catch { return []; }
 }
 
 export async function listKeys(sb: any, partnerId: string) {

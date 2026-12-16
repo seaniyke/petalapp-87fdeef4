@@ -402,7 +402,7 @@ describe("the hosted wallet page", () => {
     const before = await hostedPage(TOKEN, sb, d.forward);
     if (before.kind !== "wallet") throw new Error("expected the wallet");
     expect(before.wallet.upgrade).toEqual({ state: "available", verify_url: null });
-    const started = await startHostedUpgrade(TOKEN, "https://embed.usequarter.com/", sb, d.forward);
+    const started = await startHostedUpgrade(TOKEN, `https://embed.usequarter.com/embed/${TOKEN}`, sb, d.forward);
     expect(started).toEqual({ url: "https://verify.didit.me/session/ds1", error: null });
     expect(provider.didit.mock.calls[0]![2]).toMatchObject({ callback: `https://embed.usequarter.com/embed/${TOKEN}` });
     expect(tables["rails_verifications"]!.find((r) => r["target_level"] === 3)).toBeTruthy();

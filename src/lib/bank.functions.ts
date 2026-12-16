@@ -1,0 +1,161 @@
+import { createServerFn } from "@tanstack/react-start";
+import { deleteCookie, getCookie, getRequest, setCookie } from "@tanstack/react-start/server";
+import { z } from "zod";
+
+/**
+ * A business's standalone bank and the payments on any hosted page. The customer is known either by the session
+ * link in the page address (`token`, opened by the business) or by the sign-in cookie they got from an emailed
+ * code on the business's banking address. Money never moves without the customer's PIN.
+ */
+// The shapes are checked again, with the full rules, on the server (src/server/rails/bank.ts).
+const Email = z.string().trim().toLowerCase().email().max(200);
+const Code = z.string().regex(/^\d{6}$/);
+const Pin = z.string().regex(/^\d{4}$/);
+const Slug = z.object({ slug: z.string().max(60).optional() });
+const Tok = z.object({ token: z.string().min(1).max(80).optional() });
+
+async function open() {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const req = getRequest();
+  return { sb: supabaseAdmin as any, url: req.url, host: new URL(req.url).host };
+}
+/** The session to act for: the link's token when the page has one, otherwise the signed-in customer's cookie. */
+async function tokenOf(given: string | undefined): Promise<string> {
+  if (given) return given;
+  const { SESSION_COOKIE } = await import("@/server/rails/bank");
+  return getCookie(SESSION_COOKIE) ?? "";
+}
+
+function cookieOptions(host: string, maxAge: number) {
+  // The editor's preview shows the page inside a frame, where only a cross-site cookie is kept.
+  const framed = /(^|\.)lovable\.(app|dev)$/.test(host.split(":")[0] ?? "") || host.startsWith("localhost");
+  return { httpOnly: true, secure: true, sameSite: framed ? ("none" as const) : ("lax" as const), path: "/", maxAge };
+}
+
+/** The first screen of a business's bank: its name and colour, and the customer's account when they are signed in. */
+export const getBank = createServerFn({ method: "POST" })
+  .inputValidator((d) => Slug.parse(d))
+  .handler(async ({ data }) => {
+    const { sb, host } = await open();
+    const { siteFor, publicSite, customerSession } = await import("@/server/rails/bank.server");
+    const site = await siteFor(sb, data.slug ? { slug: data.slug } : { host });
+    if (!site) return { site: null, wallet: null };
+    const token = await tokenOf(undefined);
+    if (!(await customerSession(sb, token, site))) return { site: publicSite(site), wallet: null };
+    const { hostedPage } = await import("@/server/rails/hosted.server");
+    const { forwardToPartner } = await import("@/server/rails/router.server");
+    const page = await hostedPage(token, sb, forwardToPartner);
+    return { site: publicSite(site), wallet: page.kind === "wallet" ? page.wallet : null };
+  });
+
+export const bankRequestCode = createServerFn({ method: "POST" })
+  .inputValidator((d) => Slug.extend({ email: Email }).parse(d))
+  .handler(async ({ data }) => {
+    const { sb, host, url } = await open();
+    const { siteFor, requestSignIn, emailOrigin } = await import("@/server/rails/bank.server");
+    const site = await siteFor(sb, data.slug ? { slug: data.slug } : { host });
+    if (!site) return { ok: false };
+    return requestSignIn(sb, site, data.email, emailOrigin(url));
+  });
+
+export const bankVerifyCode = createServerFn({ method: "POST" })
+  .inputValidator((d) => Slug.extend({ email: Email, code: Code }).parse(d))
+  .handler(async ({ data }) => {
+    const { sb, host } = await open();
+    const { siteFor, verifySignIn } = await import("@/server/rails/bank.server");
+    const site = await siteFor(sb, data.slug ? { slug: data.slug } : { host });
+    const made = site ? await verifySignIn(sb, site, data.email, data.code) : null;
+    if (!made) return { ok: false };
+    const { SESSION_COOKIE } = await import("@/server/rails/bank");
+    setCookie(SESSION_COOKIE, made.token, cookieOptions(host, made.maxAge));
+    return { ok: true };
+  });
+
+export const bankSignOut = createServerFn({ method: "POST" }).handler(async () => {
+  const { sb, host } = await open();
+  const { endSession } = await import("@/server/rails/bank.server");
+  const { SESSION_COOKIE } = await import("@/server/rails/bank");
+  await endSession(sb, getCookie(SESSION_COOKIE));
+  deleteCookie(SESSION_COOKIE, cookieOptions(host, 0));
+  return { ok: true };
+});
+
+/** Starts the next level check for a customer who signed in themselves, and brings them back to their bank after it. */
+export const bankStartUpgrade = createServerFn({ method: "POST" })
+  .inputValidator((d) => Slug.parse(d))
+  .handler(async ({ data }) => {
+    const { sb, url } = await open();
+    const { startHostedUpgrade } = await import("@/server/rails/hosted.server");
+    const { forwardToPartner } = await import("@/server/rails/router.server");
+    const { trustedAppOrigin } = await import("@/server/public-origin");
+    const { siteSlug } = await import("@/server/rails/bank");
+    const slug = data.slug ? siteSlug(data.slug) : null;
+    return startHostedUpgrade(await tokenOf(undefined), `${trustedAppOrigin(url)}/bank${slug ? `/${slug}` : ""}`, sb, forwardToPartner);
+  });
+
+export const hostedSendPinCode = createServerFn({ method: "POST" })
+  .inputValidator((d) => Tok.parse(d))
+  .handler(async ({ data }) => {
+    const { sb, url } = await open();
+    const { sendPinCode, emailOrigin } = await import("@/server/rails/bank.server");
+    return sendPinCode(sb, await tokenOf(data.token), emailOrigin(url));
+  });
+
+export const hostedSetPin = createServerFn({ method: "POST" })
+  .inputValidator((d) => Tok.extend({ code: Code, pin: Pin }).parse(d))
+  .handler(async ({ data }) => {
+    const { sb } = await open();
+    const { setPin } = await import("@/server/rails/bank.server");
+    return setPin(sb, await tokenOf(data.token), data.code, data.pin);
+  });
+
+export const hostedBanks = createServerFn({ method: "POST" })
+  .inputValidator((d) => Tok.parse(d))
+  .handler(async ({ data }) => {
+    const { sb, url } = await open();
+    const { listBanks } = await import("@/server/rails/bank.server");
+    return listBanks(sb, await tokenOf(data.token), url);
+  });
+
+const Payment = Tok.extend({ payment: z.record(z.string(), z.unknown()) });
+
+export const hostedPreviewTransfer = createServerFn({ method: "POST" })
+  .inputValidator((d) => Payment.parse(d))
+  .handler(async ({ data }) => {
+    const { sb, url } = await open();
+    const { previewTransfer } = await import("@/server/rails/bank.server");
+    return previewTransfer(sb, await tokenOf(data.token), data.payment, url);
+  });
+
+export const hostedSendMoney = createServerFn({ method: "POST" })
+  .inputValidator((d) => Payment.parse(d))
+  .handler(async ({ data }) => {
+    const { sb, url } = await open();
+    const { sendMoney } = await import("@/server/rails/bank.server");
+    return sendMoney(sb, await tokenOf(data.token), data.payment, url);
+  });
+
+export const hostedAirtimeNetworks = createServerFn({ method: "POST" })
+  .inputValidator((d) => Tok.parse(d))
+  .handler(async ({ data }) => {
+    const { sb, url } = await open();
+    const { airtimeNetworks } = await import("@/server/rails/bank.server");
+    return airtimeNetworks(sb, await tokenOf(data.token), url);
+  });
+
+export const hostedBuyAirtime = createServerFn({ method: "POST" })
+  .inputValidator((d) => Payment.parse(d))
+  .handler(async ({ data }) => {
+    const { sb, url } = await open();
+    const { buyAirtime } = await import("@/server/rails/bank.server");
+    return buyAirtime(sb, await tokenOf(data.token), data.payment, url);
+  });
+
+export const hostedAsk = createServerFn({ method: "POST" })
+  .inputValidator((d) => Tok.extend({ text: z.string().min(1).max(500) }).parse(d))
+  .handler(async ({ data }) => {
+    const { sb } = await open();
+    const { askAssistant } = await import("@/server/rails/assistant.server");
+    const { forwardToPartner } = await import("@/server/rails/router.server");
+    return askAssistant(sb, await tokenOf(data.token), data.text, forwardToPartner);
+  });

@@ -27,9 +27,23 @@ function EarningsPage() {
   const payouts = (c.data?.payouts ?? []) as Payout[];
   const earnings = (c.data?.earnings ?? []) as Earning[];
   const live = partner.status === "active";
+  const insights = (c.data?.insights ?? []) as { id: string; title: string; body: string }[];
 
   return (
     <div className="space-y-6">
+      {insights.length ? (
+        <section aria-labelledby="next-h" className={panel}>
+          <h2 id="next-h" className="font-display text-base font-semibold text-foreground">Worth knowing this week</h2>
+          <ul className="mt-3 divide-y divide-border">
+            {insights.map((i) => (
+              <li key={i.id} className="py-3 first:pt-0 last:pb-0">
+                <p className="text-sm font-semibold text-foreground">{i.title}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{i.body}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <section aria-labelledby="cash-h" className={panel}>
         <h2 id="cash-h" className="text-sm font-medium text-muted-foreground">Earnings you can cash out</h2>
         <p className="mt-2 font-display text-4xl font-semibold tracking-tight text-foreground" data-testid="available">{naira(ngn?.available ?? 0)}</p>

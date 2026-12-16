@@ -133,7 +133,33 @@ const hostedOnlyHost = createMiddleware().server(async ({ next }) => {
   return next();
 });
 
+/**
+ * A business's own banking address (for example banking.theirdomain.com, pointed at this app) serves that
+ * business's bank and nothing else: the first page goes to the bank, and the dashboard, the builder and every
+ * operator page do not exist there.
+ */
+const businessBankHost = createMiddleware().server(async ({ next }) => {
+  const url = new URL(getRequest().url);
+  if (isReservedHost(url.host)) return next();
+  try {
+    const { siteHostRoute, neverSiteHost } = await import("@/server/rails/bank");
+    if (neverSiteHost(url.host)) return next();
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { isSiteHost } = await import("@/server/rails/bank.server");
+    const is = await isSiteHost(supabaseAdmin, url.host);
+    if (is === false) return next();
+    const where = siteHostRoute(url.pathname);
+    // An address we could not look up is treated as a business's: it gets its bank pages or nothing.
+    if (is === null && where !== "pass") return new Response("Temporarily unavailable", { status: 503, headers: { "Content-Type": "text/plain", "Retry-After": "30" } });
+    if (where === "bank") return new Response(null, { status: 302, headers: { Location: "/bank" } });
+    if (where === "blocked") return new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain" } });
+  } catch {
+    return new Response("Temporarily unavailable", { status: 503, headers: { "Content-Type": "text/plain", "Retry-After": "30" } });
+  }
+  return next();
+});
+
 export const startInstance = createStart(() => ({
-  requestMiddleware: [customDomainProxy, hostedOnlyHost, crossOriginIsolation, hostedPageFraming],
+  requestMiddleware: [customDomainProxy, businessBankHost, hostedOnlyHost, crossOriginIsolation, hostedPageFraming],
   functionMiddleware: [attachSupabaseAuth],
 }));

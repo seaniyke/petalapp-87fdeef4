@@ -43,6 +43,8 @@ export type FeeRule = {
   cap?: string;
   /** Conversions only: flat fee per buy/sell, in USDT; split with the partner by revenue share. */
   usdt_fee?: string;
+  /** Conversions, platform rule only: the highest exchange fee (bps) a partner may add on top for itself. */
+  partner_max_bps?: number;
   spread_bps?: number; // conversions only: markup on the provider rate (buys pay rate × (1+bps), sells get rate × (1−bps))
   /** Amount bands: the band with the highest `from` <= amount sets a fixed fee and the platform's fixed part of it. */
   tiers?: { from: string; fee: string; platform: string }[];
@@ -63,6 +65,7 @@ export const FeeRuleZ = z.object({
   cap: Dec.optional(),
   usdt_fee: Dec.optional(),
   spread_bps: z.number().int().min(0).max(5000).optional(),
+  partner_max_bps: z.number().int().min(0).max(5000).optional(),
   tiers: z.array(z.object({ from: Dec, fee: Dec, platform: Dec })).max(20).optional(),
   partner_pct: z.number().min(0).max(100).optional(),
   commission_partner_pct: z.number().min(0).max(100).optional(),
@@ -85,7 +88,8 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   bank_deposit: { flat: "0" }, // No deposit fee (13 Dec 2026).
   crypto_withdrawal: { flat: "0" },
   crypto_deposit: { flat: "0" },
-  conversion: { spread_bps: 200, usdt_fee: "1" },
+  // Crypto (16 Dec 2026): the rate margin is the platform's only income, no flat fee; each partner adds its own exchange fee and keeps all of it.
+  conversion: { spread_bps: 200, usdt_fee: "0", partner_max_bps: 500 },
   // Bill payments (3 Dec 2026): ₦100 bill fee split 50/50 with the partner.
   vas_airtime: { flat: "0", commission_partner_pct: 50 },
   vas_data: { flat: "0", commission_partner_pct: 0 },
@@ -245,18 +249,45 @@ export function applyConversionMarkup(receiveAmount: string, fromCurrency: strin
 }
 
 /**
- * Conversion ledger split (user decision 3 Dec 2026): the rate spread is
- * 100% platform; only the flat USDT fee (already converted into the
- * receiving currency) is shared by the partner's revenue share.
+ * Conversion ledger split: the rate spread is 100% platform (3 Dec 2026); a flat USDT fee, when one is set, is
+ * shared by the partner's revenue share; the partner's own exchange fee is 100% the partner's (16 Dec 2026).
  */
-export function conversionSplit(spread: bigint, flatFee: bigint, revenueSharePct: number, decimals = 2): Split {
+export function conversionSplit(spread: bigint, flatFee: bigint, revenueSharePct: number, decimals = 2, partnerFee = 0n): Split {
   const pct = Math.min(100, Math.max(0, revenueSharePct));
-  const partner = pctOf(flatFee, pct);
+  const partner = pctOf(flatFee, pct) + partnerFee;
   return {
-    fee: fromUnits(spread + flatFee, decimals),
+    fee: fromUnits(spread + flatFee + partnerFee, decimals),
     partner_share: fromUnits(partner, decimals),
-    platform_share: fromUnits(spread + flatFee - partner, decimals),
+    platform_share: fromUnits(spread + flatFee + partnerFee - partner, decimals),
   };
+}
+
+/** The highest exchange fee a partner may add to a swap, from the platform rule. */
+export const partnerFeeCapBps = (platform?: FeeSchedule | null): number => platformRules(platform).conversion?.partner_max_bps ?? 0;
+/** The partner's own exchange fee in force: what it asked for, never above the platform's cap. */
+export function partnerExchangeBps(asked: unknown, platform?: FeeSchedule | null): number {
+  const n = Math.round(Number(asked));
+  return Number.isFinite(n) && n > 0 ? Math.min(n, partnerFeeCapBps(platform)) : 0;
+}
+
+/**
+ * The one price of a swap, for the quote and for the settled swap alike. From the provider's amount: the platform's
+ * rate margin comes off first, then any flat fee, then the partner's own exchange fee as a share of what is left.
+ * `belowFee` means the flat fee would swallow the whole amount: a quote refuses, a settled swap drops the flat fee.
+ */
+export function priceConversion(receiveAmount: string, fromCurrency: string, rule: FeeRule, flat: bigint, partnerBps: number) {
+  const { customerReceives, spread } = applyConversionMarkup(receiveAmount, fromCurrency, rule.spread_bps ?? 0);
+  const belowFee = flat > 0n && flat >= customerReceives;
+  const flatFee = belowFee ? 0n : flat;
+  const afterFlat = customerReceives - flatFee;
+  const partnerFee = (afterFlat * BigInt(Math.max(0, Math.round(partnerBps)))) / 10_000n;
+  return { net: afterFlat - partnerFee, spread, flatFee, partnerFee, belowFee };
+}
+
+/** A shown buy or sell price with both the platform's margin and the partner's exchange fee in it, so it matches what a swap gives. */
+export function customerRate(rate: string, side: "buy" | "sell", bps: number, partnerBps: number): bigint {
+  const m = markupRate(rate, side, bps), f = BigInt(Math.min(9_999, Math.max(0, Math.round(partnerBps))));
+  return side === "buy" ? (m * 10_000n + (10_000n - f) - 1n) / (10_000n - f) : (m * (10_000n - f)) / 10_000n;
 }
 
 /** Value of `usdt` USDT in `currency`, from a USDT price in that currency (1 when the currency is USDT). */

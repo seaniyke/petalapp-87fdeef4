@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { startHostedUpgrade } from "@/lib/embed-session.functions";
+import { bankSignOut, bankStartUpgrade } from "@/lib/bank.functions";
+import { WalletActions } from "./WalletActions";
 import type { HostedWallet as Wallet } from "@/server/rails/hosted.server";
 
 const naira = (v: string) => `₦${Number(v).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -32,9 +34,10 @@ const WAIT_MS = 90_000;
 const card = "rounded-2xl border border-border bg-card p-5";
 const label = "text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground";
 
-export function HostedWallet({ token, wallet, returned }: { token: string; wallet: Wallet; returned: boolean }) {
+/** `token` is the session link's secret; null when the customer signed in themselves on a business's banking address (`slug` names it on Quarter's own address). */
+export function HostedWallet({ token, slug, wallet, returned }: { token: string | null; slug?: string; wallet: Wallet; returned: boolean }) {
   const router = useRouter();
-  const start = useServerFn(startHostedUpgrade);
+  const start = useServerFn(startHostedUpgrade), startOwn = useServerFn(bankStartUpgrade), signOut = useServerFn(bankSignOut);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -69,7 +72,7 @@ export function HostedWallet({ token, wallet, returned }: { token: string; walle
     if (busy) return;
     setBusy(true); setProblem(null);
     try {
-      const r = await start({ data: { token } });
+      const r = token ? await start({ data: { token } }) : await startOwn({ data: slug ? { slug } : {} });
       if (r.url) { window.location.assign(r.url); return; }
       if (r.error) setProblem(UPGRADE_ERRORS[r.error] ?? UPGRADE_ERRORS["unavailable"]!);
       await router.invalidate();
@@ -96,6 +99,7 @@ export function HostedWallet({ token, wallet, returned }: { token: string; walle
             <h1 className="truncate font-display text-xl font-semibold text-foreground">{wallet.first_name ? `Hello, ${wallet.first_name}` : "Your account"}</h1>
           </div>
           {wallet.return_url ? <a href={wallet.return_url} className="shrink-0 rounded-[10px] border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted">Back to app</a> : null}
+          {wallet.signed_in && !token ? <button type="button" onClick={() => { void signOut().then(() => router.invalidate(), () => router.invalidate()); }} className="shrink-0 rounded-[10px] border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted">Sign out</button> : null}
         </header>
 
         {wallet.account !== undefined ? (
@@ -117,6 +121,8 @@ export function HostedWallet({ token, wallet, returned }: { token: string; walle
             )}
           </section>
         ) : null}
+
+        <WalletActions token={token} wallet={wallet} accent={{ style: accent, className: accentClass }} onUpgrade={() => { void upgrade(); }} />
 
         {level ? (
           <section aria-label="Account level" className={card}>
@@ -196,7 +202,7 @@ export function HostedWallet({ token, wallet, returned }: { token: string; walle
           </section>
         ) : null}
 
-        <p className="pb-4 pt-2 text-center text-[11px] text-muted-foreground">Secured by Quarter</p>
+        {token ? <p className="pb-4 pt-2 text-center text-[11px] text-muted-foreground">Secured by Quarter</p> : <div className="pb-4" />}
       </div>
     </main>
   );
