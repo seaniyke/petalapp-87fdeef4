@@ -22,6 +22,7 @@ import type { VerificationDeps } from "./verification.server";
 import { handleLevelAdmin, handleLevels, levelRefusal, releaseTransferHold, signupRefusal, type LevelDeps } from "./levels.server";
 import { hasLevels } from "./levels";
 import { embedOrigin as embedSite, supportAgent } from "./hosted";
+import { customerSearchTerm, mayCall, testRouteAllowed } from "./console";
 import { trustedAppOrigin } from "@/server/public-origin";
 import { publicBalance, publicStatementEntry } from "./banking";
 import { isPooled, pooledRouteAllowed, publicPooledBalance } from "./pooled";
@@ -63,12 +64,12 @@ async function partnerFromKey(req: Request): Promise<Partner | Response> {
   const { data: k } = await sb.from("rails_partner_keys").select("id, partner_id, revoked_at").eq("key_hash", await sha256Hex(key)).maybeSingle();
   if (!k || k.revoked_at) return err(401, "unauthorized");
   const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, webhook_url, level_enforcement, level_enforced_from").eq("id", k.partner_id).maybeSingle();
-  if (!p || p.status !== "active") return err(403, "partner_inactive");
+  if (!p || !mayCall(p.status)) return err(403, "partner_inactive");
   void sb.from("rails_partner_keys").update({ last_used_at: new Date().toISOString() }).eq("id", k.id).then(() => undefined, () => undefined);
   return withPricing(sb, p);
 }
 
-async function issueKey(partnerId: string, mode: "test" | "live") {
+export async function issueKey(partnerId: string, mode: "test" | "live") {
   const key = randomToken(`rk_${mode}_`);
   const sb = await db();
   const { error } = await sb.from("rails_partner_keys").insert({ partner_id: partnerId, key_hash: await sha256Hex(key), key_prefix: key.slice(0, 12), mode });
@@ -157,7 +158,21 @@ const VAS_PAY: Record<string, { op: Operation; path: string; needs: string[] }> 
 
 // ───────────────────────────── handler ─────────────────────────────
 
-export async function handleRails(req: Request, path: string): Promise<Response> {
+export const handleRails = (req: Request, path: string): Promise<Response> => route(req, path, null);
+
+/**
+ * The same partner routes for a partner already identified another way (the signed-in owner in the dashboard).
+ * The caller decides who may act for `partnerId`; owner-key routes are never reachable this way.
+ */
+export async function handleRailsAsPartner(partnerId: string, req: Request, path: string): Promise<Response> {
+  const sb = await db();
+  const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, webhook_url, level_enforcement, level_enforced_from").eq("id", partnerId).maybeSingle();
+  if (!p) return err(404, "not_found");
+  if (!mayCall(p.status)) return err(403, "partner_inactive");
+  return route(req, path, await withPricing(sb, p));
+}
+
+async function route(req: Request, path: string, actor: Partner | null): Promise<Response> {
   const seg = path.split("/").filter(Boolean);
   const m = req.method;
   const at = (...parts: string[]) => seg.length === parts.length && parts.every((x, i) => x === "*" || x === seg[i]);
@@ -168,6 +183,7 @@ export async function handleRails(req: Request, path: string): Promise<Response>
 
   // ───── admin (platform master key) ─────
   if (seg[0] === "admin") {
+    if (actor) return err(404, "not_found");
     const denied = verifyServiceKey(req);
     if (denied) return denied;
     const sb = await db();
@@ -254,9 +270,12 @@ export async function handleRails(req: Request, path: string): Promise<Response>
   }
 
   // ───── partner endpoints ─────
-  const p = await partnerFromKey(req);
+  const p = actor ?? await partnerFromKey(req);
   if (p instanceof Response) return p;
   const sb = await db();
+
+  // A business still in test mode can look around but cannot reach a bank, a card or anyone's money.
+  if (p.status !== "active" && !testRouteAllowed(m, seg)) return err(403, "approval_required", "This business is in test mode. Real customers and money open once Quarter approves it.");
 
   if (seg[0] === "collections") {
     const { handleCollections } = await import("./collections.server");
@@ -295,6 +314,19 @@ export async function handleRails(req: Request, path: string): Promise<Response>
     if (u.searchParams.get("customer_id")) q = q.eq("customer_id", u.searchParams.get("customer_id"));
     const { data } = await q;
     return json({ data });
+  }
+
+  // The partner's own customers, newest first, a page at a time; `q` searches names, email, phone and company.
+  if (m === "GET" && at("customers")) {
+    const u = new URL(req.url);
+    const limit = Math.min(100, Math.max(1, Number(u.searchParams.get("limit") ?? 25) || 25));
+    const offset = Math.max(0, Math.floor(Number(u.searchParams.get("offset") ?? 0)) || 0);
+    let q = sb.from("rails_customers").select("*", { count: "exact" }).eq("partner_id", p.id).order("created_at", { ascending: false }).order("id", { ascending: true }).range(offset, offset + limit - 1);
+    const term = customerSearchTerm(u.searchParams.get("q"));
+    if (term) q = q.or(["first_name", "last_name", "email", "phone", "company_name"].map((c) => `${c}.ilike.%${term}%`).join(","));
+    const { data, count, error } = await q;
+    if (error) return err(503, "customer_store_unavailable");
+    return json({ data: (data ?? []).map(publicCustomer), total: count ?? null, limit, offset });
   }
 
   // Customers: banking first. Crypto (Quidax) opens only when enable_crypto is true or later via /crypto/activate.
@@ -912,7 +944,7 @@ async function transferOutcome(from: string, to: string, amount: bigint, ref: st
 }
 
 /** Looks up an account at any Nigerian bank: the holder's name and the reference a payment to it must carry. */
-async function resolveBankAccount(bankCode: string, account: string): Promise<{ name: string | null; session: string } | null> {
+export async function resolveBankAccount(bankCode: string, account: string): Promise<{ name: string | null; session: string } | null> {
   const enq = await safeHaven("POST", "/transfers/name-enquiry", { bankCode, accountNumber: account });
   const session = enq.data?.data?.sessionId;
   if (!enq.ok || typeof session !== "string" || !session) return null;
@@ -933,7 +965,7 @@ async function sendBankOutcome(from: string, session: string, bankCode: string, 
   return (status === "successful" || t.responseCode === "00") && t.isReversed !== true ? "confirmed" : "uncertain";
 }
 
-async function nigerianBanks(): Promise<{ code: string; name: string }[] | null> {
+export async function nigerianBanks(): Promise<{ code: string; name: string }[] | null> {
   const r = await safeHaven("GET", "/transfers/banks");
   return r.ok && Array.isArray(r.data?.data) ? r.data.data.map((x: any) => ({ code: String(x.bankCode), name: String(x.name) })) : null;
 }

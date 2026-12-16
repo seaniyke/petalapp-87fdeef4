@@ -1,0 +1,139 @@
+/**
+ * The partner dashboard's server side. Who may see which partner is decided here (`consoleAccess`); partner data
+ * is then read through the partner's own routes (`asPartner` → `handleRailsAsPartner`), so the dashboard and the
+ * API share one copy of every rule. Only page settings, keys, the payout account and the owner link are written here.
+ */
+import { ApproveInput, ConsoleSettingsInput, MAX_ACTIVE_KEYS, SignUpInput, consoleRouteAllowed, payoutNameMatches, pickPartner, publicConsolePartner, publicKey, publicLookup, settingsPatch, type ConsoleAccess } from "./console";
+import { SettlementInput, publicSettlement } from "./partner-wallet";
+
+const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, embed_origins, owner_user_id";
+export type Fail = { ok: false; code: string; message: string };
+const fail = (code: string, message: string): Fail => ({ ok: false, code, message });
+
+/** The partners a signed-in person may open: the ones they own, or all of them for the platform owner. */
+export async function consoleAccess(sb: any, userId: string): Promise<ConsoleAccess> {
+  const { data: isAdmin } = await sb.rpc("has_role", { _user_id: userId, _role: "admin" });
+  let q = sb.from("rails_partners").select("id, name, status").order("created_at", { ascending: true }).limit(500);
+  if (!isAdmin) q = q.eq("owner_user_id", userId);
+  const { data } = await q;
+  return { admin: Boolean(isAdmin), partners: (data ?? []).map((p: any) => ({ id: String(p.id), name: String(p.name), status: String(p.status) })) };
+}
+
+/** The partner this person is working in, or null when they may not open it. */
+export async function consolePartner(sb: any, userId: string, wanted: string | null | undefined) {
+  const access = await consoleAccess(sb, userId);
+  const id = pickPartner(access, wanted);
+  if (!id) return { access, partner: null };
+  const { data } = await sb.from("rails_partners").select(PARTNER).eq("id", id).maybeSingle();
+  return { access, partner: data ? publicConsolePartner(data) : null };
+}
+
+/** One call to the partner's own routes on the signed-in owner's behalf. Only the routes the dashboard needs. */
+export async function asPartner(partnerId: string, method: "GET" | "POST", path: string, body?: unknown): Promise<{ status: number; data: any }> {
+  const seg = path.split("?")[0]!.split("/").filter(Boolean);
+  if (!consoleRouteAllowed(method, seg)) return { status: 404, data: { error: "not_found" } };
+  const { handleRailsAsPartner } = await import("./router.server");
+  const { getRequest } = await import("@tanstack/react-start/server");
+  // The real request's address is kept so links made here (hosted session pages) point at this same site.
+  const url = new URL(path.startsWith("/") ? path : `/${path}`, getRequest().url);
+  const req = new Request(url, { method, ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) });
+  const res = await handleRailsAsPartner(partnerId, req, url.pathname);
+  let data: any = null;
+  try { data = await res.json(); } catch { /* an empty answer */ }
+  return { status: res.status, data };
+}
+
+export async function saveSettings(sb: any, partnerId: string, input: unknown) {
+  const parsed = ConsoleSettingsInput.safeParse(input);
+  if (!parsed.success) return fail("invalid_settings", parsed.error.issues[0]?.message ?? "Check the values and try again.");
+  const patch = settingsPatch(parsed.data);
+  const { data: cur } = await sb.from("rails_partners").select("webhook_secret").eq("id", partnerId).maybeSingle();
+  // The first time an alert address is saved, its signing secret is made and shown once.
+  let secret: string | null = null;
+  if (patch.webhook_url && !cur?.webhook_secret) {
+    const { randomToken } = await import("./providers.server");
+    secret = randomToken("whsec_", 32);
+  }
+  const { data, error } = await sb.from("rails_partners").update({ ...patch, ...(secret ? { webhook_secret: secret } : {}), updated_at: new Date().toISOString() }).eq("id", partnerId).select(PARTNER).maybeSingle();
+  if (error || !data) return fail("not_saved", "The settings could not be saved. Try again.");
+  return { ok: true as const, partner: publicConsolePartner(data), webhook_secret: secret };
+}
+
+export async function listKeys(sb: any, partnerId: string) {
+  const { data } = await sb.from("rails_partner_keys").select("id, key_prefix, mode, revoked_at, last_used_at, created_at").eq("partner_id", partnerId).order("created_at", { ascending: false }).limit(100);
+  return (data ?? []).map(publicKey);
+}
+
+export async function createKey(sb: any, partnerId: string, mode: "test" | "live") {
+  const { count } = await sb.from("rails_partner_keys").select("id", { count: "exact", head: true }).eq("partner_id", partnerId).is("revoked_at", null);
+  if ((count ?? 0) >= MAX_ACTIVE_KEYS) return fail("too_many_keys", `A business can have ${MAX_ACTIVE_KEYS} working keys. Switch one off first.`);
+  if (mode === "live") {
+    const { data: p } = await sb.from("rails_partners").select("status").eq("id", partnerId).maybeSingle();
+    if (p?.status !== "active") return fail("approval_required", "Live keys open once Quarter approves this business.");
+  }
+  const { issueKey } = await import("./router.server");
+  try { return { ok: true as const, api_key: await issueKey(partnerId, mode) }; } catch { return fail("not_created", "The key could not be created. Try again."); }
+}
+
+export async function revokeKey(sb: any, partnerId: string, keyId: string) {
+  const { data } = await sb.from("rails_partner_keys").update({ revoked_at: new Date().toISOString() }).eq("partner_id", partnerId).eq("id", keyId).is("revoked_at", null).select("id").maybeSingle();
+  return data ? { ok: true as const } : fail("not_found", "That key is already off or does not belong to this business.");
+}
+
+/**
+ * Looks an account up at the bank and, when `save` is set, registers it as the payout account. An owner may only
+ * register an account whose bank name carries the business name; the platform owner may register any.
+ */
+export async function payoutAccount(sb: any, partner: { id: string; name: string }, admin: boolean, input: unknown, save: boolean) {
+  const parsed = SettlementInput.safeParse(input);
+  if (!parsed.success) return fail("invalid_account", "Enter the bank and a 10-digit account number.");
+  const { resolveBankAccount } = await import("./router.server");
+  const found = await resolveBankAccount(parsed.data.bank_code, parsed.data.account_number);
+  if (!found?.name) return fail("account_not_found", "The bank could not confirm this account. Check the bank and number.");
+  const matches = payoutNameMatches(partner.name, found.name);
+  const lookup = publicLookup(parsed.data.bank_code, parsed.data.account_number, found.name, matches);
+  if (!save) return { ok: true as const, lookup, saved: null };
+  if (!matches && !admin) return fail("name_mismatch", `This account is in the name "${found.name}", which does not match ${partner.name}. Ask Quarter to register it for you.`);
+  const { data, error } = await sb.from("rails_partners").update({ settlement_bank_code: parsed.data.bank_code, settlement_account_number: parsed.data.account_number, settlement_account_name: found.name, settlement_bank_name: null, updated_at: new Date().toISOString() }).eq("id", partner.id).select("settlement_bank_code, settlement_bank_name, settlement_account_number, settlement_account_name").maybeSingle();
+  if (error || !data) return fail("not_saved", "The account could not be saved. Try again.");
+  return { ok: true as const, lookup, saved: publicSettlement(data) };
+}
+
+/** Platform owner only: links the person who signs in with `email` to a partner's dashboard, or unlinks with null. */
+export async function setOwner(sb: any, partnerId: string, email: string | null) {
+  let owner: string | null = null;
+  if (email) {
+    const want = email.trim().toLowerCase();
+    for (let page = 1; page <= 10 && !owner; page++) {
+      const { data, error } = await sb.auth.admin.listUsers({ page, perPage: 1000 });
+      if (error) return fail("lookup_failed", "Accounts could not be searched. Try again.");
+      owner = data?.users?.find((u: any) => String(u.email ?? "").toLowerCase() === want)?.id ?? null;
+      if ((data?.users?.length ?? 0) < 1000) break;
+    }
+    if (!owner) return fail("no_account", "Nobody has signed up with that email yet. Ask them to create an account first, then add them here.");
+  }
+  const { data, error } = await sb.from("rails_partners").update({ owner_user_id: owner, updated_at: new Date().toISOString() }).eq("id", partnerId).select(PARTNER).maybeSingle();
+  if (error || !data) return fail("not_saved", "The owner could not be saved. Try again.");
+  return { ok: true as const, partner: publicConsolePartner(data) };
+}
+
+/** A signed-in person registers their business. It starts in test mode with no share set; one sign-up per person. */
+export async function signUp(sb: any, userId: string, input: unknown) {
+  const parsed = SignUpInput.safeParse(input);
+  if (!parsed.success) return fail("invalid_name", "Enter your business name (letters, numbers and simple punctuation).");
+  const { count, error: e } = await sb.from("rails_partners").select("id", { count: "exact", head: true }).eq("owner_user_id", userId);
+  if (e) return fail("not_saved", "We could not check your account. Try again.");
+  if ((count ?? 0) > 0) return fail("already_registered", "This account already has a business.");
+  const { randomToken } = await import("./providers.server");
+  const { data, error } = await sb.from("rails_partners").insert({ name: parsed.data.name, status: "testing", revenue_share_pct: 0, fee_schedule: {}, webhook_secret: randomToken("whsec_", 32), owner_user_id: userId }).select(PARTNER).single();
+  if (error || !data) return fail("not_saved", "Your business could not be registered. Try again.");
+  return { ok: true as const, partner: publicConsolePartner(data) };
+}
+
+/** Platform owner only: opens real customers and money for a business in test mode, at the share the owner sets. */
+export async function approve(sb: any, partnerId: string, input: unknown) {
+  const parsed = ApproveInput.safeParse(input);
+  if (!parsed.success) return fail("invalid_share", "Enter the share of fees this business keeps, from 0 to 100.");
+  const { data } = await sb.from("rails_partners").update({ status: "active", revenue_share_pct: parsed.data.revenue_share_pct, updated_at: new Date().toISOString() }).eq("id", partnerId).eq("status", "testing").select(PARTNER).maybeSingle();
+  return data ? { ok: true as const, partner: publicConsolePartner(data) } : fail("not_testing", "This business is not waiting for approval.");
+}

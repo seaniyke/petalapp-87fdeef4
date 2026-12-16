@@ -117,7 +117,23 @@ const hostedPageFraming = createMiddleware().server(async ({ next }) => {
   return next();
 });
 
+/**
+ * The address that only serves hosted customer pages (`QUARTER_EMBED_ORIGIN`, when it differs from
+ * `QUARTER_DASHBOARD_ORIGIN`) never
+ * serves the partner dashboard or the operator pages: those are reached on Quarter's own address only.
+ */
+const hostedOnlyHost = createMiddleware().server(async ({ next }) => {
+  const embed = process.env["QUARTER_EMBED_ORIGIN"], dashboard = process.env["QUARTER_DASHBOARD_ORIGIN"];
+  if (!embed || !dashboard) return next();
+  try {
+    const url = new URL(getRequest().url);
+    const { hostedOnlyHosts, consoleBlockedOn } = await import("@/server/rails/console");
+    if (consoleBlockedOn(url.host, url.pathname, hostedOnlyHosts(embed, dashboard))) return new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain" } });
+  } catch { /* an unreadable address is left to the normal routes */ }
+  return next();
+});
+
 export const startInstance = createStart(() => ({
-  requestMiddleware: [customDomainProxy, crossOriginIsolation, hostedPageFraming],
+  requestMiddleware: [customDomainProxy, hostedOnlyHost, crossOriginIsolation, hostedPageFraming],
   functionMiddleware: [attachSupabaseAuth],
 }));

@@ -12,7 +12,9 @@
 - [x] Phase 3, view layer (16 Dec): hosted wallet page (balance, account, activity, cards, level upgrade), partner colour, partner's own Custard agent, framing limited to the partner's listed websites; 327 banking tests pass; page opened in a browser for a test customer.
 - [ ] Phase 3, moving money on the hosted page — waits on the owner's choice (view-only / customer PIN / no PIN).
 - [ ] Phase 3, Custard agent knowing the customer and reading their account — waits on an agreed handshake with Custard AI; the widget has not been loaded with a real agent ID.
-- [ ] Phase 4 (partner back office and usequarter.com) — to be discussed with the owner before building.
+- [ ] Phase 4, partner dashboard (16 Dec): earnings and cash-out, customers and hosted links, page settings, keys, owner link — in progress.
+- [ ] Phase 4, sign-up (16 Dec, owner's choice "sign up and start testing"): a business signs up, gets test access at once, and the owner approves it before real money moves.
+- [ ] Phase 4, partner's own web address for hosted pages (CNAME) and usequarter.com pages — not started.
 ## Card purchase history and spend alerts (15 Dec)
 - [x] Add `GET /cards/:id/transactions` and Sudo card alerts (purchase, refund, decline, one-time code, status) with safe fields only; 142 Rails tests pass.
 - [ ] Switch on live alerts — requires the owner to save `SUDO_WEBHOOK_TOKEN`, add the address and token in the Sudo dashboard, and publish; no real card purchase observed yet.

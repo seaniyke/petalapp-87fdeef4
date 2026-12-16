@@ -1,0 +1,131 @@
+/**
+ * The partner dashboard (Quarter console) — pure rules, no I/O.
+ *
+ * A signed-in owner reaches a partner's data through the SAME partner routes its API key uses, limited to the
+ * read-and-cash-out routes listed here; the few owner-only changes (page settings, keys, payout account) are
+ * validated here. Nothing in the dashboard sends a customer's money.
+ */
+import { z } from "zod";
+import { brandColor, embedOrigin, onColor, supportAgent } from "./hosted";
+import { maskNumber } from "./partner-wallet";
+
+/** The partner routes the dashboard may call for the signed-in owner. Everything else stays key-only. */
+const CONSOLE_ROUTES: readonly [string, readonly string[]][] = [
+  ["GET", ["wallet"]], ["GET", ["payouts"]], ["POST", ["payouts"]], ["GET", ["statement"]], ["GET", ["transactions"]],
+  ["GET", ["fees"]], ["GET", ["levels"]], ["GET", ["customers"]], ["GET", ["customers", "*"]], ["GET", ["customers", "*", "level"]],
+  ["GET", ["customers", "*", "verification"]], ["POST", ["sessions"]],
+];
+export function consoleRouteAllowed(method: string, seg: readonly string[]): boolean {
+  return CONSOLE_ROUTES.some(([m, parts]) => m === method && parts.length === seg.length && parts.every((x, i) => x === "*" || x === seg[i]));
+}
+
+/**
+ * A business that signed up on its own starts in test mode (`testing`) until the platform owner approves it.
+ * Only `active` and `testing` businesses may call anything; in test mode only these routes answer, none of which
+ * reaches a bank, a card provider or money.
+ */
+export const mayCall = (status: unknown): boolean => status === "active" || status === "testing";
+const TEST_ROUTES: readonly [string, readonly string[]][] = [
+  ["GET", ["wallet"]], ["GET", ["payouts"]], ["GET", ["statement"]], ["GET", ["transactions"]], ["GET", ["fees"]], ["GET", ["levels"]],
+  ["GET", ["customers"]], ["GET", ["customers", "*"]],
+];
+export function testRouteAllowed(method: string, seg: readonly string[]): boolean {
+  return TEST_ROUTES.some(([m, parts]) => m === method && parts.length === seg.length && parts.every((x, i) => x === "*" || x === seg[i]));
+}
+export const SignUpInput = z.object({ name: z.string().trim().min(2).max(120).regex(/^[\p{L}\p{N} .,&'()-]+$/u, "letters, numbers and simple punctuation only") });
+export const ApproveInput = z.object({ revenue_share_pct: z.number().min(0).max(100) });
+
+export type ConsoleAccess = { admin: boolean; partners: { id: string; name: string; status: string }[] };
+/**
+ * Which partner a signed-in person is looking at: one they own, or any for the platform owner. `wanted` is only
+ * honoured when it is in the list they may see; with none asked for, it is the first.
+ */
+export function pickPartner(access: ConsoleAccess, wanted: string | null | undefined): string | null {
+  if (wanted) return access.partners.some((p) => p.id === wanted) ? wanted : null;
+  return access.partners[0]?.id ?? null;
+}
+
+/** Where partner alerts may be sent: a public https address, never a bare IP, a local name or one with a password in it. */
+export function safeWebhookUrl(v: unknown): string | null {
+  if (typeof v !== "string" || v.length > 500) return null;
+  let u: URL;
+  try { u = new URL(v.trim()); } catch { return null; }
+  const h = u.hostname.toLowerCase();
+  if (u.protocol !== "https:" || u.username || u.password) return null;
+  if (!h.includes(".") || /^[\d.]+$/.test(h) || h.includes(":") || h.startsWith("[")) return null;
+  if (h === "localhost" || /\.(local|localhost|internal|lan|home|corp)$/.test(h)) return null;
+  return u.toString();
+}
+
+export const ConsoleSettingsInput = z.object({
+  brand_color: z.string().refine((v) => brandColor(v) !== null, 'a colour like "#006B68"').nullable(),
+  /** The partner's Custard AI agent for its hosted pages. Empty means banking only, with no support chat. */
+  support_agent_id: z.string().refine((v) => supportAgent(v) !== null, "letters, numbers and - _ . : only").nullable(),
+  embed_origins: z.array(z.string().refine((v) => embedOrigin(v) !== null, 'an https address with no path, e.g. "https://app.example.com"')).max(20),
+  webhook_url: z.string().refine((v) => safeWebhookUrl(v) !== null, "a public https address").nullable(),
+});
+export type ConsoleSettings = z.infer<typeof ConsoleSettingsInput>;
+
+/** The settings as stored: normalised colour, de-duplicated websites, cleaned address. */
+export function settingsPatch(s: ConsoleSettings) {
+  return {
+    brand_color: s.brand_color === null ? null : brandColor(s.brand_color),
+    support_agent_id: s.support_agent_id === null ? null : supportAgent(s.support_agent_id),
+    embed_origins: [...new Set(s.embed_origins.map(embedOrigin).filter((o): o is string => Boolean(o)))],
+    webhook_url: s.webhook_url === null ? null : safeWebhookUrl(s.webhook_url),
+  };
+}
+
+export function publicConsolePartner(p: any) {
+  const color = brandColor(p?.brand_color);
+  return {
+    id: String(p.id), name: String(p.name ?? ""), status: String(p.status ?? "active"), revenue_share_pct: Number(p.revenue_share_pct ?? 0),
+    brand_color: color, on_color: color ? onColor(color) : null, support_agent_id: supportAgent(p?.support_agent_id),
+    embed_origins: (Array.isArray(p?.embed_origins) ? p.embed_origins : []).map(embedOrigin).filter((o: string | null): o is string => Boolean(o)),
+    webhook_url: typeof p?.webhook_url === "string" ? p.webhook_url : null, level_enforcement: String(p?.level_enforcement ?? "off"),
+    has_owner: Boolean(p?.owner_user_id),
+  };
+}
+export type ConsolePartner = ReturnType<typeof publicConsolePartner>;
+
+/** A key as the dashboard lists it: never the key itself, only its first characters. */
+export function publicKey(k: any) {
+  return { id: String(k.id), prefix: String(k.key_prefix ?? ""), mode: k.mode === "live" ? ("live" as const) : ("test" as const), created_at: String(k.created_at ?? ""), last_used_at: k.last_used_at ? String(k.last_used_at) : null, revoked: Boolean(k.revoked_at) };
+}
+export type ConsoleKey = ReturnType<typeof publicKey>;
+export const MAX_ACTIVE_KEYS = 10;
+
+const FILLER = new Set(["ltd", "limited", "plc", "inc", "llc", "the", "and", "of", "nigeria", "nig", "company", "co", "enterprises", "ventures", "global", "services"]);
+const words = (v: unknown) => String(v ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+/**
+ * Whether an owner may register a payout account on their own: every distinguishing word of the business name
+ * must appear, as a whole word, in the name the bank holds for the account. Anything else needs the platform owner.
+ */
+export function payoutNameMatches(partnerName: unknown, bankAccountName: unknown): boolean {
+  const need = words(partnerName).filter((w) => !FILLER.has(w));
+  const have = new Set(words(bankAccountName));
+  return need.length > 0 && need.every((w) => have.has(w));
+}
+
+/** Text a customer search may contain; everything else is dropped so it cannot change the query. */
+export function customerSearchTerm(v: unknown): string {
+  return typeof v === "string" ? v.replace(/[^\p{L}\p{N} @._+-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 60) : "";
+}
+
+export function publicLookup(bankCode: string, accountNumber: string, name: string | null, matches: boolean) {
+  return { bank_code: bankCode, account_number: maskNumber(accountNumber), account_name: name, matches };
+}
+
+/** Hosts that only ever serve hosted customer pages: the dashboard and operator pages are refused there. */
+export function consoleBlockedOn(host: string, pathname: string, embedHosts: readonly string[]): boolean {
+  const h = host.toLowerCase().split(":")[0] ?? "";
+  if (!embedHosts.map((x) => x.toLowerCase()).includes(h)) return false;
+  return /^\/(dashboard|admin|auth)(\/|$)/.test(pathname);
+}
+/** The hosted-pages address counts as hosted-only when it is a different address from the dashboard's. */
+export function hostedOnlyHosts(embedOrigin: string, dashboardOrigin: string): string[] {
+  try {
+    const e = new URL(embedOrigin).host.toLowerCase(), d = new URL(dashboardOrigin).host.toLowerCase();
+    return e && e !== d ? [e.split(":")[0]!] : [];
+  } catch { return []; }
+}
