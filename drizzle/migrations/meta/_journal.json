@@ -225,6 +225,20 @@
       "when": 1797456373236,
       "tag": "0031_rails_partner_week_earnings",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797457997922,
+      "tag": "0032_rails_bank_signup_and_sender",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797459019616,
+      "tag": "0033_rails_signup_reserve",
+      "breakpoints": true
     }
   ]
 }

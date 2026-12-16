@@ -13,7 +13,10 @@ const meta = (name: string | null) => {
 
 /** A business's bank on its own address: which business is decided by the address the page was opened on. */
 export const Route = createFileRoute("/bank/")({
-  validateSearch: (s: Record<string, unknown>): { verificationSessionId?: string } => (typeof s["verificationSessionId"] === "string" ? { verificationSessionId: s["verificationSessionId"] } : {}),
+  validateSearch: (s: Record<string, unknown>): { verificationSessionId?: string; tab?: string } => ({
+    ...(typeof s["verificationSessionId"] === "string" ? { verificationSessionId: s["verificationSessionId"] } : {}),
+    ...(typeof s["tab"] === "string" && /^[a-z]{2,10}$/.test(s["tab"]) ? { tab: s["tab"] } : {}),
+  }),
   loader: () => getBank({ data: {} }),
   head: ({ loaderData }) => ({ meta: meta(loaderData?.site?.name ?? null) }),
   component: Page,
@@ -24,7 +27,8 @@ export const Route = createFileRoute("/bank/")({
 function Page() {
   const data = Route.useLoaderData();
   const search = Route.useSearch();
-  return <BankPage data={data} returned={Boolean(search.verificationSessionId)} />;
+  const navigate = Route.useNavigate();
+  return <BankPage data={data} returned={Boolean(search.verificationSessionId)} tab={search.tab} onTab={(tab) => { void navigate({ to: ".", search: (prev) => ({ ...prev, tab }), replace: true, resetScroll: false }); }} />;
 }
 
 function Failed({ reset }: ErrorComponentProps) {

@@ -1,0 +1,310 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { CreditCard, Eye, Plus, Snowflake, Wallet } from "lucide-react";
+import type { Explained } from "@/server/rails/insights";
+import { Confirm } from "./Pay";
+import { Btn, CopyButton, Empty, Field, Group, Notice, PinDots, Row, Sheet, Skeleton, Success, cx, day, dollars, lost, money, naira, newKey, useAct, useBank, useLoad } from "./kit";
+
+type Card = { id: string; currency: string; brand: string | null; last4: string | null; name: string | null; expiry: string | null; status: string; empty: boolean; balance: string | null };
+type Home = { cards: Card[]; naira_card_fee: string | null; needs_profile: boolean; has_bank: boolean; can_pay: boolean };
+type Panel = { kind: "naira" } | { kind: "dollar" } | { kind: "topup"; card: Card } | { kind: "details"; card: Card } | null;
+const cash = (c: Card, v: string | null) => (v === null ? "—" : c.currency === "usd" ? dollars(v) : naira(v));
+
+function Face({ card, holder, active }: { card: Card; holder: string; active: boolean }) {
+  const frozen = card.status !== "active";
+  return (
+    <div className={cx("relative flex aspect-[1.586] w-full flex-col justify-between overflow-hidden rounded-[24px] p-5 shadow-(--qb-shadow) transition-[transform,opacity] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)]", card.currency === "usd" ? "qb-card-ink" : "qb-card-face", active ? "scale-100 opacity-100" : "scale-[0.94] opacity-60")}>
+      <div className="flex items-start justify-between">
+        <div>
+          <p className="text-[12px] font-semibold uppercase tracking-[0.14em] opacity-70">{card.currency === "usd" ? "Dollar card" : "Naira card"}</p>
+          <p className="mt-1 text-[26px] font-bold tabular-nums tracking-tight">{cash(card, card.balance)}</p>
+        </div>
+        <span className="text-[13px] font-bold uppercase tracking-[0.1em] opacity-90">{card.brand ?? ""}</span>
+      </div>
+      <div className="flex items-end justify-between">
+        <div className="min-w-0">
+          <p className="font-mono text-[17px] tracking-[0.18em]">•••• {card.last4 ?? "••••"}</p>
+          <p className="mt-1 truncate text-[12px] font-medium uppercase tracking-[0.08em] opacity-75">{card.name ?? holder}</p>
+        </div>
+        <p className="shrink-0 text-[12px] font-medium tabular-nums opacity-75">{card.expiry ?? ""}</p>
+      </div>
+      {frozen ? (
+        <div className="absolute inset-0 flex items-center justify-center bg-black/35 backdrop-blur-[3px]">
+          <span className="inline-flex items-center gap-2 rounded-full bg-white/90 px-4 py-2 text-[13px] font-bold text-black"><Snowflake className="h-4 w-4" />{card.status === "pending" ? "Being made" : card.empty ? "Empty. Add money to use it" : "Frozen"}</span>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function CardsTab({ holder }: { holder: string }) {
+  const { data, reload } = useLoad<Home>("cards.home");
+  const act = useAct(), { canPay } = useBank();
+  const [at, setAt] = useState(0);
+  const [panel, setPanel] = useState<Panel>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<Explained | null>(null);
+  const rail = useRef<HTMLDivElement>(null);
+  const close = (changed = false) => { setPanel(null); if (changed) reload(); };
+
+  if (data === null) return <div className="flex flex-col gap-4"><Skeleton className="aspect-[1.586] w-full rounded-[24px]" /><Skeleton className="h-16" /><Skeleton className="h-40" /></div>;
+  if (data === false) return <Empty icon={<CreditCard className="h-6 w-6" />} title="Your cards can't be shown right now" body="Please try again in a moment."><Btn tone="soft" onClick={reload}>Try again</Btn></Empty>;
+  const card = data.cards[Math.min(at, data.cards.length - 1)] ?? null;
+
+  async function freeze(c: Card, frozen: boolean) {
+    if (busy) return;
+    setBusy(true); setProblem(null);
+    try { const r = await act("cards.freeze", { card_id: c.id, frozen }); if (r?.ok) reload(); else setProblem(r?.explained ?? lost); } catch { setProblem(lost); }
+    setBusy(false);
+  }
+  const sheets = (
+    <>
+      <Sheet open={panel?.kind === "naira"} onClose={() => close()} title="Naira card">{panel?.kind === "naira" ? <NairaCard home={data} onDone={() => close(true)} /> : null}</Sheet>
+      <Sheet open={panel?.kind === "dollar"} onClose={() => close()} title="Dollar card">{panel?.kind === "dollar" ? <Dollar onDone={() => close(true)} /> : null}</Sheet>
+      <Sheet open={panel?.kind === "topup"} onClose={() => close()} title="Add money">{panel?.kind === "topup" ? <Topup card={panel.card} onDone={() => close(true)} /> : null}</Sheet>
+      <Sheet open={panel?.kind === "details"} onClose={() => close()} title="Card details">{panel?.kind === "details" ? <Details card={panel.card} /> : null}</Sheet>
+    </>
+  );
+  const offers = (
+    <Group title={data.cards.length ? "Get another card" : undefined}>
+      {!data.cards.some((c) => c.currency !== "usd") ? <Row icon={<CreditCard className="h-5 w-5" />} title="Naira card" sub={data.naira_card_fee && Number(data.naira_card_fee) > 0 ? `For paying in Nigeria · ${naira(data.naira_card_fee, 0)} once` : "For paying in Nigeria"} chevron onClick={() => setPanel({ kind: "naira" })} /> : null}
+      <Row icon={<Plus className="h-5 w-5" />} title="Dollar card" sub="For paying online anywhere, loaded from your naira" chevron onClick={() => setPanel({ kind: "dollar" })} />
+    </Group>
+  );
+
+  if (!card) {
+    return (
+      <div className="flex flex-col gap-5">
+        <Empty icon={<CreditCard className="h-6 w-6" />} title="Get your first card" body={data.has_bank ? "A virtual card is ready in seconds and works straight away." : "Your bank account needs to be open before you can get a card."} />
+        {data.has_bank && canPay ? offers : null}
+        {sheets}
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-5">
+      <div ref={rail} onScroll={(e) => { const el = e.currentTarget, w = el.firstElementChild instanceof HTMLElement ? el.firstElementChild.offsetWidth + 12 : 1; setAt(Math.round(el.scrollLeft / w)); }} className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+        {data.cards.map((c, i) => <div key={c.id} className="w-[88%] shrink-0 snap-center first:ml-0"><Face card={c} holder={holder} active={i === at} /></div>)}
+      </div>
+      {data.cards.length > 1 ? <div className="flex justify-center gap-1.5" aria-hidden="true">{data.cards.map((c, i) => <span key={c.id} className={cx("h-1.5 rounded-full transition-all duration-300", i === at ? "w-5 bg-foreground" : "w-1.5 bg-foreground/20")} />)}</div> : null}
+      {card.status !== "pending" ? (
+        <div className="grid grid-cols-3 gap-2.5">
+          {([
+            { label: "Add money", icon: <Wallet className="h-5 w-5" />, on: () => setPanel({ kind: "topup", card }), off: !canPay || (card.status !== "active" && !card.empty) },
+            { label: "Details", icon: <Eye className="h-5 w-5" />, on: () => setPanel({ kind: "details", card }), off: !canPay || card.status !== "active" },
+            { label: card.status === "active" ? "Freeze" : "Unfreeze", icon: <Snowflake className="h-5 w-5" />, on: () => { void freeze(card, card.status === "active"); }, off: busy || (card.status !== "active" && (!canPay || card.empty)) },
+          ]).map((a) => (
+            <button key={a.label} type="button" disabled={a.off} onClick={a.on} className="qb-press flex flex-col items-center gap-2 rounded-[20px] bg-card py-3.5 text-[13px] font-semibold text-foreground shadow-(--qb-shadow) disabled:opacity-40">
+              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-muted">{a.icon}</span>{a.label}
+            </button>
+          ))}
+        </div>
+      ) : <p className="rounded-2xl bg-card p-4 text-[14px] text-muted-foreground shadow-(--qb-shadow)">Your card is being made. This usually takes under a minute.</p>}
+      {problem ? <Notice e={problem} /> : null}
+      <Activity key={card.id} card={card} />
+      {canPay && data.has_bank ? offers : null}
+      {sheets}
+    </div>
+  );
+}
+
+function Activity({ card }: { card: Card }) {
+  const { data } = useLoad<{ items: { what: string; direction: string; amount: string; currency: string; at: string | null }[] | null }>("cards.activity", { card_id: card.id });
+  return (
+    <Group title="Card activity">
+      {data === null ? <div className="p-4"><Skeleton className="h-10" /></div>
+        : data === false || data.items === null ? <p className="p-4 text-[14px] text-muted-foreground">Activity can't be shown right now.</p>
+        : data.items.length === 0 ? <p className="p-4 text-[14px] text-muted-foreground">Nothing yet. Payments with this card appear here.</p>
+        : data.items.map((t, i) => <Row key={i} title={t.what} sub={day(t.at)} right={`${t.direction === "credit" ? "+" : "−"}${t.currency === "usd" ? dollars(t.amount) : naira(t.amount)}`} />)}
+    </Group>
+  );
+}
+
+function NairaCard({ home, onDone }: { home: Home; onDone: () => void }) {
+  const act = useAct();
+  const [dob, setDob] = useState("");
+  const [line1, setLine1] = useState("");
+  const [city, setCity] = useState("");
+  const [state, setState] = useState("");
+  const [step, setStep] = useState<"form" | "confirm" | "done">(home.needs_profile ? "form" : "confirm");
+  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<Explained | null>(null);
+  const [key] = useState(newKey);
+  async function go(pin: string) {
+    setBusy(true); setRefusal(null);
+    try {
+      const r = await act("cards.naira", { ...(home.needs_profile ? { dob, address: { line1, city, state } } : {}), pin, key });
+      if (r?.ok) setStep("done"); else setRefusal(r?.explained ?? lost);
+    } catch { setRefusal(lost); }
+    setBusy(false);
+  }
+  if (step === "done") return <Success title="Your card is ready" body="Add money to it and it works straight away." onDone={onDone} />;
+  if (step === "form") {
+    return (
+      <form className="flex flex-col gap-4" onSubmit={(e: FormEvent) => { e.preventDefault(); setStep("confirm"); }}>
+        <p className="text-[15px] leading-snug text-muted-foreground">The card maker needs these once. They go on your card's billing details.</p>
+        <Field label="Date of birth" type="date" required value={dob} onChange={(e) => setDob(e.target.value)} />
+        <Field label="Home address" required maxLength={120} autoComplete="street-address" value={line1} onChange={(e) => setLine1(e.target.value)} />
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="City" required maxLength={60} value={city} onChange={(e) => setCity(e.target.value)} />
+          <Field label="State" required maxLength={60} value={state} onChange={(e) => setState(e.target.value)} />
+        </div>
+        <Btn type="submit" disabled={!dob || line1.trim().length < 2 || city.trim().length < 2 || state.trim().length < 2}>Continue</Btn>
+      </form>
+    );
+  }
+  const fee = home.naira_card_fee && Number(home.naira_card_fee) > 0 ? home.naira_card_fee : null;
+  return <Confirm busy={busy} refusal={refusal} cta={fee ? `Get my card for ${naira(fee, 0)}` : "Get my card"} onPay={(pin) => { void go(pin); }} {...(home.needs_profile ? { onBack: () => setStep("form") } : {})}
+    rows={[["Card", "Virtual naira card"], ["One-time price", fee ? naira(fee) : "Free", true]]} />;
+}
+
+type Quote = { rate: string; usd_fee: string; ngn_total: string };
+/** Asks what a dollar amount costs in naira, a moment after the customer stops typing. */
+function useDollarQuote(amount: string, newCard: boolean) {
+  const act = useAct();
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [problem, setProblem] = useState<Explained | null>(null);
+  useEffect(() => {
+    setQuote(null); setProblem(null);
+    if (!(Number(amount) > 0)) return;
+    let live = true;
+    const t = window.setTimeout(() => { act("cards.dollar_quote", { amount, new_card: newCard }).then((r) => { if (!live) return; if (r?.ok) setQuote(r); else setProblem(r?.explained ?? lost); }, () => undefined); }, 450);
+    return () => { live = false; window.clearTimeout(t); };
+  }, [act, amount, newCard]);
+  return { quote, problem };
+}
+
+function Dollar({ onDone }: { onDone: () => void }) {
+  const act = useAct();
+  const [amount, setAmount] = useState("10");
+  const { quote, problem } = useDollarQuote(amount, true);
+  const [step, setStep] = useState<"form" | "confirm" | "done">("form");
+  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<Explained | null>(null);
+  const [pending, setPending] = useState(false);
+  const [key] = useState(newKey);
+  async function go(pin: string) {
+    setBusy(true); setRefusal(null);
+    try { const r = await act("cards.dollar", { amount, pin, key }); if (r?.ok) { setPending(Boolean(r.pending)); setStep("done"); } else setRefusal(r?.explained ?? lost); } catch { setRefusal(lost); }
+    setBusy(false);
+  }
+  if (step === "done") return <Success title={pending ? "Your card is being made" : "Your card is ready"} body={pending ? "It appears here in under a minute, already loaded." : `It's loaded with ${dollars(amount)}.`} onDone={onDone} />;
+  if (step === "confirm" && quote) {
+    return <Confirm busy={busy} refusal={refusal} cta={`Pay ${naira(quote.ngn_total)}`} onPay={(pin) => { void go(pin); }} onBack={() => setStep("form")}
+      rows={[["Loaded on the card", dollars(amount)], ["Card and loading fees", dollars(quote.usd_fee)], ["Rate", `${naira(quote.rate)} per $1`], ["You pay", naira(quote.ngn_total), true]]} />;
+  }
+  return (
+    <form className="flex flex-col gap-4" onSubmit={(e: FormEvent) => { e.preventDefault(); if (quote) setStep("confirm"); }}>
+      <p className="text-[15px] leading-snug text-muted-foreground">A dollar card is loaded when it's made. It's paid for from your naira balance at today's rate.</p>
+      <Field label="First load ($)" required inputMode="decimal" value={amount} onChange={(e) => setAmount(money(e.target.value, 8))} className="text-[22px] font-bold tabular-nums" hint={quote ? `You'll pay ${naira(quote.ngn_total)} in total.` : Number(amount) > 0 && !problem ? "Working out the price…" : undefined} />
+      <Btn type="submit" disabled={!quote}>Continue</Btn>
+      {problem ? <Notice e={problem} /> : null}
+    </form>
+  );
+}
+
+function Topup({ card, onDone }: { card: Card; onDone: () => void }) {
+  const act = useAct(), { refresh } = useBank(), usd = card.currency === "usd";
+  const [amount, setAmount] = useState("");
+  const { quote, problem } = useDollarQuote(usd ? amount : "", false);
+  const [step, setStep] = useState<"form" | "confirm" | "done">("form");
+  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<Explained | null>(null);
+  const [key, setKey] = useState(newKey);
+  const [waiting, setWaiting] = useState(false);
+  async function go(pin: string) {
+    setBusy(true); setRefusal(null);
+    try {
+      const r = await act("cards.topup", { card_id: card.id, amount, pin, key });
+      if (r?.ok) { void refresh(); setWaiting(r.status !== "successful"); setStep("done"); }
+      else { if (r?.explained?.nothingMoved) setKey(newKey()); setRefusal(r?.explained ?? lost); }
+    } catch { setRefusal(lost); }
+    setBusy(false);
+  }
+  if (step === "done") return <Success title={waiting ? "On its way" : "Money added"} body={`${usd ? dollars(amount) : naira(amount)} ${waiting ? "will reach your card shortly." : "is on your card."}`} onDone={onDone} />;
+  if (step === "confirm") {
+    return <Confirm busy={busy} refusal={refusal} cta={usd && quote ? `Pay ${naira(quote.ngn_total)}` : `Add ${naira(amount)}`} onPay={(pin) => { void go(pin); }} onBack={() => setStep("form")}
+      rows={usd && quote ? [["Added to the card", dollars(amount)], ["Fee", dollars(quote.usd_fee)], ["Rate", `${naira(quote.rate)} per $1`], ["You pay", naira(quote.ngn_total), true]] : [["Card", `•••• ${card.last4 ?? ""}`], ["Added to the card", naira(amount), true]]} />;
+  }
+  return (
+    <form className="flex flex-col gap-4" onSubmit={(e: FormEvent) => { e.preventDefault(); if (usd ? quote : Number(amount) > 0) setStep("confirm"); }}>
+      <Field label={usd ? "Amount ($)" : "Amount (₦)"} required inputMode="decimal" placeholder="0" value={amount} onChange={(e) => setAmount(money(e.target.value, 9))} className="text-[22px] font-bold tabular-nums" hint={usd ? (quote ? `You'll pay ${naira(quote.ngn_total)} from your naira balance.` : Number(amount) > 0 && !problem ? "Working out the price…" : undefined) : "Taken from your naira balance. A small fee may apply and is shown in your activity."} />
+      <Btn type="submit" disabled={usd ? !quote : !(Number(amount) > 0)}>Continue</Btn>
+      {problem ? <Notice e={problem} /> : null}
+    </form>
+  );
+}
+
+type Secret = { kind: "shown"; number: string; cvv: string; expiry: string | null; name: string | null; address: Record<string, string | null> | null } | { kind: "vault"; token: string; vault_id: string; card_ref: string };
+function Details({ card }: { card: Card }) {
+  const act = useAct(), { hasPin, onPin } = useBank();
+  const [pin, setPin] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<Explained | null>(null);
+  const [secret, setSecret] = useState<Secret | null>(null);
+  async function show(e: FormEvent) {
+    e.preventDefault();
+    if (busy || pin.length !== 4) return;
+    setBusy(true); setRefusal(null);
+    try { const r = await act("cards.secret", { card_id: card.id, pin }); if (r?.ok) setSecret(r); else { setPin(""); setRefusal(r?.explained ?? lost); } } catch { setRefusal(lost); }
+    setBusy(false);
+  }
+  if (!secret) {
+    return (
+      <form onSubmit={(e) => { void show(e); }} className="flex flex-col gap-5">
+        <p className="text-[15px] leading-snug text-muted-foreground">Your full card number and security code are shown only after your PIN, and only on this screen.</p>
+        {hasPin ? <><PinDots value={pin} onChange={setPin} autoFocus wrong={Boolean(refusal && /PIN/.test(refusal.title))} /><Btn type="submit" busy={busy} disabled={pin.length !== 4}>Show my card</Btn></> : <Btn onClick={onPin}>Set my PIN first</Btn>}
+        {refusal ? <Notice e={refusal} /> : null}
+      </form>
+    );
+  }
+  if (secret.kind === "vault") return <Vault secret={secret} expiry={card.expiry} />;
+  const a = secret.address;
+  return (
+    <div className="qb-rise flex flex-col gap-3">
+      <Line label="Card number" value={secret.number.replace(/(\d{4})(?=\d)/g, "$1 ")} copy={secret.number} />
+      <div className="grid grid-cols-2 gap-3"><Line label="Expires" value={secret.expiry ?? card.expiry ?? "—"} /><Line label="Security code" value={secret.cvv} copy={secret.cvv} /></div>
+      {secret.name ? <Line label="Name on card" value={secret.name} copy={secret.name} /> : null}
+      {a?.["street"] ? <Line label="Billing address" value={[a["street"], a["city"], a["state"], a["postal_code"], a["country"]].filter(Boolean).join(", ")} /> : null}
+    </div>
+  );
+}
+function Line({ label, value, copy }: { label: string; value: string; copy?: string }) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl bg-muted px-4 py-3">
+      <div className="min-w-0"><p className="text-[12px] font-medium text-muted-foreground">{label}</p><p className="mt-0.5 break-words font-mono text-[16px] font-semibold tracking-wide text-foreground">{value}</p></div>
+      {copy ? <CopyButton text={copy} /> : null}
+    </div>
+  );
+}
+/** A naira card's number and code come straight from the card maker into its own frames; they never pass through this app. */
+function Vault({ secret, expiry }: { secret: Extract<Secret, { kind: "vault" }>; expiry: string | null }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const src = "https://js.securepro.xyz/sudo-show/1.1/ACiWvWF9tYAez4M498DHs.min.js";
+    let gone = false;
+    const draw = () => {
+      const SP = (window as unknown as { SecureProxy?: { create: (id: string) => any } }).SecureProxy;
+      if (gone || !SP) { if (!SP) setFailed(true); return; }
+      try {
+        const headers = { Authorization: `Bearer ${secret.token}` };
+        const n = SP.create(secret.vault_id), c = SP.create(secret.vault_id);
+        n.request({ name: "pan-text", method: "GET", path: `/cards/${secret.card_ref}/secure-data/number`, headers, htmlWrapper: "text", jsonPathSelector: "data.number", serializers: [n.SERIALIZERS.replace("(\\d{4})(\\d{4})(\\d{4})(\\d{4})", "$1 $2 $3 $4 ")] }).render("#qb-pan");
+        c.request({ name: "cvv-text", method: "GET", path: `/cards/${secret.card_ref}/secure-data/cvv2`, headers, htmlWrapper: "text", jsonPathSelector: "data.cvv2", serializers: [] }).render("#qb-cvv");
+      } catch { setFailed(true); }
+    };
+    const had = document.querySelector<HTMLScriptElement>(`script[src="${src}"]`);
+    if (had && (window as unknown as { SecureProxy?: unknown }).SecureProxy) draw();
+    else { const s = had ?? document.createElement("script"); s.src = src; s.async = true; s.addEventListener("load", draw); s.addEventListener("error", () => setFailed(true)); if (!had) document.body.appendChild(s); }
+    return () => { gone = true; };
+  }, [secret]);
+  if (failed) return <p role="alert" className="rounded-2xl bg-muted p-4 text-[14px] text-muted-foreground">Your card details couldn't be loaded. Close this and try again.</p>;
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="rounded-2xl bg-muted px-4 py-3"><p className="text-[12px] font-medium text-muted-foreground">Card number</p><div id="qb-pan" className="mt-1 h-6 [&_iframe]:h-6 [&_iframe]:w-full" /></div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-2xl bg-muted px-4 py-3"><p className="text-[12px] font-medium text-muted-foreground">Expires</p><p className="mt-0.5 font-mono text-[16px] font-semibold text-foreground">{expiry ?? "—"}</p></div>
+        <div className="rounded-2xl bg-muted px-4 py-3"><p className="text-[12px] font-medium text-muted-foreground">Security code</p><div id="qb-cvv" className="mt-1 h-6 [&_iframe]:h-6 [&_iframe]:w-full" /></div>
+      </div>
+    </div>
+  );
+}

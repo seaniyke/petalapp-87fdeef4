@@ -9,12 +9,12 @@ import type { TemplateEntry } from "./registry";
 interface Props {
   businessName?: string;
   code?: string;
-  purpose?: "sign_in" | "pin";
+  purpose?: "sign_in" | "pin" | "sign_up";
   minutes?: number;
   firstName?: string | null;
 }
 
-const title = (purpose?: string) => (purpose === "pin" ? "Your code to set your PIN" : "Your sign-in code");
+const title = (purpose?: string) => (purpose === "pin" ? "Your code to set your PIN" : purpose === "sign_up" ? "Confirm your email" : "Your sign-in code");
 
 const CustomerCodeEmail = ({ businessName = "Your account", code = "000000", purpose = "sign_in", minutes = 10, firstName }: Props) => (
   <Html lang="en" dir="ltr">
@@ -26,7 +26,7 @@ const CustomerCodeEmail = ({ businessName = "Your account", code = "000000", pur
         <Heading style={h1}>{title(purpose)}</Heading>
         <Text style={text}>{firstName ? `Hi ${firstName},` : "Hi,"}</Text>
         <Text style={text}>
-          {purpose === "pin" ? "Use this code to set the PIN that approves your payments:" : `Use this code to sign in to your ${businessName} account:`}
+          {purpose === "pin" ? "Use this code to set the PIN that approves your payments:" : purpose === "sign_up" ? `Use this code to confirm your email and open your ${businessName} account:` : `Use this code to sign in to your ${businessName} account:`}
         </Text>
         <Text style={codeStyle}>{code}</Text>
         <Text style={text}>{`It works once and expires in ${minutes} minutes.`}</Text>

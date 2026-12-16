@@ -29,6 +29,8 @@ export const CustomerInput = z.object({
   /** ISO-2 country the customer lives in. Bank and crypto accounts are opened in Nigeria only. */
   country: z.string().regex(/^[A-Za-z]{2}$/, "two-letter country code, e.g. KE").transform((v) => v.toUpperCase()).default("NG"),
   enable_crypto: z.boolean().default(false),
+  /** Create nothing unless the bank account opens (a customer signing up on the business's own bank). */
+  require_bank: z.boolean().default(false),
   account_type: z.enum(["individual", "business"]).default("individual"),
   business: z.object({
     company_name: z.string().trim().min(2).max(160),

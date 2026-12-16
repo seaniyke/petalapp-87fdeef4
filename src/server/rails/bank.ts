@@ -77,7 +77,7 @@ export function siteHostRoute(pathname: string): "bank" | "pass" | "blocked" {
 
 /** What a customer who signed in themselves may do; support and the assistant follow the business's own settings. */
 export function customerCapabilities(p: { support_agent_id?: unknown; assistant_enabled?: unknown }): string[] {
-  return ["identity", "account", "cards", "payments", ...(p.support_agent_id ? ["support"] : []), ...(p.assistant_enabled === true ? ["assistant"] : [])];
+  return ["identity", "account", "cards", "payments", "crypto", "usd", ...(p.support_agent_id ? ["support"] : []), ...(p.assistant_enabled === true ? ["assistant"] : [])];
 }
 
 export const Amount = z.string().regex(/^\d{1,13}(\.\d{1,2})?$/, 'an amount like "5000"').refine((v) => Number(v) > 0, "more than zero");
@@ -87,3 +87,82 @@ export const AirtimeInput = z.object({ category_id: z.string().regex(/^[a-f0-9]{
 
 /** The reference a payment made from a hosted page carries: one per confirmed card, tied to the sign-in it came from. */
 export const paymentKey = (sessionId: string, key: string): string => `hp_${sessionId.replace(/-/g, "").slice(0, 12)}_${key}`;
+
+// ───── Signing up on the bank itself ─────
+/** How long a confirmed email may take to finish opening the account. */
+export const SIGNUP_MINUTES = 30;
+/** BVN/NIN checks one sign-up may start (each one costs money and texts the person's phone). */
+export const SIGNUP_IDENTITY_CHECKS = 3;
+export const SIGNUP_OTP_ATTEMPTS = 5;
+export const SIGNUPS_PER_EMAIL_PER_DAY = 6;
+/** Sign-up codes one business's bank may send in an hour, across everybody. */
+export const SIGNUP_CODES_PER_PARTNER_HOUR = 300;
+/** A new customer may choose their first PIN without another emailed code for this long after their account opened. */
+export const FIRST_PIN_MINUTES = 20;
+
+const Name = z.string().trim().min(2, "at least two letters").max(60).regex(/^\p{L}[\p{L}' .-]*$/u, "letters only");
+export const NgPhone = z.string().regex(/^0[7-9]\d{9}$/, "an 11-digit phone number like 08031234567");
+export const intlPhone = (local: string): string => `+234${local.slice(1)}`;
+const Eleven = z.string().regex(/^\d{11}$/, "11 digits");
+export const SignupDetails = z.object({ first_name: Name, last_name: Name, phone: NgPhone, id_type: z.enum(["BVN", "NIN"]), number: Eleven });
+export const SignupFinish = z.object({ number: Eleven, otp: z.string().regex(/^\d{4,10}$/, "the code from your bank") });
+
+/** The sender name on a business's emails to its customers: its own choice, else its name. Never an address or markup. */
+export function senderName(v: unknown, fallback: unknown): string {
+  const clean = (x: unknown) => (typeof x === "string" ? x.replace(/[^\p{L}\p{N} .,&'-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 40) : "");
+  const own = clean(v);
+  return own.length >= 2 ? own : clean(fallback) || "Your account";
+}
+export const replyAddress = (v: unknown): string | null => (typeof v === "string" && v.length <= 200 && /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(v.trim()) ? v.trim().toLowerCase() : null);
+
+// ───── Bills, cards, crypto and dollars from the bank ─────
+const Key = z.string().regex(/^[A-Za-z0-9_-]{16,60}$/);
+const Category = z.string().regex(/^[a-f0-9]{24}$/i);
+export const BILL_KINDS = ["airtime", "data", "tv", "power"] as const;
+export type BillKind = (typeof BILL_KINDS)[number];
+/** The route and service type each kind of bill uses. */
+export const BILL_ROUTE: Record<BillKind, { path: string; type: string }> = {
+  airtime: { path: "airtime", type: "airtime" }, data: { path: "data", type: "data" }, tv: { path: "cable-tv", type: "cable-tv" }, power: { path: "utility", type: "utility" },
+};
+export const BillInput = z.object({
+  kind: z.enum(BILL_KINDS), category_id: Category, amount: Amount, phone: NgPhone.optional(), bundle_code: z.string().min(1).max(50).optional(),
+  number: z.string().regex(/^[A-Za-z0-9]{5,30}$/, "the number on your meter or decoder").optional(), vend_type: z.enum(["PREPAID", "POSTPAID"]).optional(), pin: Pin, key: Key,
+}).superRefine((b, ctx) => {
+  const need = (field: "phone" | "bundle_code" | "number" | "vend_type", message: string) => { if (!b[field]) ctx.addIssue({ code: "custom", path: [field], message }); };
+  if (b.kind === "airtime" || b.kind === "data") need("phone", "Enter the phone number.");
+  if (b.kind === "data" || b.kind === "tv") need("bundle_code", "Choose a plan.");
+  if (b.kind === "tv" || b.kind === "power") need("number", b.kind === "tv" ? "Enter your decoder number." : "Enter your meter number.");
+  if (b.kind === "power") need("vend_type", "Choose prepaid or postpaid.");
+});
+/** The fields the bill route expects for each kind. */
+export function billBody(b: z.infer<typeof BillInput>): Record<string, string> {
+  return {
+    service_category_id: b.category_id, amount: b.amount,
+    ...(b.kind === "airtime" || b.kind === "data" ? { phone_number: b.phone! } : {}),
+    ...(b.bundle_code ? { bundle_code: b.bundle_code } : {}),
+    ...(b.kind === "tv" ? { card_number: b.number! } : {}),
+    ...(b.kind === "power" ? { meter_number: b.number!, vend_type: b.vend_type! } : {}),
+  };
+}
+
+const Usd = z.string().regex(/^\d{1,6}(\.\d{1,2})?$/, 'an amount in dollars like "25"').refine((v) => Number(v) > 0, "more than zero");
+const Dob = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "your date of birth").refine((v) => { const t = Date.parse(v); return Number.isFinite(t) && t < Date.now() - 18 * 365.25 * 86_400_000 && t > Date.parse("1900-01-01"); }, "you must be 18 or older");
+const Line = (max: number) => z.string().trim().min(2).max(max);
+const Uuid = z.string().uuid();
+export const NairaCardInput = z.object({ dob: Dob.optional(), address: z.object({ line1: Line(120), city: Line(60), state: Line(60) }).optional(), pin: Pin, key: Key });
+export const DollarCardInput = z.object({ amount: Usd, pin: Pin, key: Key });
+export const CardTopupRequest = z.object({ card_id: Uuid, amount: z.string().regex(/^\d{1,9}(\.\d{1,2})?$/).refine((v) => Number(v) > 0), pin: Pin, key: Key });
+export const CardFreezeInput = z.object({ card_id: Uuid, frozen: z.boolean() });
+export const CardSecretInput = z.object({ card_id: Uuid, pin: Pin });
+const Coin = z.string().regex(/^[a-z0-9]{2,10}$/);
+export const SwapQuoteInput = z.object({ from: Coin, to: Coin, amount: z.string().regex(/^\d{1,13}(\.\d{1,8})?$/).refine((v) => Number(v) > 0) }).refine((b) => b.from !== b.to, "Choose two different currencies.");
+export const SwapInput = z.object({ quote_id: z.string().regex(/^[A-Za-z0-9_-]{4,80}$/), pin: Pin, key: Key });
+export const DollarAccountInput = z.object({ date_of_birth: Dob, bvn: Eleven, address: z.object({ street: Line(120), city: Line(60), state: Line(60), postal_code: z.string().trim().min(3).max(12) }) });
+export const DollarConvertInput = z.object({ amount: Usd, pin: Pin, key: Key });
+/** The name printed on a customer's dollar card: their own, in the letters the card maker accepts. */
+export function cardName(first: unknown, last: unknown): string {
+  const n = `${String(first ?? "")} ${String(last ?? "")}`.normalize("NFD").replace(/[^A-Za-z0-9 ]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
+  return n.length >= 2 ? n : "CARD HOLDER";
+}
+/** "•••• 4821" from whatever a card maker returns as the hidden number. */
+export const lastFour = (masked: unknown): string | null => { const m = typeof masked === "string" ? /(\d{4})\D*$/.exec(masked) : null; return m ? m[1]! : null; };

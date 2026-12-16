@@ -86,10 +86,16 @@ export const BankSettingsInput = z.object({
   site_host: z.string().refine((v) => siteHost(v) !== null, 'an address you own, e.g. "banking.yourbusiness.com"').nullable(),
   exchange_fee_pct: z.number().min(0, "The fee can't be below zero").max(100, "Enter the fee as a percentage").refine((v) => Number.isInteger(Math.round(v * 100)) && Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, "at most two decimal places"),
   assistant_enabled: z.boolean(),
+  /** Whether new customers may open an account on the bank themselves. */
+  signup_enabled: z.boolean().default(true),
+  /** The name on emails to the business's customers; empty = the business's own name. */
+  sender_name: z.string().trim().max(40).regex(/^[\p{L}\p{N} .,&'-]*$/u, "letters, numbers and simple punctuation only").nullable().default(null),
+  /** Where a customer's reply to one of those emails goes. */
+  reply_to_email: z.string().trim().toLowerCase().email("an email address").max(200).nullable().default(null),
 });
 export type BankSettings = z.infer<typeof BankSettingsInput>;
 export function bankPatch(s: BankSettings) {
-  return { site_slug: s.site_slug === null ? null : siteSlug(s.site_slug), site_host: s.site_host === null ? null : siteHost(s.site_host), exchange_fee_bps: Math.round(s.exchange_fee_pct * 100), assistant_enabled: s.assistant_enabled };
+  return { site_slug: s.site_slug === null ? null : siteSlug(s.site_slug), site_host: s.site_host === null ? null : siteHost(s.site_host), exchange_fee_bps: Math.round(s.exchange_fee_pct * 100), assistant_enabled: s.assistant_enabled, signup_enabled: s.signup_enabled, sender_name: s.sender_name && s.sender_name.length >= 2 ? s.sender_name : null, reply_to_email: s.reply_to_email || null };
 }
 
 export function publicConsolePartner(p: any) {
@@ -102,6 +108,7 @@ export function publicConsolePartner(p: any) {
     has_owner: Boolean(p?.owner_user_id),
     site_slug: siteSlug(p?.site_slug), site_host: siteHost(p?.site_host), site_host_status: typeof p?.site_host_status === "string" ? p.site_host_status : null,
     exchange_fee_pct: Number(p?.exchange_fee_bps ?? 0) / 100, assistant_enabled: p?.assistant_enabled === true,
+    signup_enabled: p?.signup_enabled !== false, sender_name: typeof p?.sender_name === "string" ? p.sender_name : null, reply_to_email: typeof p?.reply_to_email === "string" ? p.reply_to_email : null,
   };
 }
 export type ConsolePartner = ReturnType<typeof publicConsolePartner>;

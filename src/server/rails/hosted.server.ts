@@ -33,6 +33,8 @@ export type HostedWallet = {
   insights: Insight[];
   /** Whether the built-in assistant is on for this page. */
   assistant: boolean;
+  /** Which further screens this page may show. */
+  sections: { crypto: boolean; dollars: boolean };
   /** True when the customer signed in themselves on the business's banking address (so they can sign out). */
   signed_in: boolean;
 };
@@ -61,7 +63,7 @@ export async function hostedPage(token: string, sb: any, forward: Forward): Prom
     upgrade: { state, verify_url: state === "in_progress" && typeof open?.provider_url === "string" && open.provider_url.startsWith("https://") ? open.provider_url : null },
     support: has(s, "support") && supportAgent(partner?.support_agent_id) ? { agent: supportAgent(partner?.support_agent_id)! } : null,
     payments: has(s, "payments") && held ? await pinState(sb, c) : null,
-    insights: [], assistant: has(s, "assistant") && partner?.assistant_enabled === true, signed_in: s.opened_by === "customer",
+    insights: [], sections: { crypto: has(s, "crypto"), dollars: has(s, "usd") }, assistant: has(s, "assistant") && partner?.assistant_enabled === true, signed_in: s.opened_by === "customer",
   };
 
   if (has(s, "account")) {

@@ -76,6 +76,9 @@ export const Route = createFileRoute("/lovable/email/transactional/send")({
         let idempotencyKey: string
         let messageId: string
         let templateData: Record<string, any> = {}
+        // Only our own server may choose the sender name and the reply address (a business's bank emailing its customers).
+        let fromName: string = SITE_NAME
+        let replyTo: string | null = null
         try {
           const body = await request.json()
           templateName = body.templateName || body.template_name
@@ -84,6 +87,11 @@ export const Route = createFileRoute("/lovable/email/transactional/send")({
           idempotencyKey = body.idempotencyKey || body.idempotency_key || messageId
           if (body.templateData && typeof body.templateData === 'object') {
             templateData = body.templateData
+          }
+          if (isInternalCall) {
+            const name = typeof body.fromName === 'string' ? body.fromName.replace(/[^\p{L}\p{N} .,&'-]/gu, '').trim().slice(0, 40) : ''
+            if (name.length >= 2) fromName = name
+            if (typeof body.replyTo === 'string' && /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(body.replyTo) && body.replyTo.length <= 200) replyTo = body.replyTo
           }
         } catch {
           return Response.json(
@@ -289,7 +297,8 @@ export const Route = createFileRoute("/lovable/email/transactional/send")({
           payload: {
             message_id: messageId,
             to: effectiveRecipient,
-            from: `${SITE_NAME} <noreply@${FROM_DOMAIN}>`,
+            from: `${fromName} <noreply@${FROM_DOMAIN}>`,
+            ...(replyTo ? { reply_to: replyTo } : {}),
             sender_domain: SENDER_DOMAIN,
             subject: resolvedSubject,
             html,

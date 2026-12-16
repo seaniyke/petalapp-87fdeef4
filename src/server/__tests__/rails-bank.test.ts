@@ -86,8 +86,8 @@ describe("the standalone bank", () => {
     for (const no of ["/dashboard", "/dashboard/settings", "/admin", "/auth", "/builder", "/api/public/rails/v1/wallet", "/api/x.json", "/bankrupt", "/lovable/email/transactional/send"]) expect(siteHostRoute(no)).toBe("blocked");
   });
   it("gives a customer who signed in payments, and support or the assistant only when the business turned them on", () => {
-    expect(customerCapabilities({})).toEqual(["identity", "account", "cards", "payments"]);
-    expect(customerCapabilities({ support_agent_id: "agent_1", assistant_enabled: true })).toEqual(["identity", "account", "cards", "payments", "support", "assistant"]);
+    expect(customerCapabilities({})).toEqual(["identity", "account", "cards", "payments", "crypto", "usd"]);
+    expect(customerCapabilities({ support_agent_id: "agent_1", assistant_enabled: true })).toEqual(["identity", "account", "cards", "payments", "crypto", "usd", "support", "assistant"]);
   });
   it("ties a payment's reference to the sign-in it came from", () => {
     expect(paymentKey("11111111-2222-3333-4444-555555555555", "abcdefabcdefabcd")).toBe("hp_111111112222_abcdefabcdefabcd");
@@ -159,5 +159,81 @@ describe("what the dashboard tells a business", () => {
     expect(out.map((i) => i.id)).toEqual(["level1", "exchange-fee"]);
     expect(out[0]!.title).toBe("38 of your 43 customers are still on level 1");
     expect(out[1]!.body).toContain("up to 5%");
+  });
+});
+
+import { BillInput, DollarAccountInput, NairaCardInput, SignupDetails, billBody, cardName, intlPhone, lastFour, replyAddress, senderName } from "@/server/rails/bank";
+import { maySignUp } from "@/server/rails/bank.server";
+import { CustomerInput } from "@/server/rails/identity";
+
+describe("opening an account on the bank itself (16 Dec 2026)", () => {
+  it("is open only for an approved business that has not switched it off", () => {
+    expect(maySignUp({ status: "active", signup_enabled: true })).toBe(true);
+    expect(maySignUp({ status: "active" })).toBe(true);
+    expect(maySignUp({ status: "active", signup_enabled: false })).toBe(false);
+    expect(maySignUp({ status: "testing", signup_enabled: true })).toBe(false);
+    expect(maySignUp({ status: "suspended", signup_enabled: true })).toBe(false);
+  });
+  it("needs a real name, a Nigerian mobile number and an 11-digit BVN or NIN", () => {
+    const ok = { first_name: "Ada", last_name: "Obi-Eze", phone: "08031234567", id_type: "BVN", number: "22212345678" };
+    expect(SignupDetails.safeParse(ok).success).toBe(true);
+    expect(SignupDetails.safeParse({ ...ok, phone: "0123456789" }).success).toBe(false);
+    expect(SignupDetails.safeParse({ ...ok, number: "2221234567" }).success).toBe(false);
+    expect(SignupDetails.safeParse({ ...ok, first_name: "A1" }).success).toBe(false);
+    expect(SignupDetails.safeParse({ ...ok, id_type: "PASSPORT" }).success).toBe(false);
+    expect(intlPhone("08031234567")).toBe("+2348031234567");
+  });
+  it("lets the customer route refuse to create anyone whose bank account did not open", () => {
+    const base = { external_ref: "self-1", first_name: "Ada", last_name: "Obi", email: "ada@example.com", phone: "+2348031234567" };
+    expect(CustomerInput.parse(base).require_bank).toBe(false);
+    expect(CustomerInput.parse({ ...base, require_bank: true, identity_type: "BVN", identity_number: "22212345678", identity_id: "abc", otp: "123456" }).require_bank).toBe(true);
+  });
+});
+
+describe("code emails carry the business's name and reply to it (16 Dec 2026)", () => {
+  it("uses the business's chosen sender name, else its own name, never an address or markup", () => {
+    expect(senderName("Monex Bank", "Monex")).toBe("Monex Bank");
+    expect(senderName(null, "Monex")).toBe("Monex");
+    expect(senderName("", "Monex")).toBe("Monex");
+    expect(senderName('Evil <x@y.com>', "Monex")).toBe("Evil xy.com");
+    expect(senderName("a\r\nBcc: x", "Monex")).not.toMatch(/[\r\n:]/);
+    expect(senderName(null, null)).toBe("Your account");
+  });
+  it("accepts one plain reply address only", () => {
+    expect(replyAddress("Help@Monex.app")).toBe("help@monex.app");
+    expect(replyAddress("a@b.com, c@d.com")).toBeNull();
+    expect(replyAddress("not an email")).toBeNull();
+    expect(replyAddress(null)).toBeNull();
+  });
+});
+
+describe("bills, cards and dollars from the bank (16 Dec 2026)", () => {
+  const base = { category_id: "a".repeat(24), amount: "1000", pin: "4829", key: "k".repeat(20) };
+  it("data needs a phone and a plan", () => {
+    expect(BillInput.safeParse({ ...base, kind: "data", phone: "08031234567" }).success).toBe(false);
+    const ok = BillInput.parse({ ...base, kind: "data", phone: "08031234567", bundle_code: "MTN1GB" });
+    expect(billBody(ok)).toEqual({ service_category_id: base.category_id, amount: "1000", phone_number: "08031234567", bundle_code: "MTN1GB" });
+  });
+  it("TV needs a decoder number and a plan", () => {
+    expect(BillInput.safeParse({ ...base, kind: "tv", number: "7023456789" }).success).toBe(false);
+    expect(billBody(BillInput.parse({ ...base, kind: "tv", number: "7023456789", bundle_code: "COMPACT" }))).toMatchObject({ card_number: "7023456789", bundle_code: "COMPACT" });
+  });
+  it("electricity needs a meter number and prepaid or postpaid", () => {
+    expect(BillInput.safeParse({ ...base, kind: "power", number: "45012345678" }).success).toBe(false);
+    expect(billBody(BillInput.parse({ ...base, kind: "power", number: "45012345678", vend_type: "PREPAID" }))).toMatchObject({ meter_number: "45012345678", vend_type: "PREPAID" });
+  });
+  it("no bill is paid without a 4-digit PIN", () => {
+    expect(BillInput.safeParse({ ...base, pin: "", kind: "airtime", phone: "08031234567" }).success).toBe(false);
+  });
+  it("cards and dollar accounts are for adults", () => {
+    const young = `${new Date().getUTCFullYear() - 10}-01-01`;
+    expect(NairaCardInput.safeParse({ dob: young, address: { line1: "1 Marina", city: "Lagos", state: "Lagos" }, pin: "4829", key: "k".repeat(20) }).success).toBe(false);
+    expect(DollarAccountInput.safeParse({ date_of_birth: "1990-05-01", bvn: "22212345678", address: { street: "1 Marina", city: "Lagos", state: "Lagos", postal_code: "100001" } }).success).toBe(true);
+  });
+  it("prints a card name the card maker accepts and shows only the last four digits", () => {
+    expect(cardName("Adaézè", "O'Brien-Eze")).toBe("Adaeze OBrienEze");
+    expect(cardName("", "")).toBe("CARD HOLDER");
+    expect(lastFour("506099******4821")).toBe("4821");
+    expect(lastFour(null)).toBeNull();
   });
 });

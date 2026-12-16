@@ -371,6 +371,7 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       // Safe Haven can answer HTTP 201 with a 400 statusCode in the body; that is a refusal, not an account.
       if (r.ok && !(r.data?.statusCode && r.data.statusCode >= 400)) sh = r.data?.data ?? r.data; else errors["safehaven"] = r.data?.message ?? r.status;
     } else errors["safehaven"] = "skipped: BVN or NIN, identity_id and otp are needed to open the bank account";
+    if (b.require_bank && !sh) return json({ error: "bank_account_not_opened", message: typeof errors["safehaven"] === "string" ? errors["safehaven"].slice(0, 200) : "The bank did not open the account." }, 422);
     // Crypto opens after the bank step, so a person whose bank account did not open is judged at level 0.
     let cryptoAllowed = Boolean(b.enable_crypto);
     if (cryptoAllowed && person && willBank && !sh && (await signupRefusal(sb, p, 0, "crypto", levelDeps))) {

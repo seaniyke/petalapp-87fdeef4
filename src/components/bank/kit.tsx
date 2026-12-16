@@ -1,0 +1,250 @@
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { Drawer } from "vaul";
+import { Check, ChevronRight, Copy, X } from "lucide-react";
+import { bankAct } from "@/lib/bank.functions";
+import type { Explained } from "@/server/rails/insights";
+
+/** Which customer the page acts for: the link's secret on a hosted page, or nothing when they signed in themselves. */
+export type Scope = { token?: string; slug?: string };
+/** `canPay`: this page may move money at all. `hasPin`: the customer has chosen the PIN that approves it. `refresh` re-reads the account. */
+type Brand = { style: CSSProperties; scope: Scope; canPay: boolean; hasPin: boolean; onUpgrade: () => void; onPin: () => void; refresh: () => Promise<void> };
+const Ctx = createContext<Brand>({ style: {}, scope: {}, canPay: false, hasPin: false, onUpgrade: () => undefined, onPin: () => undefined, refresh: async () => undefined });
+export const BankProvider = Ctx.Provider;
+export const useBank = () => useContext(Ctx);
+
+export function brandStyle(color: string | null, on: string | null): CSSProperties {
+  return color ? ({ "--qb-brand": color, "--qb-on-brand": on ?? "#ffffff" } as CSSProperties) : {};
+}
+
+export const naira = (v: string | number | null | undefined, dp = 2) => `₦${Number(v ?? 0).toLocaleString("en-NG", { minimumFractionDigits: dp, maximumFractionDigits: 2 })}`;
+export const dollars = (v: string | number | null | undefined) => `$${Number(v ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export const coinAmount = (v: string | number | null | undefined, coin: string) => (coin === "ngn" ? naira(v) : `${Number(v ?? 0).toLocaleString("en-US", { maximumFractionDigits: coin === "usdt" ? 2 : 8 })} ${coin.toUpperCase()}`);
+export const digits = (v: string, max: number) => v.replace(/\D/g, "").slice(0, max);
+export const money = (v: string, max = 12) => { const [a = "", ...b] = v.replace(/[^\d.]/g, "").split("."); return (b.length ? `${a}.${b.join("").slice(0, 2)}` : a).slice(0, max); };
+export const newKey = () => crypto.randomUUID().replace(/-/g, "");
+/** Lagos time on the server and in the browser alike, so the page renders the same in both. */
+export const day = (iso: string | null) => {
+  const t = iso ? Date.parse(iso) : NaN;
+  return Number.isFinite(t) ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Africa/Lagos" }) : "";
+};
+
+/** One call to the bank's actions for this page's customer. */
+export function useAct() {
+  const { scope } = useBank();
+  const act = useServerFn(bankAct);
+  const token = scope.token, slug = scope.slug;
+  return useCallback((action: string, input: Record<string, unknown> = {}): Promise<any> => act({ data: { ...(token ? { token } : {}), ...(slug ? { slug } : {}), action, input } }), [act, token, slug]);
+}
+/** Loads one action's answer when a screen opens; `reload` reads it again. `null` while loading, `false` when it could not be read. */
+export function useLoad<T>(action: string, input?: Record<string, unknown>) {
+  const act = useAct();
+  const [data, setData] = useState<T | null | false>(null);
+  const [n, setN] = useState(0);
+  const body = JSON.stringify(input ?? {});
+  useEffect(() => {
+    let live = true;
+    act(action, JSON.parse(body) as Record<string, unknown>).then((d) => { if (live) setData(d && d.expired ? false : (d as T)); }, () => { if (live) setData(false); });
+    return () => { live = false; };
+  }, [act, action, body, n]);
+  return { data, reload: useCallback(() => setN((x) => x + 1), []) };
+}
+
+const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
+
+export function Btn({ children, tone = "brand", busy, className, ...rest }: { children: ReactNode; tone?: "brand" | "soft" | "plain" | "danger"; busy?: boolean; className?: string } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "className">) {
+  const tones = { brand: "bg-primary text-primary-foreground", soft: "bg-muted text-foreground", plain: "text-foreground", danger: "bg-destructive/10 text-destructive" } as const;
+  return (
+    <button type="button" {...rest} disabled={rest.disabled || busy} className={cx("qb-press inline-flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-[15px] font-semibold disabled:opacity-40", tones[tone], className)}>
+      {busy ? <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : null}
+      {children}
+    </button>
+  );
+}
+
+const fieldBox = "block h-[52px] w-full rounded-2xl border border-transparent bg-muted px-4 text-[16px] text-foreground outline-hidden transition-colors placeholder:text-muted-foreground/70 focus:border-primary/40 focus:bg-card";
+export function Field({ label, hint, className, ...rest }: { label: string; hint?: string | undefined; className?: string } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "className">) {
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-[13px] font-medium text-muted-foreground">{label}</label>
+      <input id={id} {...rest} className={cx(fieldBox, className)} />
+      {hint ? <p className="mt-1.5 text-[13px] text-muted-foreground">{hint}</p> : null}
+    </div>
+  );
+}
+export function Pick({ label, children, ...rest }: { label: string; children: ReactNode } & Omit<React.SelectHTMLAttributes<HTMLSelectElement>, "className">) {
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-[13px] font-medium text-muted-foreground">{label}</label>
+      <select id={id} {...rest} className={cx(fieldBox, "appearance-none pr-10")}>{children}</select>
+    </div>
+  );
+}
+/** iOS-style two or three way switch. */
+export function Segmented<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[]; label: string }) {
+  const i = Math.max(0, options.findIndex((o) => o.value === value));
+  return (
+    <div role="radiogroup" aria-label={label} className="relative grid rounded-2xl bg-muted p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+      <span aria-hidden="true" className="absolute inset-y-1 left-1 rounded-xl bg-card shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]" style={{ width: `calc((100% - 0.5rem) / ${options.length})`, transform: `translateX(${i * 100}%)` }} />
+      {options.map((o) => (
+        <button key={o.value} type="button" role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)} className={cx("relative z-10 h-10 rounded-xl text-[14px] font-semibold transition-colors", o.value === value ? "text-foreground" : "text-muted-foreground")}>{o.label}</button>
+      ))}
+    </div>
+  );
+}
+
+/** The four-dot PIN box: one real input underneath, so keyboards, paste and screen readers all work. */
+export function PinDots({ value, onChange, label = "Your PIN", wrong, autoFocus }: { value: string; onChange: (v: string) => void; label?: string; wrong?: boolean; autoFocus?: boolean }) {
+  const id = useId();
+  return (
+    <div className={wrong ? "qb-shake" : undefined}>
+      <label htmlFor={id} className="mb-2 block text-center text-[13px] font-medium text-muted-foreground">{label}</label>
+      <div className="relative mx-auto flex w-fit gap-3">
+        {[0, 1, 2, 3].map((i) => (
+          <span key={i} aria-hidden="true" className={cx("flex h-14 w-12 items-center justify-center rounded-2xl bg-muted transition-all duration-200", value.length === i && "ring-2 ring-primary/50", wrong && "bg-destructive/10")}>
+            <span className={cx("h-3 w-3 rounded-full bg-foreground transition-transform duration-200", value.length > i ? "scale-100" : "scale-0")} />
+          </span>
+        ))}
+        <input id={id} type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={value} autoFocus={autoFocus} onChange={(e) => onChange(digits(e.target.value, 4))} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+      </div>
+    </div>
+  );
+}
+
+/** A bottom sheet that slides up, drags down and keeps the business's colours. */
+export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+  const { style } = useBank();
+  return (
+    <Drawer.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }} shouldScaleBackground={false}>
+      <Drawer.Portal>
+        <Drawer.Overlay className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px]" />
+        <Drawer.Content style={style} aria-describedby={undefined} className="qb fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[94dvh] w-full max-w-md flex-col rounded-t-[28px] bg-background outline-hidden">
+          <div aria-hidden="true" className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-foreground/15" />
+          <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-5 pb-2 pt-3">
+            <Drawer.Title className="truncate font-display text-[22px] font-bold tracking-tight text-foreground">{title}</Drawer.Title>
+            <button type="button" aria-label="Close" onClick={onClose} className="qb-press flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><X className="h-4 w-4" strokeWidth={2.5} /></button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2">{children}</div>
+        </Drawer.Content>
+      </Drawer.Portal>
+    </Drawer.Root>
+  );
+}
+
+/** A refusal in plain words, with the next step as a button. */
+export function Notice({ e, onAmount }: { e: Explained; onAmount?: (amount: string) => void }) {
+  const { onUpgrade, onPin } = useBank();
+  return (
+    <div role="alert" className="qb-rise mt-4 rounded-2xl bg-destructive/8 p-4">
+      <p className="text-[15px] font-semibold text-foreground">{e.title}</p>
+      <p className="mt-1 text-[14px] leading-snug text-muted-foreground">{e.body}</p>
+      {e.actions.length ? (
+        <div className="mt-3 flex flex-col gap-2">
+          {e.actions.map((a, i) => (
+            <Btn key={i} tone="soft" className="h-11 bg-card" onClick={() => { if (a.kind === "send") onAmount?.(a.amount); else if (a.kind === "upgrade") onUpgrade(); else onPin(); }}>{a.label}</Btn>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+export const lost: Explained = { title: "We couldn't confirm this", body: "Check your recent activity before trying again, so it isn't done twice.", nothingMoved: false, actions: [] };
+
+export function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
+  const [done, setDone] = useState(false);
+  const timer = useRef<number | null>(null);
+  useEffect(() => () => { if (timer.current) window.clearTimeout(timer.current); }, []);
+  return (
+    <button type="button" onClick={() => { void navigator.clipboard.writeText(text).then(() => { setDone(true); timer.current = window.setTimeout(() => setDone(false), 1800); }, () => undefined); }} className="qb-press inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-muted px-3.5 text-[13px] font-semibold text-foreground">
+      {done ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : <Copy className="h-3.5 w-3.5" />}{done ? "Copied" : label}
+    </button>
+  );
+}
+
+/** The moment after something worked: a drawn tick, what happened, and anything to keep (such as a meter token). */
+export function Success({ title, body, keep, onDone }: { title: string; body?: string | undefined; keep?: { label: string; value: string } | undefined; onDone: () => void }) {
+  return (
+    <div role="status" className="flex flex-col items-center pb-2 pt-6 text-center">
+      <span className="qb-pop flex h-20 w-20 items-center justify-center rounded-full bg-[var(--qb-good)]/15">
+        <svg viewBox="0 0 36 36" className="h-10 w-10" fill="none" stroke="var(--qb-good)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path className="qb-draw" d="M9 18.5l6 6 12-13" /></svg>
+      </span>
+      <h3 className="qb-rise mt-5 text-[22px] font-bold text-foreground" style={{ animationDelay: "120ms" }}>{title}</h3>
+      {body ? <p className="qb-rise mt-1.5 max-w-xs text-[15px] text-muted-foreground" style={{ animationDelay: "180ms" }}>{body}</p> : null}
+      {keep ? (
+        <div className="qb-rise mt-5 w-full rounded-2xl bg-muted p-4 text-left" style={{ animationDelay: "240ms" }}>
+          <p className="text-[13px] font-medium text-muted-foreground">{keep.label}</p>
+          <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+            <p className="min-w-0 break-all font-mono text-[17px] font-semibold tracking-wide text-foreground">{keep.value}</p>
+            <CopyButton text={keep.value} />
+          </div>
+        </div>
+      ) : null}
+      <Btn className="mt-7" onClick={onDone}>Done</Btn>
+    </div>
+  );
+}
+
+/** A grouped iOS list: rounded card, hairlines between rows. */
+export function Group({ title, children, action }: { title?: string; children: ReactNode; action?: ReactNode }) {
+  return (
+    <section>
+      {title || action ? <div className="mb-2 flex items-center justify-between px-1"><h2 className="text-[13px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">{title}</h2>{action}</div> : null}
+      <div className="overflow-hidden rounded-[22px] bg-card shadow-(--qb-shadow) [&>*+*]:border-t [&>*+*]:border-border/70">{children}</div>
+    </section>
+  );
+}
+export function Row({ icon, title, sub, right, onClick, chevron }: { icon?: ReactNode; title: ReactNode; sub?: ReactNode; right?: ReactNode; onClick?: (() => void) | undefined; chevron?: boolean }) {
+  const inner = (
+    <>
+      {icon ? <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">{icon}</span> : null}
+      <span className="min-w-0 flex-1 text-left">
+        <span className="block truncate text-[15px] font-semibold text-foreground">{title}</span>
+        {sub ? <span className="block truncate text-[13px] text-muted-foreground">{sub}</span> : null}
+      </span>
+      {right ? <span className="shrink-0 text-right text-[15px] font-semibold tabular-nums text-foreground">{right}</span> : null}
+      {chevron ? <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" /> : null}
+    </>
+  );
+  return onClick ? <button type="button" onClick={onClick} className="flex w-full items-center gap-3 px-4 py-3.5 transition-colors active:bg-muted">{inner}</button> : <div className="flex items-center gap-3 px-4 py-3.5">{inner}</div>;
+}
+export const Skeleton = ({ className }: { className?: string }) => <span aria-hidden="true" className={cx("qb-skeleton block rounded-xl", className)} />;
+export function Empty({ icon, title, body, children }: { icon: ReactNode; title: string; body: string; children?: ReactNode }) {
+  return (
+    <div className="qb-rise flex flex-col items-center rounded-[22px] bg-card px-6 py-9 text-center shadow-(--qb-shadow)">
+      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-muted text-foreground">{icon}</span>
+      <h3 className="mt-4 text-[19px] font-bold text-foreground">{title}</h3>
+      <p className="mt-1.5 max-w-xs text-[14px] leading-snug text-muted-foreground">{body}</p>
+      {children ? <div className="mt-5 flex w-full flex-col gap-2.5">{children}</div> : null}
+    </div>
+  );
+}
+/** Lines of a receipt before the PIN. */
+export function Lines({ rows }: { rows: [string, ReactNode, boolean?][] }) {
+  return (
+    <dl className="rounded-2xl bg-muted px-4 py-1 [&>div+div]:border-t [&>div+div]:border-border/70">
+      {rows.map(([k, v, strong]) => (
+        <div key={k} className="grid grid-cols-[auto_minmax(0,1fr)] gap-4 py-3 text-[15px]">
+          <dt className={strong ? "font-semibold text-foreground" : "text-muted-foreground"}>{k}</dt>
+          <dd className={cx("min-w-0 truncate text-right tabular-nums text-foreground", strong ? "font-bold" : "font-medium")}>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+/** A number that counts up to its value when it first appears or changes. */
+export function CountUp({ value, format }: { value: number; format: (n: number) => string }) {
+  const [shown, setShown] = useState(value);
+  const from = useRef(value);
+  useEffect(() => {
+    const start = from.current, delta = value - start;
+    if (!delta || window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setShown(value); from.current = value; return; }
+    let raf = 0; const t0 = performance.now();
+    const step = (t: number) => { const p = Math.min(1, (t - t0) / 700), e = 1 - (1 - p) ** 3; setShown(start + delta * e); if (p < 1) raf = requestAnimationFrame(step); else from.current = value; };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return <>{format(shown)}</>;
+}
+export { cx };

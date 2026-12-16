@@ -502,3 +502,89 @@ button:not([role="switch"]), a[role="button"] {
 .robotics-scene { width: 100%; height: 350px; overflow: hidden; }
 .robot-fallback { height: 100%; display: flex; align-items: center; justify-content: center; }
 @media (max-width: 480px) { .robotics-scene { height: 285px; } }
+
+/* ───── A business's bank (src/components/bank): its own iOS-style surface, coloured by the business's brand. ───── */
+.qb {
+  --qb-brand: oklch(0.22 0.012 265);
+  --qb-on-brand: #ffffff;
+  --background: oklch(0.967 0.003 265);
+  --foreground: oklch(0.16 0.01 265);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.16 0.01 265);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.16 0.01 265);
+  --muted: oklch(0.945 0.004 265);
+  --muted-foreground: oklch(0.5 0.012 265);
+  --border: oklch(0.915 0.004 265);
+  --input: oklch(0.9 0.004 265);
+  --ring: var(--qb-brand);
+  --primary: var(--qb-brand);
+  --primary-foreground: var(--qb-on-brand);
+  --destructive: oklch(0.58 0.22 27);
+  --qb-good: oklch(0.6 0.17 150);
+  --qb-warn: oklch(0.72 0.16 70);
+  --qb-shadow: 0 1px 2px oklch(0 0 0 / 0.04), 0 8px 24px -12px oklch(0 0 0 / 0.12);
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, system-ui, sans-serif;
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum" 0;
+  letter-spacing: -0.014em;
+  color: var(--foreground);
+  -webkit-tap-highlight-color: transparent;
+}
+@media (prefers-color-scheme: dark) {
+  .qb {
+    --qb-brand: oklch(0.97 0 0);
+    --qb-on-brand: #0b0b0d;
+    --background: oklch(0.13 0.004 265);
+    --foreground: oklch(0.97 0.002 265);
+    --card: oklch(0.2 0.006 265);
+    --card-foreground: oklch(0.97 0.002 265);
+    --popover: oklch(0.2 0.006 265);
+    --popover-foreground: oklch(0.97 0.002 265);
+    --muted: oklch(0.25 0.006 265);
+    --muted-foreground: oklch(0.68 0.01 265);
+    --border: oklch(0.28 0.006 265);
+    --input: oklch(0.32 0.006 265);
+    --destructive: oklch(0.7 0.19 25);
+    --qb-good: oklch(0.74 0.17 150);
+    --qb-shadow: 0 1px 2px oklch(0 0 0 / 0.3), 0 12px 32px -14px oklch(0 0 0 / 0.6);
+  }
+}
+.qb h1, .qb h2, .qb h3 { font-family: var(--font-display); letter-spacing: -0.03em; }
+.qb .text-xs { font-weight: 500; letter-spacing: -0.005em; }
+
+@keyframes qb-rise { from { opacity: 0; transform: translateY(14px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes qb-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes qb-pop { 0% { transform: scale(0.6); opacity: 0; } 60% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes qb-draw { to { stroke-dashoffset: 0; } }
+@keyframes qb-sheen { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes qb-shake { 10%, 90% { transform: translateX(-1px); } 20%, 80% { transform: translateX(3px); } 30%, 50%, 70% { transform: translateX(-6px); } 40%, 60% { transform: translateX(6px); } }
+@utility qb-rise { animation: qb-rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@utility qb-fade { animation: qb-fade 0.35s ease both; }
+@utility qb-pop { animation: qb-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+@utility qb-shake { animation: qb-shake 0.45s ease both; }
+@utility qb-draw { stroke-dasharray: 48; stroke-dashoffset: 48; animation: qb-draw 0.45s 0.25s ease-out forwards; }
+@utility qb-skeleton {
+  background: linear-gradient(100deg, var(--muted) 30%, color-mix(in oklab, var(--muted) 55%, var(--card)) 50%, var(--muted) 70%);
+  background-size: 200% 100%;
+  animation: qb-sheen 1.4s linear infinite;
+}
+@utility qb-press { transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.18s ease, background-color 0.18s ease; &:active { transform: scale(0.965); } }
+@utility qb-glass { background-color: color-mix(in oklab, var(--card) 78%, transparent); backdrop-filter: saturate(180%) blur(22px); }
+@utility qb-card-face {
+  background:
+    radial-gradient(120% 90% at 0% 0%, color-mix(in oklab, var(--qb-on-brand) 22%, transparent), transparent 55%),
+    radial-gradient(90% 80% at 100% 100%, color-mix(in oklab, black 28%, transparent), transparent 60%),
+    var(--qb-brand);
+  color: var(--qb-on-brand);
+}
+@utility qb-card-ink {
+  background:
+    radial-gradient(120% 90% at 0% 0%, oklch(1 0 0 / 0.16), transparent 55%),
+    linear-gradient(140deg, oklch(0.26 0.02 265), oklch(0.13 0.01 265));
+  color: #ffffff;
+}
+@media (prefers-reduced-motion: reduce) {
+  .qb *, .qb *::before, .qb *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; }
+}

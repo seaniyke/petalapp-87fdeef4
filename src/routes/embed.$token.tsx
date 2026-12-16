@@ -21,7 +21,8 @@ export const Route = createFileRoute("/embed/$token")({
     ],
   }),
   // Didit returns the person here with these two values; they only tell the page to wait for the result.
-  validateSearch: (s: Record<string, unknown>): { verificationSessionId?: string; status?: string } => ({
+  validateSearch: (s: Record<string, unknown>): { verificationSessionId?: string; status?: string; tab?: string } => ({
+    ...(typeof s["tab"] === "string" && /^[a-z]{2,10}$/.test(s["tab"]) ? { tab: s["tab"] } : {}),
     ...(typeof s["verificationSessionId"] === "string" ? { verificationSessionId: s["verificationSessionId"] } : {}),
     ...(typeof s["status"] === "string" ? { status: s["status"] } : {}),
   }),
@@ -71,7 +72,8 @@ function HostedSessionPage() {
   const page = Route.useLoaderData();
   const search = Route.useSearch();
   const { token } = Route.useParams();
-  if (page.kind === "wallet") return <HostedWallet token={token} wallet={page.wallet} returned={Boolean(search.verificationSessionId)} />;
+  const navigate = Route.useNavigate();
+  if (page.kind === "wallet") return <HostedWallet token={token} wallet={page.wallet} returned={Boolean(search.verificationSessionId)} tab={search.tab} onTab={(tab) => { void navigate({ to: ".", search: (prev) => ({ ...prev, tab }), replace: true, resetScroll: false }); }} />;
   return <IdentityCheck view={page.view} returned={Boolean(search.verificationSessionId)} />;
 }
 

@@ -4,7 +4,7 @@
  * (`handleRailsAsPartner`), so fees, levels, daily limits, the ledger and repeat protection are the same ones the
  * API uses; this file only decides WHO may ask.
  */
-import { AirtimeInput, CODES_PER_HOUR, CODE_MAX_ATTEMPTS, CODE_MINUTES, CUSTOMER_SESSION_MINUTES, PIN_LOCK_MINUTES, PIN_MAX_ATTEMPTS, TransferInput, TransferPreviewInput, customerCapabilities, emailHint, hostOf, paymentKey, pinLock, pinProblem, siteSlug } from "./bank";
+import { AirtimeInput, FIRST_PIN_MINUTES, replyAddress, senderName, CODES_PER_HOUR, CODE_MAX_ATTEMPTS, CODE_MINUTES, CUSTOMER_SESSION_MINUTES, PIN_LOCK_MINUTES, PIN_MAX_ATTEMPTS, TransferInput, TransferPreviewInput, customerCapabilities, emailHint, hostOf, paymentKey, pinLock, pinProblem, siteSlug } from "./bank";
 import { publicBalance } from "./banking";
 import { computeFee, fromUnits, toUnits, type FeeRule } from "./economics";
 import { brandColor, onColor } from "./hosted";
@@ -15,12 +15,14 @@ import { hmacHex, randomToken, safeEqual, safeHaven, sha256Hex } from "./provide
 import { liveSession } from "./verification.server";
 import { DEFAULT_PUBLIC_ORIGIN, isPrivateHost } from "@/server/public-origin";
 
-const SITE = "id, name, status, brand_color, site_slug, site_host, support_agent_id, assistant_enabled";
-export type Site = { id: string; name: string; status: string; brand_color: string | null; site_slug: string | null; site_host: string | null; support_agent_id: string | null; assistant_enabled: boolean };
-export type PublicSite = { name: string; color: string | null; on_color: string | null };
+const SITE = "id, name, status, brand_color, site_slug, site_host, support_agent_id, assistant_enabled, signup_enabled, sender_name, reply_to_email";
+export type Site = { id: string; name: string; status: string; brand_color: string | null; site_slug: string | null; site_host: string | null; support_agent_id: string | null; assistant_enabled: boolean; signup_enabled: boolean; sender_name: string | null; reply_to_email: string | null };
+export type PublicSite = { name: string; color: string | null; on_color: string | null; signup: boolean };
+/** New customers may open an account on the bank only once the business is approved and has not switched it off. */
+export const maySignUp = (p: { status: string; signup_enabled?: unknown }): boolean => p.status === "active" && p.signup_enabled !== false;
 export const publicSite = (p: Site): PublicSite => {
   const color = brandColor(p.brand_color);
-  return { name: p.name, color, on_color: color ? onColor(color) : null };
+  return { name: p.name, color, on_color: color ? onColor(color) : null, signup: maySignUp(p) };
 };
 const serves = (p: any): p is Site => Boolean(p) && (p.status === "active" || p.status === "testing");
 
@@ -53,10 +55,10 @@ export async function isSiteHost(sb: any, host: string): Promise<boolean | null>
   return Boolean(data);
 }
 
-const secret = () => { const s = process.env["QUARTER_PIN_SECRET"]; return s && s.length >= 32 ? s : null; };
+export const secret = () => { const s = process.env["QUARTER_PIN_SECRET"]; return s && s.length >= 32 ? s : null; };
 const codeHash = (key: string, customerId: string, purpose: string, code: string) => hmacHex(key, `code:${purpose}:${customerId}:${code}`);
 const pinHash = (key: string, customerId: string, salt: string, pin: string) => hmacHex(key, `pin:${customerId}:${salt}:${pin}`);
-function sixDigits(): string {
+export function sixDigits(): string {
   const buf = new Uint32Array(1);
   for (;;) { crypto.getRandomValues(buf); const n = buf[0] ?? 0; if (n < 4_294_000_000) return String(n % 1_000_000).padStart(6, "0"); }
 }
@@ -67,8 +69,21 @@ export function emailOrigin(requestUrl: string): string {
   return (process.env["PETAL_PUBLIC_ORIGIN"] || DEFAULT_PUBLIC_ORIGIN).replace(/\/+$/, "");
 }
 
+type Sender = { id: string; name: string; sender_name?: string | null; reply_to_email?: string | null };
+/** Emails one code under the business's own name, with replies going to the business. */
+export async function deliver(partner: Sender, to: string, firstName: string | null, code: string, purpose: "sign_in" | "pin" | "sign_up", origin: string, reference: string): Promise<boolean> {
+  const internal = process.env["BUILDER_SHARED_SECRET"];
+  if (!internal) return false;
+  const name = senderName(partner.sender_name, partner.name), reply = replyAddress(partner.reply_to_email);
+  const res = await fetch(`${origin}/lovable/email/transactional/send`, {
+    method: "POST", headers: { "Content-Type": "application/json", "x-petal-internal-secret": internal },
+    body: JSON.stringify({ templateName: "customer-sign-in-code", recipientEmail: to, idempotencyKey: reference, fromName: name, ...(reply ? { replyTo: reply } : {}), templateData: { businessName: name, code, purpose, minutes: CODE_MINUTES, firstName } }),
+  }).catch(() => null);
+  return Boolean(res?.ok);
+}
+
 type CodeResult = "sent" | "too_many" | "no_email" | "unavailable";
-async function sendCode(sb: any, partner: { id: string; name: string }, c: { id: string; email?: string | null; first_name?: string | null }, purpose: "sign_in" | "pin", origin: string): Promise<CodeResult> {
+async function sendCode(sb: any, partner: Sender, c: { id: string; email?: string | null; first_name?: string | null }, purpose: "sign_in" | "pin", origin: string): Promise<CodeResult> {
   const key = secret(), internal = process.env["BUILDER_SHARED_SECRET"];
   if (!key || !internal) return "unavailable";
   if (!c.email || !emailHint(c.email)) return "no_email";
@@ -78,11 +93,7 @@ async function sendCode(sb: any, partner: { id: string; name: string }, c: { id:
   const code = sixDigits();
   const { data: row, error: e } = await sb.from("rails_login_codes").insert({ partner_id: partner.id, customer_id: c.id, purpose, code_hash: await codeHash(key, c.id, purpose, code), expires_at: new Date(Date.now() + CODE_MINUTES * 60_000).toISOString() }).select("id").single();
   if (e || !row) return "unavailable";
-  const res = await fetch(`${origin}/lovable/email/transactional/send`, {
-    method: "POST", headers: { "Content-Type": "application/json", "x-petal-internal-secret": internal },
-    body: JSON.stringify({ templateName: "customer-sign-in-code", recipientEmail: c.email, idempotencyKey: `qcode-${row.id}`, templateData: { businessName: partner.name, code, purpose, minutes: CODE_MINUTES, firstName: c.first_name ?? null } }),
-  }).catch(() => null);
-  if (!res?.ok) {
+  if (!(await deliver(partner, c.email, c.first_name ?? null, code, purpose, origin, `qcode-${row.id}`))) {
     await sb.from("rails_login_codes").update({ used_at: new Date().toISOString() }).eq("id", row.id);
     return "unavailable";
   }
@@ -102,7 +113,7 @@ async function redeemCode(sb: any, customerId: string, purpose: "sign_in" | "pin
 }
 
 /** The one individual customer of this business with this email, or null when there is none or more than one. */
-async function customerByEmail(sb: any, partnerId: string, email: string) {
+export async function customerByEmail(sb: any, partnerId: string, email: string) {
   const like = email.replace(/[\\%_]/g, (ch) => `\\${ch}`);
   const { data } = await sb.from("rails_customers").select("id, email, first_name, account_type, pooled").eq("partner_id", partnerId).ilike("email", like).limit(3);
   const rows = (data ?? []).filter((c: any) => hasLevels(c));
@@ -114,16 +125,26 @@ export async function requestSignIn(sb: any, site: Site, email: string, origin: 
   if (!secret()) return { ok: false };
   const c = await customerByEmail(sb, site.id, email);
   if (c) await sendCode(sb, site, c, "sign_in", origin);
+  // Nobody here with this email yet: the same code box opens a new account instead.
+  else if (maySignUp(site)) await (await import("./bank-signup.server")).startSignup(sb, site, email, origin);
   return { ok: true };
 }
 
 /** A right code signs the customer in: a fresh session of their own, returned once as the token for their cookie. */
-export async function verifySignIn(sb: any, site: Site, email: string, code: string): Promise<{ token: string; maxAge: number } | null> {
+export async function verifySignIn(sb: any, site: Site, email: string, code: string): Promise<{ token: string; maxAge: number } | { signup: string } | null> {
   const c = await customerByEmail(sb, site.id, email);
-  if (!c || !(await redeemCode(sb, c.id, "sign_in", code))) return null;
+  if (!c) {
+    if (!maySignUp(site)) return null;
+    const signup = await (await import("./bank-signup.server")).verifySignupCode(sb, site, email, code);
+    return signup ? { signup } : null;
+  }
+  return (await redeemCode(sb, c.id, "sign_in", code)) ? openCustomerSession(sb, site, c.id) : null;
+}
+/** A fresh session of the customer's own, returned once as the token for their cookie. */
+export async function openCustomerSession(sb: any, site: Site, customerId: string): Promise<{ token: string; maxAge: number } | null> {
   const token = randomToken("qs_", 40);
   const { error } = await sb.from("rails_sessions").insert({
-    partner_id: site.id, customer_id: c.id, token_hash: await sha256Hex(token), capabilities: customerCapabilities(site), opened_by: "customer",
+    partner_id: site.id, customer_id: customerId, token_hash: await sha256Hex(token), capabilities: customerCapabilities(site), opened_by: "customer",
     expires_at: new Date(Date.now() + CUSTOMER_SESSION_MINUTES * 60_000).toISOString(),
   });
   return error ? null : { token, maxAge: CUSTOMER_SESSION_MINUTES * 60 };
@@ -140,23 +161,40 @@ export async function endSession(sb: any, token: string | null | undefined): Pro
   await sb.from("rails_sessions").update({ expires_at: new Date().toISOString() }).eq("token_hash", await sha256Hex(token)).eq("opened_by", "customer");
 }
 
-const has = (s: { capabilities?: unknown }, cap: string) => Array.isArray(s.capabilities) && s.capabilities.includes(cap);
-type Gate = { s: any; customer: any; partner: { id: string; name: string } };
+export const has = (s: { capabilities?: unknown }, cap: string) => Array.isArray(s.capabilities) && s.capabilities.includes(cap);
+export type Gate = { s: any; customer: any; partner: Sender };
 /** Who is asking to pay: a live session allowed to move money, for an individual customer. */
-async function gate(sb: any, token: string): Promise<Gate | null> {
+export async function gate(sb: any, token: string, cap = "payments"): Promise<Gate | null> {
   const s = await liveSession(token, sb);
-  if (!s || !has(s, "payments")) return null;
+  if (!s || !has(s, cap)) return null;
   const [{ data: customer }, { data: partner }] = await Promise.all([
     sb.from("rails_customers").select("*").eq("id", s.customer_id).eq("partner_id", s.partner_id).maybeSingle(),
-    sb.from("rails_partners").select("id, name").eq("id", s.partner_id).maybeSingle(),
+    sb.from("rails_partners").select("id, name, sender_name, reply_to_email").eq("id", s.partner_id).maybeSingle(),
   ]);
   return customer && partner && hasLevels(customer) ? { s, customer, partner } : null;
 }
 
-export type PinState = { has_pin: boolean; locked_minutes: number; email_hint: string | null };
+/** `first_pin`: the customer has just opened their account here, so they may choose their PIN without another emailed code. */
+export type PinState = { has_pin: boolean; locked_minutes: number; email_hint: string | null; first_pin: boolean };
+async function justSignedUp(sb: any, customerId: string): Promise<boolean> {
+  const { data } = await sb.from("rails_signups").select("id").eq("customer_id", customerId).gte("completed_at", new Date(Date.now() - FIRST_PIN_MINUTES * 60_000).toISOString()).limit(1);
+  return Boolean(data?.length);
+}
 export async function pinState(sb: any, customer: { id: string; email?: string | null }): Promise<PinState> {
   const { data } = await sb.from("rails_customer_pins").select("locked_until").eq("customer_id", customer.id).maybeSingle();
-  return { has_pin: Boolean(data), locked_minutes: pinLock(data, Date.now()).minutes, email_hint: emailHint(customer.email) };
+  return { has_pin: Boolean(data), locked_minutes: pinLock(data, Date.now()).minutes, email_hint: emailHint(customer.email), first_pin: !data && (await justSignedUp(sb, customer.id)) };
+}
+/** A brand-new customer's first PIN: allowed without a code only minutes after they proved their email and their bank's code, and only when no PIN exists. */
+export async function setFirstPin(sb: any, token: string, pin: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  const g = await gate(sb, token), key = secret();
+  if (!g || !key || g.s.opened_by !== "customer") return { ok: false, message: "This page has expired. Open it again." };
+  const weak = pinProblem(pin);
+  if (weak) return { ok: false, message: weak };
+  if (!(await justSignedUp(sb, g.customer.id))) return { ok: false, message: "Ask for an emailed code to set your PIN." };
+  const salt = randomToken("", 24);
+  // Insert only: an existing PIN is never replaced on this path.
+  const { error } = await sb.from("rails_customer_pins").insert({ customer_id: g.customer.id, salt, pin_hash: await pinHash(key, g.customer.id, salt, pin), failed_attempts: 0 });
+  return error ? { ok: false, message: "Ask for an emailed code to set your PIN." } : { ok: true };
 }
 
 const CODE_PROBLEM: Record<Exclude<CodeResult, "sent">, string> = {
@@ -184,10 +222,10 @@ export async function setPin(sb: any, token: string, code: string, pin: string):
   return error ? { ok: false, message: "Your PIN could not be saved. Try again." } : { ok: true };
 }
 
-type PinCheck = { ok: true } | { ok: false; explained: Explained; needs_pin?: boolean };
+export type PinCheck = { ok: true } | { ok: false; explained: Explained; needs_pin?: boolean };
 const pinNo = (title: string, body: string, setPinAction = false): PinCheck => ({ ok: false, needs_pin: setPinAction, explained: { title, body, nothingMoved: true, actions: setPinAction ? [{ kind: "set_pin", label: "Set a new PIN" }] : [] } });
 /** The PIN check in front of every payment: five wrong tries lock it for half an hour. */
-async function checkPin(sb: any, customerId: string, pin: string): Promise<PinCheck> {
+export async function checkPin(sb: any, customerId: string, pin: string): Promise<PinCheck> {
   const key = secret();
   if (!key) return pinNo("Payments aren't available right now", "Nothing was sent. Please try again later.");
   const { data: row } = await sb.from("rails_customer_pins").select("pin_hash, salt, failed_attempts, locked_until").eq("customer_id", customerId).maybeSingle();
@@ -206,7 +244,7 @@ async function checkPin(sb: any, customerId: string, pin: string): Promise<PinCh
 }
 
 /** One call to the partner's own routes for this session's customer. */
-async function call(partnerId: string, baseUrl: string, method: "GET" | "POST", path: string, body?: unknown): Promise<{ status: number; data: any }> {
+export async function call(partnerId: string, baseUrl: string, method: "GET" | "POST" | "PATCH", path: string, body?: unknown): Promise<{ status: number; data: any }> {
   const { handleRailsAsPartner } = await import("./router.server");
   const url = new URL(path, baseUrl);
   const res = await handleRailsAsPartner(partnerId, new Request(url, { method, ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) }), url.pathname);
@@ -229,12 +267,12 @@ export async function moneyFacts(sb: any, customerId: string) {
   return { sentToday: fromUnits(today, 2), month: { transfers: { count: tCount, total: fromUnits(tSum, 2) }, bills: { count: bCount, total: fromUnits(bSum, 2) } } };
 }
 
-async function refusalContext(sb: any, g: Gate, extra: { amount?: string; fee?: string; balance?: string | null }) {
+export async function refusalContext(sb: any, g: Gate, extra: { amount?: string; fee?: string; balance?: string | null }) {
   const [state, rules, facts] = await Promise.all([levelState(sb, g.customer.id, g.customer), levelRules(sb), moneyFacts(sb, g.customer.id)]);
   const mine = state ? publicLevel(state.customer, state.evidence, rules) : null;
   return { ...extra, level: mine, ladder: publicLadder(rules), sentToday: facts.sentToday, canUpgrade: has(g.s, "identity") && mine?.next?.via === "hosted_session" };
 }
-const EXPIRED: Explained = { title: "This page has expired", body: "Open it again to carry on. Nothing was sent.", nothingMoved: true, actions: [] };
+export const EXPIRED: Explained = { title: "This page has expired", body: "Open it again to carry on. Nothing was sent.", nothingMoved: true, actions: [] };
 
 export async function listBanks(sb: any, token: string, baseUrl: string): Promise<{ code: string; name: string }[]> {
   const g = await gate(sb, token);
@@ -277,13 +315,14 @@ export async function previewTransfer(sb: any, token: string, input: unknown, ba
   return { ok: true, account_name: String(found.data.account_name), session_id: String(found.data.session_id), fee: fromUnits(fee, 2), total: fromUnits(total, 2) };
 }
 
-export type PaymentResult = { ok: true; status: string; amount: string } | { ok: false; explained: Explained; needs_pin?: boolean };
+export type PaymentResult = { ok: true; status: string; amount: string; token?: string } | { ok: false; explained: Explained; needs_pin?: boolean };
 /** A recorded payment: successful or still on its way counts as done; one the bank failed is a refusal. */
-function done(r: { status: number; data: any }): PaymentResult | null {
-  if ((r.status !== 201 && r.status !== 200) || !r.data?.transaction) return null;
+export function done(r: { status: number; data: any }): PaymentResult | null {
+  if (![200, 201, 202].includes(r.status) || !r.data?.transaction) return null;
   const status = String(r.data.transaction.status ?? "pending");
   if (status === "failed") return { ok: false, explained: { title: "This payment didn't go through", body: "The bank refused it and nothing was sent. You can try again.", nothingMoved: true, actions: [] } };
-  return { ok: true, status, amount: String(r.data.transaction.amount ?? "") };
+  const token = r.data.transaction.details?.token;
+  return { ok: true, status, amount: String(r.data.transaction.amount ?? ""), ...(typeof token === "string" && token.trim() ? { token: token.trim().slice(0, 80) } : {}) };
 }
 
 /** Sends money to a bank account for the session's customer, after the PIN. */

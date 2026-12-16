@@ -5583,11 +5583,14 @@ export type Database = {
           level_enforcement: string
           name: string
           owner_user_id: string | null
+          reply_to_email: string | null
           revenue_share_pct: number
+          sender_name: string | null
           settlement_account_name: string | null
           settlement_account_number: string | null
           settlement_bank_code: string | null
           settlement_bank_name: string | null
+          signup_enabled: boolean
           site_host: string | null
           site_host_status: string | null
           site_slug: string | null
@@ -5611,11 +5614,14 @@ export type Database = {
           level_enforcement?: string
           name: string
           owner_user_id?: string | null
+          reply_to_email?: string | null
           revenue_share_pct?: number
+          sender_name?: string | null
           settlement_account_name?: string | null
           settlement_account_number?: string | null
           settlement_bank_code?: string | null
           settlement_bank_name?: string | null
+          signup_enabled?: boolean
           site_host?: string | null
           site_host_status?: string | null
           site_slug?: string | null
@@ -5638,11 +5644,14 @@ export type Database = {
           level_enforcement?: string
           name?: string
           owner_user_id?: string | null
+          reply_to_email?: string | null
           revenue_share_pct?: number
+          sender_name?: string | null
           settlement_account_name?: string | null
           settlement_account_number?: string | null
           settlement_bank_code?: string | null
           settlement_bank_name?: string | null
+          signup_enabled?: boolean
           site_host?: string | null
           site_host_status?: string | null
           site_slug?: string | null
@@ -5708,6 +5717,81 @@ export type Database = {
           },
           {
             foreignKeyName: "rails_sessions_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_signups: {
+        Row: {
+          attempts: number
+          code_hash: string
+          completed_at: string | null
+          created_at: string
+          customer_id: string | null
+          email: string
+          email_verified_at: string | null
+          expires_at: string
+          first_name: string | null
+          id: string
+          identity_checks: number
+          identity_id: string | null
+          identity_type: string | null
+          last_name: string | null
+          otp_attempts: number
+          partner_id: string
+          phone: string | null
+          token_expires_at: string | null
+          token_hash: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          code_hash: string
+          completed_at?: string | null
+          created_at?: string
+          customer_id?: string | null
+          email: string
+          email_verified_at?: string | null
+          expires_at: string
+          first_name?: string | null
+          id?: string
+          identity_checks?: number
+          identity_id?: string | null
+          identity_type?: string | null
+          last_name?: string | null
+          otp_attempts?: number
+          partner_id: string
+          phone?: string | null
+          token_expires_at?: string | null
+          token_hash?: string | null
+        }
+        Update: {
+          attempts?: number
+          code_hash?: string
+          completed_at?: string | null
+          created_at?: string
+          customer_id?: string | null
+          email?: string
+          email_verified_at?: string | null
+          expires_at?: string
+          first_name?: string | null
+          id?: string
+          identity_checks?: number
+          identity_id?: string | null
+          identity_type?: string | null
+          last_name?: string | null
+          otp_attempts?: number
+          partner_id?: string
+          phone?: string | null
+          token_expires_at?: string | null
+          token_hash?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_signups_partner_id_fkey"
             columns: ["partner_id"]
             isOneToOne: false
             referencedRelation: "rails_partners"
@@ -7836,6 +7920,22 @@ export type Database = {
           p_partner: string
         }
         Returns: Json
+      }
+      rails_signup_bump: {
+        Args: { p_field: string; p_id: string; p_max: number }
+        Returns: boolean
+      }
+      rails_signup_reserve: {
+        Args: {
+          p_code_hash: string
+          p_day_cap: number
+          p_email: string
+          p_expires: string
+          p_hour_cap: number
+          p_partner: string
+          p_partner_cap: number
+        }
+        Returns: string
       }
       rails_usd_balance: { Args: { p_customer: string }; Returns: number }
       read_email_batch: {

@@ -65,10 +65,63 @@ export const bankVerifyCode = createServerFn({ method: "POST" })
     const { siteFor, verifySignIn } = await import("@/server/rails/bank.server");
     const site = await siteFor(sb, data.slug ? { slug: data.slug } : { host });
     const made = site ? await verifySignIn(sb, site, data.email, data.code) : null;
-    if (!made) return { ok: false };
+    if (!made) return { ok: false as const };
+    // No account with this email yet: the confirmed email carries on into opening one.
+    if ("signup" in made) return { ok: true as const, signup: made.signup };
     const { SESSION_COOKIE } = await import("@/server/rails/bank");
     setCookie(SESSION_COOKIE, made.token, cookieOptions(host, made.maxAge));
-    return { ok: true };
+    return { ok: true as const, signup: null };
+  });
+
+const Signup = Slug.extend({ signup: z.string().regex(/^qn_[A-Za-z0-9]{40}$/), details: z.record(z.string(), z.unknown()) });
+
+/** Opening an account, step two: name, phone and BVN or NIN. The bank texts its own code to the phone it holds. */
+export const bankSignupDetails = createServerFn({ method: "POST" })
+  .inputValidator((d) => Signup.parse(d))
+  .handler(async ({ data }) => {
+    const { sb, host, url } = await open();
+    const { siteFor } = await import("@/server/rails/bank.server");
+    const { signupIdentity } = await import("@/server/rails/bank-signup.server");
+    const site = await siteFor(sb, data.slug ? { slug: data.slug } : { host });
+    return site ? signupIdentity(sb, site, data.signup, data.details, url) : { ok: false as const, message: "There's no bank at this address." };
+  });
+
+/** Opening an account, step three: the bank's code opens the account and signs the new customer in. */
+export const bankSignupFinish = createServerFn({ method: "POST" })
+  .inputValidator((d) => Signup.parse(d))
+  .handler(async ({ data }) => {
+    const { sb, host, url } = await open();
+    const { siteFor } = await import("@/server/rails/bank.server");
+    const { signupFinish } = await import("@/server/rails/bank-signup.server");
+    const site = await siteFor(sb, data.slug ? { slug: data.slug } : { host });
+    if (!site) return { ok: false as const, message: "There's no bank at this address." };
+    const r = await signupFinish(sb, site, data.signup, data.details, url);
+    if (!r.ok) return r;
+    const { SESSION_COOKIE } = await import("@/server/rails/bank");
+    setCookie(SESSION_COOKIE, r.token, cookieOptions(host, r.maxAge));
+    return { ok: true as const };
+  });
+
+/** A brand-new customer's first PIN, minutes after their account opened. */
+export const bankSetFirstPin = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ pin: Pin }).parse(d))
+  .handler(async ({ data }) => {
+    const { sb } = await open();
+    const { setFirstPin } = await import("@/server/rails/bank.server");
+    return setFirstPin(sb, await tokenOf(undefined), data.pin);
+  });
+
+/** Bills, cards, crypto and dollars: one door, with each action checked on the server (src/server/rails/bank-actions.server.ts). */
+export const bankAct = createServerFn({ method: "POST" })
+  .inputValidator((d) => Tok.extend({ slug: z.string().max(60).optional(), action: z.string().regex(/^[a-z]+\.[a-z_]+$/).max(40), input: z.record(z.string(), z.unknown()).optional() }).parse(d))
+  .handler(async ({ data }): Promise<any> => {
+    const { sb, url } = await open();
+    const { bankAction } = await import("@/server/rails/bank-actions.server");
+    const { trustedAppOrigin } = await import("@/server/public-origin");
+    const { siteSlug } = await import("@/server/rails/bank");
+    const slug = data.slug ? siteSlug(data.slug) : null;
+    const back = data.token ? `${trustedAppOrigin(url)}/embed/${encodeURIComponent(data.token)}` : `${trustedAppOrigin(url)}/bank${slug ? `/${slug}` : ""}`;
+    return bankAction(sb, await tokenOf(data.token), data.action, data.input ?? {}, url, back);
   });
 
 export const bankSignOut = createServerFn({ method: "POST" }).handler(async () => {

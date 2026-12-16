@@ -4,7 +4,7 @@ import { BankPage } from "@/components/embed/BankPage";
 
 const meta = (name: string | null) => {
   const title = name ? `${name} — your account` : "Your account";
-  const description = name ? `Sign in to your ${name} account to see your balance, send money and buy airtime.` : "Sign in to see your balance, send money and buy airtime.";
+  const description = name ? `Open or sign in to your ${name} account: send money, pay bills and use cards, crypto and dollars.` : "Sign in to see your balance, send money and buy airtime.";
   return [
     { title }, { name: "description", content: description }, { property: "og:title", content: title }, { property: "og:description", content: description },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }, { name: "robots", content: "noindex, nofollow" }, { name: "referrer", content: "no-referrer" },
@@ -13,7 +13,10 @@ const meta = (name: string | null) => {
 
 /** A business's bank on Quarter's own address, by its short name. */
 export const Route = createFileRoute("/bank/$slug")({
-  validateSearch: (s: Record<string, unknown>): { verificationSessionId?: string } => (typeof s["verificationSessionId"] === "string" ? { verificationSessionId: s["verificationSessionId"] } : {}),
+  validateSearch: (s: Record<string, unknown>): { verificationSessionId?: string; tab?: string } => ({
+    ...(typeof s["verificationSessionId"] === "string" ? { verificationSessionId: s["verificationSessionId"] } : {}),
+    ...(typeof s["tab"] === "string" && /^[a-z]{2,10}$/.test(s["tab"]) ? { tab: s["tab"] } : {}),
+  }),
   loader: ({ params }) => getBank({ data: { slug: params.slug } }),
   head: ({ loaderData }) => ({ meta: meta(loaderData?.site?.name ?? null) }),
   component: Page,
@@ -25,7 +28,8 @@ function Page() {
   const data = Route.useLoaderData();
   const search = Route.useSearch();
   const { slug } = Route.useParams();
-  return <BankPage data={data} slug={slug} returned={Boolean(search.verificationSessionId)} />;
+  const navigate = Route.useNavigate();
+  return <BankPage data={data} slug={slug} returned={Boolean(search.verificationSessionId)} tab={search.tab} onTab={(tab) => { void navigate({ to: ".", search: (prev) => ({ ...prev, tab }), replace: true, resetScroll: false }); }} />;
 }
 
 function Failed({ reset }: ErrorComponentProps) {

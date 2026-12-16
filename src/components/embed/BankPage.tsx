@@ -1,94 +1,153 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { bankRequestCode, bankVerifyCode } from "@/lib/bank.functions";
+import { ArrowLeft, Landmark, ShieldCheck, Zap } from "lucide-react";
+import { bankRequestCode, bankSignupDetails, bankSignupFinish, bankVerifyCode } from "@/lib/bank.functions";
 import type { HostedWallet as Wallet } from "@/server/rails/hosted.server";
-import { HostedWallet } from "./HostedWallet";
+import { Btn, Field, Segmented, brandStyle, digits } from "@/components/bank/kit";
+import { HostedWallet, type BankTab } from "./HostedWallet";
 
-export type BankData = { site: { name: string; color: string | null; on_color: string | null } | null; wallet: Wallet | null };
+export type BankData = { site: { name: string; color: string | null; on_color: string | null; signup: boolean } | null; wallet: Wallet | null };
 
-const field = "mt-1 block h-12 w-full rounded-xl border border-input bg-background px-3 text-base text-foreground outline-hidden focus-visible:ring-3 focus-visible:ring-ring/40";
-const button = "inline-flex h-12 w-full items-center justify-center rounded-xl px-5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-50";
-
-/** A business's own bank: the sign-in screen, then the customer's account. `slug` is set on Quarter's own address only. */
-export function BankPage({ data, slug, returned }: { data: BankData; slug?: string; returned: boolean }) {
+/** A business's own bank: the welcome screen (sign in or open an account), then the customer's account. `slug` is set on Quarter's own address only. */
+export function BankPage({ data, slug, returned, tab, onTab }: { data: BankData; slug?: string; returned: boolean; tab?: string | undefined; onTab?: (t: BankTab) => void }) {
   if (!data.site) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-background px-5">
+      <main className="qb flex min-h-dvh items-center justify-center bg-background px-5">
         <div className="max-w-sm text-center">
-          <h1 className="font-display text-xl font-semibold text-foreground">There's no bank at this address</h1>
-          <p className="mt-3 text-sm text-muted-foreground">Check the address you were given and try again.</p>
+          <h1 className="text-[22px] font-bold text-foreground">There's no bank at this address</h1>
+          <p className="mt-3 text-[15px] text-muted-foreground">Check the address you were given and try again.</p>
         </div>
       </main>
     );
   }
-  if (data.wallet) return <HostedWallet token={null} {...(slug ? { slug } : {})} wallet={data.wallet} returned={returned} />;
-  return <SignIn site={data.site} {...(slug ? { slug } : {})} />;
+  if (data.wallet) return <HostedWallet token={null} {...(slug ? { slug } : {})} wallet={data.wallet} returned={returned} tab={tab} {...(onTab ? { onTab } : {})} />;
+  return <Welcome site={data.site} {...(slug ? { slug } : {})} />;
 }
 
-function SignIn({ site, slug }: { site: NonNullable<BankData["site"]>; slug?: string }) {
+type Step = "email" | "code" | "details" | "bank_code";
+const STEPS: Step[] = ["email", "code", "details", "bank_code"];
+
+function Welcome({ site, slug }: { site: NonNullable<BankData["site"]>; slug?: string }) {
   const router = useRouter();
-  const request = useServerFn(bankRequestCode), verify = useServerFn(bankVerifyCode);
+  const request = useServerFn(bankRequestCode), verify = useServerFn(bankVerifyCode), details = useServerFn(bankSignupDetails), finish = useServerFn(bankSignupFinish);
+  const scope = slug ? { slug } : {};
+  const [step, setStep] = useState<Step>("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
-  const [sent, setSent] = useState(false);
+  const [signup, setSignup] = useState<string | null>(null);
+  const [first, setFirst] = useState("");
+  const [last, setLast] = useState("");
+  const [phone, setPhone] = useState("");
+  const [idType, setIdType] = useState<"BVN" | "NIN">("BVN");
+  const [number, setNumber] = useState("");
+  const [otp, setOtp] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const scope = slug ? { slug } : {};
-  const accent = site.color ? { backgroundColor: site.color, color: site.on_color ?? "#ffffff" } : undefined;
-  const accentClass = site.color ? "" : "bg-primary text-primary-foreground";
 
-  async function ask(e?: FormEvent) {
-    e?.preventDefault();
+  const restart = (message: string | null) => { setStep("email"); setSignup(null); setCode(""); setOtp(""); setNumber(""); setProblem(message); };
+  async function run(work: () => Promise<void>, fallback: string) {
     if (busy) return;
     setBusy(true); setProblem(null);
-    try {
-      const r = await request({ data: { ...scope, email } });
-      if (r.ok) { setSent(true); setCode(""); } else setProblem("Sign-in isn't available right now. Please try again in a moment.");
-    } catch { setProblem("Check the email address and your connection, then try again."); }
+    try { await work(); } catch { setProblem(fallback); }
     setBusy(false);
   }
-  async function enter(e: FormEvent) {
-    e.preventDefault();
-    if (busy) return;
-    setBusy(true); setProblem(null);
-    try {
-      const r = await verify({ data: { ...scope, email, code } });
-      if (r.ok) { await router.invalidate(); return; }
-      setProblem("That code isn't right or has expired. Check it, or ask for a new one.");
-    } catch { setProblem("We couldn't check the code. Try again."); }
-    setBusy(false);
-  }
+  const ask = (e?: FormEvent) => { e?.preventDefault(); void run(async () => {
+    const r = await request({ data: { ...scope, email } });
+    if (r.ok) { setStep("code"); setCode(""); } else setProblem("This isn't available right now. Please try again in a moment.");
+  }, "Check the email address and your connection, then try again."); };
+  const enter = (e: FormEvent) => { e.preventDefault(); void run(async () => {
+    const r = await verify({ data: { ...scope, email, code } });
+    if (!r.ok) { setProblem("That code isn't right or has expired. Check it, or ask for a new one."); return; }
+    if (r.signup) { setSignup(r.signup); setStep("details"); return; }
+    await router.invalidate();
+  }, "We couldn't check the code. Try again."); };
+  const identify = (e: FormEvent) => { e.preventDefault(); if (!signup) return; void run(async () => {
+    const r = await details({ data: { ...scope, signup, details: { first_name: first, last_name: last, phone, id_type: idType, number } } });
+    if (r.ok) { setOtp(""); setStep("bank_code"); } else if ("restart" in r && r.restart) restart(r.message); else setProblem(r.message);
+  }, "We couldn't check that. Check your connection and try again."); };
+  const complete = (e: FormEvent) => { e.preventDefault(); if (!signup) return; void run(async () => {
+    const r = await finish({ data: { ...scope, signup, details: { number, otp } } });
+    if (r.ok) { await router.invalidate(); return; }
+    if ("restart" in r && r.restart) restart(r.message); else setProblem(r.message);
+  }, "We couldn't confirm that. Check your connection and try again."); };
+
+  const opening = step === "details" || step === "bank_code";
+  const heading: Record<Step, string> = {
+    email: site.signup ? `Welcome to ${site.name}` : `Sign in to ${site.name}`, code: "Enter your code",
+    details: "Open your account", bank_code: "Enter the code from your bank",
+  };
+  const sub: Record<Step, string> = {
+    email: site.signup ? "Enter your email to sign in, or to open an account in about two minutes. There's no password to remember." : "Enter the email address on your account and we'll send you a code. There's no password to remember.",
+    code: `We've sent a 6-digit code to ${email}. It expires in 10 minutes.`,
+    details: "Your email is confirmed. Your bank account opens as soon as your BVN or NIN is checked.",
+    bank_code: `Your bank has texted a code to the phone number linked to your ${idType}. Enter it to open your account.`,
+  };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-5 py-10">
-      <section className="w-full max-w-sm">
-        <div aria-hidden="true" className={`mb-6 flex h-12 w-12 items-center justify-center rounded-2xl font-display text-xl font-semibold ${accentClass}`} style={accent}>{site.name.trim().charAt(0).toUpperCase()}</div>
-        <h1 className="font-display text-2xl font-semibold text-foreground">{sent ? "Enter your code" : `Sign in to ${site.name}`}</h1>
-        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-          {sent ? `If ${email} has an account with ${site.name}, a 6-digit code is on its way. It expires in 10 minutes.` : "Enter the email address on your account and we'll send you a code. There's no password to remember."}
-        </p>
-        {!sent ? (
-          <form onSubmit={(e) => { void ask(e); }} className="mt-6 flex flex-col gap-4">
-            <label className="block text-sm text-foreground">Email address
-              <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className={field} />
-            </label>
-            <button type="submit" disabled={busy || !email.includes("@")} className={`${button} ${accentClass}`} style={accent}>{busy ? "Sending…" : "Send my code"}</button>
-          </form>
-        ) : (
-          <form onSubmit={(e) => { void enter(e); }} className="mt-6 flex flex-col gap-4">
-            <label className="block text-sm text-foreground">6-digit code
-              <input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} className={`${field} tracking-[0.3em]`} />
-            </label>
-            <button type="submit" disabled={busy || code.length !== 6} className={`${button} ${accentClass}`} style={accent}>{busy ? "Checking…" : "Sign in"}</button>
-            <div className="grid grid-cols-2 gap-3 text-sm">
-              <button type="button" disabled={busy} onClick={() => { void ask(); }} className="h-11 rounded-xl border border-border font-medium text-foreground hover:bg-muted disabled:opacity-50">Send a new code</button>
-              <button type="button" disabled={busy} onClick={() => { setSent(false); setProblem(null); }} className="h-11 rounded-xl border border-border font-medium text-foreground hover:bg-muted disabled:opacity-50">Use another email</button>
-            </div>
-          </form>
-        )}
-        {problem ? <p role="alert" className="mt-4 text-sm text-destructive">{problem}</p> : null}
-      </section>
+    <main className="qb min-h-dvh bg-background" style={brandStyle(site.color, site.on_color)}>
+      <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))]">
+        <div className="flex h-11 items-center justify-between">
+          {step !== "email" ? <button type="button" aria-label="Back" disabled={busy} onClick={() => { setProblem(null); setStep(step === "bank_code" ? "details" : "email"); }} className="qb-press flex h-10 w-10 items-center justify-center rounded-full bg-card text-foreground shadow-(--qb-shadow)"><ArrowLeft className="h-5 w-5" /></button> : <span />}
+          {opening ? <div className="flex gap-1.5" role="img" aria-label={`Step ${step === "details" ? 2 : 3} of 3`}>{[0, 1, 2].map((i) => <span key={i} className={`h-1.5 rounded-full transition-all duration-500 ${i <= (step === "details" ? 1 : 2) ? "w-6 bg-primary" : "w-1.5 bg-foreground/15"}`} />)}</div> : null}
+          <span className="w-10" />
+        </div>
+
+        <section key={step} className="qb-rise mt-6 flex flex-1 flex-col">
+          {step === "email" ? <div aria-hidden="true" className="qb-card-face mb-7 flex h-16 w-16 items-center justify-center rounded-[22px] text-[28px] font-bold shadow-(--qb-shadow)">{site.name.trim().charAt(0).toUpperCase()}</div> : null}
+          <h1 className="text-[32px] font-bold leading-[1.1] text-foreground">{heading[step]}</h1>
+          <p className="mt-3 text-[16px] leading-snug text-muted-foreground">{sub[step]}</p>
+
+          {step === "email" ? (
+            <form onSubmit={ask} className="mt-7 flex flex-col gap-4">
+              <Field label="Email address" type="email" required autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <Btn type="submit" busy={busy} disabled={!email.includes("@")}>Continue</Btn>
+              {site.signup ? (
+                <ul className="mt-6 flex flex-col gap-4">
+                  {([[<Landmark key="a" className="h-5 w-5" />, "A bank account in your name", "Receive money from any Nigerian bank the moment it opens."], [<Zap key="b" className="h-5 w-5" />, "Pay for everything", "Transfers, airtime, data, TV and electricity, plus cards, crypto and dollars."], [<ShieldCheck key="c" className="h-5 w-5" />, "Only you can move money", "Every payment needs the PIN you choose."]] as [ReactNode, string, string][]).map(([icon, t, b], i) => (
+                    <li key={t} className="qb-rise grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3.5" style={{ animationDelay: `${120 + i * 70}ms` }}>
+                      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary">{icon}</span>
+                      <span><span className="block text-[15px] font-semibold text-foreground">{t}</span><span className="block text-[14px] leading-snug text-muted-foreground">{b}</span></span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </form>
+          ) : null}
+
+          {step === "code" ? (
+            <form onSubmit={enter} className="mt-7 flex flex-col gap-4">
+              <Field label="6-digit code" required inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={6} value={code} onChange={(e) => setCode(digits(e.target.value, 6))} className="text-center text-[26px] font-bold tracking-[0.4em]" />
+              <Btn type="submit" busy={busy} disabled={code.length !== 6}>Continue</Btn>
+              <Btn tone="plain" className="h-10" disabled={busy} onClick={() => ask()}>Send a new code</Btn>
+              {site.signup ? null : <p className="text-center text-[13px] text-muted-foreground">No code? Check the address is the one on your account.</p>}
+            </form>
+          ) : null}
+
+          {step === "details" ? (
+            <form onSubmit={identify} className="mt-7 flex flex-col gap-4">
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="First name" required autoComplete="given-name" maxLength={60} value={first} onChange={(e) => setFirst(e.target.value)} />
+                <Field label="Last name" required autoComplete="family-name" maxLength={60} value={last} onChange={(e) => setLast(e.target.value)} />
+              </div>
+              <Field label="Phone number" required inputMode="numeric" autoComplete="tel-national" maxLength={11} placeholder="08031234567" value={phone} onChange={(e) => setPhone(digits(e.target.value, 11))} />
+              <Segmented label="Which number will you use?" value={idType} onChange={setIdType} options={[{ value: "BVN", label: "BVN" }, { value: "NIN", label: "NIN" }]} />
+              <Field label={`Your ${idType}`} required inputMode="numeric" autoComplete="off" maxLength={11} value={number} onChange={(e) => setNumber(digits(e.target.value, 11))} hint={idType === "BVN" ? "11 digits. Dial *565*0# on the phone linked to your bank to see it." : "The 11 digits on your NIN slip or ID card."} />
+              <Btn type="submit" busy={busy} disabled={first.trim().length < 2 || last.trim().length < 2 || phone.length !== 11 || number.length !== 11}>Check my {idType}</Btn>
+              <p className="text-center text-[13px] leading-snug text-muted-foreground">Your {idType} is sent to the bank to confirm it's you. It isn't kept by {site.name}.</p>
+            </form>
+          ) : null}
+
+          {step === "bank_code" ? (
+            <form onSubmit={complete} className="mt-7 flex flex-col gap-4">
+              <Field label="Code from your bank" required inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={10} value={otp} onChange={(e) => setOtp(digits(e.target.value, 10))} className="text-center text-[26px] font-bold tracking-[0.3em]" />
+              <Btn type="submit" busy={busy} disabled={otp.length < 4}>Open my account</Btn>
+            </form>
+          ) : null}
+
+          {problem ? <p role="alert" className="qb-rise mt-4 rounded-2xl bg-destructive/8 p-4 text-[14px] font-medium text-foreground">{problem}</p> : null}
+        </section>
+      </div>
     </main>
   );
 }

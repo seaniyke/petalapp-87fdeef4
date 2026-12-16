@@ -21,7 +21,7 @@ function SettingsPage() {
   );
 }
 
-type B = { id: string; name: string; status: string; site_slug: string | null; site_host: string | null; exchange_fee_pct: number; assistant_enabled: boolean };
+type B = { id: string; name: string; status: string; site_slug: string | null; site_host: string | null; exchange_fee_pct: number; assistant_enabled: boolean; signup_enabled: boolean; sender_name: string | null; reply_to_email: string | null };
 
 /** The business's own bank: where customers reach it, the fee it adds to swaps, and the assistant. */
 function BankSettings({ partner, scope }: { partner: B; scope: { partner?: string } }) {
@@ -31,6 +31,9 @@ function BankSettings({ partner, scope }: { partner: B; scope: { partner?: strin
   const [host, setHost] = useState(partner.site_host ?? "");
   const [fee, setFee] = useState(String(partner.exchange_fee_pct));
   const [assistant, setAssistant] = useState(partner.assistant_enabled);
+  const [signup, setSignup] = useState(partner.signup_enabled);
+  const [sender, setSender] = useState(partner.sender_name ?? "");
+  const [reply, setReply] = useState(partner.reply_to_email ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pointTo, setPointTo] = useState<string | null>(null);
@@ -39,7 +42,7 @@ function BankSettings({ partner, scope }: { partner: B; scope: { partner?: strin
     e.preventDefault();
     setBusy(true); setError(null);
     try {
-      const r = await save({ data: { ...scope, bank: { site_slug: slug.trim().toLowerCase() || null, site_host: host.trim().toLowerCase() || null, exchange_fee_pct: Number(fee) || 0, assistant_enabled: assistant } } });
+      const r = await save({ data: { ...scope, bank: { site_slug: slug.trim().toLowerCase() || null, site_host: host.trim().toLowerCase() || null, exchange_fee_pct: Number(fee) || 0, assistant_enabled: assistant, signup_enabled: signup, sender_name: sender.trim() || null, reply_to_email: reply.trim().toLowerCase() || null } } });
       if (r.ok) { toast.success("Saved"); setPointTo(r.point_to); await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }
       else setError(r.message);
     } catch { setError("The settings could not be saved. Try again."); }
@@ -50,7 +53,7 @@ function BankSettings({ partner, scope }: { partner: B; scope: { partner?: strin
     <form onSubmit={(e) => { void submit(e); }} className="space-y-6">
       <section aria-labelledby="bank-h" className={panel}>
         <h2 id="bank-h" className="font-display text-base font-semibold text-foreground">Your own bank</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Your customers sign in with their email, see their account, send money and buy airtime on a page with your name and colour. You don't need a website or an app.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Your customers open an account, sign in with their email, send money, pay bills and use cards, crypto and dollars in an app-like bank with your name and colour. You don't need a website or an app.</p>
         <label className="mt-4 block text-sm text-foreground">Short name
           <input placeholder="yourbusiness" maxLength={40} value={slug} onChange={(e) => setSlug(e.target.value)} className={`${field} mt-1`} />
         </label>
@@ -63,6 +66,26 @@ function BankSettings({ partner, scope }: { partner: B; scope: { partner?: strin
             : pointTo && host ? `Saved. Where you manage your domain, add a CNAME record for ${host.trim().toLowerCase()} pointing to ${pointTo}. The secure certificate is issued by itself once that is in place.`
             : "After saving, you'll be shown the one record to add where you manage your domain."}
         </p>
+      </section>
+
+      <section aria-labelledby="join-h" className={panel}>
+        <h2 id="join-h" className="font-display text-base font-semibold text-foreground">New customers</h2>
+        <p className="mt-1 text-sm text-muted-foreground">People can open an account on your bank themselves: they confirm their email, give their BVN or NIN, enter the code their bank texts them and choose a PIN. {partner.status !== "active" ? "This opens once Quarter approves your business." : "Each BVN or NIN check is a paid check with the bank."}</p>
+        <label className="mt-4 flex items-center gap-3 text-sm text-foreground">
+          <input type="checkbox" checked={signup} onChange={(e) => setSignup(e.target.checked)} className="h-4 w-4 rounded border-input" />
+          Let new customers open an account on my bank
+        </label>
+      </section>
+
+      <section aria-labelledby="mail-h" className={panel}>
+        <h2 id="mail-h" className="font-display text-base font-semibold text-foreground">Emails to your customers</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Sign-in and PIN codes arrive under your name, and a customer who replies reaches you.</p>
+        <label className="mt-4 block text-sm text-foreground">Sender name
+          <input placeholder={partner.name} maxLength={40} value={sender} onChange={(e) => setSender(e.target.value)} className={`${field} mt-1`} />
+        </label>
+        <label className="mt-4 block text-sm text-foreground">Replies go to
+          <input type="email" placeholder="help@yourbusiness.com" maxLength={200} value={reply} onChange={(e) => setReply(e.target.value)} className={`${field} mt-1`} />
+        </label>
       </section>
 
       <section aria-labelledby="fee-h" className={panel}>

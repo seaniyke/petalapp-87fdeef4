@@ -1,0 +1,292 @@
+/**
+ * Everything the bank's screens do beyond sending money and airtime: bills, cards, crypto and dollars. Each
+ * action is one or two calls to the partner's own routes for the session's customer, so prices, levels, limits,
+ * the ledger and repeat protection are the API's. This file decides only who may ask, checks the PIN before
+ * anything that moves money, and never lets a customer touch a card that is not theirs.
+ */
+import { BILL_ROUTE, BillInput, CardFreezeInput, CardSecretInput, CardTopupRequest, DollarAccountInput, DollarCardInput, DollarConvertInput, NairaCardInput, SwapInput, SwapQuoteInput, billBody, cardName, lastFour, paymentKey, type BillKind } from "./bank";
+import { EXPIRED, call, checkPin, done, gate, has, refusalContext, type Gate, type PaymentResult } from "./bank.server";
+import { computeFee, fromUnits, type FeeRule } from "./economics";
+import { explainRefusal, type Explained } from "./insights";
+import { z } from "zod";
+
+type Reply = { status: number; data: any };
+type Ctx = { sb: any; g: Gate; baseUrl: string; returnUrl: string };
+export type Failed = { ok: false; explained: Explained; needs_pin?: boolean };
+const no = (title: string, body: string): Failed => ({ ok: false, explained: { title, body, nothingMoved: true, actions: [] } });
+
+const PLAIN: Record<string, [string, string]> = {
+  cards_not_configured: ["Cards aren't available here yet", "Nothing was charged. Please check back soon."],
+  usd_cards_not_configured: ["Dollar cards aren't available here yet", "Nothing was charged. Please check back soon."],
+  usd_accounts_not_configured: ["Dollar accounts aren't available here yet", "Please check back soon."],
+  usd_rate_not_set: ["There's no exchange rate right now", "Nothing was charged. Try again in a few minutes."],
+  usd_rate_unavailable: ["There's no exchange rate right now", "Nothing was moved. Try again in a few minutes."],
+  customer_has_no_crypto_account: ["Turn on crypto first", "Your crypto wallet isn't open yet."],
+  amount_below_fee: ["That amount is too small", "Try a larger amount. Nothing was swapped."],
+  fee_rate_unavailable: ["There's no price right now", "Nothing was swapped. Try again in a moment."],
+  card_not_active: ["This card isn't active", "Unfreeze it first. Nothing was charged."],
+  card_needs_funding: ["This card is empty", "Add money to it and it switches back on by itself."],
+  card_has_balance: ["This card still has money on it", "Spend what's left before closing it, or keep it frozen."],
+  card_details_unavailable: ["The card details can't be shown right now", "Please try again in a moment."],
+  card_token_failed: ["The card details can't be shown right now", "Please try again in a moment."],
+  country_not_supported: ["Dollar accounts aren't offered where you live yet", "We'll let you know when that changes."],
+  verification_failed: ["We couldn't find that number", "Check it and try again. Nothing was charged."],
+};
+/** A refusal in the customer's words: the ones this file knows, otherwise the shared explanation. */
+async function sorry(c: Ctx, r: Reply, extra: { amount?: string } = {}): Promise<Failed> {
+  const code = String(r.data?.error ?? ""), plain = PLAIN[code];
+  if (plain) return no(plain[0], plain[1]);
+  if (["cardholder_failed", "card_failed", "card_topup_failed", "usd_account_enrollment_failed", "usd_account_request_failed"].includes(code)) {
+    const said = typeof r.data?.message === "string" ? r.data.message.trim().slice(0, 160) : "";
+    const lead = said ? `${said.replace(/\.$/, "")}. ` : "";
+    // Money was taken and is not back yet: never say it is.
+    if (r.data?.refund !== undefined && r.data.refund !== null && r.data.refund !== "refunded" && r.data.refund !== "none") {
+      return { ok: false, explained: { title: "That didn't go through", body: `${lead}The money taken for it is being returned to your balance. Check your activity before trying again.`, nothingMoved: false, actions: [] } };
+    }
+    return no("That didn't go through", `${lead}${r.data?.refund === "refunded" ? "The money taken has been returned to your balance." : "Nothing was charged."}`);
+  }
+  return { ok: false, explained: explainRefusal(r.status, r.data, await refusalContext(c.sb, c.g, extra)) };
+}
+const bad = (e: z.ZodError): Failed => no("Check the details", e.issues[0]?.message ?? "Something is missing.");
+const mayPay = (c: Ctx): Failed | null => (has(c.g.s, "payments") ? null : no("Payments aren't open on this page", "Go back to the app to do this."));
+async function withPin(c: Ctx, pin: string): Promise<Failed | null> {
+  const stop = mayPay(c);
+  if (stop) return stop;
+  const r = await checkPin(c.sb, c.g.customer.id, pin);
+  return r.ok ? null : r;
+}
+const key = (c: Ctx, k: string) => paymentKey(c.g.s.id, k);
+const me = (c: Ctx) => `/customers/${c.g.customer.id}`;
+const rows = (r: Reply): any[] => (r.status === 200 && Array.isArray(r.data?.data) ? r.data.data : []);
+const text = (v: unknown, max = 80): string | null => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+const amount = (v: unknown): string | null => (typeof v === "number" && Number.isFinite(v) ? v.toFixed(2) : typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v) ? v : null);
+
+/** The customer's own card, or nothing: a card id alone is never enough. */
+async function ownCard(c: Ctx, id: string) {
+  const { data } = await c.sb.from("rails_cards").select("*").eq("id", id).eq("partner_id", c.g.partner.id).eq("customer_id", c.g.customer.id).maybeSingle();
+  return data ?? null;
+}
+
+// ───── Bills ─────
+const Kind = z.object({ kind: z.enum(["airtime", "data", "tv", "power"]) });
+const Category = z.object({ category_id: z.string().regex(/^[a-f0-9]{24}$/i) });
+async function billCatalog(c: Ctx, input: unknown) {
+  const b = Kind.safeParse(input);
+  if (!b.success) return { options: [] };
+  const type = BILL_ROUTE[b.data.kind as BillKind].type;
+  const service = rows(await call(c.g.partner.id, c.baseUrl, "GET", "/vas/services")).find((s) => s?.type === type);
+  if (!service?.id) return { options: [] };
+  const cats = rows(await call(c.g.partner.id, c.baseUrl, "GET", `/vas/services/${encodeURIComponent(String(service.id))}/categories`));
+  return { options: cats.filter((x) => x?.id && x?.name).map((x) => ({ id: String(x.id), name: String(x.name).slice(0, 60), logo: typeof x.logo_url === "string" && x.logo_url.startsWith("https://") ? x.logo_url : null })) };
+}
+async function billPlans(c: Ctx, input: unknown) {
+  const b = Category.safeParse(input);
+  if (!b.success) return { plans: [] };
+  const list = rows(await call(c.g.partner.id, c.baseUrl, "GET", `/vas/categories/${b.data.category_id}/products`));
+  return { plans: list.filter((x) => x?.bundle_code && /^\d+(\.\d+)?$/.test(String(x.amount))).map((x) => ({ code: String(x.bundle_code).slice(0, 50), name: text(x.name, 90) ?? "Plan", amount: String(x.amount) })) };
+}
+async function billCheck(c: Ctx, input: unknown) {
+  const b = Category.extend({ number: z.string().regex(/^[A-Za-z0-9]{5,30}$/) }).safeParse(input);
+  if (!b.success) return no("Check the number", "Enter the number on your meter or decoder.");
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", "/vas/verify", { service_category_id: b.data.category_id, number: b.data.number });
+  if (r.status !== 200) return sorry(c, r);
+  const d = r.data?.data ?? {};
+  return { ok: true as const, name: text(d.name ?? d.customerName ?? d.accountName ?? d.customer_name, 80), address: text(d.address ?? d.customerAddress, 120) };
+}
+async function billPay(c: Ctx, input: unknown): Promise<PaymentResult> {
+  const b = BillInput.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const stop = await withPin(c, b.data.pin);
+  if (stop) return stop;
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `/vas/${BILL_ROUTE[b.data.kind].path}`, { customer_id: c.g.customer.id, ...billBody(b.data), idempotency_key: key(c, b.data.key) });
+  return done(r) ?? (await sorry(c, r, { amount: b.data.amount }));
+}
+
+// ───── Cards ─────
+async function cardsHome(c: Ctx) {
+  const { data } = await c.sb.from("rails_cards").select("*").eq("partner_id", c.g.partner.id).eq("customer_id", c.g.customer.id).order("created_at", { ascending: false }).limit(8);
+  const list = (data ?? []).filter((k: any) => k.status !== "terminated" && k.status !== "failed");
+  const [live, fees] = await Promise.all([
+    Promise.all(list.map((k: any) => (k.status === "pending" ? Promise.resolve(null) : call(c.g.partner.id, c.baseUrl, "GET", `/cards/${k.id}`).catch(() => null)))),
+    call(c.g.partner.id, c.baseUrl, "GET", "/fees"),
+  ]);
+  const rule = (fees.status === 200 ? fees.data?.schedule?.card_issuance : null) as FeeRule | null;
+  return {
+    cards: list.map((k: any, i: number) => {
+      const now = live[i]?.status === 200 ? live[i]!.data : null, row = now?.card ?? k;
+      return {
+        id: String(k.id), currency: String(k.currency ?? "NGN").toLowerCase(), brand: text(k.brand, 20), last4: lastFour(k.masked_pan), name: text(k.card_name, 40),
+        expiry: k.expiry_month && k.expiry_year ? `${String(k.expiry_month).padStart(2, "0")}/${String(k.expiry_year).slice(-2)}` : null,
+        status: String(row.status ?? k.status), empty: (row.frozen_reason ?? k.frozen_reason) === "zero_balance", balance: amount(now?.balance),
+      };
+    }),
+    naira_card_fee: rule ? fromUnits(computeFee("0", rule), 2) : null,
+    needs_profile: !c.g.customer.sudo_customer_id, has_bank: Boolean(c.g.customer.safehaven_account_number), can_pay: has(c.g.s, "payments"),
+  };
+}
+async function nairaCard(c: Ctx, input: unknown) {
+  const b = NairaCardInput.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const stop = await withPin(c, b.data.pin);
+  if (stop) return stop;
+  if (!c.g.customer.sudo_customer_id) {
+    if (!b.data.dob || !b.data.address) return no("A few details first", "Enter your date of birth and home address to get a card.");
+    const h = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/cardholder`, { dob: b.data.dob, address: b.data.address });
+    if (h.status !== 200 && h.status !== 201) return sorry(c, h);
+  }
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/cards`, { idempotency_key: key(c, b.data.key) });
+  return (r.status === 200 || r.status === 201) && r.data?.card ? { ok: true as const, pending: false } : sorry(c, r);
+}
+async function dollarCardQuote(c: Ctx, input: unknown) {
+  const b = z.object({ amount: z.string().regex(/^\d{1,6}(\.\d{1,2})?$/), new_card: z.boolean() }).safeParse(input);
+  if (!b.success) return no("Check the amount", "Enter an amount in dollars.");
+  const r = await call(c.g.partner.id, c.baseUrl, "GET", `/cards/usd/quote?amount=${b.data.amount}&new_card=${b.data.new_card}`);
+  if (r.status !== 200 || !r.data?.ngn?.total) return sorry(c, r);
+  return { ok: true as const, rate: String(r.data.rate), usd_fee: String(r.data.usd?.fee ?? "0"), ngn_total: String(r.data.ngn.total) };
+}
+async function dollarCard(c: Ctx, input: unknown) {
+  const b = DollarCardInput.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const stop = await withPin(c, b.data.pin);
+  if (stop) return stop;
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/cards`, { currency: "USD", name: cardName(c.g.customer.first_name, c.g.customer.last_name), amount: b.data.amount, idempotency_key: key(c, b.data.key) });
+  return [200, 201, 202].includes(r.status) && r.data?.card ? { ok: true as const, pending: r.data.card.status === "pending" } : sorry(c, r, { amount: b.data.amount });
+}
+async function cardTopup(c: Ctx, input: unknown): Promise<PaymentResult> {
+  const b = CardTopupRequest.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const card = await ownCard(c, b.data.card_id);
+  if (!card) return no("We couldn't find that card", "Nothing was charged.");
+  const stop = await withPin(c, b.data.pin);
+  if (stop) return stop;
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `/cards/${card.id}/topup`, { amount: b.data.amount, idempotency_key: key(c, b.data.key) });
+  return done(r) ?? (await sorry(c, r, String(card.currency).toUpperCase() === "USD" ? {} : { amount: b.data.amount }));
+}
+async function cardFreeze(c: Ctx, input: unknown) {
+  const b = CardFreezeInput.safeParse(input);
+  const card = b.success ? await ownCard(c, b.data.card_id) : null;
+  if (!b.success || !card) return no("We couldn't find that card", "Nothing changed.");
+  // Anyone looking at the page may stop a card; switching it back on needs a page that may move money.
+  if (!b.data.frozen) { const stop = mayPay(c); if (stop) return stop; }
+  const r = await call(c.g.partner.id, c.baseUrl, "PATCH", `/cards/${card.id}`, { status: b.data.frozen ? "inactive" : "active" });
+  return r.status === 200 ? { ok: true as const } : sorry(c, r);
+}
+/** The full card details, after the PIN. Dollar cards come back once and are never kept; naira cards open in the card maker's own vault. */
+async function cardSecret(c: Ctx, input: unknown) {
+  const b = CardSecretInput.safeParse(input);
+  const card = b.success ? await ownCard(c, b.data.card_id) : null;
+  if (!b.success || !card) return no("We couldn't find that card", "Nothing changed.");
+  const stop = await withPin(c, b.data.pin);
+  if (stop) return stop;
+  if (card.provider === "maplerad") {
+    const r = await call(c.g.partner.id, c.baseUrl, "GET", `/cards/${card.id}/secure`);
+    if (r.status !== 200 || !r.data?.number) return sorry(c, r);
+    return { ok: true as const, kind: "shown" as const, number: String(r.data.number), cvv: String(r.data.cvv), expiry: text(r.data.expiry, 10), name: text(r.data.name, 40), address: r.data.billing_address ?? null };
+  }
+  const r = await call(c.g.partner.id, c.baseUrl, "GET", `/cards/${card.id}/token`);
+  if (r.status !== 200 || !r.data?.token) return sorry(c, r);
+  return { ok: true as const, kind: "vault" as const, token: String(r.data.token), vault_id: String(r.data.vault_id), card_ref: String(r.data.card_id) };
+}
+async function cardActivity(c: Ctx, input: unknown) {
+  const b = z.object({ card_id: z.string().uuid() }).safeParse(input);
+  const card = b.success ? await ownCard(c, b.data.card_id) : null;
+  if (!card) return { items: null };
+  const r = await call(c.g.partner.id, c.baseUrl, "GET", `/cards/${card.id}/transactions?limit=15`);
+  if (r.status !== 200) return { items: null };
+  return { items: rows(r).map((t) => ({ what: text(t?.merchant?.name ?? t?.merchant, 60) ?? (t?.direction === "credit" ? "Money added" : "Card payment"), direction: t?.direction === "credit" ? "credit" : "debit", amount: String(t?.amount ?? "0").replace(/^-/, ""), currency: String(t?.currency ?? "ngn"), at: text(t?.created_at, 40) })) };
+}
+
+// ───── Crypto ─────
+const COINS = ["usdt", "btc", "eth", "ngn"];
+async function cryptoHome(c: Ctx) {
+  const open = Boolean(c.g.customer.quidax_user_id);
+  const [rates, wallets] = await Promise.all([
+    call(c.g.partner.id, c.baseUrl, "GET", "/rates?pairs=usdtngn,btcngn,ethngn"),
+    open ? call(c.g.partner.id, c.baseUrl, "GET", `${me(c)}/wallets`) : Promise.resolve(null),
+  ]);
+  const prices = rates.status === 200 && rates.data?.rates ? Object.entries(rates.data.rates as Record<string, any>).filter(([, v]) => v && !v.error).map(([, v]) => ({ coin: String(v.base), buy: String(v.buy_price), sell: String(v.sell_price), market: String(v.market_price) })) : [];
+  const held = wallets ? rows(wallets).filter((w) => COINS.includes(String(w?.currency)) || Number(w?.balance) > 0).map((w) => ({ coin: String(w.currency), balance: String(w.balance ?? "0") })) : [];
+  held.sort((a, b) => (COINS.indexOf(a.coin) + 99) % 99 - (COINS.indexOf(b.coin) + 99) % 99);
+  return { open, wallets: wallets && wallets.status !== 200 ? null : held, prices, exchange_fee_pct: Number(rates.data?.exchange_fee_pct ?? 0), can_pay: has(c.g.s, "payments") };
+}
+async function cryptoOpen(c: Ctx) {
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/crypto/activate`);
+  return r.status === 200 || r.status === 201 ? { ok: true as const } : sorry(c, r);
+}
+async function cryptoAddress(c: Ctx, input: unknown) {
+  const b = z.object({ coin: z.string().regex(/^[a-z0-9]{2,10}$/), network: z.string().regex(/^[a-z0-9]{2,20}$/).optional() }).safeParse(input);
+  if (!b.success) return no("Choose a coin", "Pick what you want to receive.");
+  const r = await call(c.g.partner.id, c.baseUrl, "GET", `${me(c)}/wallets/${b.data.coin}/address${b.data.network ? `?network=${b.data.network}` : ""}`);
+  if (r.status !== 200) return sorry(c, r);
+  return r.data?.address ? { ok: true as const, address: String(r.data.address), network: text(r.data.network, 20), tag: text(r.data.destination_tag, 50) } : { ok: true as const, address: null, network: text(r.data?.network, 20), tag: null };
+}
+async function swapQuote(c: Ctx, input: unknown) {
+  const b = SwapQuoteInput.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", "/conversions/quote", { customer_id: c.g.customer.id, from_currency: b.data.from, to_currency: b.data.to, from_amount: b.data.amount });
+  if (r.status !== 200 || !r.data?.quote_id) return sorry(c, r);
+  return { ok: true as const, quote_id: String(r.data.quote_id), from: b.data.from, to: b.data.to, pay: b.data.amount, get: String(r.data.to_amount), exchange_fee: String(r.data.exchange_fee?.amount ?? "0"), expires_at: text(r.data.expires_at, 40) };
+}
+async function swap(c: Ctx, input: unknown): Promise<PaymentResult> {
+  const b = SwapInput.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const stop = await withPin(c, b.data.pin);
+  if (stop) return stop;
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `/conversions/${encodeURIComponent(b.data.quote_id)}/execute`, { customer_id: c.g.customer.id, idempotency_key: key(c, b.data.key) });
+  return done(r) ?? (await sorry(c, r));
+}
+
+// ───── Dollars ─────
+async function dollarsHome(c: Ctx) {
+  const r = await call(c.g.partner.id, c.baseUrl, "GET", `${me(c)}/usd-account`);
+  if (r.status === 404) return { state: "none" as const, can_pay: has(c.g.s, "payments") };
+  const a = r.data?.usd_account;
+  if (r.status !== 200 || !a) return { state: "unavailable" as const, can_pay: false };
+  const d = a.details, us = Array.isArray(d?.instructions) ? d.instructions : [];
+  return {
+    state: String(a.status) as string, can_pay: has(c.g.s, "payments"), check_url: typeof a.kyc_link === "string" && a.kyc_link.startsWith("https://") ? a.kyc_link : null,
+    reasons: (Array.isArray(a.decline_reasons) ? a.decline_reasons : []).map((x: unknown) => text(x, 160)).filter(Boolean) as string[],
+    balance: a.balance?.available ?? null,
+    details: d ? { name: text(d.account_name), number: text(d.account_number, 40), bank: text(d.bank_name), consent_url: d.consent_required && typeof d.consent_url === "string" && d.consent_url.startsWith("https://") ? d.consent_url : null, routes: us.slice(0, 4).map((x: any) => ({ type: text(x.type, 20), routing: text(x.routing_number, 20), swift: text(x.swift_code, 20), number: text(x.account_number, 40), bank: text(x.bank_name), address: text(x.bank_address, 160) })) } : null,
+  };
+}
+async function dollarsApply(c: Ctx, input: unknown) {
+  const b = DollarAccountInput.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/usd-account`, { ...b.data, redirect_url: c.returnUrl });
+  const link = r.data?.usd_account?.kyc_link;
+  if (![200, 202].includes(r.status)) return sorry(c, r);
+  return { ok: true as const, url: typeof link === "string" && link.startsWith("https://") ? link : null };
+}
+async function dollarsQuote(c: Ctx, input: unknown) {
+  const b = z.object({ amount: z.string().regex(/^\d{1,6}(\.\d{1,2})?$/) }).safeParse(input);
+  if (!b.success) return no("Check the amount", "Enter an amount in dollars.");
+  const r = await call(c.g.partner.id, c.baseUrl, "GET", `${me(c)}/usd-account/quote?amount=${b.data.amount}`);
+  return r.status === 200 && r.data?.ngn?.amount ? { ok: true as const, rate: String(r.data.rate), ngn: String(r.data.ngn.amount) } : sorry(c, r);
+}
+async function dollarsConvert(c: Ctx, input: unknown): Promise<PaymentResult> {
+  const b = DollarConvertInput.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const stop = await withPin(c, b.data.pin);
+  if (stop) return stop;
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/usd-account/convert`, { amount: b.data.amount, idempotency_key: key(c, b.data.key) });
+  return done(r) ?? (await sorry(c, r));
+}
+
+/** What each action needs the page to be allowed to show. Money always needs `payments` and the PIN on top. */
+const ACTIONS: Record<string, { cap: string; run: (c: Ctx, input: unknown) => Promise<unknown> }> = {
+  "bills.catalog": { cap: "payments", run: billCatalog }, "bills.plans": { cap: "payments", run: billPlans }, "bills.check": { cap: "payments", run: billCheck }, "bills.pay": { cap: "payments", run: billPay },
+  "cards.home": { cap: "cards", run: cardsHome }, "cards.naira": { cap: "cards", run: nairaCard }, "cards.dollar_quote": { cap: "cards", run: dollarCardQuote }, "cards.dollar": { cap: "cards", run: dollarCard },
+  "cards.topup": { cap: "cards", run: cardTopup }, "cards.freeze": { cap: "cards", run: cardFreeze }, "cards.secret": { cap: "cards", run: cardSecret }, "cards.activity": { cap: "cards", run: cardActivity },
+  "crypto.home": { cap: "crypto", run: cryptoHome }, "crypto.open": { cap: "crypto", run: cryptoOpen }, "crypto.address": { cap: "crypto", run: cryptoAddress }, "crypto.quote": { cap: "crypto", run: swapQuote }, "crypto.swap": { cap: "crypto", run: swap },
+  "dollars.home": { cap: "usd", run: dollarsHome }, "dollars.apply": { cap: "usd", run: dollarsApply }, "dollars.quote": { cap: "usd", run: dollarsQuote }, "dollars.convert": { cap: "usd", run: dollarsConvert },
+};
+export const BANK_ACTIONS = Object.keys(ACTIONS);
+
+export async function bankAction(sb: any, token: string, action: string, input: unknown, baseUrl: string, returnUrl: string): Promise<unknown> {
+  const a = ACTIONS[action];
+  if (!a) return no("That isn't available", "Nothing was done.");
+  const g = await gate(sb, token, a.cap);
+  if (!g) return { ok: false, expired: true, explained: EXPIRED };
+  return a.run({ sb, g, baseUrl, returnUrl }, input);
+}
