@@ -307,7 +307,7 @@ function Assistant({ token, canPay, onAction }: { token: string | null; canPay: 
   const [listening, setListening] = useState(false);
   const listener = useRef<Listener | null>(null);
   const heard = useRef("");
-  useEffect(() => { setCanListen(speechListener() !== null); return () => listener.current?.abort(); }, []);
+  useEffect(() => { setCanListen(speechListener() !== null); return () => { const r = listener.current; if (!r) return; r.onend = null; r.onresult = null; r.onerror = null; heard.current = ""; listener.current = null; r.abort(); }; }, []);
   // Speaking fills the same box as typing, then asks once the customer stops.
   function listen() {
     if (listening) { listener.current?.stop(); return; }

@@ -36,7 +36,9 @@ export function HeroAsk({ onOpen }: { onOpen: (open: boolean) => void }) {
   const thread = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { setCanListen(speechListener() !== null); return () => listener.current?.abort(); }, []);
+  // Stops listening without asking what was heard so far.
+  function drop() { const r = listener.current; if (!r) return; r.onend = null; r.onresult = null; r.onerror = null; heard.current = ""; listener.current = null; r.abort(); }
+  useEffect(() => { setCanListen(speechListener() !== null); return drop; }, []);
   useEffect(() => { onOpen(open); }, [open, onOpen]);
   useEffect(() => { const el = thread.current; if (el) el.scrollTop = el.scrollHeight; }, [turns, busy]);
 
@@ -73,8 +75,8 @@ export function HeroAsk({ onOpen }: { onOpen: (open: boolean) => void }) {
   }
 
   function close() {
-    listener.current?.abort();
-    setOpen(false); setListening(false);
+    drop();
+    setOpen(false); setListening(false); setText("");
     input.current?.blur();
   }
   const submit = (e: FormEvent) => { e.preventDefault(); void send(text); };

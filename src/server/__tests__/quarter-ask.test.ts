@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ASK_RULES, ASK_TURNS, AskInput, readAnswer, visitorBucket } from "@/server/rails/quarter-ask";
+import { ASK_RULES, ASK_SAFE, ASK_TURNS, AskInput, allowedReply, readAnswer, visitorBucket } from "@/server/rails/quarter-ask";
 
 describe("Ask Quarter on the front page", () => {
   it("takes a short conversation that ends with the visitor", () => {
@@ -18,6 +18,14 @@ describe("Ask Quarter on the front page", () => {
     expect(readAnswer(JSON.stringify({ reply: "", go: "none" }))).toBeNull();
     expect(readAnswer("not json")).toBeNull();
     expect(readAnswer(JSON.stringify({ reply: "y".repeat(2000), go: "none" }))?.reply.length).toBe(700);
+  });
+  it("replaces an answer that names a provider or quotes a figure", () => {
+    for (const bad of ["We use Safe Haven for accounts.", "Cards cost ₦1,000.", "You keep 40% of fees.", "Signing up is free.", "It costs 2.50 dollars."]) {
+      expect(allowedReply(bad)).toBe(false);
+      expect(readAnswer(JSON.stringify({ reply: bad, go: "cards" }))).toEqual(ASK_SAFE);
+    }
+    expect(allowedReply("They get the price shown at the moment they paid, and it is ready in under an hour.")).toBe(true);
+    expect(allowedReply("Customers approve every payment with a PIN and can hold Bitcoin, USDT and Ethereum.")).toBe(true);
   });
   it("never keeps a visitor's address, only a scrambled counter name", async () => {
     const a = await visitorBucket("203.0.113.9");

@@ -47,7 +47,7 @@ What Quarter is
 How to answer
 - Two to four short sentences. Plain, warm, direct words. No lists, no markdown, no headings, no emoji, no dashes used as punctuation.
 - Never name any bank, payment company, card company, exchange or identity company that Quarter works with behind the scenes. If asked who they are, say Quarter handles the banking side so the business does not have to, and that details come during approval.
-- Never state a price, fee, percentage, limit or timeline that is not written above. If asked for one, say exact figures are shown in the dashboard once they sign up, which is free to do.
+- Never state a price, fee, percentage, limit or timeline that is not written above. If asked for one, say exact figures are shown in the dashboard once they sign up.
 - Never give legal, tax or licensing advice and never promise approval. Say Quarter reviews each business before real money moves.
 - If the question is not about Quarter or building financial products, say briefly what you can help with.
 - If you do not know, say so and suggest creating an account to look around in test mode.
@@ -56,7 +56,14 @@ How to answer
 Also choose "go": the part of the page that best shows your answer.
 - "ways" for the two ways to launch, "tour" for the helper and what customers can do, "cards" for cards, "crypto" for crypto, "prompt" for adding Quarter to an existing product with an AI coding tool, "start" when they are ready to sign up or ask how to begin, "none" otherwise.`;
 
-/** The model's JSON, checked and trimmed. Null when it is not usable. */
+/** Said instead when an answer names a provider or quotes a figure it must not. */
+export const ASK_SAFE = { reply: "Quarter handles the banking side so you do not have to. Exact figures are shown in your dashboard once you create your business account.", go: "start" } as const;
+const PROVIDER = /safe ?haven|quidax|maplerad|didit|sudo ?(africa|card)?\b|hashit|custard|mastercard|visa\b|verve|paystack|flutterwave|anchor\b|providus|wema/i;
+const FIGURE = /[₦$£€]\s?\d|\b(ngn|usd|naira|dollars?)\s?\d|\d[\d,.]*\s?(%|(percent|naira|dollars?|usdt|btc|bps)\b)|\bfree\b/i;
+/** True when an answer keeps to the page's rules: no provider behind Quarter, no price, fee, percentage or "free". */
+export const allowedReply = (reply: string): boolean => !PROVIDER.test(reply) && !FIGURE.test(reply);
+
+/** The model's JSON, checked and trimmed. Null when it is not usable; the safe answer when it breaks the page's rules. */
 export function readAnswer(raw: string): { reply: string; go: AskGo } | null {
   let parsed: unknown;
   try { parsed = JSON.parse(raw); } catch { return null; }
@@ -64,6 +71,7 @@ export function readAnswer(raw: string): { reply: string; go: AskGo } | null {
   const r = parsed as Record<string, unknown>;
   const said = typeof r["reply"] === "string" ? r["reply"].replace(/\s+/g, " ").trim() : "";
   if (!said) return null;
+  if (!allowedReply(said)) return { ...ASK_SAFE };
   const go = ASK_GO.find((g) => g === r["go"]) ?? "none";
   return { reply: said.length > REPLY_MAX ? `${said.slice(0, REPLY_MAX - 1).trimEnd()}…` : said, go };
 }
