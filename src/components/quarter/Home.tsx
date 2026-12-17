@@ -10,6 +10,7 @@ import { useGuideBridge } from "@/lib/use-guide-bridge";
 import { Copilot } from "./Ask";
 import { Logo, QUARTER_LINKS } from "./brand";
 import { CryptoStage, type CoinAsk } from "./Crypto";
+import { Sectors } from "./Sectors";
 
 export const QUARTER_TITLE = "Quarter | Your brand. Your bank.";
 export const QUARTER_DESCRIPTION = "Launch a bank under your own name, or add banking to the product you already have. Accounts, cards, crypto, bills and a helper that does the work by voice or chat. Ready in under an hour.";
@@ -250,6 +251,7 @@ export function QuarterHome() {
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [reading, setReading] = useState(false);
   const navigate = useNavigate();
   const assistant = useAssistant(QUARTER_AGENT);
   const [cardAsk, setCardAsk] = useState<CardAsk | null>(null);
@@ -293,7 +295,7 @@ export function QuarterHome() {
   }, []);
   async function copyPrompt() {
     try { await navigator.clipboard.writeText(PROMPT); setCopied(true); setCopyError(false); }
-    catch { setCopyError(true); }
+    catch { setCopyError(true); setReading(true); }
   }
   const close = () => setMenu(false);
   return <div className="q-site" ref={root}>
@@ -352,15 +354,25 @@ export function QuarterHome() {
         <div className="q-everyday">{EVERYDAY.map(([title, text], i) => <Reveal key={title} delay={i * 60}><div className="q-everyday-row"><h3>{title}</h3><p>{text}</p></div></Reveal>)}</div>
       </div></section>
 
-      <section className="q-band q-dark" id="prompt"><div className="q-wrap q-prompt">
-        <Reveal className="q-prompt-info">
-          <h2>Already building?<br/>Keep going.</h2>
-          <p className="q-lead">Copy this prompt into {TOOLS.slice(0, -1).join(", ")} or {TOOLS[TOOLS.length - 1]}. Add your Quarter bank address and let your tool do the rest.</p>
-          <button type="button" className="q-button q-button-white" onClick={() => { void copyPrompt(); }}>{copied ? <Check size={20}/> : <Copy size={20}/>} {copied ? "Prompt copied" : "Copy the prompt"}</button>
-          <p className="q-copy-status" role="status">{copyError ? "Copying isn’t available here. Select the prompt and copy it yourself." : copied ? "Ready to paste into your AI coding tool." : "Your bank address and setup guide are in your dashboard."}</p>
+      <section className="q-band q-dark" id="for"><div className="q-wrap">
+        <Reveal><h2>Built for what<br/>you’re building.</h2></Reveal>
+        <Reveal delay={90}><p className="q-lead">Whatever your product does, your customers can bank inside it. Pick yours.</p></Reveal>
+        <Reveal delay={140}><Sectors/></Reveal>
+        <Reveal className="q-dock"><div id="prompt">
+          <div className="q-dock-row">
+            <div>
+              <h3>Already building? Keep going.</h3>
+              <p className="q-dock-sub">One prompt for {TOOLS.slice(0, -1).join(", ")} or {TOOLS[TOOLS.length - 1]}. Paste it, add your bank address, and your tool does the rest.</p>
+            </div>
+            <div className="q-dock-actions">
+              <button type="button" className="q-button q-button-white" onClick={() => { void copyPrompt(); }}>{copied ? <Check size={20}/> : <Copy size={20}/>} {copied ? "Prompt copied" : "Copy the prompt"}</button>
+              <button type="button" className="q-dock-read" aria-expanded={reading} aria-controls="prompt-text" onClick={() => setReading(r => !r)}>{reading ? "Hide it" : "Read it"}</button>
+            </div>
+          </div>
+          <p className="q-copy-status" role="status">{copyError ? "Copying isn’t available here. Open the prompt and copy it yourself." : copied ? "Ready to paste into your AI coding tool." : ""}</p>
+          <div className="q-dock-more" id="prompt-text" data-open={reading} inert={!reading}><div><div className="q-prompt-code"><pre tabIndex={0} aria-label="Quarter integration prompt">{PROMPT}</pre></div></div></div>
           <Link to="/dashboard/install" className="q-text-link">Open the setup guide <ArrowUpRight size={18}/></Link>
-        </Reveal>
-        <Reveal delay={120} className="q-prompt-code"><pre tabIndex={0} aria-label="Quarter integration prompt">{PROMPT}</pre></Reveal>
+        </div></Reveal>
       </div></section>
 
       <section className="q-band q-paper q-last"><div className="q-wrap">
