@@ -3,6 +3,7 @@
  * Pure: no database and no network, so the rules can be tested on their own.
  */
 import { z } from "zod";
+import { QUARTER_AGENT } from "@/lib/guide-bridge";
 
 /** How old a signed notice may be before it is refused as a replay. */
 export const SIGNATURE_WINDOW_SECONDS = 600;
@@ -30,8 +31,9 @@ export function chatAllowedOn(csp: string | null | undefined, origin: string): b
   if (at.origin !== origin) return false;
   for (const src of rule.split(/\s+/).slice(1)) {
     if (src === "*") return true;
-    const m = /^(https?):\/\/(\*\.)?([a-z0-9.-]+)(:\d+)?$/i.exec(src);
-    if (!m || `${m[1]!.toLowerCase()}:` !== at.protocol || (m[4] ?? "") !== (at.port ? `:${at.port}` : "")) continue;
+    const m = /^(https?):\/\/(\*\.)?([a-z0-9.-]+)(:\d+|:\*)?$/i.exec(src);
+    // ":*" is any port; otherwise the port must be the same one (none means the usual one).
+    if (!m || `${m[1]!.toLowerCase()}:` !== at.protocol || (m[4] !== ":*" && (m[4] ?? "") !== (at.port ? `:${at.port}` : ""))) continue;
     const host = m[3]!.toLowerCase();
     if (m[2] ? at.hostname.endsWith(`.${host}`) : at.hostname === host) return true;
   }
@@ -96,4 +98,10 @@ export function readNotice(raw: unknown, bodyHash: string): CustardNotice | null
     covered_cents: n.event === "custard.reserve.covered" ? n.covered_cents ?? null : null, currency: credit ? n.currency?.toUpperCase() ?? null : null,
     dedupe_key: n.event === "custard.reserve.covered" ? `covered:${n.reference}` : `body:${bodyHash}`,
   };
+}
+
+/** The addresses Custard AI's handover (17 Dec 2026) names for Quarter's own assistant; used only when Custard AI cannot be asked. */
+export function namedInHandover(agent: string, origin: string): boolean {
+  if (agent.toLowerCase() !== QUARTER_AGENT) return false;
+  try { const at = new URL(origin); return at.protocol === "https:" && !at.port && (at.hostname === "usequarter.com" || at.hostname.endsWith(".usequarter.com")); } catch { return false; }
 }

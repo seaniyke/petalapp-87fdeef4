@@ -111,7 +111,7 @@ function CustomerView({ row, scope, hasAgent }: { row: Customer; scope: { partne
         <div className={`${fact} col-span-2`}>
           <dt className="text-muted-foreground">Balance</dt>
           <dd className="mt-0.5 font-display text-2xl font-bold tracking-[-0.03em] text-foreground" data-testid="customer-balance">
-            {view.isPending ? "…" : d?.balance ? amount(d.balance.currency, d.balance.available) : d?.balance_state === "unavailable" ? <span className="text-base font-medium text-muted-foreground">The bank did not answer. <button type="button" className="underline underline-offset-4" onClick={() => { void view.refetch(); }}>Try again</button></span> : <span className="text-base font-medium text-muted-foreground">No bank account yet</span>}
+            {view.isPending ? <span className="qd-wait" role="status" aria-label="Loading" /> : d?.balance ? amount(d.balance.currency, d.balance.available) : d?.balance_state === "unavailable" ? <span className="text-base font-medium text-muted-foreground">The bank did not answer. <button type="button" className="underline underline-offset-4" onClick={() => { void view.refetch(); }}>Try again</button></span> : <span className="text-base font-medium text-muted-foreground">No bank account yet</span>}
           </dd>
         </div>
         <div className={`${fact} col-span-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3`}>

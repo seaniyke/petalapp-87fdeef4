@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ChevronLeft, Download } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -46,6 +46,8 @@ function EarningsScreen() {
   const earned = useQuery({
     queryKey: ["quarter-earnings", partner?.id ?? null, period], enabled: Boolean(partner),
     queryFn: async () => { const r = await loadEarnings({ data: { ...c.scope, period } }); if (!r.ok) throw new Error(r.message); return r; },
+    // Changing the period keeps the last figures on screen until the new ones arrive.
+    placeholderData: keepPreviousData,
   });
   const page = useCallback(async (before: string | null) => {
     const r = await loadActivity({ data: { ...c.scope, period, ...(service ? { service } : {}), ...(before ? { before } : {}) } });
@@ -90,6 +92,9 @@ function EarningsScreen() {
   const total = { earned: sum((l) => l.earned), commission: sum((l) => l.commission), volume: sum((l) => l.volume), count: ngn.reduce((a, l) => a + l.count, 0) };
   const [whole, kobo] = naira(total.earned).slice(1).split(".");
   const rows = (activity.data?.pages ?? []).flatMap((p) => p.rows);
+  // Until the figures arrive nothing is shown as zero.
+  const known = Boolean(earned.data);
+  const wait = earned.isError ? "—" : <span className="qd-wait" role="status" aria-label="Loading" />;
 
   return (
     <div className="space-y-6">
@@ -103,12 +108,12 @@ function EarningsScreen() {
           <span className="qd-wallet-chip">{PERIOD_LABEL[period]}</span>
         </div>
         <p className="qd-wallet-sum" data-testid="earned-total">
-          {earned.isPending ? <span className="qd-wallet-kobo">…</span> : <><span className="qd-wallet-sign">₦</span>{whole}<span className="qd-wallet-kobo">.{kobo ?? "00"}</span></>}
+          {!known ? wait : <><span className="qd-wallet-sign">₦</span>{whole}<span className="qd-wallet-kobo">.{kobo ?? "00"}</span></>}
         </p>
         <dl className="qd-wallet-pods">
-          <div><dt>Payments</dt><dd data-testid="earned-count">{total.count.toLocaleString("en-NG")}</dd></div>
-          <div><dt>Money moved</dt><dd>{naira(total.volume)}</dd></div>
-          <div><dt>From commission</dt><dd>{naira(total.commission)}</dd></div>
+          <div><dt>Payments</dt><dd data-testid="earned-count">{known ? total.count.toLocaleString("en-NG") : wait}</dd></div>
+          <div><dt>Money moved</dt><dd>{known ? naira(total.volume) : wait}</dd></div>
+          <div><dt>From commission</dt><dd>{known ? naira(total.commission) : wait}</dd></div>
         </dl>
       </section>
 

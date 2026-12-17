@@ -397,5 +397,14 @@
 - [x] A business can connect its own Resend account in Settings (test email to the owner before saving; Quarter's sender is the fallback)
 - [ ] Custard AI must add the `partner_report` request to Quarter's assistant — owner to send `Quarter-to-Custard-AI-Reports-and-Email.md`
 - [ ] First real customer balance and cards on a live business, and first real Resend connection — need publishing and a real account
-- [ ] Quarter's own welcome/onboarding emails to new businesses — not built; today only customer codes and owner alerts are sent
+- [x] Quarter's own welcome email on sign-up and "you are live" email on approval (sent as Quarter from Petal's sending address; no email was actually delivered in a check)
 - [ ] Admin (all-businesses) statement still sums by the old rule — not changed
+
+## Quarter: assistant voice, folding mic card, cancel, loading figures (17 Dec, late)
+- [x] Assistant never loaded on usequarter.com: Quarter's own "may it show here" check answered no on the live site, so the mic fell back to the typed helper. The check is now forgiving (Custard AI's answer decides; Quarter's own addresses when it cannot be asked)
+- [x] Mic card folds to one row and remembers it on the device
+- [x] Cancelling a bank-transfer payment is saved; money that still arrives is credited
+- [x] Earnings, credit and customer balance show a placeholder, never zero, while loading
+- [ ] Owner: publish, then tap the mic on usequarter.com — the assistant's sheet should open with its own mic; voice end to end is untested from here (Custard AI's chat refuses to open inside the test preview)
+- [ ] Why the live check answered no is not confirmed (the live server's request to Custard AI is the likely cause); after publishing the server log line "custard chat page not read/reached" names it
+- [ ] Custard AI side: the assistant speaking first on the dashboard (its saved openings are payment_failed, card_empty, upgrade_available — bank ones) and the `partner_report` request

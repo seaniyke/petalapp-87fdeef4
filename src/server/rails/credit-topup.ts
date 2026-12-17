@@ -59,6 +59,11 @@ export function publicTopup(row: any, now: number) {
 }
 export type PublicTopup = ReturnType<typeof publicTopup>;
 
+/** Whether an account opened earlier is put back on the owner's screen: still open, and not one they cancelled. */
+export function resumable(row: { status?: unknown; expires_at?: unknown; dismissed_at?: unknown }, now: number): boolean {
+  return topupState(row, now) === "waiting" && !row.dismissed_at;
+}
+
 /** An open request for the same amount is given back instead of opening a second account, while it has time left. */
 export function reusable(row: { status?: unknown; expires_at?: unknown; amount_usd?: unknown; account_number?: unknown }, usd: number, now: number): boolean {
   return row.status === "pending" && typeof row.account_number === "string" && Number(row.amount_usd) === usd

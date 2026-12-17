@@ -5259,6 +5259,7 @@ export type Database = {
           amount_ngn: number
           amount_usd: number
           created_at: string
+          dismissed_at: string | null
           expires_at: string | null
           id: string
           idempotency_key: string
@@ -5279,6 +5280,7 @@ export type Database = {
           amount_ngn: number
           amount_usd: number
           created_at?: string
+          dismissed_at?: string | null
           expires_at?: string | null
           id?: string
           idempotency_key: string
@@ -5298,6 +5300,7 @@ export type Database = {
           amount_ngn?: number
           amount_usd?: number
           created_at?: string
+          dismissed_at?: string | null
           expires_at?: string | null
           id?: string
           idempotency_key?: string
@@ -7823,6 +7826,7 @@ export type Database = {
           amount_ngn: number
           amount_usd: number
           created_at: string
+          dismissed_at: string | null
           expires_at: string | null
           id: string
           idempotency_key: string

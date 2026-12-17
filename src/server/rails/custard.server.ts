@@ -1,4 +1,4 @@
-import { CUSTARD_NOTICE_PATH, chatAllowedOn, readNotice, sha256Hex, verifyCustardSignature, type CustardNotice } from "./custard";
+import { CUSTARD_NOTICE_PATH, chatAllowedOn, namedInHandover, readNotice, sha256Hex, verifyCustardSignature, type CustardNotice } from "./custard";
 import { ruleFor } from "./economics";
 import { insideFreeAllowance, supportCharge } from "./partner-credit";
 
@@ -76,20 +76,25 @@ const known = new Map<string, { ok: boolean; until: number }>();
 
 /**
  * Asks Custard AI whether this assistant's chat may appear on a page at `origin`. When Custard AI adds an
- * address, the assistant appears there by itself. Any doubt (no answer, an odd address) keeps the page's own helper.
+ * address, the assistant appears there by itself. Custard AI's answer always decides; when it cannot be reached
+ * at all, the addresses its handover names are used and it is asked again within a minute. An odd address keeps
+ * the page's own helper.
  */
 export async function assistantMayShow(agent: string, origin: string): Promise<boolean> {
   if (!AGENT.test(agent) || !/^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin)) return false;
   const key = `${agent.toLowerCase()} ${origin.toLowerCase()}`, hit = known.get(key);
   if (hit && hit.until > Date.now()) return hit.ok;
-  let ok = false;
+  let ok = false, answered = false;
   try {
     const host = new URL(origin).hostname;
-    const r = await fetch(`https://custardai.dev/embed/${agent}?host=${encodeURIComponent(host)}`, { method: "GET", redirect: "error", signal: AbortSignal.timeout(4000) });
-    ok = r.ok && chatAllowedOn(r.headers.get("content-security-policy"), origin);
+    const r = await fetch(`https://custardai.dev/embed/${agent}?host=${encodeURIComponent(host)}`, { method: "GET", redirect: "manual", headers: { "user-agent": "Quarter/1.0 (+https://usequarter.com)", accept: "text/html" }, signal: AbortSignal.timeout(4000) });
+    answered = r.ok;
+    if (answered) ok = chatAllowedOn(r.headers.get("content-security-policy"), origin);
+    else console.error("custard chat page not read", r.status);
     await r.body?.cancel();
-  } catch { ok = false; }
+  } catch (e) { console.error("custard chat page not reached", e instanceof Error ? e.name : "unknown"); }
+  if (!answered) ok = namedInHandover(agent, origin);
   if (known.size > 200) known.clear();
-  known.set(key, { ok, until: Date.now() + 600_000 });
+  known.set(key, { ok, until: Date.now() + (answered ? 600_000 : 60_000) });
   return ok;
 }

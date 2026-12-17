@@ -21,6 +21,17 @@ const NOT_LIVE = { ok: false as const, code: "approval_required", message: "This
  * For anything that changes a business: its owner may only while it is working or in test mode; the platform
  * owner always may. `bank` is for steps that reach the bank, which a business in test mode never does.
  */
+/** Where Quarter's dashboard lives, for links and for Quarter's own emails. */
+async function dashboardOrigin(): Promise<string> {
+  const [{ trustedAppOrigin }, { getRequest }] = await Promise.all([import("@/server/public-origin"), import("@tanstack/react-start/server")]);
+  return (process.env["QUARTER_DASHBOARD_ORIGIN"] || trustedAppOrigin(getRequest().url)).replace(/\/+$/, "");
+}
+/** Quarter's own email to a business owner; never throws. */
+async function emailOwner(sb: unknown, partnerId: string, stage: "welcome" | "live", origin: string): Promise<void> {
+  const { emailOwner: send } = await import("@/server/rails/owner-email.server");
+  await send(sb, partnerId, stage, origin);
+}
+
 async function manage(userId: string, wanted: string | undefined, bank = false) {
   const o = await open(userId, wanted);
   if (!o.partner) return { ...o, partner: null, refusal: NOT_YOURS };
@@ -237,6 +248,17 @@ export const quarterTopupStart = createServerFn({ method: "POST" })
     return startTopup(sb, partner.id, { amount_usd: data.amount_usd, key: data.key });
   });
 
+/** The owner cancels a payment account they opened, so it is not shown again. Money that still arrives is credited. */
+export const quarterTopupCancel = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner, true);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { dismissTopup } = await import("@/server/rails/credit-topup.server");
+    return dismissTopup(sb, partner.id, data.id);
+  });
+
 /** Whether a credit payment has arrived; the bank is asked while it is still waiting. */
 export const quarterTopupCheck = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -296,7 +318,9 @@ export const quarterSignUp = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { signUp } = await import("@/server/rails/console.server");
-    return signUp(supabaseAdmin, context.userId, { name: data.name });
+    const done = await signUp(supabaseAdmin, context.userId, { name: data.name });
+    if (done.ok) await emailOwner(supabaseAdmin, done.partner.id, "welcome", await dashboardOrigin());
+    return done;
   });
 
 /** Platform owner only: lets an approved business work with real customers and money. */
@@ -307,7 +331,9 @@ export const quarterApprove = createServerFn({ method: "POST" })
     const { sb, access, partner } = await open(context.userId, data.partner);
     if (!access.admin || !partner) return NOT_YOURS;
     const { approve } = await import("@/server/rails/console.server");
-    return approve(sb, partner.id, { revenue_share_pct: data.revenue_share_pct });
+    const done = await approve(sb, partner.id, { revenue_share_pct: data.revenue_share_pct });
+    if (done.ok) await emailOwner(sb, partner.id, "live", await dashboardOrigin());
+    return done;
   });
 
 /** Platform owner only: every business on Quarter, to open any of their dashboards. */

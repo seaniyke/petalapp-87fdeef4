@@ -3,7 +3,7 @@ import { kindName } from "@/lib/quarter-earnings";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
-import { Mic } from "lucide-react";
+import { ChevronDown, ChevronUp, Mic } from "lucide-react";
 import { quarterBanks, quarterCashOut, quarterOwnerIdStart, quarterOwnerIdState, quarterOwnerNameConfirm, quarterOwnerNameStart, quarterPayoutAccount } from "@/lib/quarter-console.functions";
 import { showCredits } from "@/lib/credit-units";
 import { toast } from "@/lib/notify";
@@ -121,14 +121,21 @@ function Sum({ value }: { value: unknown }) {
   return <><span className="qd-wallet-sign">₦</span>{whole}<span className="qd-wallet-kobo">.{kobo ?? "00"}</span></>;
 }
 
-/** The way in to the assistant: speak, or type. Nothing else sits on it. */
+const FOLD_KEY = "quarter-talk-small";
+/** The way in to the assistant: speak, or type. It folds down to one row, and stays the way the owner left it. */
 function TalkCard() {
   const { talk, chat } = useDeskTalk();
+  // This screen is only drawn in the browser, after sign-in, so the saved choice can be read straight away.
+  const [small, setSmall] = useState(() => { try { return typeof window !== "undefined" && window.localStorage.getItem(FOLD_KEY) === "1"; } catch { return false; } });
+  const fold = (on: boolean) => { setSmall(on); try { if (on) window.localStorage.setItem(FOLD_KEY, "1"); else window.localStorage.removeItem(FOLD_KEY); } catch { /* private browsing: not remembered */ } };
   return (
-    <section aria-label="Talk to Quarter" className="qd-talk">
-      <button type="button" className="qd-talk-mic" onClick={talk} aria-label="Start talking"><Mic size={42} strokeWidth={1.7} aria-hidden="true" /></button>
-      <p className="qd-talk-say">Tap the mic to start talking</p>
-      <button type="button" className="qd-talk-chat" onClick={chat}>Prefer to chat?</button>
+    <section aria-label="Talk to Quarter" className={small ? "qd-talk qd-talk-small" : "qd-talk"} data-testid="talk-card">
+      <button type="button" className="qd-talk-mic" onClick={talk} aria-label="Start talking"><Mic size={small ? 20 : 42} strokeWidth={1.7} aria-hidden="true" /></button>
+      <p className="qd-talk-say">{small ? "Talk to Quarter" : "Tap the mic to start talking"}</p>
+      <button type="button" className="qd-talk-chat" onClick={chat}>{small ? "Chat" : "Prefer to chat?"}</button>
+      <button type="button" className="qd-talk-fold" onClick={() => fold(!small)} aria-expanded={!small} aria-label={small ? "Make the mic bigger" : "Make the mic smaller"}>
+        {small ? <ChevronDown size={20} aria-hidden="true" /> : <ChevronUp size={20} aria-hidden="true" />}
+      </button>
     </section>
   );
 }

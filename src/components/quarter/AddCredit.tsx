@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Check, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
-import { quarterTopupCheck, quarterTopupStart } from "@/lib/quarter-console.functions";
+import { quarterTopupCancel, quarterTopupCheck, quarterTopupStart } from "@/lib/quarter-console.functions";
 import { creditsForPurchase, showCredits } from "@/lib/credit-units";
 import { TOPUP_MAX_USD, TOPUP_MIN_USD, TOPUP_PRESETS, amountToPaste, timeLeft, topupAmount, topupPollMs } from "@/lib/topup-limits";
 import type { PublicTopup } from "@/server/rails/credit-topup";
@@ -71,12 +71,13 @@ function PaySteps({ done }: { done: boolean }) {
  */
 export function AddCredit({ scope, live, resume }: { scope: { partner?: string }; live: boolean; resume?: Topup | null }) {
   const queryClient = useQueryClient();
-  const start = useServerFn(quarterTopupStart), check = useServerFn(quarterTopupCheck);
+  const start = useServerFn(quarterTopupStart), check = useServerFn(quarterTopupCheck), cancel = useServerFn(quarterTopupCancel);
   const [preset, setPreset] = useState<number | null>(TOPUP_PRESETS[0]);
   const [own, setOwn] = useState("");
   const [topup, setTopup] = useState<Topup | null>(null);
   const [closed, setClosed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [closing, setClosing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [sentAt, setSentAt] = useState<number | null>(null);
@@ -139,6 +140,21 @@ export function AddCredit({ scope, live, resume }: { scope: { partner?: string }
     window.setTimeout(() => setCopied((c) => (c === what ? null : c)), 1800);
   }
   const again = () => { setClosed(topup?.id ?? null); setTopup(null); setError(null); setCopied(null); sent(false); };
+  // Cancelling is saved, so the account does not come back after a refresh. A payment that had already arrived is shown instead.
+  async function cancelPay() {
+    if (!topup || closing) return;
+    setClosing(true); setError(null);
+    try {
+      const r = await cancel({ data: { ...scope, id: topup.id } });
+      if (!r.ok) setError(r.message);
+      else if (r.cancelled) { again(); void queryClient.invalidateQueries({ queryKey: ["quarter-credit"] }); }
+      else {
+        setTopup(r.topup);
+        if (r.topup.state === "paid") { void queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); void queryClient.invalidateQueries({ queryKey: ["quarter-credit"] }); }
+      }
+    } catch { setError("That could not be cancelled. Check your connection and try again."); }
+    setClosing(false);
+  }
   const left = timeLeft(topup?.expires_at ?? null, now);
   const unreachable = waiting && (poll.isError || (poll.data ? !poll.data.ok : false));
 
@@ -159,7 +175,8 @@ export function AddCredit({ scope, live, resume }: { scope: { partner?: string }
             <span>{unreachable ? "Can't reach the bank just now. Still trying." : <>Watching for your payment{left ? <> · closes in <span className="font-semibold text-foreground">{left}</span></> : null}</>}</span>
           </p>
           <button type="button" className={`${primaryBtn} h-12 w-full`} onClick={() => sent(true)}>I've sent the money</button>
-          <button type="button" className="inline-flex min-h-11 items-center text-sm font-semibold text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline" onClick={again}>Cancel</button>
+          {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+          <button type="button" disabled={closing} className="inline-flex min-h-11 items-center text-sm font-semibold text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline disabled:opacity-50" onClick={() => { void cancelPay(); }}>{closing ? "Cancelling…" : "Cancel"}</button>
         </div>
       ) : waiting && topup ? (
         <div className="qd-pay-in mt-4 space-y-5" data-testid="topup-confirming">

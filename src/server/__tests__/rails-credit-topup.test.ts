@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TOPUP_MAX_USD, TOPUP_MIN_USD, TopupInput, publicTopup, reusable, topupNaira, topupState } from "../rails/credit-topup";
+import { TOPUP_MAX_USD, TOPUP_MIN_USD, TopupInput, publicTopup, resumable, reusable, topupNaira, topupState } from "../rails/credit-topup";
 import { CREDIT_KINDS, creditLine, dollars, insideFreeAllowance, publicCredit, publicCreditSummary, supportCharge } from "../rails/partner-credit";
 import { ownerCheckView, siteHostStep } from "../rails/console";
 import { CREDITS_PER_USD, creditsForPurchase, creditsFromUsd, showCredits } from "@/lib/credit-units";
@@ -35,6 +35,14 @@ describe("adding credit by bank transfer", () => {
     expect(topupState({ status: "unknown" }, NOW)).toBe("failed");
     expect(topupState({ status: "provisioning", created_at: at(-1) }, NOW)).toBe("opening");
     expect(topupState({ status: "provisioning", created_at: at(-5) }, NOW)).toBe("failed");
+  });
+  it("does not bring back a payment account the owner cancelled", () => {
+    const row = { status: "pending", expires_at: at(30) };
+    expect(resumable(row, NOW)).toBe(true);
+    expect(resumable({ ...row, dismissed_at: null }, NOW)).toBe(true);
+    expect(resumable({ ...row, dismissed_at: at(-2) }, NOW)).toBe(false);
+    expect(resumable({ ...row, expires_at: at(-1) }, NOW)).toBe(false);
+    expect(resumable({ ...row, status: "paid" }, NOW)).toBe(false);
   });
   it("gives back an open account for the same amount instead of opening another", () => {
     const row = { status: "pending", amount_usd: 10, account_number: "0123456789", expires_at: at(30) };

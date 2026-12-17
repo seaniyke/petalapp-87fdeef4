@@ -39,7 +39,10 @@ function CreditPage() {
   });
   if (!partner) return null;
   const first = activity.data?.pages[0];
-  const credit = first?.credit ?? null, summary = first?.summary ?? null;
+  // The balance the Overview already read is shown straight away; the totals wait for their own figures.
+  const seen = (c.data?.wallet as { credit?: { balance: string; owed: string; credits: string; credits_owed: string } | null } | null)?.credit ?? null;
+  const credit = first?.credit ?? seen, summary = first?.summary ?? null;
+  const wait = <span className="qd-wait" role="status" aria-label="Loading" />;
   const rows = (activity.data?.pages ?? []).flatMap((p) => p.rows);
   const owes = credit ? Number(credit.owed) > 0 : false;
   const [whole, part] = Math.abs(Number(owes ? credit?.credits_owed ?? 0 : credit?.credits ?? 0)).toFixed(2).split(".");
@@ -56,12 +59,12 @@ function CreditPage() {
           <span className="qd-wallet-chip">Credits</span>
         </div>
         <p className="qd-wallet-sum" data-testid="credit-balance">
-          {activity.isPending ? <span className="qd-wallet-kobo">…</span> : <>{showCredits(whole)}<span className="qd-wallet-kobo">.{part ?? "00"}</span></>}
+          {!credit ? (activity.isError ? <span className="qd-wallet-kobo">—</span> : wait) : <>{showCredits(whole)}<span className="qd-wallet-kobo">.{part ?? "00"}</span></>}
         </p>
         <dl className="qd-wallet-pods">
-          <div><dt>Added</dt><dd>{showCredits(summary?.added)}</dd></div>
-          <div><dt>Used this month</dt><dd>{showCredits(summary?.used_month)}</dd></div>
-          <div><dt>Used so far</dt><dd>{showCredits(summary?.used)}</dd></div>
+          <div><dt>Added</dt><dd>{summary ? showCredits(summary.added) : activity.isError ? "—" : wait}</dd></div>
+          <div><dt>Used this month</dt><dd>{summary ? showCredits(summary.used_month) : activity.isError ? "—" : wait}</dd></div>
+          <div><dt>Used so far</dt><dd>{summary ? showCredits(summary.used) : activity.isError ? "—" : wait}</dd></div>
         </dl>
         <p className="qd-wallet-note">Used for identity checks and your assistant. $1 buys {CREDITS_PER_USD} credits.</p>
       </section>

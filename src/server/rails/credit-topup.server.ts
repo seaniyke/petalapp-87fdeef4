@@ -29,7 +29,11 @@ export async function startTopup(sb: any, partnerId: string, input: unknown) {
   if (readError) return fail("unavailable", NOT_NOW);
   const rows: any[] = recent ?? [];
   const same = rows.find((r) => r.idempotency_key === b.key) ?? rows.find((r) => reusable(r, b.amount_usd, now));
-  if (same) return { ok: true as const, topup: publicTopup(same, now) };
+  if (same) {
+    // Asking again for an amount whose account the owner cancelled brings that account back.
+    if (same.dismissed_at) await sb.from("rails_credit_topups").update({ dismissed_at: null, updated_at: new Date().toISOString() }).eq("id", same.id);
+    return { ok: true as const, topup: publicTopup(same, now) };
+  }
   if (rows.length >= TOPUP_MAX_PER_HOUR) return fail("too_many", "You have opened several payment accounts in the last hour. Use one of them, or try again later.");
 
   let rate: string | null = null;
@@ -99,6 +103,24 @@ export async function checkTopup(sb: any, partnerId: string, id: string) {
   if (!row) return fail("not_found", "That payment could not be found.");
   const { row: latest } = await reconcileTopup(sb, row);
   return { ok: true as const, topup: publicTopup(latest, Date.now()), credit: await creditBalance(sb, partnerId) };
+}
+
+/**
+ * The owner cancelled a payment account on their screen, so it is not shown again. The bank is asked once more
+ * first: a payment that already arrived is shown as paid instead. The request itself stays open with the bank
+ * until it closes, so money sent after cancelling is still added as credit.
+ */
+export async function dismissTopup(sb: any, partnerId: string, id: string) {
+  if (!UUID.test(id)) return fail("not_found", "That payment could not be found.");
+  const { data: row, error } = await sb.from("rails_credit_topups").select("*").eq("partner_id", partnerId).eq("id", id).maybeSingle();
+  if (error) return fail("unavailable", "That could not be cancelled just now. Try again.");
+  if (!row) return fail("not_found", "That payment could not be found.");
+  const { row: latest } = await reconcileTopup(sb, row);
+  if (latest.status === "pending") {
+    const { error: saveError } = await sb.from("rails_credit_topups").update({ dismissed_at: new Date().toISOString() }).eq("id", row.id).eq("partner_id", partnerId).eq("status", "pending");
+    if (saveError) return fail("unavailable", "That could not be cancelled just now. Try again.");
+  }
+  return { ok: true as const, cancelled: latest.status === "pending", topup: publicTopup(latest, Date.now()) };
 }
 
 /** The bank's alert for one temporary account. Only the address's own secret is trusted; the payment is read from the bank. */

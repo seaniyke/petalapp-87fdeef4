@@ -1,0 +1,2 @@
+ALTER TABLE public.rails_credit_topups ADD COLUMN IF NOT EXISTS dismissed_at timestamptz;
+COMMENT ON COLUMN public.rails_credit_topups.dismissed_at IS 'When the owner closed this payment account on their screen. The request stays pending, so a payment that still arrives is credited; it is only no longer shown again.';

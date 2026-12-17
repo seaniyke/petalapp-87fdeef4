@@ -6,7 +6,7 @@
 import type { z } from "zod";
 import { toUnits } from "./economics";
 import { CreditAdjustment, creditLine, ngnToUsd, publicCredit, publicCreditRow, publicCreditSummary, type CreditKind } from "./partner-credit";
-import { publicTopup } from "./credit-topup";
+import { publicTopup, resumable } from "./credit-topup";
 import { usdFx } from "./usd-cards.server";
 
 export async function creditBalance(sb: any, partnerId: string) {
@@ -59,7 +59,7 @@ export async function creditActivity(sb: any, partnerId: string, before: string 
   const [rows, totals, waiting] = await Promise.all([
     q,
     before ? null : sb.rpc("rails_partner_credit_summary", { p_partner: partnerId }),
-    before ? null : sb.from("rails_credit_topups").select("*").eq("partner_id", partnerId).eq("status", "pending")
+    before ? null : sb.from("rails_credit_topups").select("*").eq("partner_id", partnerId).eq("status", "pending").is("dismissed_at", null)
       .gt("expires_at", new Date(now).toISOString()).order("created_at", { ascending: false }).limit(1),
   ]);
   if (rows.error || totals?.error) return { ok: false as const, code: "unavailable", message: "Your credit could not be loaded just now. Try again." };
@@ -72,7 +72,7 @@ export async function creditActivity(sb: any, partnerId: string, before: string 
     summary: total ? publicCreditSummary(total) : null,
     rows: page.map(creditLine),
     next: all.length > CREDIT_PAGE && typeof last?.created_at === "string" ? `${last.created_at as string}|${String(last.id)}` : null,
-    open: open ? publicTopup(open, now) : null,
+    open: open && resumable(open, now) ? publicTopup(open, now) : null,
   };
 }
 

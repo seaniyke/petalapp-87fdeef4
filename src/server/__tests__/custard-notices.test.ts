@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatAllowedOn, hmacHex, parseSignature, readNotice, verifyCustardSignature, SIGNATURE_WINDOW_SECONDS } from "../rails/custard";
+import { chatAllowedOn, namedInHandover, hmacHex, parseSignature, readNotice, verifyCustardSignature, SIGNATURE_WINDOW_SECONDS } from "../rails/custard";
 
 const SECRET = "test-signing-secret";
 const NOW = 1_797_510_000;
@@ -61,6 +61,15 @@ describe("where an assistant's chat may appear", () => {
   it("shows on the addresses Custard AI lists, exact or under a starred name", () => {
     expect(chatAllowedOn(quarter, "https://usequarter.com")).toBe(true);
     expect(chatAllowedOn(quarter, "https://www.usequarter.com")).toBe(true);
+    // Any port on a listed address, as Custard AI writes it for local testing.
+    expect(chatAllowedOn("frame-ancestors 'self' http://localhost:*", "http://localhost:8080")).toBe(true);
+    expect(chatAllowedOn("frame-ancestors 'self' http://localhost:*", "https://localhost:8080")).toBe(false);
+    // When Custard AI cannot be asked, only Quarter's own assistant on Quarter's own addresses is let through.
+    expect(namedInHandover("652c6903-e60f-44ba-9563-a46a166c3758", "https://usequarter.com")).toBe(true);
+    expect(namedInHandover("652c6903-e60f-44ba-9563-a46a166c3758", "https://monex.usequarter.com")).toBe(true);
+    expect(namedInHandover("652c6903-e60f-44ba-9563-a46a166c3758", "https://usequarter.com.evil.dev")).toBe(false);
+    expect(namedInHandover("652c6903-e60f-44ba-9563-a46a166c3758", "http://usequarter.com")).toBe(false);
+    expect(namedInHandover("2ef38810-4f4e-4ad0-aadb-334ef2452c03", "https://usequarter.com")).toBe(false);
     expect(chatAllowedOn(tari, "https://monex.usequarter.com")).toBe(true);
     expect(chatAllowedOn(tari, "https://id-preview--abc.lovable.app")).toBe(true);
   });
