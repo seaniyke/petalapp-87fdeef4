@@ -88,8 +88,9 @@ export async function assistantMayShow(agent: string, origin: string): Promise<b
   try {
     const host = new URL(origin).hostname;
     const r = await fetch(`https://custardai.dev/embed/${agent}?host=${encodeURIComponent(host)}`, { method: "GET", redirect: "manual", headers: { "user-agent": "Quarter/1.0 (+https://usequarter.com)", accept: "text/html" }, signal: AbortSignal.timeout(4000) });
-    answered = r.ok;
-    if (answered) ok = chatAllowedOn(r.headers.get("content-security-policy"), origin);
+    // A block on Quarter's server (403), a busy signal or a fault is no answer; any other refusal is Custard AI saying no.
+    answered = r.ok || (![403, 429].includes(r.status) && r.status < 500);
+    if (r.ok) ok = chatAllowedOn(r.headers.get("content-security-policy"), origin);
     else console.error("custard chat page not read", r.status);
     await r.body?.cancel();
   } catch (e) { console.error("custard chat page not reached", e instanceof Error ? e.name : "unknown"); }
