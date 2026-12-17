@@ -1008,6 +1008,7 @@ button:not([role="switch"]), a[role="button"] {
 .q-last-row .q-lead { margin-top: 36px !important; }
 .q-footer { padding-block: 44px 36px; }
 .q-footer-legal { display: inline-flex; gap: 22px; }
+.q-footer .q-footer-note { max-width: 62ch; margin: 0; padding-top: 22px; font-size: 13px; line-height: 1.6; font-weight: 500; color: var(--q-soft); opacity: .8; }
 .q-footer-legal a { border-bottom: 1px solid transparent; }.q-footer-legal a:hover { border-bottom-color: currentColor; }
 /* Privacy and Terms: one calm reading column. */
 .q-legal { min-height: 100dvh; overflow: visible; font-size: 17px; line-height: 1.65; }
