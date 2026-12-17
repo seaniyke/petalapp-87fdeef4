@@ -91,7 +91,7 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab }: { to
   /** A form the assistant asked for on the cards or crypto tab; the tab opens it. */
   const [tabAsk, setTabAsk] = useState<TabAsk | null>(null);
   const count = useRef(0);
-  const act = useServerFn(bankAct);
+  const bankDo = useServerFn(bankAct);
   const hasCards = wallet.cards !== undefined && Boolean(pay), hasCrypto = wallet.sections.crypto;
 
   // The business's own assistant may ask this page to show a screen or fill in a form, and hears once what really
@@ -154,7 +154,7 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab }: { to
           const side = String(p["side"]), asset = String(p["asset"]), coin = asset.toLowerCase(), paidIn = word("amount_in") ?? (side === "buy" ? "NGN" : asset);
           // Buying is priced from a naira amount, selling from an amount of the coin.
           if ((side === "buy") !== (paidIn === "NGN")) return { stage: "rejected", reason: "not_offered", figures: { note: side === "buy" ? "Give the amount to spend in naira." : `Give the amount of ${asset} to sell.` } };
-          const r = await act({ data: { ...scope, action: side === "buy" ? "crypto.buy_quote" : "crypto.quote", input: side === "buy" ? { coin, amount: String(p["amount"]) } : { from: coin, to: "ngn", amount: String(p["amount"]) } } });
+          const r = await bankDo({ data: { ...scope, action: side === "buy" ? "crypto.buy_quote" : "crypto.quote", input: side === "buy" ? { coin, amount: String(p["amount"]) } : { from: coin, to: "ngn", amount: String(p["amount"]) } } });
           if (!r?.ok) return { stage: "rejected", reason: "refused", figures: typeof r?.explained?.title === "string" ? { note: r.explained.title.slice(0, 120) } : {} };
           return { stage: "shown", figures: side === "buy"
             ? { side, asset, currency: "NGN", pay: Number(r.pay), receive: Number(r.get), rate: Number(r.rate), fee: Number(r.exchange_fee) }

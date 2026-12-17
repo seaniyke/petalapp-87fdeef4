@@ -27,7 +27,12 @@ export function CryptoTab() {
     if (!data.open || !data.can_pay || (form === "buy" && !data.can_buy) || (form !== "buy" && form !== "swap")) { report("rejected", { reason: "unavailable" }); askClosed(ask.seq); return; }
     guided.current = ask.seq; setFill(ask.fill); setPanel(form);
   }, [ask, data, report, askClosed]);
-  useEffect(() => () => { if (guided.current !== null) askClosed(guided.current); }, [askClosed]);
+  // Leaving the tab ends the request. Checked a moment later, so a tab that is only being redrawn is not counted as left.
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => { here.current = false; const seq = guided.current; if (seq !== null) window.setTimeout(() => { if (!here.current) askClosed(seq); }, 0); };
+  }, [askClosed]);
   const tell: Tell = guided.current !== null ? report : quiet;
   const waiting = data ? data.orders?.length ?? 0 : 0;
   // While an order is being completed, look again every 20 seconds so it moves into the wallet by itself.

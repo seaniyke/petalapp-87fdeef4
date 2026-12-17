@@ -63,7 +63,12 @@ export function CardsTab({ holder }: { holder: string }) {
     if (!next) { report("rejected", { reason: "unavailable" }); askClosed(ask.seq); return; }
     guided.current = ask.seq; setFill(ask.fill["amount"]); setPanel(next);
   }, [ask, data, canPay, report, askClosed]);
-  useEffect(() => () => { if (guided.current !== null) askClosed(guided.current); }, [askClosed]);
+  // Leaving the tab ends the request. Checked a moment later, so a tab that is only being redrawn is not counted as left.
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => { here.current = false; const seq = guided.current; if (seq !== null) window.setTimeout(() => { if (!here.current) askClosed(seq); }, 0); };
+  }, [askClosed]);
   const tell: Tell = guided.current !== null ? report : quiet;
 
   if (data === null) return <div className="flex flex-col gap-4"><Skeleton className="aspect-[1.586] w-full rounded-[24px]" /><Skeleton className="h-16" /><Skeleton className="h-40" /></div>;

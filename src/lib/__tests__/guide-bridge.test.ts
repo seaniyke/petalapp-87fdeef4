@@ -1,76 +1,112 @@
 import { describe, expect, it } from "vitest";
-import { BRIDGE, closeStatus, createLedger, parseRequest, result, stateMessage, trustedSender } from "../guide-bridge";
+import { BRIDGE, closeStage, createLedger, isSecretField, parseRequest, result, stateMessage, toolNames, trustedSender } from "../guide-bridge";
 
-const ask = (over: Record<string, unknown> = {}) => ({ v: 1, type: BRIDGE.request, requestId: "req_12345678", action: "prepare_transfer", params: { amount: "25000", account_number: "0123456789", bank_name: "Access Bank" }, ...over });
+const ask = (over: Record<string, unknown> = {}) => ({
+  type: BRIDGE.action, tool: "send_money", request_id: "ca_m3x9k2ab",
+  parameters: { currency: "NGN", amount_kobo: 2500000, destination_account_number: "0123456789", destination_bank_name: "Access Bank", recipient_name: "Babatunde Adeleke" }, ...over,
+});
+
+describe("the names agreed with Custard AI", () => {
+  it("uses Custard's three message names and three surfaces", () => {
+    expect(BRIDGE).toEqual({ action: "quarter:action", result: "quarter:action_result", state: "quarter:state_update" });
+    expect(toolNames("landing")).toEqual(["quarter_navigate", "quarter_simulate_crypto", "quarter_select_card_finish"]);
+    expect(toolNames("partner_dashboard")).toEqual(["quarter_partner_action", "partner_step", "partner_change"]);
+    expect(toolNames("customer_bank")).toEqual(expect.arrayContaining(["start_signup", "send_money", "pay_bill", "schedule_payment", "card_action", "quarter_bank_customer_action", "crypto_quote", "crypto_swap"]));
+  });
+});
 
 describe("who may ask a page for something", () => {
-  it("listens to Custard's own address and to a script in the page itself", () => {
-    expect(trustedSender({ origin: "https://custardai.dev", own: "https://usequarter.com", sameWindow: false })).toBe(true);
+  it("listens only to a script running in the page itself", () => {
     expect(trustedSender({ origin: "https://usequarter.com", own: "https://usequarter.com", sameWindow: true })).toBe(true);
   });
-  it("ignores every other website, including one that frames the bank", () => {
-    expect(trustedSender({ origin: "https://custardai.dev.evil.example", own: "https://usequarter.com", sameWindow: false })).toBe(false);
+  it("ignores every other window and website, including Custard's own address and a site that frames the bank", () => {
+    expect(trustedSender({ origin: "https://custardai.dev", own: "https://usequarter.com", sameWindow: false })).toBe(false);
     expect(trustedSender({ origin: "https://monex.example", own: "https://usequarter.com", sameWindow: false })).toBe(false);
     expect(trustedSender({ origin: "https://usequarter.com", own: "https://usequarter.com", sameWindow: false })).toBe(false);
   });
 });
 
 describe("what a page accepts", () => {
-  it("reads a transfer to prepare", () => {
-    const r = parseRequest(ask(), "bank");
-    expect(r).toEqual({ ok: true, request: { requestId: "req_12345678", action: "prepare_transfer", params: { amount: "25000", account_number: "0123456789", bank_name: "Access Bank" } } });
+  it("reads Custard's transfer example", () => {
+    expect(parseRequest(ask(), "customer_bank")).toEqual({ ok: true, request: { requestId: "ca_m3x9k2ab", tool: "send_money", params: {
+      currency: "NGN", amount_kobo: 2500000, destination_account_number: "0123456789", destination_bank_name: "Access Bank", recipient_name: "Babatunde Adeleke" } } });
   });
-  it("refuses a request meant for another page", () => {
-    expect(parseRequest(ask(), "landing")).toMatchObject({ ok: false, reason: "unknown_action" });
-    expect(parseRequest(ask({ surface: "dashboard" }), "bank")).toMatchObject({ ok: false, reason: "wrong_surface" });
+  it("treats blank details as not given and leaves out details it does not know", () => {
+    const r = parseRequest(ask({ parameters: { amount_kobo: "2500000", destination_bank_code: "", narration: "rent", favourite_colour: "blue" } }), "customer_bank");
+    expect(r).toEqual({ ok: true, request: { requestId: "ca_m3x9k2ab", tool: "send_money", params: { amount_kobo: 2500000, narration: "rent" } } });
   });
-  it("refuses unknown names, including ones every object carries", () => {
-    expect(parseRequest(ask({ action: "send_money_now" }), "bank")).toMatchObject({ ok: false, reason: "unknown_action", requestId: "req_12345678" });
-    expect(parseRequest(ask({ action: "constructor", params: {} }), "bank")).toMatchObject({ ok: false, reason: "unknown_action" });
+  it("refuses a request that carries a PIN, a code or an identity number", () => {
+    for (const secret of ["pin", "otp", "bvn", "nin", "cvv", "card_number", "transaction_pin", "password"]) {
+      expect(parseRequest(ask({ parameters: { amount_kobo: 2500000, [secret]: "1234" } }), "customer_bank")).toMatchObject({ ok: false, reason: "invalid_request" });
+    }
+    expect(isSecretField("destination_bank_code")).toBe(false);
   });
-  it("refuses extra or malformed details, so nothing unexpected reaches a form", () => {
-    expect(parseRequest(ask({ params: { amount: "25000", pin: "1234" } }), "bank")).toMatchObject({ ok: false, reason: "invalid_request" });
-    expect(parseRequest(ask({ params: { amount: "-5" } }), "bank")).toMatchObject({ ok: false, reason: "invalid_request" });
-    expect(parseRequest(ask({ params: { account_number: "12345" } }), "bank")).toMatchObject({ ok: false, reason: "invalid_request" });
+  it("refuses a request meant for another page, and names that do not exist", () => {
+    expect(parseRequest(ask(), "landing")).toMatchObject({ ok: false, reason: "wrong_surface" });
+    expect(parseRequest(ask({ tool: "send_money_now" }), "customer_bank")).toMatchObject({ ok: false, reason: "unknown_action", requestId: "ca_m3x9k2ab" });
+    expect(parseRequest(ask({ tool: "constructor", parameters: {} }), "customer_bank")).toMatchObject({ ok: false, reason: "unknown_action" });
   });
-  it("refuses a request with no usable id or the wrong version, and anything that is not a request", () => {
-    expect(parseRequest(ask({ requestId: "x" }), "bank")).toMatchObject({ ok: false, requestId: null });
-    expect(parseRequest(ask({ v: 2 }), "bank")).toMatchObject({ ok: false, reason: "invalid_request" });
-    expect(parseRequest("quarter:copilot_action", "bank")).toMatchObject({ ok: false, requestId: null });
+  it("refuses malformed details, so nothing unexpected reaches a form", () => {
+    expect(parseRequest(ask({ parameters: { amount_kobo: -5 } }), "customer_bank")).toMatchObject({ ok: false, reason: "invalid_request" });
+    expect(parseRequest(ask({ parameters: { amount_kobo: 100.5 } }), "customer_bank")).toMatchObject({ ok: false, reason: "invalid_request" });
+    expect(parseRequest(ask({ parameters: { destination_account_number: "12345" } }), "customer_bank")).toMatchObject({ ok: false, reason: "invalid_request" });
+    expect(parseRequest(ask({ tool: "pay_bill", parameters: { category: "rent" } }), "customer_bank")).toMatchObject({ ok: false, reason: "invalid_request" });
+    expect(parseRequest(ask({ tool: "partner_change", parameters: { change: "update_fee", fee_percent: 250 } }), "partner_dashboard")).toMatchObject({ ok: false, reason: "invalid_request" });
+  });
+  it("refuses a request with no usable id, and anything that is not a request", () => {
+    expect(parseRequest(ask({ request_id: "x" }), "customer_bank")).toMatchObject({ ok: false, requestId: null });
+    expect(parseRequest("quarter:action", "customer_bank")).toMatchObject({ ok: false, requestId: null });
+    expect(parseRequest({ type: "quarter:copilot_action", tool: "send_money", request_id: "ca_m3x9k2ab" }, "customer_bank")).toMatchObject({ ok: false, requestId: null });
+  });
+  it("reads a bill, a card load, a crypto price and a dashboard change", () => {
+    expect(parseRequest(ask({ tool: "pay_bill", parameters: { category: "Airtime", biller: "MTN", amount_kobo: 200000, customer_reference: "08031234567" } }), "customer_bank"))
+      .toMatchObject({ ok: true, request: { params: { category: "airtime", biller: "MTN", amount_kobo: 200000, customer_reference: "08031234567" } } });
+    expect(parseRequest(ask({ tool: "card_action", parameters: { action: "fund", card_currency: "usd", amount_minor: 5000, fund_from: "NGN" } }), "customer_bank"))
+      .toMatchObject({ ok: true, request: { params: { action: "fund", card_currency: "USD", amount_minor: 5000, fund_from: "NGN" } } });
+    expect(parseRequest(ask({ tool: "crypto_quote", parameters: { side: "buy", asset: "usdt", amount: "50000", amount_in: "NGN" } }), "customer_bank"))
+      .toMatchObject({ ok: true, request: { params: { side: "buy", asset: "USDT", amount: 50000, amount_in: "NGN" } } });
+    expect(parseRequest(ask({ tool: "partner_change", parameters: { change: "update_fee", fee_type: "crypto_exchange", fee_percent: 1.2 } }), "partner_dashboard"))
+      .toMatchObject({ ok: true, request: { params: { change: "update_fee", fee_type: "crypto_exchange", fee_percent: 1.2 } } });
   });
 });
 
 describe("what a page reports back", () => {
-  const req = { requestId: "req_12345678", action: "prepare_transfer" };
-  it("a filled-in form and the PIN pad are not the end of the story", () => {
-    expect(result("bank", req, "prepared").final).toBe(false);
-    expect(result("bank", req, "awaiting_approval").final).toBe(false);
+  const req = { requestId: "ca_m3x9k2ab", tool: "send_money" };
+  it("says nothing while the person is still looking at the form or the PIN pad", () => {
+    expect(result("customer_bank", req, "prepared")).toBeNull();
+    expect(result("customer_bank", req, "awaiting_approval")).toBeNull();
   });
-  it("only a confirmed payment, a shown screen, a refusal to act or a closed form ends it", () => {
-    expect(result("bank", req, "completed", { outcome: "successful" })).toMatchObject({ final: true, outcome: "successful" });
-    expect(result("bank", req, "shown").final).toBe(true);
-    expect(result("bank", req, "rejected", { reason: "unavailable" }).final).toBe(true);
-    expect(result("bank", req, "cancelled").final).toBe(true);
+  it("answers in Custard's three words, with the confirmed figures", () => {
+    expect(result("customer_bank", req, "completed", { outcome: "successful" }, { amount: 25000, fee: 50, total: 25050, currency: "NGN" }))
+      .toEqual({ type: "quarter:action_result", surface: "customer_bank", tool: "send_money", request_id: "ca_m3x9k2ab", status: "completed", outcome: "successful", amount: 25000, fee: 50, total: 25050, currency: "NGN" });
+    expect(result("customer_bank", req, "shown")).toMatchObject({ status: "completed" });
+    expect(result("customer_bank", req, "rejected", { reason: "not_offered" })).toMatchObject({ status: "failed", reason: "not_offered" });
+    expect(result("customer_bank", req, "cancelled")).toMatchObject({ status: "cancelled" });
   });
-  it("a refused payment stays open while the customer can correct it, and ends as failed when they leave", () => {
-    expect(result("bank", req, "failed", { nothingMoved: true }).final).toBe(false);
-    expect(closeStatus("failed")).toBe("failed");
-    expect(result("bank", req, closeStatus("failed"), {}, true).final).toBe(true);
-    expect(closeStatus("awaiting_approval")).toBe("cancelled");
-    expect(closeStatus("prepared")).toBe("cancelled");
+  it("never lets a PIN, a card number or anything off the list leave with an answer", () => {
+    const leaky = { amount: 25000, pin: "1234", card_number: "5399000011112222", new_balance: 159200, account_name: "Ada" } as Record<string, string | number>;
+    const r = result("customer_bank", req, "completed", {}, leaky);
+    expect(r).toMatchObject({ amount: 25000 });
+    for (const k of ["pin", "card_number", "new_balance", "account_name"]) expect(r).not.toHaveProperty(k);
+  });
+  it("a refused payment stays open while the person can correct it, and ends as failed when they leave", () => {
+    expect(result("customer_bank", req, "failed", { nothingMoved: true })).toBeNull();
+    expect(closeStage("failed")).toBe("failed");
+    expect(result("customer_bank", req, closeStage("failed"), {}, {}, true)).toMatchObject({ status: "failed" });
+    expect(closeStage("awaiting_approval")).toBe("cancelled");
+    expect(closeStage("prepared")).toBe("cancelled");
   });
   it("answers the same request again from memory, marked as a repeat", () => {
     const ledger = createLedger(2);
-    expect(ledger.get("req_12345678")).toBeUndefined();
-    ledger.set(result("bank", req, "prepared"));
-    ledger.set(result("bank", req, "completed", { outcome: "pending" }));
-    expect(ledger.get("req_12345678")).toMatchObject({ status: "completed", outcome: "pending", repeat: true });
-    ledger.set(result("bank", { requestId: "req_bbbbbbbb", action: "open_tab" }, "shown"));
-    ledger.set(result("bank", { requestId: "req_cccccccc", action: "open_tab" }, "shown"));
-    expect(ledger.get("req_12345678")).toBeUndefined();
+    expect(ledger.get("ca_m3x9k2ab")).toBeUndefined();
+    ledger.set(result("customer_bank", req, "completed", { outcome: "pending" })!);
+    expect(ledger.get("ca_m3x9k2ab")).toMatchObject({ status: "completed", outcome: "pending", repeat: true });
+    ledger.set(result("customer_bank", { requestId: "ca_bbbbbbbb", tool: "open_tab" }, "shown")!);
+    ledger.set(result("customer_bank", { requestId: "ca_cccccccc", tool: "open_tab" }, "shown")!);
+    expect(ledger.get("ca_m3x9k2ab")).toBeUndefined();
   });
-  it("tells the guide where the person is and what may be asked, and nothing about who they are", () => {
-    const m = stateMessage("bank", { tab: "home", can_pay: true }, ["open_tab"]);
-    expect(m).toEqual({ v: 1, type: BRIDGE.state, surface: "bank", actions: ["open_tab"], state: { tab: "home", can_pay: true } });
+  it("tells the assistant where the person is in flat values, with the surface on every message and nothing secret", () => {
+    const m = stateMessage("customer_bank", { partner_id: "p1", environment: "live", screen: "home", available_routes: ["home", "cards"], can_pay: true, open_form: null, pin: "1234", surface: "landing" }, ["send_money"]);
+    expect(m).toEqual({ type: "quarter:state_update", surface: "customer_bank", partner_id: "p1", environment: "live", screen: "home", available_routes: ["home", "cards"], can_pay: true, available_actions: ["send_money"] });
   });
 });

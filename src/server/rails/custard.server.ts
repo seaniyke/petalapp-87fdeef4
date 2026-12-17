@@ -1,4 +1,4 @@
-import { CUSTARD_NOTICE_PATH, readNotice, sha256Hex, verifyCustardSignature } from "./custard";
+import { CUSTARD_NOTICE_PATH, chatAllowedOn, readNotice, sha256Hex, verifyCustardSignature } from "./custard";
 
 const json = (body: unknown, status: number) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const MAX_BODY = 64 * 1024;
@@ -33,3 +33,27 @@ export async function handleCustardNotice(request: Request, sb: any): Promise<Re
   return json({ ok: true }, 200);
 }
 export { CUSTARD_NOTICE_PATH };
+
+const AGENT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Answers kept for ten minutes, so a busy page does not ask Custard AI again for every visitor. */
+const known = new Map<string, { ok: boolean; until: number }>();
+
+/**
+ * Asks Custard AI whether this assistant's chat may appear on a page at `origin`. When Custard AI adds an
+ * address, the assistant appears there by itself. Any doubt (no answer, an odd address) keeps the page's own helper.
+ */
+export async function assistantMayShow(agent: string, origin: string): Promise<boolean> {
+  if (!AGENT.test(agent) || !/^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin)) return false;
+  const key = `${agent.toLowerCase()} ${origin.toLowerCase()}`, hit = known.get(key);
+  if (hit && hit.until > Date.now()) return hit.ok;
+  let ok = false;
+  try {
+    const host = new URL(origin).hostname;
+    const r = await fetch(`https://custardai.dev/embed/${agent}?host=${encodeURIComponent(host)}`, { method: "GET", redirect: "error", signal: AbortSignal.timeout(4000) });
+    ok = r.ok && chatAllowedOn(r.headers.get("content-security-policy"), origin);
+    await r.body?.cancel();
+  } catch { ok = false; }
+  if (known.size > 200) known.clear();
+  known.set(key, { ok, until: Date.now() + 600_000 });
+  return ok;
+}

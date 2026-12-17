@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hmacHex, parseSignature, readNotice, verifyCustardSignature, SIGNATURE_WINDOW_SECONDS } from "../rails/custard";
+import { chatAllowedOn, hmacHex, parseSignature, readNotice, verifyCustardSignature, SIGNATURE_WINDOW_SECONDS } from "../rails/custard";
 
 const SECRET = "test-signing-secret";
 const NOW = 1_797_510_000;
@@ -52,5 +52,28 @@ describe("what Quarter keeps from a notice", () => {
   it("refuses anything that is not a notice", () => {
     expect(readNotice("custard.test", "h")).toBeNull();
     expect(readNotice({ event: "DROP TABLE" }, "h")).toBeNull();
+  });
+});
+
+describe("where an assistant's chat may appear", () => {
+  const tari = "frame-ancestors 'self' https://custardai.dev https://*.custardai.dev https://*.lovable.app https://getmonex.app https://*.getmonex.app https://monex.usequarter.com https://*.monex.usequarter.com";
+  const quarter = "frame-ancestors 'self' https://custardai.dev https://usequarter.com https://*.usequarter.com";
+  it("shows on the addresses Custard AI lists, exact or under a starred name", () => {
+    expect(chatAllowedOn(quarter, "https://usequarter.com")).toBe(true);
+    expect(chatAllowedOn(quarter, "https://www.usequarter.com")).toBe(true);
+    expect(chatAllowedOn(tari, "https://monex.usequarter.com")).toBe(true);
+    expect(chatAllowedOn(tari, "https://id-preview--abc.lovable.app")).toBe(true);
+  });
+  it("stays away from an address that is not listed, where the chat would be a broken box", () => {
+    expect(chatAllowedOn(tari, "https://usequarter.com")).toBe(false);
+    expect(chatAllowedOn(quarter, "http://localhost:8080")).toBe(false);
+    expect(chatAllowedOn(quarter, "https://usequarter.com.evil.example")).toBe(false);
+    expect(chatAllowedOn(quarter, "http://usequarter.com")).toBe(false);
+    expect(chatAllowedOn(quarter, "not an address")).toBe(false);
+    expect(chatAllowedOn("frame-ancestors 'none'", "https://usequarter.com")).toBe(false);
+  });
+  it("shows anywhere when Custard AI sets no list", () => {
+    expect(chatAllowedOn(null, "https://banking.monex.example")).toBe(true);
+    expect(chatAllowedOn("default-src 'self'", "https://banking.monex.example")).toBe(true);
   });
 });

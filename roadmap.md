@@ -1,4 +1,19 @@
 # Execution-engine replacement roadmap
+## Quarter connected to Custard AI's assistant (17 Dec, from Custard's handover)
+- [x] Pages speak Custard's three messages and three surface names; every request gets one answer (completed, failed or cancelled) with confirmed figures only; PINs, codes and identity numbers are refused both ways. 28 rule checks pass.
+- [x] Front page (show a part, play the card and crypto examples, open sign-up), dashboard (open a screen; fill in exchange fee, colour, cash-out or payout account for the owner to save) and customer bank (transfer, bills, cards, freeze, crypto price and buy/sell, sign-up) carry the requests out. Tried in a browser as a temporary test business and pretend customer by sending the pages Custard's requests.
+- [x] Monex linked to Tari and PayNaija to Daniel, with their Custard business IDs saved.
+- [x] Custard's chat loads only on addresses Custard allows; elsewhere the built-in helper stays. "Ask Quarter" and "Talk to us" open it.
+- [x] Receiver for Custard's credit notices built (signed, stored once, matched to the business); answers "not set up" until the signing secret is saved.
+- [ ] Owner: save Quarter's Custard API key and webhook signing secret (Custard AI app, Quarter business, Developer screen).
+- [ ] Give Custard our notice address and run its test — needs the key saved and the site published.
+- [ ] Tari and Daniel showing on the banks — Custard allows them on monex.usequarter.com and paynaija.usequarter.com, but the banks are at usequarter.com/bank/monex and /bank/paynaija; waits on Custard adding usequarter.com for both, or on those two addresses being set up.
+- [ ] Custard's chat seen open and talking on an allowed address, and a real request arriving from it — not possible from the test environment (Custard does not allow its address); needs publishing.
+- [ ] Telling the assistant a customer's balance and customer number — owner's decision; not sent today.
+- [ ] Taking what the reserve covered from a business's earnings — recorded per business, not deducted; needs the dollar-to-naira rate to use.
+- [ ] Sending each bank's services, fees and limits to Custard as facts — waits on the key.
+- [ ] Planned payments and a scan code — answered "not offered"; planned payments wait on the owner's decision about standing instructions.
+- [ ] A typed question in the front page bar reaching Custard's assistant — Custard's chat cannot take one yet; asked for in the reply note.
 ## Quarter: test mode, going live, lighter dashboard (17 Dec)
 - [x] Part 3, dashboard clean-up: four tabs (Overview, Customers, Connect, Settings); Connect leads with a ready prompt for AI coding tools, then the link, other ways to add it, and keys and alerts last; Settings is one short form with one save; old Keys address leads to Connect; one prompt shared with the front page. Tried in a browser as a temporary test business at phone and desktop sizes.
 - [ ] Part 1, test mode with pretend customers and money (a new business can create customers, send, pay bills, get cards and swap without a bank or real money) — not built; test mode today is setup and look-around only. Waits on the owner's go-ahead.
@@ -13,7 +28,7 @@
 - [x] Follow-up note for Custard (Files: Quarter-Custard-AI-Follow-up-Corrections-and-Proactive-Delegation.md): corrections to the first reply, the real request/answer contract, proactive delegation asks, credits.
 - [ ] Owner: send the follow-up note to Custard — the first reply contained points that are not true of the product.
 - [ ] A real payment reported through this path (awaiting approval to completed) — needs a customer with a real account and Custard's widget on the other end.
-- [ ] Linking Monex's and PayNaija's existing Custard accounts with no step for them, and syncing their details — waits on Custard offering a platform-to-platform link; today the agent ID is one field in a business's settings and neither has one saved.
+- [x] Linking Monex's and PayNaija's existing Custard accounts with no step for them (17 Dec, IDs from Custard's handover). Syncing their details as facts still waits on Quarter's Custard key.
 - [ ] A Custard customer record for every person who opens an account, and signed events to Custard (money arrived, payment failed, card paused) — waits on Custard's address, signing method and answers.
 - [ ] Credits: Quarter covers a business's helper when its Custard credits run out and deducts it from earnings (owner decided 17 Dec) — waits on Custard's per-business usage figures and low-balance notice.
 - [ ] Standing instructions (pay this every month within a limit approved once) — needs the owner's decision, since today every payment needs the PIN.

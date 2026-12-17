@@ -21,6 +21,11 @@ export function useProposal(changes: readonly Proposal["change"][], apply: (p: P
     looked.current = proposal.seq; mine.current = proposal.seq;
     applyNow.current(proposal);
   }, [proposal, wanted]);
-  useEffect(() => () => { if (mine.current !== null) done(mine.current); }, [done]);
+  // Leaving the form ends the request. Checked a moment later, so a form that is only being redrawn is not counted as left.
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => { here.current = false; const seq = mine.current; if (seq !== null) window.setTimeout(() => { if (!here.current) done(seq); }, 0); };
+  }, [done]);
   return (stage, detail, figures) => { if (mine.current === null) return; report(stage, detail, figures); if (stage === "completed") mine.current = null; };
 }

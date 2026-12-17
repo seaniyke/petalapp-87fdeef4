@@ -18,6 +18,26 @@ export function parseSignature(header: string | null | undefined): { t: number; 
   return { t: Number(t), v1: v1.toLowerCase() };
 }
 
+/**
+ * Whether Custard AI lets its chat appear on a page at `origin`, read from the `frame-ancestors` list its chat
+ * page answers with. No list means anywhere; an address not on the list would show a broken box, so it is refused.
+ */
+export function chatAllowedOn(csp: string | null | undefined, origin: string): boolean {
+  const rule = (csp ?? "").split(";").map((p) => p.trim()).find((p) => p.toLowerCase().startsWith("frame-ancestors"));
+  if (!rule) return true;
+  let at: URL;
+  try { at = new URL(origin); } catch { return false; }
+  if (at.origin !== origin) return false;
+  for (const src of rule.split(/\s+/).slice(1)) {
+    if (src === "*") return true;
+    const m = /^(https?):\/\/(\*\.)?([a-z0-9.-]+)(:\d+)?$/i.exec(src);
+    if (!m || `${m[1]!.toLowerCase()}:` !== at.protocol || (m[4] ?? "") !== (at.port ? `:${at.port}` : "")) continue;
+    const host = m[3]!.toLowerCase();
+    if (m[2] ? at.hostname.endsWith(`.${host}`) : at.hostname === host) return true;
+  }
+  return false;
+}
+
 const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 export async function hmacHex(secret: string, message: string): Promise<string> {
   const enc = new TextEncoder();
