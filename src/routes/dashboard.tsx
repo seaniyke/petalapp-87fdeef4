@@ -91,7 +91,7 @@ function DashboardLayout() {
       const r = await readEmail({ data: { ...c.scope, period, ...(about ? { query: about } : {}) } });
       if (!r.ok) return unavailable;
       if (r.customer_id) await navigate({ to: "/dashboard/customers", search: { ...c.scope, open: r.customer_id } });
-      else await navigate({ to: "/dashboard/settings", search: c.scope, hash: "mail-h" });
+      else await navigate({ to: "/dashboard/settings", search: c.scope, hash: "own-mail-h" });
       return { stage: "shown", figures: r.figures };
     }
     if (kind === "payments" && about) {

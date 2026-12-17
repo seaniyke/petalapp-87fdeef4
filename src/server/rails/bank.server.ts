@@ -99,10 +99,11 @@ export async function deliver(partner: Sender, to: string, firstName: string | n
     method: "POST", headers: { "Content-Type": "application/json", "x-petal-internal-secret": internal },
     body: JSON.stringify({ templateName: "customer-sign-in-code", recipientEmail: to, idempotencyKey: reference, fromName: name, ...(reply ? { replyTo: reply } : {}), templateData }),
   }).catch(() => null);
-  let messageId: string | null = null;
-  if (res?.ok) { try { const b = (await res.json()) as { message_id?: unknown }; if (typeof b.message_id === "string") messageId = b.message_id; } catch { /* no reference */ } }
-  await note("quarter", Boolean(res?.ok), messageId);
-  return Boolean(res?.ok);
+  // The sender can answer 200 and still hold the email back (an address that asked not to be emailed): that is not sent.
+  let messageId: string | null = null, accepted = Boolean(res?.ok);
+  if (res?.ok) { try { const b = (await res.json()) as { message_id?: unknown; success?: unknown }; if (b.success === false) accepted = false; if (typeof b.message_id === "string") messageId = b.message_id; } catch { /* no reference */ } }
+  await note("quarter", accepted, messageId);
+  return accepted;
 }
 
 type CodeResult = "sent" | "too_many" | "no_email" | "unavailable";

@@ -122,7 +122,7 @@ describe("what Custard AI asked for on 17 Dec: months, services, one customer's 
   });
   it("sums only one customer's payments that went through, and says how the latest ended", () => {
     const row = (status: string, amount: string, at: string) => ({ id: at, kind: "bank_transfer", currency: "ngn", amount, status, earned: "0.00", created_at: at });
-    expect(paymentsFigures("Chijioke Ugwu", [row("failed", "500.00", "2026-12-17T10:05:00Z"), row("successful", "100.00", "2026-12-04T09:00:00Z")], false, "this_month"))
+    expect(paymentsFigures("Chijioke Ugwu", [row("failed", "500", "2026-12-17T10:05:00Z"), row("successful", "100.00", "2026-12-04T09:00:00Z")], false, "this_month"))
       .toEqual({ screen: "customers", matches: 1, customer_name: "Chijioke Ugwu", period: "This month", currency: "NGN", count: 2, volume: "100.00", last_payment: "Transfer", last_status: "failed", last_amount: "500.00 NGN", last_at: "2026-12-17 10:05 UTC" });
   });
   it("never calls an email sent when the sender held it back", () => {

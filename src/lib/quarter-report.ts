@@ -33,7 +33,7 @@ export function paymentsFigures(name: string, rows: readonly ActivityRow[], more
   return {
     screen: "customers", matches: 1, ...(name ? { customer_name: name } : {}), period: whenLabel(period), currency: "NGN",
     count: rows.length, volume: two(done.reduce((a, r) => a + kobo(r.amount), 0)), ...(more ? { more: "yes" } : {}),
-    ...(last ? { last_payment: kindName(last.kind), last_status: last.status, last_amount: `${last.amount} ${last.currency.toUpperCase()}`, last_at: `${last.created_at.slice(0, 16).replace("T", " ")} UTC` } : {}),
+    ...(last ? { last_payment: kindName(last.kind), last_status: last.status, ...(last.currency === "ngn" ? { last_amount: `${two(kobo(last.amount))} NGN` } : {}), last_at: `${last.created_at.slice(0, 16).replace("T", " ")} UTC` } : {}),
   };
 }
 

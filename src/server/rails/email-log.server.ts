@@ -14,11 +14,13 @@ export async function logEmail(sb: any, e: Entry): Promise<void> {
   } catch { console.warn("[email-log] not noted"); }
 }
 
-/** What Quarter's own sender last recorded for each of these emails. */
-async function quarterStates(sb: any, ids: readonly string[]): Promise<Map<string, string>> {
+/** What Quarter's own sender last recorded for each of these emails. Null when its record could not be read. */
+async function quarterStates(sb: any, ids: readonly string[]): Promise<Map<string, string> | null> {
   const last = new Map<string, string>();
   for (let i = 0; i < ids.length; i += 200) {
-    const { data } = await sb.from("email_send_log").select("message_id, status, created_at").in("message_id", ids.slice(i, i + 200)).order("created_at", { ascending: true }).limit(2000);
+    const { data, error } = await sb.from("email_send_log").select("message_id, status, created_at").in("message_id", ids.slice(i, i + 200)).order("created_at", { ascending: true }).limit(2000);
+    // Without the record nothing may be called sent, so the whole report is unavailable.
+    if (error) return null;
     // A status that settled (sent, bounced, held back) is the answer; "pending" only stands when nothing followed it.
     for (const r of (data ?? []) as { message_id: string; status: string }[]) if (r.status !== "pending" || !last.has(r.message_id)) last.set(r.message_id, r.status);
   }
@@ -53,7 +55,11 @@ export async function emailReport(sb: any, partner: { id: string; email_from?: s
     const row = ((data ?? [])[0] ?? null) as MailRow | null;
     const customer_id = typeof who.data?.[0]?.id === "string" ? (who.data[0].id as string) : null;
     if (!row) return { ok: true, customer_id, figures: oneMailFigures(email, null, null) };
-    const known = !row.accepted || !row.provider_id ? null : row.sender === "own" ? await resendState(sb, partner.id, row.provider_id) : (await quarterStates(sb, [row.provider_id])).get(row.provider_id) ?? null;
+    let known: string | null = null;
+    if (row.accepted && row.provider_id) {
+      if (row.sender === "own") known = await resendState(sb, partner.id, row.provider_id);
+      else { const read = await quarterStates(sb, [row.provider_id]); if (!read) return { ok: false }; known = read.get(row.provider_id) ?? null; }
+    }
     return { ok: true, customer_id, figures: oneMailFigures(email, row, mailState(row, known)) };
   }
   let q = sb.from("rails_email_log").select(cols).eq("partner_id", partner.id).order("created_at", { ascending: false }).limit(MAX + 1);
@@ -64,6 +70,7 @@ export async function emailReport(sb: any, partner: { id: string; email_from?: s
   const rows = ((data ?? []) as MailRow[]).slice(0, MAX);
   // Across a period only Quarter's sender is asked again; an email through the business's own account counts as it was accepted.
   const known = await quarterStates(sb, rows.filter((r) => r.sender === "quarter" && r.accepted && r.provider_id).map((r) => r.provider_id as string));
+  if (!known) return { ok: false };
   const states: MailState[] = rows.map((r) => mailState(r, r.sender === "quarter" && r.provider_id ? known.get(r.provider_id) ?? null : null));
   return { ok: true, customer_id: null, figures: mailTotals(states, ask.period, partner.email_from ? "own" : "quarter", (data ?? []).length > MAX) };
 }
