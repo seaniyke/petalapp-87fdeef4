@@ -21,9 +21,14 @@ function ConnectPage() {
   const facts = useQuery({ queryKey: ["quarter-install", c.scope.partner ?? null, partner?.site_slug ?? null, partner?.site_host ?? null], queryFn: () => load({ data: c.scope }), enabled: Boolean(partner) });
   // A link to one part of this screen (#developers) arrives before the screen has loaded, so go there once it has.
   const ready = Boolean(facts.data);
+  const [part, setPart] = useState("");
   useEffect(() => {
     const id = window.location.hash.slice(1);
-    if (ready && id) document.getElementById(id)?.scrollIntoView();
+    if (!ready || !id) return;
+    setPart(id);
+    // After the row has opened.
+    const frame = window.requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
+    return () => window.cancelAnimationFrame(frame);
   }, [ready]);
   if (!partner) return null;
   if (facts.isPending) return <p role="status" className="text-sm text-muted-foreground">Loading…</p>;
@@ -32,7 +37,6 @@ function ConnectPage() {
   const f: Facts = facts.data;
   const bank = f.own_url ?? f.short_url;
   const live = partner.status === "active";
-  const settings = <Link to="/dashboard/settings" search={c.scope} className="font-medium text-foreground underline underline-offset-4">Settings</Link>;
 
   return (
     <div className="space-y-5">
@@ -57,13 +61,28 @@ function ConnectPage() {
               </div>
             ))}
           </div>
-          {f.own_url && f.short_url ? <p className="mt-3 text-sm text-muted-foreground">Your own address starts working once its record is in place (below).</p> : null}
+          {partner.site_host ? (
+            <div className="mt-4 border-t border-border">
+              <More title="Finish your own address" hint="One record to add where you manage your domain." open={partner.site_host_status === "waiting"}>
+                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-xl bg-muted p-4 text-sm">
+                  <dt className="text-muted-foreground">Type</dt><dd className="font-mono text-foreground">CNAME</dd>
+                  <dt className="text-muted-foreground">Name</dt><dd className="break-all font-mono text-foreground">{partner.site_host}</dd>
+                  <dt className="text-muted-foreground">Points to</dt><dd className="break-all font-mono text-foreground">{f.point_to ?? "Ask Quarter for this value"}</dd>
+                </dl>
+                <p className="mt-3 text-sm text-muted-foreground">The secure certificate follows by itself.</p>
+              </More>
+            </div>
+          ) : null}
+          <p className={partner.site_host ? "border-t border-border pt-4 text-sm" : "mt-4 text-sm"}>
+            <Link to="/dashboard/settings" search={c.scope} hash="bank-h" className="font-medium text-foreground underline underline-offset-4">{partner.site_host ? "Change your link" : "Change your link or use your own address"}</Link>
+          </p>
         </section>
       ) : null}
 
       <section aria-labelledby="more-h" className={panel}>
-        <h2 id="more-h" className={heading}>More ways to add it</h2>
-        <div className="mt-3 divide-y divide-border border-y border-border">
+        <h2 id="more-h" className={heading}>Optional extras</h2>
+        <p className={hint}>The prompt or the link is all you need. Open one only if you want it.</p>
+        <div className="mt-4 divide-y divide-border border-y border-border">
           {bank ? (
             <>
               <More title="A button for your website" hint="Opens your bank in your colour.">
@@ -75,32 +94,20 @@ function ConnectPage() {
               </More>
             </>
           ) : null}
-          <More title="Your own web address" hint="For example banking.yourbusiness.com. No website needed.">
-            {partner.site_host ? (
-              <>
-                <p className="text-sm text-muted-foreground">Add this one record where you manage your domain. The secure certificate follows by itself.</p>
-                <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-xl bg-muted p-4 text-sm">
-                  <dt className="text-muted-foreground">Type</dt><dd className="font-mono text-foreground">CNAME</dd>
-                  <dt className="text-muted-foreground">Name</dt><dd className="break-all font-mono text-foreground">{partner.site_host}</dd>
-                  <dt className="text-muted-foreground">Points to</dt><dd className="break-all font-mono text-foreground">{f.point_to ?? "Ask Quarter for this value"}</dd>
-                </dl>
-              </>
-            ) : <p className="text-sm text-muted-foreground">{live ? <>Type the address in {settings} and the one record to add shows here.</> : "Opens once Quarter approves your business. Your link above works in the meantime."}</p>}
-          </More>
-          <More title="Skip sign-in for customers you already know" hint="Your server opens each customer's account directly.">
-            <p className="text-sm text-muted-foreground">Uses a key from the developer section below and the ID Quarter gave that customer.{live ? "" : " Opens once Quarter approves your business."}</p>
+          <More title="Skip sign-in for customers you already know" hint="Your developer opens each customer's account from your server.">
+            <p className="text-sm text-muted-foreground">Uses a key (in Keys, below) and the ID Quarter gave that customer.{live ? "" : " Opens once Quarter approves your business."}</p>
             <Code label="On your server" code={serverCode(f.api_base, Boolean(partner.support_agent_id))} />
             <Code label="Or from a terminal" code={curlCode(f.api_base)} />
             <Code label="Then show the address you got back" code={frameCode(partner.name)} />
+            <FrameSites key={partner.id} partner={partner} scope={c.scope} />
+          </More>
+          <More id="developers" title="Keys" hint="For your developer, if your own server talks to Quarter." open={part === "developers"}>
+            <Keys scope={c.scope} live={live} />
+          </More>
+          <More title="Alerts to your server" hint="Quarter tells your server about deposits, payments, cards and identity checks.">
+            <AlertForm key={partner.id} partner={partner} scope={c.scope} />
           </More>
         </div>
-      </section>
-
-      <section id="developers" aria-labelledby="dev-h" className={`${panel} scroll-mt-24`}>
-        <h2 id="dev-h" className={heading}>For developers</h2>
-        <p className={hint}>Only needed if your own server talks to Quarter.</p>
-        <Keys scope={c.scope} live={live} />
-        <ServerSettings key={partner.id} partner={partner} scope={c.scope} />
       </section>
     </div>
   );
@@ -153,11 +160,10 @@ function Keys({ scope, live }: { scope: Scope; live: boolean }) {
   }
 
   return (
-    <div className="mt-5 border-t border-border pt-5">
+    <div>
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
         <div className="min-w-0">
-          <h3 className="font-semibold text-foreground">Keys</h3>
-          <p className={hint}>Keep them on your server, never in an app or web page.{live ? "" : " Live keys open once Quarter approves you."}</p>
+          <p className="text-sm text-muted-foreground">Keep them on your server, never in an app or web page.{live ? "" : " Live keys open once Quarter approves you."}</p>
         </div>
         <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
           {live ? <button type="button" className={quietBtn} disabled={busy} onClick={() => { void make("live"); }}>New live key</button> : null}
@@ -195,36 +201,38 @@ function Keys({ scope, live }: { scope: Scope; live: boolean }) {
 }
 
 type P = { brand_color: string | null; support_agent_id: string | null; embed_origins: string[]; webhook_url: string | null };
+type Change = { embed_origins?: string[]; webhook_url?: string | null };
 
-/** Where alerts go and which websites may frame the pages. The look and support settings are sent back unchanged. */
-function ServerSettings({ partner, scope }: { partner: P; scope: Scope }) {
+/** Saves one of the two server settings; the other, and the look, are sent back unchanged. */
+function useServerSetting(partner: P, scope: Scope) {
   const queryClient = useQueryClient();
   const save = useServerFn(quarterSaveSettings);
-  const [sites, setSites] = useState(partner.embed_origins.join("\n"));
-  const [webhook, setWebhook] = useState(partner.webhook_url ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [secret, setSecret] = useState<string | null>(null);
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function run(change: Change): Promise<{ secret: string | null } | null> {
     setBusy(true); setError(null);
+    let done: { secret: string | null } | null = null;
     try {
-      const r = await save({ data: { ...scope, settings: {
-        brand_color: partner.brand_color, support_agent_id: partner.support_agent_id,
-        embed_origins: sites.split(/\s+/).map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean), webhook_url: webhook.trim() || null,
-      } } });
-      if (r.ok) { toast.success("Saved"); setSecret(r.webhook_secret); await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }
+      const r = await save({ data: { ...scope, settings: { brand_color: partner.brand_color, support_agent_id: partner.support_agent_id, embed_origins: partner.embed_origins, webhook_url: partner.webhook_url, ...change } } });
+      if (r.ok) { toast.success("Saved"); done = { secret: "webhook_secret" in r ? r.webhook_secret : null }; await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }
       else setError(r.message);
     } catch { setError("That could not be saved. Try again."); }
     setBusy(false);
+    return done;
   }
+  return { busy, error, run };
+}
 
+/** Where on the business's own server Quarter sends its alerts. */
+function AlertForm({ partner, scope }: { partner: P; scope: Scope }) {
+  const s = useServerSetting(partner, scope);
+  const [webhook, setWebhook] = useState(partner.webhook_url ?? "");
+  const [secret, setSecret] = useState<string | null>(null);
   return (
-    <form onSubmit={(e) => { void submit(e); }} className="mt-5 space-y-4 border-t border-border pt-5">
-      <label className={label}>Alert address
+    <form onSubmit={(e: FormEvent) => { e.preventDefault(); void s.run({ webhook_url: webhook.trim() || null }).then((r) => { if (r) setSecret(r.secret); }); }} className="space-y-4">
+      <label className={label}>Your server's address
         <input type="url" placeholder="https://api.yourbusiness.com/quarter" value={webhook} onChange={(e) => setWebhook(e.target.value)} className={`${field} mt-1.5`} />
-        <span className="mt-1.5 block text-sm font-normal text-muted-foreground">Signed alerts about deposits, payments, cards and identity checks.</span>
+        <span className="mt-1.5 block text-sm font-normal text-muted-foreground">This is an address on your side, not Quarter's. Leave it empty if your server doesn't need alerts.</span>
       </label>
       {secret ? (
         <div role="status" className="rounded-xl bg-muted p-4">
@@ -232,12 +240,24 @@ function ServerSettings({ partner, scope }: { partner: P; scope: Scope }) {
           <p className="mt-2 break-all font-mono text-xs text-foreground">{secret}</p>
         </div>
       ) : null}
-      <label className={label}>Websites that may show your pages in a frame
+      {s.error ? <p role="alert" className="text-sm text-destructive">{s.error}</p> : null}
+      <button type="submit" className={quietBtn} disabled={s.busy}>{s.busy ? "Saving…" : "Save address"}</button>
+    </form>
+  );
+}
+
+/** The websites that may show a customer's account inside their own page. */
+function FrameSites({ partner, scope }: { partner: P; scope: Scope }) {
+  const s = useServerSetting(partner, scope);
+  const [sites, setSites] = useState(partner.embed_origins.join("\n"));
+  return (
+    <form onSubmit={(e: FormEvent) => { e.preventDefault(); void s.run({ embed_origins: sites.split(/\s+/).map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean) }); }} className="mt-5 space-y-4">
+      <label className={label}>Showing it inside a page of your website?
         <textarea rows={2} placeholder="https://app.yourbusiness.com" value={sites} onChange={(e) => setSites(e.target.value)} className={`${field} mt-1.5 h-auto py-2.5 font-mono text-xs`} />
-        <span className="mt-1.5 block text-sm font-normal text-muted-foreground">One per line. Leave empty if you only link to your bank or open it in an app.</span>
+        <span className="mt-1.5 block text-sm font-normal text-muted-foreground">List that website here, one per line, so browsers allow it. Not needed for a link or a phone app.</span>
       </label>
-      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-      <button type="submit" className={quietBtn} disabled={busy}>{busy ? "Saving…" : "Save"}</button>
+      {s.error ? <p role="alert" className="text-sm text-destructive">{s.error}</p> : null}
+      <button type="submit" className={quietBtn} disabled={s.busy}>{s.busy ? "Saving…" : "Save websites"}</button>
     </form>
   );
 }
@@ -276,6 +296,6 @@ const curlCode = (api: string) => `curl -X POST "${api}/sessions" \\
   -H "Authorization: Bearer $QUARTER_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"customer_id":"THE-CUSTOMER-QUARTER-ID","capabilities":["account","payments","cards","identity"]}'`;
-const frameCode = (name: string) => `<!-- In a web view in your app, or a frame on a website you listed below -->
+const frameCode = (name: string) => `<!-- In a web view in your app, or on a website you allowed in your dashboard -->
 <iframe src="SESSION_URL_FROM_YOUR_SERVER" title="${name} account"
         style="width:100%;height:760px;border:0;border-radius:16px" allow="clipboard-write"></iframe>`;

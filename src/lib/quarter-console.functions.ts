@@ -101,6 +101,24 @@ export const quarterSaveSettings = createServerFn({ method: "POST" })
     return saveSettings(sb, partner.id, data.settings);
   });
 
+/** The business's own logo, sent as a file; `remove` takes it off. The picture is checked by its contents on the server. */
+export const quarterSaveLogo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => {
+    if (!(d instanceof FormData)) throw new Error("Send the logo as a file.");
+    const partner = d.get("partner"), file = d.get("file");
+    const scope = Partner.parse(typeof partner === "string" && partner ? { partner } : {});
+    const remove = d.get("remove") === "1";
+    if (!remove && (!(file instanceof File) || file.size === 0 || file.size > 1024 * 1024)) throw new Error("Use a picture of 1 MB or less.");
+    return { ...scope, file: !remove && file instanceof File ? file : null };
+  })
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { saveLogo } = await import("@/server/rails/console.server");
+    return saveLogo(sb, partner.id, data.file ? new Uint8Array(await data.file.arrayBuffer()) : null);
+  });
+
 /** The business's own bank: short name, own web address, its exchange fee on crypto swaps and the assistant. */
 export const quarterSaveBank = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

@@ -4,7 +4,7 @@
  */
 import { publicBalance, publicStatementEntry } from "./banking";
 import { publicCard } from "./cards";
-import { brandColor, onColor, frameAncestors, hostedAccount, hostedActivity, hostedCards, showsWallet, supportAgent, upgradeState, type UpgradeState } from "./hosted";
+import { brandColor, brandLogo, onColor, frameAncestors, hostedAccount, hostedActivity, hostedCards, showsWallet, supportAgent, upgradeState, type UpgradeState } from "./hosted";
 import { customerInsights, type Insight } from "./insights";
 import { moneyFacts, pinState, type PinState } from "./bank.server";
 import { nextStep, publicLadder, publicLevel } from "./levels";
@@ -16,7 +16,7 @@ type Forward = VerificationDeps["forward"];
 export type HostedWallet = {
   /** `on_color` is the readable text colour (black or white) for the partner's accent colour. */
   /** `id` and `live` tell the assistant which business this is and whether real money moves here. */
-  partner: { id: string; live: boolean; name: string | null; color: string | null; on_color: string | null };
+  partner: { id: string; live: boolean; name: string | null; color: string | null; on_color: string | null; logo: string | null };
   first_name: string | null;
   /** Quarter's own number for this customer, told to the business's assistant so it knows who it is talking to. */
   customer_id: string;
@@ -51,7 +51,7 @@ export async function hostedPage(token: string, sb: any, forward: Forward): Prom
   if (!s || !showsWallet(s.capabilities)) return { kind: "identity", view: await hostedSession(token, sb, forward) };
   void sb.from("rails_sessions").update({ last_seen_at: new Date().toISOString() }).eq("id", s.id).then(() => undefined, () => undefined);
 
-  const { data: partner } = await sb.from("rails_partners").select("name, status, brand_color, support_agent_id, assistant_enabled").eq("id", s.partner_id).maybeSingle();
+  const { data: partner } = await sb.from("rails_partners").select("name, status, brand_color, logo_url, support_agent_id, assistant_enabled").eq("id", s.partner_id).maybeSingle();
   let v = await latest(sb, s.customer_id);
   if (v && (v.status === "pending" || v.status === "in_review")) v = (await syncVerification(sb, v, forward)).row;
   const held = await levelState(sb, s.customer_id);
@@ -60,7 +60,7 @@ export async function hostedPage(token: string, sb: any, forward: Forward): Prom
   const open = v && (v.status === "pending" || v.status === "in_review") ? v : null;
   const state = upgradeState(nextStep(c, ev), open, v?.status === "declined", has(s, "identity"));
   const wallet: HostedWallet = {
-    partner: { id: String(s.partner_id), live: partner?.status === "active", name: partner?.name ?? null, color: brandColor(partner?.brand_color), on_color: brandColor(partner?.brand_color) ? onColor(brandColor(partner?.brand_color)!) : null },
+    partner: { id: String(s.partner_id), live: partner?.status === "active", name: partner?.name ?? null, color: brandColor(partner?.brand_color), on_color: brandColor(partner?.brand_color) ? onColor(brandColor(partner?.brand_color)!) : null, logo: brandLogo(partner?.logo_url) },
     first_name: c.first_name ?? null, customer_id: String(s.customer_id), return_url: s.return_url ?? null, has_bank: Boolean(c.safehaven_account_id),
     level: held ? publicLevel(c, ev, await levelRules(sb)) : null,
     upgrade: { state, verify_url: state === "in_progress" && typeof open?.provider_url === "string" && open.provider_url.startsWith("https://") ? open.provider_url : null },

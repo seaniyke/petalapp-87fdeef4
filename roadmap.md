@@ -329,3 +329,9 @@
 ## Quarter landing page refinements (17 Dec)
 - [x] KeshPay first and quieter partner names; moving cards with the Qtr mark pressed into the metal; busy iOS-style phone with the floating voice helper (ask, approve, done); help as a core feature
 - [ ] Owner: publish to show it on usequarter.com
+
+## Quarter dashboard: owner's five fixes (17 Dec)
+- [x] Connect: prompt and link on top, a link to Settings under the link, one closed list of optional extras (keys, alerts and allowed websites inside it, each explained)
+- [x] Logo upload in Settings, shown with no background on the bank's welcome screen and signed-in header
+- [ ] Owner: publish to show it on usequarter.com
+

@@ -5652,6 +5652,7 @@ export type Database = {
           id: string
           level_enforced_from: string | null
           level_enforcement: string
+          logo_url: string | null
           name: string
           owner_email: string | null
           owner_user_id: string | null
@@ -5685,6 +5686,7 @@ export type Database = {
           id?: string
           level_enforced_from?: string | null
           level_enforcement?: string
+          logo_url?: string | null
           name: string
           owner_email?: string | null
           owner_user_id?: string | null
@@ -5717,6 +5719,7 @@ export type Database = {
           id?: string
           level_enforced_from?: string | null
           level_enforcement?: string
+          logo_url?: string | null
           name?: string
           owner_email?: string | null
           owner_user_id?: string | null

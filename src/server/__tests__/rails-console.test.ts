@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AddBusinessInput, ConsoleSettingsInput, SignUpInput, claimableEmail, consoleBlockedOn, inviteEmail, isQuarterHost, publicConsolePartner, consoleRouteAllowed, customerSearchTerm, hostedOnlyHosts, mayCall, payoutNameMatches, pickPartner, publicKey, safeWebhookUrl, settingsPatch, testRouteAllowed } from "../rails/console";
+import { MAX_LOGO_BYTES, logoKind } from "../rails/hosted";
 
 const seg = (p: string) => p.split("/").filter(Boolean);
 
@@ -118,5 +119,28 @@ describe("Quarter's own address", () => {
   it("is usequarter.com and names under it, and nothing else", () => {
     for (const h of ["usequarter.com", "www.usequarter.com", "dashboard.usequarter.com", "USEQUARTER.com:443"]) expect(isQuarterHost(h)).toBe(true);
     for (const h of ["notusequarter.com", "usequarter.com.evil.io", "api.custardai.dev", "banking.getmonex.app", "localhost"]) expect(isQuarterHost(h)).toBe(false);
+  });
+});
+
+describe("a business's logo", () => {
+  const bytes = (...b: number[]) => { const u = new Uint8Array(64); u.set(b); return u; };
+  const text = (s: string) => new TextEncoder().encode(s.padEnd(64, " "));
+  it("takes PNG, JPEG, WebP and SVG pictures, judged by their contents", () => {
+    expect(logoKind(bytes(0x89, 0x50, 0x4e, 0x47))).toBe("png");
+    expect(logoKind(bytes(0xff, 0xd8, 0xff))).toBe("jpg");
+    expect(logoKind(bytes(0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50))).toBe("webp");
+    expect(logoKind(text('<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h4v4z"/></svg>'))).toBe("svg");
+  });
+  it("refuses anything else, a drawing that carries code, and a file over 1 MB", () => {
+    expect(logoKind(text("%PDF-1.7 not a picture"))).toBeNull();
+    expect(logoKind(text('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'))).toBeNull();
+    expect(logoKind(text('<svg xmlns="http://www.w3.org/2000/svg" onload="x()"></svg>'))).toBeNull();
+    const big = new Uint8Array(MAX_LOGO_BYTES + 1); big.set([0x89, 0x50, 0x4e, 0x47]);
+    expect(logoKind(big)).toBeNull();
+  });
+  it("shows only a logo saved in Quarter's own storage for that upload", () => {
+    const ok = "https://abcdefghijklmnopqrst.supabase.co/storage/v1/object/public/petal-images/quarter/0c619308-f625-4ceb-9fa3-b3173d524aff/logo-0123456789abcdef.png";
+    expect(publicConsolePartner({ id: "a", name: "Monex", logo_url: ok }).logo_url).toBe(ok);
+    for (const bad of ["https://evil.example/logo.png", "javascript:alert(1)", ok.replace("petal-images/quarter", "project-builds/x"), `${ok}?x=1`, null]) expect(publicConsolePartner({ id: "a", name: "Monex", logo_url: bad }).logo_url).toBeNull();
   });
 });

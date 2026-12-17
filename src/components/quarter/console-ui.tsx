@@ -31,9 +31,9 @@ export function Code({ label, code }: { label: string; code: string }) {
 }
 
 /** One closed row that opens to show its details. */
-export function More({ title, hint, children, open }: { title: string; hint?: string; children: ReactNode; open?: boolean }) {
+export function More({ title, hint, children, open, id }: { title: string; hint?: string; children: ReactNode; open?: boolean; id?: string }) {
   return (
-    <details className="qd-more group" {...(open ? { open: true } : {})}>
+    <details className="qd-more group scroll-mt-24" {...(id ? { id } : {})} {...(open ? { open: true } : {})}>
       <summary>
         <span className="min-w-0">
           <span className="block font-semibold text-foreground">{title}</span>

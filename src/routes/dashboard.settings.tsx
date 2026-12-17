@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
-import { quarterApprove, quarterSaveBank, quarterSaveSettings, quarterSetOwner } from "@/lib/quarter-console.functions";
+import { quarterApprove, quarterSaveBank, quarterSaveLogo, quarterSaveSettings, quarterSetOwner } from "@/lib/quarter-console.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/notify";
 import { Toggle } from "@/components/quarter/console-ui";
@@ -65,7 +65,7 @@ function PasswordSettings() {
 
 type B = {
   id: string; name: string; status: string; site_slug: string | null; site_host: string | null; exchange_fee_pct: number; assistant_enabled: boolean; signup_enabled: boolean;
-  sender_name: string | null; reply_to_email: string | null; brand_color: string | null; support_agent_id: string | null; embed_origins: string[]; webhook_url: string | null;
+  sender_name: string | null; reply_to_email: string | null; brand_color: string | null; logo_url: string | null; support_agent_id: string | null; embed_origins: string[]; webhook_url: string | null;
 };
 
 /** Everything a business decides about its bank, in one form with one save. Only the parts that changed are sent. */
@@ -117,6 +117,7 @@ function BankSettings({ partner, scope }: { partner: B; scope: { partner?: strin
       <section aria-labelledby="bank-h" className={panel}>
         <h2 id="bank-h" className={heading}>Your bank</h2>
         <p className={hint}>What your customers see.</p>
+        <LogoSetting name={partner.name} logo={partner.logo_url} scope={scope} />
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           <label className={label}>Short name
             <input placeholder="yourbusiness" maxLength={40} value={slug} onChange={(e) => setSlug(e.target.value)} className={`${field} mt-1.5`} />
@@ -176,6 +177,48 @@ function BankSettings({ partner, scope }: { partner: B; scope: { partner?: strin
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
       <button type="submit" className={primaryBtn} disabled={busy || (!bankChanged && !lookChanged)}>{busy ? "Saving…" : "Save changes"}</button>
     </form>
+  );
+}
+
+/** The business's own logo, shown as it is on its bank: no box behind it, at its own shape. Choosing a file saves it. */
+function LogoSetting({ name, logo, scope }: { name: string; logo: string | null; scope: { partner?: string } }) {
+  const queryClient = useQueryClient();
+  const send = useServerFn(quarterSaveLogo);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save(file: File | null) {
+    if (file && file.size > 1024 * 1024) { setError("That picture is over 1 MB. Use a smaller one."); return; }
+    setBusy(true); setError(null);
+    try {
+      const form = new FormData();
+      if (scope.partner) form.set("partner", scope.partner);
+      if (file) form.set("file", file); else form.set("remove", "1");
+      const r = await send({ data: form });
+      if (r.ok) { toast.success(file ? "Logo saved" : "Logo removed"); await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }
+      else setError(r.message);
+    } catch { setError("The logo could not be saved. Try again."); }
+    setBusy(false);
+  }
+
+  return (
+    <div className="mt-5 border-b border-border pb-5">
+      <p className={label}>Logo</p>
+      <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
+        <div className="flex h-12 min-w-0 items-center">
+          {logo ? <img src={logo} alt={`${name} logo`} className="h-10 w-auto max-w-full object-contain object-left" /> : <span className="truncate text-sm text-muted-foreground">Your bank shows the first letter of your name until you add one.</span>}
+        </div>
+        <div className="flex shrink-0 items-center gap-3">
+          {logo ? <button type="button" className="text-sm font-semibold text-foreground underline underline-offset-4 disabled:opacity-50" disabled={busy} onClick={() => { void save(null); }}>Remove</button> : null}
+          <label className={`${quietBtn} cursor-pointer focus-within:border-foreground ${busy ? "pointer-events-none opacity-50" : ""}`}>
+            {busy ? "Saving…" : logo ? "Replace" : "Upload logo"}
+            <input type="file" accept="image/png,image/svg+xml,image/webp,image/jpeg" className="sr-only" disabled={busy} aria-label={logo ? "Replace logo" : "Upload logo"} onChange={(e) => { const file = e.target.files?.[0] ?? null; e.target.value = ""; if (file) void save(file); }} />
+          </label>
+        </div>
+      </div>
+      <p className="mt-2 text-sm text-muted-foreground">A PNG or SVG with a see-through background looks best. Up to 1 MB.</p>
+      {error ? <p role="alert" className="mt-2 text-sm text-destructive">{error}</p> : null}
+    </div>
   );
 }
 

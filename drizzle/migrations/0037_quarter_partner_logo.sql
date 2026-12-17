@@ -1,0 +1,2 @@
+ALTER TABLE public.rails_partners ADD COLUMN IF NOT EXISTS logo_url text;
+COMMENT ON COLUMN public.rails_partners.logo_url IS 'Public address of the business''s own logo, saved in Quarter''s image storage by the dashboard upload.';

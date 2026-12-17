@@ -260,6 +260,13 @@
       "when": 1797510876331,
       "tag": "0036_quarter_custard_link",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797513542857,
+      "tag": "0037_quarter_partner_logo",
+      "breakpoints": true
     }
   ]
 }

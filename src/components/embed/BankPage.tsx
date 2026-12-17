@@ -9,7 +9,7 @@ import type { HostedWallet as Wallet } from "@/server/rails/hosted.server";
 import { Btn, Field, Segmented, brandStyle, digits } from "@/components/bank/kit";
 import { HostedWallet, type BankTab } from "./HostedWallet";
 
-export type BankData = { site: { id: string; live: boolean; name: string; color: string | null; on_color: string | null; signup: boolean; agent: string | null } | null; wallet: Wallet | null };
+export type BankData = { site: { id: string; live: boolean; name: string; color: string | null; on_color: string | null; logo: string | null; signup: boolean; agent: string | null } | null; wallet: Wallet | null };
 
 /** A business's own bank: the welcome screen (sign in or open an account), then the customer's account. `slug` is set on Quarter's own address only. */
 export function BankPage({ data, slug, returned, tab, onTab }: { data: BankData; slug?: string; returned: boolean; tab?: string | undefined; onTab?: (t: BankTab) => void }) {
@@ -112,7 +112,8 @@ function Welcome({ site, slug }: { site: NonNullable<BankData["site"]>; slug?: s
         </div>
 
         <section key={step} className="qb-rise mt-6 flex flex-1 flex-col">
-          {step === "email" ? <div aria-hidden="true" className="qb-card-face mb-7 flex h-16 w-16 items-center justify-center rounded-2xl text-[30px] font-extrabold shadow-(--qb-shadow)">{site.name.trim().charAt(0).toUpperCase()}</div> : null}
+          {step === "email" && site.logo ? <img src={site.logo} alt={site.name} className="mb-7 h-12 w-auto max-w-[220px] self-start object-contain object-left" /> : null}
+          {step === "email" && !site.logo ? <div aria-hidden="true" className="qb-card-face mb-7 flex h-16 w-16 items-center justify-center rounded-2xl text-[30px] font-extrabold shadow-(--qb-shadow)">{site.name.trim().charAt(0).toUpperCase()}</div> : null}
           <h1 className="text-[42px] font-extrabold leading-[1] tracking-[-0.05em] text-foreground">{heading[step]}</h1>
           <p className="mt-4 text-[18px] font-medium leading-snug text-muted-foreground">{sub[step]}</p>
 

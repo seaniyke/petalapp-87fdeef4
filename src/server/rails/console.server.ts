@@ -8,7 +8,7 @@ import { SettlementInput, publicSettlement } from "./partner-wallet";
 import { partnerFeeCapBps } from "./economics";
 import { partnerInsights } from "./insights";
 
-const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, assistant_enabled, signup_enabled, sender_name, reply_to_email, owner_email";
+const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, assistant_enabled, signup_enabled, sender_name, reply_to_email, owner_email";
 export type Fail = { ok: false; code: string; message: string };
 const fail = (code: string, message: string): Fail => ({ ok: false, code, message });
 
@@ -60,6 +60,28 @@ export async function saveSettings(sb: any, partnerId: string, input: unknown) {
   const { data, error } = await sb.from("rails_partners").update({ ...patch, ...(secret ? { webhook_secret: secret } : {}), updated_at: new Date().toISOString() }).eq("id", partnerId).select(PARTNER).maybeSingle();
   if (error || !data) return fail("not_saved", "The settings could not be saved. Try again.");
   return { ok: true as const, partner: publicConsolePartner(data), webhook_secret: secret };
+}
+
+/**
+ * Saves a business's logo in Quarter's own image storage, or takes it off with `null`. The file is named by its
+ * contents, so a new logo gets a new address and browsers never show the old one.
+ */
+export async function saveLogo(sb: any, partnerId: string, bytes: Uint8Array | null) {
+  let url: string | null = null;
+  if (bytes) {
+    const { LOGO_TYPES, brandLogo, logoKind } = await import("./hosted");
+    const kind = logoKind(bytes);
+    if (!kind) return fail("bad_logo", "Use a PNG, SVG, WebP or JPEG picture of 1 MB or less.");
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as BufferSource));
+    const path = `quarter/${partnerId}/logo-${Array.from(digest.slice(0, 8), (b) => b.toString(16).padStart(2, "0")).join("")}.${kind}`;
+    const up = await sb.storage.from("petal-images").upload(path, bytes, { contentType: LOGO_TYPES[kind], cacheControl: "31536000", upsert: true });
+    if (up.error) return fail("not_saved", "The logo could not be saved. Try again.");
+    url = brandLogo(sb.storage.from("petal-images").getPublicUrl(path).data.publicUrl);
+    if (!url) return fail("not_saved", "The logo could not be saved. Try again.");
+  }
+  const { data, error } = await sb.from("rails_partners").update({ logo_url: url, updated_at: new Date().toISOString() }).eq("id", partnerId).select(PARTNER).maybeSingle();
+  if (error || !data) return fail("not_saved", "The logo could not be saved. Try again.");
+  return { ok: true as const, partner: publicConsolePartner(data) };
 }
 
 /**

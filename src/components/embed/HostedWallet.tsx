@@ -200,7 +200,8 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab }: { to
         <main className="mx-auto w-full max-w-md px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
           <header className="sticky top-0 z-30 -mx-4 mb-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 bg-background/75 px-4 pb-3 pt-2 backdrop-blur-xl">
             <div className="min-w-0">
-              {wallet.partner.name ? <p className="truncate text-[13px] font-semibold text-muted-foreground">{wallet.partner.name}</p> : null}
+              {wallet.partner.logo ? <img src={wallet.partner.logo} alt={wallet.partner.name ?? "Bank"} className="mb-1 h-5 w-auto max-w-[140px] object-contain object-left" />
+                : wallet.partner.name ? <p className="truncate text-[13px] font-semibold text-muted-foreground">{wallet.partner.name}</p> : null}
               <h1 key={current} className="qb-fade truncate text-[26px] font-extrabold leading-tight tracking-[-0.04em] text-foreground">{titles[current]}</h1>
             </div>
             {wallet.return_url ? <a href={wallet.return_url} className="qb-press shrink-0 rounded-xl bg-card px-4 py-2.5 text-[14px] font-bold text-foreground shadow-(--qb-shadow)">Back to app</a>

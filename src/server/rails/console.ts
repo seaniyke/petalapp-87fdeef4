@@ -6,7 +6,7 @@
  * validated here. Nothing in the dashboard sends a customer's money.
  */
 import { z } from "zod";
-import { brandColor, embedOrigin, onColor, supportAgent } from "./hosted";
+import { brandColor, brandLogo, embedOrigin, onColor, supportAgent } from "./hosted";
 import { maskNumber } from "./partner-wallet";
 import { siteHost, siteSlug } from "./bank";
 
@@ -125,7 +125,7 @@ export function publicConsolePartner(p: any) {
   const color = brandColor(p?.brand_color);
   return {
     id: String(p.id), name: String(p.name ?? ""), status: String(p.status ?? "active"), revenue_share_pct: Number(p.revenue_share_pct ?? 0),
-    brand_color: color, on_color: color ? onColor(color) : null, support_agent_id: supportAgent(p?.support_agent_id),
+    brand_color: color, on_color: color ? onColor(color) : null, logo_url: brandLogo(p?.logo_url), support_agent_id: supportAgent(p?.support_agent_id),
     embed_origins: (Array.isArray(p?.embed_origins) ? p.embed_origins : []).map(embedOrigin).filter((o: string | null): o is string => Boolean(o)),
     webhook_url: typeof p?.webhook_url === "string" ? p.webhook_url : null, level_enforcement: String(p?.level_enforcement ?? "off"),
     has_owner: Boolean(p?.owner_user_id), invited_email: p?.owner_user_id ? null : inviteEmail(p?.owner_email),
