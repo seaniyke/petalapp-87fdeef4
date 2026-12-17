@@ -320,6 +320,11 @@ function Assistant({ token, canPay, onClose, onAction }: { token: string | null;
     listener.current = rec; setListening(true);
     try { rec.start(); } catch { setListening(false); }
   }
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [onClose]);
   function submit(e: FormEvent) { e.preventDefault(); void run(text); }
   async function run(said: string) {
     const q = said.trim();

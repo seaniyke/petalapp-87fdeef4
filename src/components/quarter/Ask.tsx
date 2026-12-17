@@ -46,6 +46,8 @@ export function Copilot({ surface, inline = false, ideas, hint, placeholder, min
   const dock = useRef<HTMLDivElement>(null);
   const dockInput = useRef<HTMLInputElement>(null);
   const inView = useRef(true);
+  /** Goes up when the person closes or starts again, so an answer still on its way is dropped. */
+  const round = useRef(0);
   const modeNow = useRef(mode);
   modeNow.current = mode;
 
@@ -93,14 +95,17 @@ export function Copilot({ surface, inline = false, ideas, hint, placeholder, min
     const next: Turn[] = [...turns, { role: "user", content: q }];
     setTurns(next); setText(""); setBusy(true);
     toDock();
+    const mine = round.current;
     try {
       const messages = next.filter((t) => !t.failed).slice(-KEEP).map((t) => ({ role: t.role, content: t.content.slice(0, 600) }));
       // The conversation sent always starts with the person asking.
       while (messages[0] && messages[0].role !== "user") messages.shift();
       const r = await ask({ data: { surface, messages } });
+      if (round.current !== mine) return;
       setTurns((t) => [...t, r.ok ? { role: "assistant", content: r.reply, go: r.go } : { role: "assistant", content: r.message, failed: true }]);
       if (r.ok && r.go !== "none") onGo(r.go);
     } catch {
+      if (round.current !== mine) return;
       setTurns((t) => [...t, { role: "assistant", content: "I can't answer right now. Check your connection and ask again.", failed: true }]);
     }
     setBusy(false);
@@ -123,6 +128,7 @@ export function Copilot({ surface, inline = false, ideas, hint, placeholder, min
 
   function close() {
     drop();
+    round.current += 1; setBusy(false);
     setListening(false); setText("");
     setMode(inline && inView.current ? "inline" : "mini");
   }
@@ -133,7 +139,7 @@ export function Copilot({ surface, inline = false, ideas, hint, placeholder, min
       <label className="q-co-sr" htmlFor={id}>{placeholder}</label>
       <input id={id} ref={docked ? dockInput : undefined} value={text} maxLength={600} autoComplete="off" enterKeyHint="send" placeholder={listening ? "Listening…" : placeholder} onChange={(e) => setText(e.target.value)}/>
       <div className="q-co-row">
-        <button type="button" className="q-co-round" onClick={() => { if (docked) setTurns([]); else toDock(true); }} aria-label={docked ? "Start again" : "Things you can ask"} disabled={docked && (busy || turns.length === 0)}><Plus size={20}/></button>
+        <button type="button" className="q-co-round" onClick={() => { if (docked) { round.current += 1; setBusy(false); setTurns([]); } else toDock(true); }} aria-label={docked ? "Start again" : "Things you can ask"} disabled={docked && turns.length === 0 && !busy}><Plus size={20}/></button>
         <span className="q-co-pair">
           {canListen ? <button type="button" className="q-co-round q-co-mic" onClick={listen} aria-pressed={listening} aria-label={listening ? "Stop listening" : "Ask by voice"}>
             {listening ? <span className="q-co-bars" aria-hidden="true"><i/><i/><i/><i/><i/></span> : <Mic size={19}/>}
