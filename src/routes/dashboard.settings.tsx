@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
 import { quarterApprove, quarterSaveBank, quarterSaveSettings, quarterSetOwner } from "@/lib/quarter-console.functions";
+import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/notify";
 import { field, panel, primaryBtn, quietBtn, useQuarterConsole } from "@/components/quarter/use-console";
 
@@ -16,8 +17,47 @@ function SettingsPage() {
     <div className="space-y-6">
       <BankSettings key={`b-${partner.id}`} partner={partner} scope={c.scope} />
       <PageSettings key={partner.id} partner={partner} scope={c.scope} />
+      <PasswordSettings />
       {c.data?.access.admin ? <OwnerTools key={`o-${partner.id}`} partnerId={partner.id} status={partner.status} hasOwner={partner.has_owner} invited={partner.invited_email} share={partner.revenue_share_pct} /> : null}
     </div>
+  );
+}
+
+/** Lets the signed-in person replace their own password, such as a temporary one they were handed. */
+function PasswordSettings() {
+  const [next, setNext] = useState("");
+  const [again, setAgain] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (next.length < 8) { setError("Use at least 8 characters."); return; }
+    if (next !== again) { setError("The two passwords do not match."); return; }
+    setBusy(true); setError(null);
+    try {
+      const { error: err } = await supabase.auth.updateUser({ password: next });
+      if (err) setError(err.message.toLowerCase().includes("different") ? "Choose a password you have not used here before." : "The password could not be changed. Try a longer, less common one.");
+      else { toast.success("Password changed"); setNext(""); setAgain(""); }
+    } catch { setError("The password could not be changed. Try again."); }
+    setBusy(false);
+  }
+
+  return (
+    <form onSubmit={(e) => { void submit(e); }}>
+      <section aria-labelledby="pass-h" className={panel}>
+        <h2 id="pass-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">Your password</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Changes the password for the email you signed in with. If you were given a temporary one, replace it here.</p>
+        <label className="mt-4 block text-sm text-foreground">New password
+          <input type="password" autoComplete="new-password" minLength={8} required value={next} onChange={(e) => setNext(e.target.value)} className={`${field} mt-1`} />
+        </label>
+        <label className="mt-4 block text-sm text-foreground">New password again
+          <input type="password" autoComplete="new-password" minLength={8} required value={again} onChange={(e) => setAgain(e.target.value)} className={`${field} mt-1`} />
+        </label>
+        {error ? <p role="alert" className="mt-3 text-sm text-destructive">{error}</p> : null}
+        <button type="submit" className={`${primaryBtn} mt-4`} disabled={busy}>{busy ? "Changing…" : "Change password"}</button>
+      </section>
+    </form>
   );
 }
 
