@@ -125,16 +125,15 @@ describe("Quarter's own address", () => {
 describe("a business's logo", () => {
   const bytes = (...b: number[]) => { const u = new Uint8Array(64); u.set(b); return u; };
   const text = (s: string) => new TextEncoder().encode(s.padEnd(64, " "));
-  it("takes PNG, JPEG, WebP and SVG pictures, judged by their contents", () => {
+  it("takes PNG, JPEG and WebP pictures, judged by their contents", () => {
     expect(logoKind(bytes(0x89, 0x50, 0x4e, 0x47))).toBe("png");
     expect(logoKind(bytes(0xff, 0xd8, 0xff))).toBe("jpg");
     expect(logoKind(bytes(0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50))).toBe("webp");
-    expect(logoKind(text('<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h4v4z"/></svg>'))).toBe("svg");
   });
-  it("refuses anything else, a drawing that carries code, and a file over 1 MB", () => {
+  it("refuses anything else, every drawing (it can carry code), and a file over 1 MB", () => {
     expect(logoKind(text("%PDF-1.7 not a picture"))).toBeNull();
     expect(logoKind(text('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'))).toBeNull();
-    expect(logoKind(text('<svg xmlns="http://www.w3.org/2000/svg" onload="x()"></svg>'))).toBeNull();
+    expect(logoKind(text('<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h4v4z"/></svg>'))).toBeNull();
     const big = new Uint8Array(MAX_LOGO_BYTES + 1); big.set([0x89, 0x50, 0x4e, 0x47]);
     expect(logoKind(big)).toBeNull();
   });

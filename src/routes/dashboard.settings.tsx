@@ -212,11 +212,11 @@ function LogoSetting({ name, logo, scope }: { name: string; logo: string | null;
           {logo ? <button type="button" className="text-sm font-semibold text-foreground underline underline-offset-4 disabled:opacity-50" disabled={busy} onClick={() => { void save(null); }}>Remove</button> : null}
           <label className={`${quietBtn} cursor-pointer focus-within:border-foreground ${busy ? "pointer-events-none opacity-50" : ""}`}>
             {busy ? "Saving…" : logo ? "Replace" : "Upload logo"}
-            <input type="file" accept="image/png,image/svg+xml,image/webp,image/jpeg" className="sr-only" disabled={busy} aria-label={logo ? "Replace logo" : "Upload logo"} onChange={(e) => { const file = e.target.files?.[0] ?? null; e.target.value = ""; if (file) void save(file); }} />
+            <input type="file" accept="image/png,image/webp,image/jpeg" className="sr-only" disabled={busy} aria-label={logo ? "Replace logo" : "Upload logo"} onChange={(e) => { const file = e.target.files?.[0] ?? null; e.target.value = ""; if (file) void save(file); }} />
           </label>
         </div>
       </div>
-      <p className="mt-2 text-sm text-muted-foreground">A PNG or SVG with a see-through background looks best. Up to 1 MB.</p>
+      <p className="mt-2 text-sm text-muted-foreground">A PNG with a see-through background looks best. Up to 1 MB.</p>
       {error ? <p role="alert" className="mt-2 text-sm text-destructive">{error}</p> : null}
     </div>
   );

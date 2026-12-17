@@ -27,22 +27,21 @@ export function onColor(hex: string): "#ffffff" | "#111111" {
 }
 
 /** A business's logo is only ever a file the dashboard saved in Quarter's own image storage, never an address someone typed. */
-const LOGO = /^https:\/\/[a-z0-9]{10,40}\.supabase\.co\/storage\/v1\/object\/public\/petal-images\/quarter\/[0-9a-f-]{36}\/logo-[0-9a-f]{16}\.(png|jpg|webp|svg)$/;
+const LOGO = /^https:\/\/[a-z0-9]{10,40}\.supabase\.co\/storage\/v1\/object\/public\/petal-images\/quarter\/[0-9a-f-]{36}\/logo-[0-9a-f]{16}\.(png|jpg|webp)$/;
 export const brandLogo = (v: unknown): string | null => (typeof v === "string" && LOGO.test(v) ? v : null);
 export const MAX_LOGO_BYTES = 1024 * 1024;
-export const LOGO_TYPES = { png: "image/png", jpg: "image/jpeg", webp: "image/webp", svg: "image/svg+xml" } as const;
-export type LogoKind = keyof typeof LOGO_TYPES;
-/** What kind of picture these bytes really are, whatever the file was called. A drawing that carries code is refused. */
-export function logoKind(bytes: Uint8Array): LogoKind | null {
+export const LOGO_TYPES = { png: "image/png", jpg: "image/jpeg", webp: "image/webp" } as const;
+/**
+ * What kind of picture these bytes really are, whatever the file was called. Drawings (SVG) are not taken:
+ * one can carry code, and the file is served from a public address.
+ */
+export function logoKind(bytes: Uint8Array): keyof typeof LOGO_TYPES | null {
   if (bytes.byteLength < 16 || bytes.byteLength > MAX_LOGO_BYTES) return null;
   const at = (i: number) => bytes[i] ?? 0;
   if (at(0) === 0x89 && at(1) === 0x50 && at(2) === 0x4e && at(3) === 0x47) return "png";
   if (at(0) === 0xff && at(1) === 0xd8 && at(2) === 0xff) return "jpg";
   if (at(0) === 0x52 && at(1) === 0x49 && at(2) === 0x46 && at(3) === 0x46 && at(8) === 0x57 && at(9) === 0x45 && at(10) === 0x42 && at(11) === 0x50) return "webp";
-  let text = "";
-  try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { return null; }
-  if (!/<svg[\s>]/i.test(text.slice(0, 2000))) return null;
-  return /<script|<foreignObject|<iframe|<embed|<object|\son[a-z]+\s*=|javascript:|<!ENTITY/i.test(text) ? null : "svg";
+  return null;
 }
 
 /** A website allowed to frame the pages: an https origin and nothing else (no path, no wildcard). */

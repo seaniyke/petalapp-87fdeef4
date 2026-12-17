@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type FormEvent } from "react";
@@ -22,14 +22,15 @@ function ConnectPage() {
   // A link to one part of this screen (#developers) arrives before the screen has loaded, so go there once it has.
   const ready = Boolean(facts.data);
   const [part, setPart] = useState("");
+  const hash = useRouterState({ select: (s) => s.location.hash });
   useEffect(() => {
-    const id = window.location.hash.slice(1);
+    const id = hash.replace(/^#/, "");
     if (!ready || !id) return;
     setPart(id);
     // After the row has opened.
     const frame = window.requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
     return () => window.cancelAnimationFrame(frame);
-  }, [ready]);
+  }, [ready, hash]);
   if (!partner) return null;
   if (facts.isPending) return <p role="status" className="text-sm text-muted-foreground">Loading…</p>;
   if (facts.isError || !facts.data) return <p role="alert" className="text-sm text-destructive">This page could not be loaded. Refresh to try again.</p>;

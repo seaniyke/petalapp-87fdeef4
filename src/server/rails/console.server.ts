@@ -68,10 +68,11 @@ export async function saveSettings(sb: any, partnerId: string, input: unknown) {
  */
 export async function saveLogo(sb: any, partnerId: string, bytes: Uint8Array | null) {
   let url: string | null = null;
+  const { data: before } = await sb.from("rails_partners").select("logo_url").eq("id", partnerId).maybeSingle();
   if (bytes) {
     const { LOGO_TYPES, brandLogo, logoKind } = await import("./hosted");
     const kind = logoKind(bytes);
-    if (!kind) return fail("bad_logo", "Use a PNG, SVG, WebP or JPEG picture of 1 MB or less.");
+    if (!kind) return fail("bad_logo", "Use a PNG, WebP or JPEG picture of 1 MB or less.");
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as BufferSource));
     const path = `quarter/${partnerId}/logo-${Array.from(digest.slice(0, 8), (b) => b.toString(16).padStart(2, "0")).join("")}.${kind}`;
     const up = await sb.storage.from("petal-images").upload(path, bytes, { contentType: LOGO_TYPES[kind], cacheControl: "31536000", upsert: true });
@@ -81,6 +82,10 @@ export async function saveLogo(sb: any, partnerId: string, bytes: Uint8Array | n
   }
   const { data, error } = await sb.from("rails_partners").update({ logo_url: url, updated_at: new Date().toISOString() }).eq("id", partnerId).select(PARTNER).maybeSingle();
   if (error || !data) return fail("not_saved", "The logo could not be saved. Try again.");
+  // The logo it replaces is taken out of storage, so a removed logo is no longer reachable at its old address.
+  const { brandLogo: saved } = await import("./hosted");
+  const old = saved(before?.logo_url);
+  if (old && old !== url) { try { await sb.storage.from("petal-images").remove([old.slice(old.indexOf("/petal-images/") + "/petal-images/".length)]); } catch { /* the new logo is saved either way */ } }
   return { ok: true as const, partner: publicConsolePartner(data) };
 }
 
