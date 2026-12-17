@@ -239,6 +239,13 @@
       "when": 1797459019616,
       "tag": "0033_rails_signup_reserve",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797490451227,
+      "tag": "0034_rails_partner_owner_invite",
+      "breakpoints": true
     }
   ]
 }

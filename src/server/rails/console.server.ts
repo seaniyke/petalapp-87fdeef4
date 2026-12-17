@@ -3,12 +3,12 @@
  * is then read through the partner's own routes (`asPartner` → `handleRailsAsPartner`), so the dashboard and the
  * API share one copy of every rule. Only page settings, keys, the payout account and the owner link are written here.
  */
-import { ApproveInput, BankSettingsInput, bankPatch, ConsoleSettingsInput, MAX_ACTIVE_KEYS, SignUpInput, consoleRouteAllowed, payoutNameMatches, pickPartner, publicConsolePartner, publicKey, publicLookup, settingsPatch, type ConsoleAccess } from "./console";
+import { AddBusinessInput, ApproveInput, BankSettingsInput, bankPatch, ConsoleSettingsInput, MAX_ACTIVE_KEYS, SignUpInput, claimableEmail, consoleRouteAllowed, inviteEmail, payoutNameMatches, pickPartner, publicConsolePartner, publicKey, publicLookup, settingsPatch, type ConsoleAccess } from "./console";
 import { SettlementInput, publicSettlement } from "./partner-wallet";
 import { partnerFeeCapBps } from "./economics";
 import { partnerInsights } from "./insights";
 
-const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, assistant_enabled, signup_enabled, sender_name, reply_to_email";
+const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, assistant_enabled, signup_enabled, sender_name, reply_to_email, owner_email";
 export type Fail = { ok: false; code: string; message: string };
 const fail = (code: string, message: string): Fail => ({ ok: false, code, message });
 
@@ -24,7 +24,8 @@ export async function consoleAccess(sb: any, userId: string): Promise<ConsoleAcc
 /** The partner this person is working in, or null when they may not open it. */
 export async function consolePartner(sb: any, userId: string, wanted: string | null | undefined) {
   const access = await consoleAccess(sb, userId);
-  const id = pickPartner(access, wanted);
+  // The platform owner may open any business, including ones beyond the list the switcher carries.
+  const id = access.admin && wanted && /^[0-9a-f-]{36}$/i.test(wanted) ? wanted : pickPartner(access, wanted);
   if (!id) return { access, partner: null };
   const { data } = await sb.from("rails_partners").select(PARTNER).eq("id", id).maybeSingle();
   return { access, partner: data ? publicConsolePartner(data) : null };
@@ -150,22 +151,110 @@ export async function payoutAccount(sb: any, partner: { id: string; name: string
   return { ok: true as const, lookup, saved: publicSettlement(data) };
 }
 
-/** Platform owner only: links the person who signs in with `email` to a partner's dashboard, or unlinks with null. */
-export async function setOwner(sb: any, partnerId: string, email: string | null) {
-  let owner: string | null = null;
-  if (email) {
-    const want = email.trim().toLowerCase();
-    for (let page = 1; page <= 10 && !owner; page++) {
-      const { data, error } = await sb.auth.admin.listUsers({ page, perPage: 1000 });
-      if (error) return fail("lookup_failed", "Accounts could not be searched. Try again.");
-      owner = data?.users?.find((u: any) => String(u.email ?? "").toLowerCase() === want)?.id ?? null;
-      if ((data?.users?.length ?? 0) < 1000) break;
-    }
-    if (!owner) return fail("no_account", "Nobody has signed up with that email yet. Ask them to create an account first, then add them here.");
+/** The account that signs in with this email, or null when nobody has signed up with it. `undefined` = could not look. */
+async function accountFor(sb: any, email: string): Promise<{ id: string; confirmed: boolean } | null | undefined> {
+  for (let page = 1; page <= 10; page++) {
+    const { data, error } = await sb.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) return undefined;
+    const u = data?.users?.find((x: any) => String(x.email ?? "").toLowerCase() === email);
+    if (u) return { id: String(u.id), confirmed: Boolean(u.email_confirmed_at) };
+    if ((data?.users?.length ?? 0) < 1000) break;
   }
-  const { data, error } = await sb.from("rails_partners").update({ owner_user_id: owner, updated_at: new Date().toISOString() }).eq("id", partnerId).select(PARTNER).maybeSingle();
+  return null;
+}
+
+/**
+ * Platform owner only: gives a partner's dashboard to the person who signs in with `email`, or unlinks with null.
+ * Someone who already has a confirmed account is linked now; otherwise the email is kept as an invitation and the
+ * dashboard links itself the first time they sign in with it (`claimInvites`).
+ */
+export async function setOwner(sb: any, partnerId: string, email: string | null) {
+  let owner: string | null = null, invited: string | null = null;
+  if (email) {
+    const want = inviteEmail(email);
+    if (!want) return fail("invalid_email", "Enter a full email address.");
+    const found = await accountFor(sb, want);
+    if (found === undefined) return fail("lookup_failed", "Accounts could not be searched. Try again.");
+    if (found?.confirmed) owner = found.id; else invited = want;
+  }
+  const { data, error } = await sb.from("rails_partners").update({ owner_user_id: owner, owner_email: invited, updated_at: new Date().toISOString() }).eq("id", partnerId).select(PARTNER).maybeSingle();
   if (error || !data) return fail("not_saved", "The owner could not be saved. Try again.");
-  return { ok: true as const, partner: publicConsolePartner(data) };
+  return { ok: true as const, partner: publicConsolePartner(data), invited: Boolean(invited) };
+}
+
+/**
+ * Links every business that was waiting for this person: ones the platform owner invited by the email this
+ * person has confirmed is theirs. A business that already has an owner is never taken over.
+ */
+export async function claimInvites(sb: any, userId: string): Promise<number> {
+  try {
+    const { data } = await sb.auth.admin.getUserById(userId);
+    const email = claimableEmail(data?.user);
+    if (!email) return 0;
+    const { data: rows } = await sb.from("rails_partners").update({ owner_user_id: userId, owner_email: null, updated_at: new Date().toISOString() }).eq("owner_email", email).is("owner_user_id", null).select("id");
+    return rows?.length ?? 0;
+  } catch { return 0; }
+}
+
+/** Platform owner only: adds a business, approved at once when its share is given, and invites its owner. */
+export async function addBusiness(sb: any, input: unknown) {
+  const parsed = AddBusinessInput.safeParse(input);
+  if (!parsed.success) return fail("invalid_business", parsed.error.issues[0]?.message ?? "Check the values and try again.");
+  const b = parsed.data;
+  const { data: same } = await sb.from("rails_partners").select("id").ilike("name", b.name.replace(/[%_\\]/g, "")).limit(1);
+  if (same?.length) return fail("name_taken", "A business with that name already exists. Open it from the list instead.");
+  const { data, error } = await sb.from("rails_partners").insert({
+    name: b.name, status: b.revenue_share_pct === null ? "testing" : "active", revenue_share_pct: b.revenue_share_pct ?? 0, fee_schedule: {},
+    ...(b.site_slug ? { site_slug: b.site_slug } : {}),
+  }).select("id").single();
+  if (error || !data) return fail(String(error?.code) === "23505" ? "taken" : "not_saved", String(error?.code) === "23505" ? "That short name is already used by another business." : "The business could not be added. Try again.");
+  if (b.owner_email) {
+    const linked = await setOwner(sb, data.id, b.owner_email);
+    if (!linked.ok) return { ok: true as const, id: String(data.id), invited: false, warning: "The business was added, but its owner could not be linked. Add the email again from its settings." };
+    return { ok: true as const, id: String(data.id), invited: linked.invited, warning: null };
+  }
+  return { ok: true as const, id: String(data.id), invited: false, warning: null };
+}
+
+/** Platform owner only: every business, who owns it, where its bank is and how many customers it has. */
+export async function listBusinesses(sb: any) {
+  const rows: any[] = [];
+  // Read in pages so a long list is never cut short by the per-request row cap.
+  for (let from = 0; from < 5000; from += 500) {
+    const { data } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, owner_user_id, owner_email, site_slug, site_host, site_host_status, created_at").order("created_at", { ascending: true }).order("id", { ascending: true }).range(from, from + 499);
+    rows.push(...(data ?? []));
+    if ((data?.length ?? 0) < 500) break;
+  }
+  const emails = new Map<string, string>();
+  if (rows.some((r) => r.owner_user_id)) {
+    try {
+      const { data: users } = await sb.auth.admin.listUsers({ page: 1, perPage: 1000 });
+      for (const u of users?.users ?? []) if (u.email) emails.set(String(u.id), String(u.email));
+    } catch { /* owners show as linked without an email */ }
+  }
+  const counts = await Promise.all(rows.map((r) => sb.from("rails_customers").select("id", { count: "exact", head: true }).eq("partner_id", r.id).then((x: any) => (typeof x.count === "number" ? x.count : null), () => null)));
+  return rows.map((r, i) => ({
+    id: String(r.id), name: String(r.name ?? ""), status: String(r.status ?? ""), revenue_share_pct: Number(r.revenue_share_pct ?? 0),
+    owner: r.owner_user_id ? { email: emails.get(String(r.owner_user_id)) ?? null, waiting: false } : inviteEmail(r.owner_email) ? { email: inviteEmail(r.owner_email), waiting: true } : null,
+    site_slug: typeof r.site_slug === "string" ? r.site_slug : null, site_host: typeof r.site_host === "string" ? r.site_host : null, site_host_status: typeof r.site_host_status === "string" ? r.site_host_status : null,
+    customers: counts[i] as number | null, created_at: String(r.created_at ?? ""),
+  }));
+}
+
+/**
+ * What a business needs to put its bank in front of customers: where the bank is, the address its server calls,
+ * and the record to add for its own web address.
+ */
+export function installFacts(partner: { site_slug: string | null; site_host: string | null }, origin: string) {
+  const base = origin.replace(/\/+$/, "");
+  return {
+    /** The bank on the business's own address, when it has set one (it works once its domain record is in place). */
+    own_url: partner.site_host ? `https://${partner.site_host}` : null,
+    /** The bank on its short name, which works as soon as the name is saved. */
+    short_url: partner.site_slug ? `${base}/bank/${partner.site_slug}` : null,
+    point_to: process.env["CLOUDFLARE_FALLBACK_ORIGIN"] ?? null,
+    api_base: `${base}/api/public/rails/v1`,
+  };
 }
 
 /** A signed-in person registers their business. It starts in test mode with no share set; one sign-up per person. */

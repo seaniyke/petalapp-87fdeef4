@@ -5582,6 +5582,7 @@ export type Database = {
           level_enforced_from: string | null
           level_enforcement: string
           name: string
+          owner_email: string | null
           owner_user_id: string | null
           reply_to_email: string | null
           revenue_share_pct: number
@@ -5613,6 +5614,7 @@ export type Database = {
           level_enforced_from?: string | null
           level_enforcement?: string
           name: string
+          owner_email?: string | null
           owner_user_id?: string | null
           reply_to_email?: string | null
           revenue_share_pct?: number
@@ -5643,6 +5645,7 @@ export type Database = {
           level_enforced_from?: string | null
           level_enforcement?: string
           name?: string
+          owner_email?: string | null
           owner_user_id?: string | null
           reply_to_email?: string | null
           revenue_share_pct?: number

@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as DashboardRouteImport } from './routes/dashboard'
+import { Route as QuarterRouteImport } from './routes/quarter'
 import { Route as UnsubscribeRouteImport } from './routes/unsubscribe'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminAiProvidersRouteImport } from './routes/admin.ai-providers'
@@ -48,8 +49,10 @@ import { Route as ApiVisitorsRouteImport } from './routes/api/visitors'
 import { Route as BankIndexRouteImport } from './routes/bank.index'
 import { Route as BankSlugRouteImport } from './routes/bank.$slug'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard.index'
+import { Route as DashboardBusinessesRouteImport } from './routes/dashboard.businesses'
 import { Route as DashboardCustomersRouteImport } from './routes/dashboard.customers'
 import { Route as DashboardDevelopersRouteImport } from './routes/dashboard.developers'
+import { Route as DashboardInstallRouteImport } from './routes/dashboard.install'
 import { Route as DashboardSettingsRouteImport } from './routes/dashboard.settings'
 import { Route as EmailUnsubscribeRouteImport } from './routes/email/unsubscribe'
 import { Route as EmbedTokenRouteImport } from './routes/embed.$token'
@@ -168,6 +171,11 @@ const AuthRoute = AuthRouteImport.update({
 const DashboardRoute = DashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QuarterRoute = QuarterRouteImport.update({
+  id: '/quarter',
+  path: '/quarter',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UnsubscribeRoute = UnsubscribeRouteImport.update({
@@ -350,6 +358,11 @@ const DashboardIndexRoute = DashboardIndexRouteImport.update({
   path: '/',
   getParentRoute: () => DashboardRoute,
 } as any)
+const DashboardBusinessesRoute = DashboardBusinessesRouteImport.update({
+  id: '/businesses',
+  path: '/businesses',
+  getParentRoute: () => DashboardRoute,
+} as any)
 const DashboardCustomersRoute = DashboardCustomersRouteImport.update({
   id: '/customers',
   path: '/customers',
@@ -358,6 +371,11 @@ const DashboardCustomersRoute = DashboardCustomersRouteImport.update({
 const DashboardDevelopersRoute = DashboardDevelopersRouteImport.update({
   id: '/developers',
   path: '/developers',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const DashboardInstallRoute = DashboardInstallRouteImport.update({
+  id: '/install',
+  path: '/install',
   getParentRoute: () => DashboardRoute,
 } as any)
 const DashboardSettingsRoute = DashboardSettingsRouteImport.update({
@@ -941,6 +959,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/dashboard': typeof DashboardRouteWithChildren
+  '/quarter': typeof QuarterRoute
   '/unsubscribe': typeof UnsubscribeRoute
   '/admin/ai-providers': typeof AdminAiProvidersRoute
   '/admin/ai-spend': typeof AdminAiSpendRoute
@@ -974,8 +993,10 @@ export interface FileRoutesByFullPath {
   '/api/triage': typeof ApiTriageRoute
   '/api/visitors': typeof ApiVisitorsRoute
   '/bank/$slug': typeof BankSlugRoute
+  '/dashboard/businesses': typeof DashboardBusinessesRoute
   '/dashboard/customers': typeof DashboardCustomersRoute
   '/dashboard/developers': typeof DashboardDevelopersRoute
+  '/dashboard/install': typeof DashboardInstallRoute
   '/dashboard/settings': typeof DashboardSettingsRoute
   '/email/unsubscribe': typeof EmailUnsubscribeRoute
   '/embed/$token': typeof EmbedTokenRoute
@@ -1087,6 +1108,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/quarter': typeof QuarterRoute
   '/unsubscribe': typeof UnsubscribeRoute
   '/admin/ai-providers': typeof AdminAiProvidersRoute
   '/admin/ai-spend': typeof AdminAiSpendRoute
@@ -1120,8 +1142,10 @@ export interface FileRoutesByTo {
   '/api/triage': typeof ApiTriageRoute
   '/api/visitors': typeof ApiVisitorsRoute
   '/bank/$slug': typeof BankSlugRoute
+  '/dashboard/businesses': typeof DashboardBusinessesRoute
   '/dashboard/customers': typeof DashboardCustomersRoute
   '/dashboard/developers': typeof DashboardDevelopersRoute
+  '/dashboard/install': typeof DashboardInstallRoute
   '/dashboard/settings': typeof DashboardSettingsRoute
   '/email/unsubscribe': typeof EmailUnsubscribeRoute
   '/embed/$token': typeof EmbedTokenRoute
@@ -1235,6 +1259,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/dashboard': typeof DashboardRouteWithChildren
+  '/quarter': typeof QuarterRoute
   '/unsubscribe': typeof UnsubscribeRoute
   '/admin/ai-providers': typeof AdminAiProvidersRoute
   '/admin/ai-spend': typeof AdminAiSpendRoute
@@ -1268,8 +1293,10 @@ export interface FileRoutesById {
   '/api/triage': typeof ApiTriageRoute
   '/api/visitors': typeof ApiVisitorsRoute
   '/bank/$slug': typeof BankSlugRoute
+  '/dashboard/businesses': typeof DashboardBusinessesRoute
   '/dashboard/customers': typeof DashboardCustomersRoute
   '/dashboard/developers': typeof DashboardDevelopersRoute
+  '/dashboard/install': typeof DashboardInstallRoute
   '/dashboard/settings': typeof DashboardSettingsRoute
   '/email/unsubscribe': typeof EmailUnsubscribeRoute
   '/embed/$token': typeof EmbedTokenRoute
@@ -1384,6 +1411,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/dashboard'
+    | '/quarter'
     | '/unsubscribe'
     | '/admin/ai-providers'
     | '/admin/ai-spend'
@@ -1417,8 +1445,10 @@ export interface FileRouteTypes {
     | '/api/triage'
     | '/api/visitors'
     | '/bank/$slug'
+    | '/dashboard/businesses'
     | '/dashboard/customers'
     | '/dashboard/developers'
+    | '/dashboard/install'
     | '/dashboard/settings'
     | '/email/unsubscribe'
     | '/embed/$token'
@@ -1530,6 +1560,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/auth'
+    | '/quarter'
     | '/unsubscribe'
     | '/admin/ai-providers'
     | '/admin/ai-spend'
@@ -1563,8 +1594,10 @@ export interface FileRouteTypes {
     | '/api/triage'
     | '/api/visitors'
     | '/bank/$slug'
+    | '/dashboard/businesses'
     | '/dashboard/customers'
     | '/dashboard/developers'
+    | '/dashboard/install'
     | '/dashboard/settings'
     | '/email/unsubscribe'
     | '/embed/$token'
@@ -1677,6 +1710,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/dashboard'
+    | '/quarter'
     | '/unsubscribe'
     | '/admin/ai-providers'
     | '/admin/ai-spend'
@@ -1710,8 +1744,10 @@ export interface FileRouteTypes {
     | '/api/triage'
     | '/api/visitors'
     | '/bank/$slug'
+    | '/dashboard/businesses'
     | '/dashboard/customers'
     | '/dashboard/developers'
+    | '/dashboard/install'
     | '/dashboard/settings'
     | '/email/unsubscribe'
     | '/embed/$token'
@@ -1825,6 +1861,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthRoute: typeof AuthRoute
   DashboardRoute: typeof DashboardRouteWithChildren
+  QuarterRoute: typeof QuarterRoute
   UnsubscribeRoute: typeof UnsubscribeRoute
   AdminAiProvidersRoute: typeof AdminAiProvidersRoute
   AdminAiSpendRoute: typeof AdminAiSpendRoute
@@ -1961,6 +1998,13 @@ declare module '@tanstack/react-router' {
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof DashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/quarter': {
+      id: '/quarter'
+      path: '/quarter'
+      fullPath: '/quarter'
+      preLoaderRoute: typeof QuarterRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/unsubscribe': {
@@ -2215,6 +2259,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardIndexRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/dashboard/businesses': {
+      id: '/dashboard/businesses'
+      path: '/businesses'
+      fullPath: '/dashboard/businesses'
+      preLoaderRoute: typeof DashboardBusinessesRouteImport
+      parentRoute: typeof DashboardRoute
+    }
     '/dashboard/customers': {
       id: '/dashboard/customers'
       path: '/customers'
@@ -2227,6 +2278,13 @@ declare module '@tanstack/react-router' {
       path: '/developers'
       fullPath: '/dashboard/developers'
       preLoaderRoute: typeof DashboardDevelopersRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/install': {
+      id: '/dashboard/install'
+      path: '/install'
+      fullPath: '/dashboard/install'
+      preLoaderRoute: typeof DashboardInstallRouteImport
       parentRoute: typeof DashboardRoute
     }
     '/dashboard/settings': {
@@ -2961,15 +3019,19 @@ declare module '@tanstack/react-router' {
 }
 
 interface DashboardRouteChildren {
+  DashboardBusinessesRoute: typeof DashboardBusinessesRoute
   DashboardCustomersRoute: typeof DashboardCustomersRoute
   DashboardDevelopersRoute: typeof DashboardDevelopersRoute
+  DashboardInstallRoute: typeof DashboardInstallRoute
   DashboardSettingsRoute: typeof DashboardSettingsRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
 }
 
 const DashboardRouteChildren: DashboardRouteChildren = {
+  DashboardBusinessesRoute: DashboardBusinessesRoute,
   DashboardCustomersRoute: DashboardCustomersRoute,
   DashboardDevelopersRoute: DashboardDevelopersRoute,
+  DashboardInstallRoute: DashboardInstallRoute,
   DashboardSettingsRoute: DashboardSettingsRoute,
   DashboardIndexRoute: DashboardIndexRoute,
 }
@@ -3124,6 +3186,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthRoute: AuthRoute,
   DashboardRoute: DashboardRouteWithChildren,
+  QuarterRoute: QuarterRoute,
   UnsubscribeRoute: UnsubscribeRoute,
   AdminAiProvidersRoute: AdminAiProvidersRoute,
   AdminAiSpendRoute: AdminAiSpendRoute,

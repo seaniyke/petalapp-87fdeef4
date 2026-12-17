@@ -16,7 +16,7 @@ function SettingsPage() {
     <div className="space-y-6">
       <BankSettings key={`b-${partner.id}`} partner={partner} scope={c.scope} />
       <PageSettings key={partner.id} partner={partner} scope={c.scope} />
-      {c.data?.access.admin ? <OwnerTools key={`o-${partner.id}`} partnerId={partner.id} status={partner.status} hasOwner={partner.has_owner} share={partner.revenue_share_pct} /> : null}
+      {c.data?.access.admin ? <OwnerTools key={`o-${partner.id}`} partnerId={partner.id} status={partner.status} hasOwner={partner.has_owner} invited={partner.invited_email} share={partner.revenue_share_pct} /> : null}
     </div>
   );
 }
@@ -190,7 +190,7 @@ function PageSettings({ partner, scope }: { partner: P; scope: { partner?: strin
 }
 
 /** Shown only to the platform owner. */
-function OwnerTools({ partnerId, status, hasOwner, share }: { partnerId: string; status: string; hasOwner: boolean; share: number }) {
+function OwnerTools({ partnerId, status, hasOwner, invited, share }: { partnerId: string; status: string; hasOwner: boolean; invited: string | null; share: number }) {
   const queryClient = useQueryClient();
   const setOwner = useServerFn(quarterSetOwner);
   const approve = useServerFn(quarterApprove);
@@ -199,11 +199,11 @@ function OwnerTools({ partnerId, status, hasOwner, share }: { partnerId: string;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function run(fn: () => Promise<{ ok: boolean; message?: string }>, done: string) {
+  async function run(fn: () => Promise<{ ok: boolean; message?: string; invited?: boolean }>, done: string) {
     setBusy(true); setError(null);
     try {
       const r = await fn();
-      if (r.ok) { toast.success(done); setEmail(""); await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }
+      if (r.ok) { toast.success(r.invited ? "Saved. The dashboard links itself when they sign in with that email." : done); setEmail(""); await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }
       else setError(r.message ?? "That did not work. Try again.");
     } catch { setError("That did not work. Try again."); }
     setBusy(false);
@@ -223,13 +223,13 @@ function OwnerTools({ partnerId, status, hasOwner, share }: { partnerId: string;
         </div>
       ) : null}
       <div className="mt-4 border-t border-border pt-4">
-        <p className="text-sm text-foreground">{hasOwner ? "Someone is linked to this dashboard. Enter another email to replace them." : "Nobody is linked to this dashboard yet."}</p>
+        <p className="text-sm text-foreground">{hasOwner ? "Someone is linked to this dashboard. Enter another email to replace them." : invited ? `Waiting for ${invited} to sign in. The dashboard becomes theirs the first time they do. Enter another email to change it.` : "Nobody is linked to this dashboard yet. Enter the owner's email: if they have no account yet, it links itself when they sign in."}</p>
         <label className="mt-3 block text-sm text-foreground">Owner's sign-in email
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={`${field} mt-1`} />
         </label>
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" className={primaryBtn} disabled={busy || !email.includes("@")} onClick={() => { void run(() => setOwner({ data: { partner: partnerId, email: email.trim() } }), "Owner linked"); }}>Link owner</button>
-          {hasOwner ? <button type="button" className={quietBtn} disabled={busy} onClick={() => { void run(() => setOwner({ data: { partner: partnerId, email: null } }), "Owner removed"); }}>Remove owner</button> : null}
+          {hasOwner || invited ? <button type="button" className={quietBtn} disabled={busy} onClick={() => { void run(() => setOwner({ data: { partner: partnerId, email: null } }), "Owner removed"); }}>Remove owner</button> : null}
         </div>
       </div>
       {error ? <p role="alert" className="mt-3 text-sm text-destructive">{error}</p> : null}

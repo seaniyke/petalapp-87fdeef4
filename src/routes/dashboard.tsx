@@ -41,9 +41,12 @@ function Centered({ children }: { children: React.ReactNode }) {
 const TABS = [
   { to: "/dashboard", label: "Earnings", exact: true },
   { to: "/dashboard/customers", label: "Customers", exact: false },
+  { to: "/dashboard/install", label: "Add to your app", exact: false },
   { to: "/dashboard/settings", label: "Page settings", exact: false },
   { to: "/dashboard/developers", label: "Keys", exact: false },
 ] as const;
+/** Shown to the platform owner only. */
+const OWNER_TAB = { to: "/dashboard/businesses", label: "Businesses", exact: false } as const;
 
 function DashboardLayout() {
   const { user } = useAuth();
@@ -72,7 +75,9 @@ function DashboardLayout() {
     );
   }
   const { access, partner } = c.data;
-  if (!partner) return <RegisterBusiness email={user?.email ?? ""} onSignOut={() => { void signOut(); }} />;
+  // The platform owner with no business yet still reaches the Businesses screen to add the first one.
+  if (!partner && !access.admin) return <RegisterBusiness email={user?.email ?? ""} onSignOut={() => { void signOut(); }} />;
+  const tabs = partner ? [...TABS, ...(access.admin ? [OWNER_TAB] : [])] : [OWNER_TAB];
 
   return (
     <div className="min-h-[100dvh] bg-background">
@@ -80,7 +85,7 @@ function DashboardLayout() {
         <div className="mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-4 sm:px-6">
           <div className="min-w-0">
             <p className="font-display text-sm font-semibold tracking-tight text-muted-foreground">Quarter</p>
-            {access.partners.length > 1 ? (
+            {!partner ? <h1 className="truncate font-display text-lg font-semibold text-foreground">No business yet</h1> : access.partners.length > 1 ? (
               <label className="mt-1 block">
                 <span className="sr-only">Business</span>
                 <select
@@ -96,7 +101,7 @@ function DashboardLayout() {
           <button type="button" className="shrink-0 text-sm font-medium text-muted-foreground hover:text-foreground" onClick={() => { void signOut(); }}>Sign out</button>
         </div>
         <nav aria-label="Dashboard" className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-4 sm:px-6">
-          {TABS.map((t) => (
+          {tabs.map((t) => (
             <Link
               key={t.to} to={t.to} search={c.scope} activeOptions={{ exact: t.exact, includeSearch: false }}
               className="shrink-0 border-b-2 border-transparent px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground"
@@ -105,14 +110,17 @@ function DashboardLayout() {
           ))}
         </nav>
       </header>
-      {partner.status === "testing" ? (
+      {!partner ? null : partner.status === "testing" ? (
         <p role="status" className="border-b border-border bg-muted px-4 py-3 text-center text-sm text-foreground">
           <strong className="font-semibold">Test mode.</strong> You can set up your pages and keys now. Real customers and money open once Quarter approves this business.
         </p>
       ) : partner.status !== "active" ? (
         <p role="status" className="border-b border-border bg-muted px-4 py-3 text-center text-sm text-foreground">This business is switched off. Contact Quarter to turn it back on.</p>
       ) : null}
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8"><Outlet /></main>
+      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+        {!partner ? <p className="mb-6 text-sm text-muted-foreground">There are no businesses yet. Add the first one in <Link to="/dashboard/businesses" className="font-medium text-foreground underline underline-offset-4">Businesses</Link>.</p> : null}
+        <Outlet />
+      </main>
     </div>
   );
 }

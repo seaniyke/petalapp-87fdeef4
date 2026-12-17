@@ -1,7 +1,17 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { QUARTER_DESCRIPTION, QUARTER_TITLE, QuarterHome } from "@/components/quarter/Home";
+import { quarterFrontDoor } from "@/lib/quarter-console.functions";
 
 export const Route = createFileRoute("/")({
-  head: () => ({
+  // Quarter's own address opens on Quarter; every other address keeps the engine's page.
+  loader: async () => { try { return await quarterFrontDoor(); } catch { return { quarter: false }; } },
+  head: ({ loaderData }) => loaderData?.quarter ? {
+    meta: [
+      { title: QUARTER_TITLE }, { name: "description", content: QUARTER_DESCRIPTION },
+      { property: "og:title", content: QUARTER_TITLE }, { property: "og:description", content: QUARTER_DESCRIPTION },
+      { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
+    ],
+  } : {
     meta: [
       { title: "Kimble Engine — software generation API" },
       { name: "description", content: "Kimble Engine is a private software generation service driven over API." },
@@ -11,9 +21,16 @@ export const Route = createFileRoute("/")({
       { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
     ],
-  }),
-  component: EngineHome,
+  },
+  component: FrontDoor,
+  errorComponent: () => <EngineHome />,
+  notFoundComponent: () => <EngineHome />,
 });
+
+function FrontDoor() {
+  const { quarter } = Route.useLoaderData();
+  return quarter ? <QuarterHome /> : <EngineHome />;
+}
 
 function EngineHome() {
   return (

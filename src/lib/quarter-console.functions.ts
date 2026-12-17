@@ -35,10 +35,12 @@ export const getQuarterConsole = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => Partner.parse(d))
   .handler(async ({ data, context }) => {
+    const { asPartner, insightsFor, claimInvites } = await import("@/server/rails/console.server");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // A business the platform owner added with this person's email becomes theirs the first time they arrive.
+    await claimInvites(supabaseAdmin, context.userId);
     const { access, partner } = await open(context.userId, data.partner);
     if (!partner) return { access, partner: null, wallet: null, payouts: [], earnings: [], insights: [] };
-    const { asPartner, insightsFor } = await import("@/server/rails/console.server");
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const [wallet, payouts, statement] = await Promise.all([asPartner(partner.id, "GET", "/wallet"), asPartner(partner.id, "GET", "/payouts"), asPartner(partner.id, "GET", "/statement")]);
     return {
       access, partner,
@@ -193,3 +195,46 @@ export const quarterApprove = createServerFn({ method: "POST" })
     const { approve } = await import("@/server/rails/console.server");
     return approve(sb, partner.id, { revenue_share_pct: data.revenue_share_pct });
   });
+
+/** Platform owner only: every business on Quarter, to open any of their dashboards. */
+export const quarterBusinesses = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { consoleAccess, listBusinesses } = await import("@/server/rails/console.server");
+    const access = await consoleAccess(supabaseAdmin, context.userId);
+    if (!access.admin) return { ok: false as const, rows: [] };
+    return { ok: true as const, rows: await listBusinesses(supabaseAdmin) };
+  });
+
+/** Platform owner only: adds a business and invites its owner by email. */
+export const quarterAddBusiness = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ name: z.string().max(200), owner_email: z.string().max(200).nullable(), revenue_share_pct: z.number().min(0).max(100).nullable(), site_slug: z.string().max(60).nullable() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { consoleAccess, addBusiness } = await import("@/server/rails/console.server");
+    const access = await consoleAccess(supabaseAdmin, context.userId);
+    if (!access.admin) return NOT_YOURS;
+    return addBusiness(supabaseAdmin, data);
+  });
+
+/** Where this business's bank is and what its server calls: the facts behind the copy-ready code. */
+export const quarterInstall = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { partner } = await open(context.userId, data.partner);
+    if (!partner) return null;
+    const { installFacts } = await import("@/server/rails/console.server");
+    const { trustedAppOrigin } = await import("@/server/public-origin");
+    const { getRequest } = await import("@tanstack/react-start/server");
+    return installFacts(partner, process.env["QUARTER_EMBED_ORIGIN"] || trustedAppOrigin(getRequest().url));
+  });
+
+/** Whether this address is Quarter's own, so the first page shows Quarter rather than the engine. */
+export const quarterFrontDoor = createServerFn({ method: "GET" }).handler(async () => {
+  const { getRequest } = await import("@tanstack/react-start/server");
+  const { isQuarterHost } = await import("@/server/rails/console");
+  return { quarter: isQuarterHost(new URL(getRequest().url).host) };
+});

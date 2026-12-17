@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConsoleSettingsInput, SignUpInput, consoleBlockedOn, consoleRouteAllowed, customerSearchTerm, hostedOnlyHosts, mayCall, payoutNameMatches, pickPartner, publicKey, safeWebhookUrl, settingsPatch, testRouteAllowed } from "../rails/console";
+import { AddBusinessInput, ConsoleSettingsInput, SignUpInput, claimableEmail, consoleBlockedOn, inviteEmail, isQuarterHost, publicConsolePartner, consoleRouteAllowed, customerSearchTerm, hostedOnlyHosts, mayCall, payoutNameMatches, pickPartner, publicKey, safeWebhookUrl, settingsPatch, testRouteAllowed } from "../rails/console";
 
 const seg = (p: string) => p.split("/").filter(Boolean);
 
@@ -84,4 +84,39 @@ describe("the dashboard stays on Quarter's own address", () => {
     expect(consoleBlockedOn("usequarter.com", "/dashboard", hosts)).toBe(false);
   });
   it("blocks nothing when both are the same address", () => expect(hostedOnlyHosts("https://usequarter.com", "https://usequarter.com")).toEqual([]));
+});
+
+describe("inviting a business owner by email", () => {
+  it("stores the email trimmed and in lower case", () => expect(inviteEmail("  Ada@GetMonex.app ")).toBe("ada@getmonex.app"));
+  it("refuses anything that is not one plain address", () => {
+    for (const v of ["", "ada", "ada@", "a@b", "a b@c.com", "a@b.com,c@d.com", "<a@b.com>", null, 5]) expect(inviteEmail(v)).toBeNull();
+  });
+  it("links a business only for an email the sign-in service confirmed", () => {
+    expect(claimableEmail({ email: "Ada@getmonex.app", email_confirmed_at: "2026-12-17T00:00:00Z" })).toBe("ada@getmonex.app");
+    expect(claimableEmail({ email: "ada@getmonex.app", email_confirmed_at: null })).toBeNull();
+    expect(claimableEmail({ email: "ada@getmonex.app" })).toBeNull();
+    expect(claimableEmail(null)).toBeNull();
+  });
+  it("shows the waiting email only while nobody owns the business", () => {
+    expect(publicConsolePartner({ id: "a", name: "Monex", owner_email: "ada@getmonex.app" }).invited_email).toBe("ada@getmonex.app");
+    expect(publicConsolePartner({ id: "a", name: "Monex", owner_email: "ada@getmonex.app", owner_user_id: "u1" }).invited_email).toBeNull();
+  });
+});
+
+describe("the platform owner adding a business", () => {
+  it("accepts a name alone: no owner, no share, no short name", () => {
+    expect(AddBusinessInput.parse({ name: "PayNaija" })).toEqual({ name: "PayNaija", owner_email: null, revenue_share_pct: null, site_slug: null });
+  });
+  it("refuses a bad email, a share over 100 and a short name that is not allowed", () => {
+    expect(AddBusinessInput.safeParse({ name: "PayNaija", owner_email: "nope" }).success).toBe(false);
+    expect(AddBusinessInput.safeParse({ name: "PayNaija", revenue_share_pct: 101 }).success).toBe(false);
+    expect(AddBusinessInput.safeParse({ name: "PayNaija", site_slug: "a" }).success).toBe(false);
+  });
+});
+
+describe("Quarter's own address", () => {
+  it("is usequarter.com and names under it, and nothing else", () => {
+    for (const h of ["usequarter.com", "www.usequarter.com", "dashboard.usequarter.com", "USEQUARTER.com:443"]) expect(isQuarterHost(h)).toBe(true);
+    for (const h of ["notusequarter.com", "usequarter.com.evil.io", "api.custardai.dev", "banking.getmonex.app", "localhost"]) expect(isQuarterHost(h)).toBe(false);
+  });
 });

@@ -36,6 +36,29 @@ export function testRouteAllowed(method: string, seg: readonly string[]): boolea
 export const SignUpInput = z.object({ name: z.string().trim().min(2).max(120).regex(/^[\p{L}\p{N} .,&'()-]+$/u, "letters, numbers and simple punctuation only") });
 export const ApproveInput = z.object({ revenue_share_pct: z.number().min(0).max(100) });
 
+/** An owner's email as an invitation stores it: trimmed, lower case, a plain address. */
+export function inviteEmail(v: unknown): string | null {
+  const e = typeof v === "string" ? v.trim().toLowerCase() : "";
+  return e.length <= 200 && /^[^\s@,;<>"']+@[^\s@,;<>"']+\.[a-z]{2,24}$/.test(e) ? e : null;
+}
+/**
+ * The email a signed-in person may claim invitations with: only one the sign-in service has confirmed is theirs.
+ * An unconfirmed address proves nothing, so it never links a business.
+ */
+export function claimableEmail(user: { email?: unknown; email_confirmed_at?: unknown } | null | undefined): string | null {
+  return user && user.email_confirmed_at ? inviteEmail(user.email) : null;
+}
+/**
+ * The platform owner adding a business. With a share it is approved at once; with none it starts in test mode
+ * and is approved later. The owner's email is optional: the dashboard links itself when that person signs in.
+ */
+export const AddBusinessInput = z.object({
+  name: SignUpInput.shape.name,
+  owner_email: z.string().refine((v) => inviteEmail(v) !== null, "an email address").nullable().default(null),
+  revenue_share_pct: z.number().min(0).max(100).nullable().default(null),
+  site_slug: z.string().refine((v) => siteSlug(v) !== null, "3 to 40 letters, numbers or dashes").nullable().default(null),
+});
+
 export type ConsoleAccess = { admin: boolean; partners: { id: string; name: string; status: string }[] };
 /**
  * Which partner a signed-in person is looking at: one they own, or any for the platform owner. `wanted` is only
@@ -105,7 +128,7 @@ export function publicConsolePartner(p: any) {
     brand_color: color, on_color: color ? onColor(color) : null, support_agent_id: supportAgent(p?.support_agent_id),
     embed_origins: (Array.isArray(p?.embed_origins) ? p.embed_origins : []).map(embedOrigin).filter((o: string | null): o is string => Boolean(o)),
     webhook_url: typeof p?.webhook_url === "string" ? p.webhook_url : null, level_enforcement: String(p?.level_enforcement ?? "off"),
-    has_owner: Boolean(p?.owner_user_id),
+    has_owner: Boolean(p?.owner_user_id), invited_email: p?.owner_user_id ? null : inviteEmail(p?.owner_email),
     site_slug: siteSlug(p?.site_slug), site_host: siteHost(p?.site_host), site_host_status: typeof p?.site_host_status === "string" ? p.site_host_status : null,
     exchange_fee_pct: Number(p?.exchange_fee_bps ?? 0) / 100, assistant_enabled: p?.assistant_enabled === true,
     signup_enabled: p?.signup_enabled !== false, sender_name: typeof p?.sender_name === "string" ? p.sender_name : null, reply_to_email: typeof p?.reply_to_email === "string" ? p.reply_to_email : null,
@@ -153,4 +176,9 @@ export function hostedOnlyHosts(embedOrigin: string, dashboardOrigin: string): s
     const e = new URL(embedOrigin).host.toLowerCase(), d = new URL(dashboardOrigin).host.toLowerCase();
     return e && e !== d ? [e.split(":")[0]!] : [];
   } catch { return []; }
+}
+
+/** Quarter's own public address (usequarter.com and names under it): its first page is Quarter's, not the engine's. */
+export function isQuarterHost(host: string): boolean {
+  return /(^|\.)usequarter\.com$/.test(host.toLowerCase().split(":")[0] ?? "");
 }
