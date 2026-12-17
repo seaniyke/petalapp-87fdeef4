@@ -4,16 +4,20 @@ import { Drawer } from "vaul";
 import { Check, ChevronRight, Copy, X } from "lucide-react";
 import { bankAct } from "@/lib/bank.functions";
 import type { Explained } from "@/server/rails/insights";
-import type { Detail, Status } from "@/lib/guide-bridge";
+import type { Tell } from "@/lib/guide-bridge";
 
 /** Which customer the page acts for: the link's secret on a hosted page, or nothing when they signed in themselves. */
 export type Scope = { token?: string; slug?: string };
 /**
  * `canPay`: this page may move money at all. `hasPin`: the customer has chosen the PIN that approves it. `refresh` re-reads the account.
- * `report` tells a guide that asked for a form how far the customer got with it; it does nothing when no guide asked.
+ * `report` tells the assistant that asked for a form how far the customer got with it; it does nothing when no assistant asked.
+ * `ask` is a form the assistant asked for on one of the tabs (cards, crypto); the tab opens it and says when it has closed.
  */
-type Brand = { style: CSSProperties; scope: Scope; canPay: boolean; hasPin: boolean; onUpgrade: () => void; onPin: () => void; refresh: () => Promise<void>; report: (status: Status, detail?: Detail) => void };
-const Ctx = createContext<Brand>({ style: {}, scope: {}, canPay: false, hasPin: false, onUpgrade: () => undefined, onPin: () => undefined, refresh: async () => undefined, report: () => undefined });
+export type { Tell };
+export const quiet: Tell = () => undefined;
+export type TabAsk = { seq: number; form: string; fill: Record<string, string> };
+type Brand = { style: CSSProperties; scope: Scope; canPay: boolean; hasPin: boolean; onUpgrade: () => void; onPin: () => void; refresh: () => Promise<void>; report: Tell; ask: TabAsk | null; askClosed: (seq: number) => void };
+const Ctx = createContext<Brand>({ style: {}, scope: {}, canPay: false, hasPin: false, onUpgrade: () => undefined, onPin: () => undefined, refresh: async () => undefined, report: quiet, ask: null, askClosed: () => undefined });
 export const BankProvider = Ctx.Provider;
 export const useBank = () => useContext(Ctx);
 

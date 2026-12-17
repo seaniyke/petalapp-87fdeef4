@@ -5,6 +5,7 @@ import { useState } from "react";
 import { quarterBanks, quarterCashOut, quarterPayoutAccount } from "@/lib/quarter-console.functions";
 import { toast } from "@/lib/notify";
 import { field, heading, naira, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
+import { useProposal } from "@/components/quarter/desk-guide";
 
 export const Route = createFileRoute("/dashboard/")({ component: EarningsPage });
 
@@ -109,14 +110,16 @@ function PayoutAccount({ settlement, scope, admin, live }: { settlement: Settlem
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const open = editing || !settlement;
+  // The assistant may open this form, with the account number the owner gave it; the owner still checks and saves.
+  const tell = useProposal(["update_payout_account"], (p) => { setEditing(true); setFound(null); if (p.value && /^\d{10}$/.test(p.value)) setNumber(p.value); });
   const banks = useQuery({ queryKey: ["quarter-banks"], queryFn: () => loadBanks({ data: scope }), enabled: open && live, staleTime: 3_600_000 });
 
   async function run(save: boolean) {
     setBusy(true); setError(null);
     try {
       const r = await check({ data: { ...scope, bank_code: bank, account_number: number, save } });
-      if (!r.ok) { setError(r.message); setFound(null); }
-      else if (save) { toast.success("Payout account saved"); setEditing(false); setFound(null); setNumber(""); await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }
+      if (!r.ok) { setError(r.message); setFound(null); if (save) tell("failed", { reason: "refused", nothingMoved: true }); }
+      else if (save) { tell("completed", { outcome: "successful" }, { screen: "payout_account" }); toast.success("Payout account saved"); setEditing(false); setFound(null); setNumber(""); await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }
       else setFound(r.lookup);
     } catch { setError("The bank could not be reached. Try again."); }
     setBusy(false);
@@ -170,6 +173,8 @@ function CashOut({ available, fee, settlement, live, scope }: { available: strin
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const valid = /^\d+(\.\d{1,2})?$/.test(amount) && Number(amount) > 0;
+  // The assistant may fill in the amount; the owner still presses Cash out and confirms.
+  const tell = useProposal(["request_payout"], (p) => { if (p.amount) { setConfirming(null); setError(null); setAmount(p.amount); } });
   const blocked = !live ? "Cash-outs open once Quarter approves this business." : !settlement ? "Add the account your money is paid to first." : null;
 
   async function confirm() {
@@ -177,8 +182,8 @@ function CashOut({ available, fee, settlement, live, scope }: { available: strin
     setBusy(true); setError(null);
     try {
       const r = await send({ data: { ...scope, amount, key: confirming } });
-      if (r.ok) { toast.success(r.pending ? "Cash-out sent to the bank" : "Cash-out paid", r.pending ? { description: r.message } : {}); setAmount(""); setConfirming(null); }
-      else { setError(r.message); setConfirming(null); }
+      if (r.ok) { tell("completed", { outcome: r.pending ? "pending" : "successful" }, { amount: Number(amount), fee: Number(fee), currency: "NGN" }); toast.success(r.pending ? "Cash-out sent to the bank" : "Cash-out paid", r.pending ? { description: r.message } : {}); setAmount(""); setConfirming(null); }
+      else { tell("failed", { reason: "refused", nothingMoved: true }); setError(r.message); setConfirming(null); }
       await queryClient.invalidateQueries({ queryKey: ["quarter-console"] });
     } catch { setError("We could not confirm what happened. Check your cash-outs below before trying again."); await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }
     setBusy(false);

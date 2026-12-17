@@ -1,8 +1,8 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Bitcoin, Clock, DollarSign, Landmark, Plus } from "lucide-react";
 import type { Explained } from "@/server/rails/insights";
 import { Confirm } from "./Pay";
-import { Btn, CopyButton, Empty, Field, Group, Notice, Pick, Row, Sheet, Skeleton, Success, coinAmount, dollars, lost, money, naira, newKey, useAct, useBank, useLoad } from "./kit";
+import { Btn, CopyButton, Empty, Field, Group, Notice, Pick, Row, Sheet, Skeleton, Success, coinAmount, dollars, lost, money, naira, newKey, quiet, useAct, useBank, useLoad, type Tell } from "./kit";
 
 // ───── Crypto ─────
 type Networks = Record<string, { id: string; label: string }[]>;
@@ -13,8 +13,22 @@ const Coin = ({ c }: { c: string }) => <span className="text-[12px] font-bold up
 
 export function CryptoTab() {
   const { data, reload } = useLoad<CryptoHome>("crypto.home");
-  const act = useAct();
+  const act = useAct(), { ask, askClosed, report } = useBank();
   const [panel, setPanel] = useState<"buy" | "send" | "swap" | "receive" | null>(null);
+  /** The assistant's request this tab is showing a form for, and the last one it looked at. */
+  const guided = useRef<number | null>(null), looked = useRef(0);
+  const [fill, setFill] = useState<Record<string, string>>({});
+  const shut = () => { setPanel(null); if (guided.current !== null) { askClosed(guided.current); guided.current = null; } };
+  // A form the assistant asked for opens here once crypto has loaded; when it can't, the assistant is told so.
+  useEffect(() => {
+    if (!ask || !ask.form.startsWith("crypto:") || !data || looked.current === ask.seq) return;
+    looked.current = ask.seq;
+    const form = ask.form.slice(7);
+    if (!data.open || !data.can_pay || (form === "buy" && !data.can_buy) || (form !== "buy" && form !== "swap")) { report("rejected", { reason: "unavailable" }); askClosed(ask.seq); return; }
+    guided.current = ask.seq; setFill(ask.fill); setPanel(form);
+  }, [ask, data, report, askClosed]);
+  useEffect(() => () => { if (guided.current !== null) askClosed(guided.current); }, [askClosed]);
+  const tell: Tell = guided.current !== null ? report : quiet;
   const waiting = data ? data.orders?.length ?? 0 : 0;
   // While an order is being completed, look again every 20 seconds so it moves into the wallet by itself.
   useEffect(() => { if (!waiting) return; const t = window.setInterval(reload, 20_000); return () => window.clearInterval(t); }, [waiting, reload]);
@@ -63,9 +77,9 @@ export function CryptoTab() {
       </Group>
       {prices}
       {data.exchange_fee_pct > 0 ? <p className="px-1 text-[13px] text-muted-foreground">Prices include a {data.exchange_fee_pct}% exchange fee.</p> : null}
-      <Sheet open={panel === "buy"} onClose={() => setPanel(null)} title="Buy crypto">{panel === "buy" ? <Buy onDone={() => { setPanel(null); reload(); }} /> : null}</Sheet>
+      <Sheet open={panel === "buy"} onClose={shut} title="Buy crypto">{panel === "buy" ? <Buy onDone={() => { shut(); reload(); }} tell={tell} fill={guided.current !== null ? fill : {}} /> : null}</Sheet>
       <Sheet open={panel === "send"} onClose={() => setPanel(null)} title="Send crypto">{panel === "send" ? <Send wallets={data.wallets ?? []} networks={data.networks ?? {}} onDone={() => { setPanel(null); reload(); }} /> : null}</Sheet>
-      <Sheet open={panel === "swap"} onClose={() => setPanel(null)} title="Swap">{panel === "swap" ? <Swap wallets={data.wallets ?? []} onDone={() => { setPanel(null); reload(); }} /> : null}</Sheet>
+      <Sheet open={panel === "swap"} onClose={shut} title="Swap">{panel === "swap" ? <Swap wallets={data.wallets ?? []} onDone={() => { shut(); reload(); }} tell={tell} fill={guided.current !== null ? fill : {}} /> : null}</Sheet>
       <Sheet open={panel === "receive"} onClose={() => setPanel(null)} title="Receive crypto">{panel === "receive" ? <Receive /> : null}</Sheet>
     </div>
   );
@@ -74,10 +88,10 @@ export function CryptoTab() {
 const BUYABLE = ["usdt", "btc", "eth"];
 type BuyQuote = { coin: string; pay: string; rate: string; get: string; exchange_fee: string };
 /** Buys a coin with the naira bank balance. The price is fixed when the customer approves; the coins arrive at once or within minutes. */
-function Buy({ onDone }: { onDone: () => void }) {
+function Buy({ onDone, tell = quiet, fill = {} }: { onDone: () => void; tell?: Tell; fill?: Record<string, string> }) {
   const act = useAct(), { refresh } = useBank();
-  const [coin, setCoin] = useState("usdt");
-  const [amount, setAmount] = useState("");
+  const [coin, setCoin] = useState(fill["coin"] && BUYABLE.includes(fill["coin"]) ? fill["coin"] : "usdt");
+  const [amount, setAmount] = useState(fill["amount"] ?? "");
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Explained | null>(null);
   const [quote, setQuote] = useState<BuyQuote | null>(null);
@@ -93,10 +107,10 @@ function Buy({ onDone }: { onDone: () => void }) {
     setBusy(true); setRefusal(null);
     try {
       const r = await act("crypto.buy", { coin, amount, rate: quote.rate, pin, key });
-      if (r?.ok) { void refresh(); setDone(r.status === "successful" ? "now" : "soon"); }
+      if (r?.ok) { void refresh(); setDone(r.status === "successful" ? "now" : "soon"); tell("completed", { outcome: r.status === "successful" ? "successful" : "pending" }, { side: "buy", asset: coin.toUpperCase(), pay: Number(quote.pay), receive: Number(quote.get), rate: Number(quote.rate), currency: "NGN" }); }
       else if (r?.moved) { setKey(newKey()); await price(r.explained); return; }
-      else { if (r?.explained?.nothingMoved) setKey(newKey()); setRefusal(r?.explained ?? lost); }
-    } catch { setRefusal(lost); }
+      else { if (r?.explained?.nothingMoved) setKey(newKey()); setRefusal(r?.explained ?? lost); tell("failed", { reason: "refused", nothingMoved: r?.explained?.nothingMoved === true }); }
+    } catch { setRefusal(lost); tell("failed", { nothingMoved: false }); }
     setBusy(false);
   }
   if (done && quote) {
@@ -172,11 +186,11 @@ function Send({ wallets, networks, onDone }: { wallets: { coin: string; balance:
 }
 
 const SWAPPABLE = ["usdt", "ngn", "btc", "eth"];
-function Swap({ wallets, onDone }: { wallets: { coin: string; balance: string }[]; onDone: () => void }) {
+function Swap({ wallets, onDone, tell = quiet, fill = {} }: { wallets: { coin: string; balance: string }[]; onDone: () => void; tell?: Tell; fill?: Record<string, string> }) {
   const act = useAct();
-  const [from, setFrom] = useState("usdt");
+  const [from, setFrom] = useState(fill["from"] && SWAPPABLE.includes(fill["from"]) ? fill["from"] : "usdt");
   const [to, setTo] = useState("ngn");
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState(fill["amount"] ?? "");
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Explained | null>(null);
   const [quote, setQuote] = useState<{ quote_id: string; get: string; exchange_fee: string } | null>(null);
@@ -193,7 +207,7 @@ function Swap({ wallets, onDone }: { wallets: { coin: string; balance: string }[
   async function go(pin: string) {
     if (!quote) return;
     setBusy(true); setRefusal(null);
-    try { const r = await act("crypto.swap", { quote_id: quote.quote_id, pin, key }); if (r?.ok) setDone(true); else setRefusal(r?.explained ?? lost); } catch { setRefusal(lost); }
+    try { const r = await act("crypto.swap", { quote_id: quote.quote_id, pin, key }); if (r?.ok) { setDone(true); tell("completed", { outcome: "successful" }, { side: to === "ngn" ? "sell" : "buy", asset: (to === "ngn" ? from : to).toUpperCase(), pay: Number(amount), receive: Number(quote.get), quote_id: quote.quote_id }); } else { setRefusal(r?.explained ?? lost); tell("failed", { reason: "refused", nothingMoved: r?.explained?.nothingMoved === true }); } } catch { setRefusal(lost); tell("failed", { nothingMoved: false }); }
     setBusy(false);
   }
   if (done && quote) return <Success title="Swapped" body={`You got ${coinAmount(quote.get, to)} for ${coinAmount(amount, from)}.`} onDone={onDone} />;

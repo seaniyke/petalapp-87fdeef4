@@ -1,13 +1,15 @@
 import { useState, type FormEvent, type ReactNode } from "react";
+import { useAssistant } from "@/lib/custard-widget";
+import { useGuideBridge } from "@/lib/use-guide-bridge";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowLeft, Landmark, ShieldCheck, Zap } from "lucide-react";
+import { ArrowLeft, Landmark, Mic, ShieldCheck, Zap } from "lucide-react";
 import { bankRequestCode, bankSignupDetails, bankSignupFinish, bankVerifyCode } from "@/lib/bank.functions";
 import type { HostedWallet as Wallet } from "@/server/rails/hosted.server";
 import { Btn, Field, Segmented, brandStyle, digits } from "@/components/bank/kit";
 import { HostedWallet, type BankTab } from "./HostedWallet";
 
-export type BankData = { site: { name: string; color: string | null; on_color: string | null; signup: boolean } | null; wallet: Wallet | null };
+export type BankData = { site: { id: string; live: boolean; name: string; color: string | null; on_color: string | null; signup: boolean; agent: string | null } | null; wallet: Wallet | null };
 
 /** A business's own bank: the welcome screen (sign in or open an account), then the customer's account. `slug` is set on Quarter's own address only. */
 export function BankPage({ data, slug, returned, tab, onTab }: { data: BankData; slug?: string; returned: boolean; tab?: string | undefined; onTab?: (t: BankTab) => void }) {
@@ -44,6 +46,22 @@ function Welcome({ site, slug }: { site: NonNullable<BankData["site"]>; slug?: s
   const [otp, setOtp] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+
+  // The business's own assistant can open sign-up with the details a person gave it; identity is still checked here.
+  const assistant = useAssistant(site.agent);
+  useGuideBridge({
+    surface: "customer_bank", on: Boolean(site.agent), tools: site.signup ? ["start_signup"] : [],
+    state: { partner_id: site.id, environment: site.live ? "live" : "test", signed_in: false, screen: step === "email" || step === "code" ? "sign_in" : "open_account", available_routes: site.signup ? ["sign_in", "open_account"] : ["sign_in"] },
+    run: (req) => {
+      const p = req.params, mail = typeof p["email"] === "string" ? p["email"] : "", name = typeof p["full_name"] === "string" ? p["full_name"].trim().split(/\s+/) : [];
+      if (step === "email" && /^\S+@\S+\.\S+$/.test(mail)) setEmail(mail);
+      if (name[0] && !first) setFirst(name[0].slice(0, 60));
+      if (name.length > 1 && !last) setLast(name.slice(1).join(" ").slice(0, 60));
+      const tel = p["phone"] === undefined ? "" : digits(String(p["phone"]).replace(/^\+?234/, "0"), 11);
+      if (tel.length === 11 && !phone) setPhone(tel);
+      return { stage: "shown", figures: { screen: step === "email" || step === "code" ? "sign_in" : "open_account" } };
+    },
+  });
 
   const restart = (message: string | null) => { setStep("email"); setSignup(null); setCode(""); setOtp(""); setNumber(""); setProblem(message); };
   async function run(work: () => Promise<void>, fallback: string) {
@@ -90,7 +108,7 @@ function Welcome({ site, slug }: { site: NonNullable<BankData["site"]>; slug?: s
         <div className="flex h-11 items-center justify-between">
           {step !== "email" ? <button type="button" aria-label="Back" disabled={busy} onClick={() => { setProblem(null); setStep(step === "bank_code" ? "details" : "email"); }} className="qb-press flex h-10 w-10 items-center justify-center rounded-full bg-card text-foreground shadow-(--qb-shadow)"><ArrowLeft className="h-5 w-5" /></button> : <span />}
           {opening ? <div className="flex gap-1.5" role="img" aria-label={`Step ${step === "details" ? 2 : 3} of 3`}>{[0, 1, 2].map((i) => <span key={i} className={`h-1.5 rounded-full transition-all duration-500 ${i <= (step === "details" ? 1 : 2) ? "w-6 bg-primary" : "w-1.5 bg-foreground/15"}`} />)}</div> : null}
-          <span className="w-10" />
+          {assistant.ready ? <button type="button" aria-label="Talk to us" onClick={() => { assistant.open(); }} className="qb-press flex h-10 w-10 items-center justify-center rounded-full bg-card text-foreground shadow-(--qb-shadow)"><Mic className="h-[18px] w-[18px]" /></button> : <span className="w-10" />}
         </div>
 
         <section key={step} className="qb-rise mt-6 flex flex-1 flex-col">

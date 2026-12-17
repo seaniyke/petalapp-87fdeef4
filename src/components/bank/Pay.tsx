@@ -4,7 +4,7 @@ import { bankSetFirstPin, hostedBanks, hostedPreviewTransfer, hostedSendMoney, h
 import type { Explained } from "@/server/rails/insights";
 import { Btn, Field, Lines, Notice, Pick, PinDots, Segmented, Sheet, Skeleton, Success, cx, digits, lost, money, naira, newKey, useAct, useBank } from "./kit";
 
-export type Prefill = { amount?: string; account_number?: string; bank_name?: string; phone?: string; network?: string };
+export type Prefill = { amount?: string; account_number?: string; bank_name?: string; phone?: string; network?: string; note?: string; number?: string; plan?: string };
 export type BillKind = "airtime" | "data" | "tv" | "power";
 
 /** The last step of every payment: what will happen, then the PIN. */
@@ -42,7 +42,7 @@ function Send({ prefill, onClose }: { prefill: Prefill; onClose: () => void }) {
   const [bank, setBank] = useState("");
   const [account, setAccount] = useState(prefill.account_number ?? "");
   const [amount, setAmount] = useState(prefill.amount ?? "");
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(prefill.note ?? "");
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Explained | null>(null);
   const [confirm, setConfirm] = useState<{ account_name: string; session_id: string; fee: string; total: string; key: string } | null>(null);
@@ -77,7 +77,7 @@ function Send({ prefill, onClose }: { prefill: Prefill; onClose: () => void }) {
     setBusy(true); setRefusal(null);
     try {
       const r = await send({ data: { ...tok, payment: { bank_code: bank, account_number: account, amount, session_id: confirm.session_id, narration: note, pin, key: confirm.key } } });
-      if (r.ok) { void refresh(); report("completed", { outcome: r.status === "successful" ? "successful" : "pending" }); setSent(r.status === "successful" ? `${naira(amount)} sent to ${confirm.account_name}.` : `${naira(amount)} to ${confirm.account_name} is on its way. It will show in your activity.`); }
+      if (r.ok) { void refresh(); report("completed", { outcome: r.status === "successful" ? "successful" : "pending" }, { amount: Number(amount), fee: Number(confirm.fee), total: Number(confirm.total), currency: "NGN" }); setSent(r.status === "successful" ? `${naira(amount)} sent to ${confirm.account_name}.` : `${naira(amount)} to ${confirm.account_name} is on its way. It will show in your activity.`); }
       else { setRefusal(r.explained); report("failed", { reason: "refused", nothingMoved: r.explained.nothingMoved }); }
     } catch { setRefusal(lost); report("failed", { nothingMoved: false }); }
     setBusy(false);
@@ -123,7 +123,7 @@ function Bill({ kind, prefill, onClose }: { kind: BillKind; prefill: Prefill; on
   const [plans, setPlans] = useState<Plan[] | null>(null);
   const [plan, setPlan] = useState("");
   const [phone, setPhone] = useState(prefill.phone ?? "");
-  const [number, setNumber] = useState("");
+  const [number, setNumber] = useState(prefill.number ?? "");
   const [vend, setVend] = useState<"PREPAID" | "POSTPAID">("PREPAID");
   const [amount, setAmount] = useState(prefill.amount ?? "");
   const [busy, setBusy] = useState(false);
@@ -149,8 +149,17 @@ function Bill({ kind, prefill, onClose }: { kind: BillKind; prefill: Prefill; on
     if (!needsPlan || !who) { setPlans(null); setPlan(""); return; }
     let live = true;
     setPlans(null); setPlan("");
-    act("bills.plans", { category_id: who }).then((r) => { if (live) setPlans(Array.isArray(r?.plans) ? r.plans : []); }, () => { if (live) setPlans([]); });
+    act("bills.plans", { category_id: who }).then((r) => {
+      if (!live) return;
+      const list: Plan[] = Array.isArray(r?.plans) ? r.plans : [];
+      setPlans(list);
+      const want = prefill.plan?.toLowerCase().trim();
+      const hit = want ? list.find((p) => p.name.toLowerCase().includes(want)) : undefined;
+      if (hit) setPlan(hit.code);
+    }, () => { if (live) setPlans([]); });
     return () => { live = false; };
+    // The plan asked for is chosen once, when the list arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [act, who, needsPlan]);
 
   const chosen = plans?.find((p) => p.code === plan) ?? null;
@@ -178,7 +187,7 @@ function Bill({ kind, prefill, onClose }: { kind: BillKind; prefill: Prefill; on
       const r = await act("bills.pay", { kind, category_id: who, amount: total, ...(needsPhone ? { phone } : { number }), ...(chosen ? { bundle_code: chosen.code } : {}), ...(kind === "power" ? { vend_type: vend } : {}), pin, key: confirm.key });
       if (r?.ok) {
         void refresh();
-        report("completed", { outcome: r.status === "successful" ? "successful" : "pending" });
+        report("completed", { outcome: r.status === "successful" ? "successful" : "pending" }, { amount: Number(total), currency: "NGN" });
         setPaid({ body: `${naira(total)} ${kind === "airtime" ? "airtime" : kind === "data" ? "of data" : kind === "tv" ? "TV subscription" : "of electricity"} for ${target}${r.status === "successful" ? "." : " is on its way."}`, ...(r.token ? { token: r.token } : {}) });
       } else {
         // A definite refusal can be tried again as a new payment; an unclear one keeps its reference so it can't go twice.

@@ -1,14 +1,16 @@
-import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState, type FormEvent } from "react";
+import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { quarterSignUp } from "@/lib/quarter-console.functions";
 import { AuthFrame, QuarterSignIn } from "@/components/quarter/SignIn";
 import { Copilot } from "@/components/quarter/Ask";
-import { actionNames } from "@/lib/guide-bridge";
-import { useGuideBridge } from "@/lib/use-guide-bridge";
+import { QUARTER_AGENT, toolNames, type Tell } from "@/lib/guide-bridge";
+import { useGuideBridge, type First } from "@/lib/use-guide-bridge";
+import { useAssistant } from "@/lib/custard-widget";
+import { DeskGuideProvider, type Proposal } from "@/components/quarter/desk-guide";
 import { Logo, QUARTER_LINKS } from "@/components/quarter/brand";
 import { primaryBtn, useQuarterConsole } from "@/components/quarter/use-console";
 
@@ -54,6 +56,12 @@ const GUIDE_IDEAS = ["Cash out my earnings", "Put the bank in my app", "Change m
 const GUIDE_TO: Record<string, (typeof TABS)[number]["to"]> = { earnings: "/dashboard", customers: "/dashboard/customers", install: "/dashboard/install", settings: "/dashboard/settings", keys: "/dashboard/install" };
 /** The part of a screen an answer leads to, when it is not the top. */
 const GUIDE_PART: Record<string, string> = { keys: "developers" };
+type Place = { to: (typeof TABS)[number]["to"]; hash?: string };
+/** Where the assistant's names for the screens lead. There is no cards screen on the dashboard. */
+const ASSISTANT_TAB: Record<string, Place> = { overview: { to: "/dashboard" }, customers: { to: "/dashboard/customers" }, payouts: { to: "/dashboard", hash: "payouts-h" }, integration: { to: "/dashboard/install" }, settings: { to: "/dashboard/settings" } };
+const ASSISTANT_STEP: Record<string, Place> = { copy_key: { to: "/dashboard/install", hash: "developers" }, open_custom_domain: { to: "/dashboard/settings", hash: "bank-h" }, view_payout: { to: "/dashboard", hash: "payouts-h" } };
+const ASSISTANT_CHANGE: Record<Proposal["change"], Place> = { update_fee: { to: "/dashboard/settings", hash: "fee-h" }, update_brand_color: { to: "/dashboard/settings", hash: "bank-h" }, request_payout: { to: "/dashboard", hash: "out-h" }, update_payout_account: { to: "/dashboard", hash: "acct-h" } };
+const SCREEN: Record<string, string> = { "/dashboard": "overview", "/dashboard/customers": "customers", "/dashboard/install": "integration", "/dashboard/settings": "settings", "/dashboard/businesses": "businesses" };
 /** Shown to the platform owner only. */
 const OWNER_TAB = { to: "/dashboard/businesses", label: "Businesses", exact: false } as const;
 
@@ -62,18 +70,43 @@ function DashboardLayout() {
   const queryClient = useQueryClient();
   const navigate = Route.useNavigate();
   const c = useQuarterConsole();
-  // A guide may open one of this business's screens, and hears whether it is really on screen.
-  const hasBusiness = Boolean(c.data?.partner);
-  useGuideBridge({
-    surface: "dashboard", on: hasBusiness, actions: hasBusiness ? actionNames("dashboard") : [], state: { screens: Object.keys(GUIDE_TO) },
-    run: async (req) => {
-      const to = GUIDE_TO[req.params["screen"] ?? ""];
-      if (!to) return { status: "rejected", reason: "unavailable" };
-      const part = GUIDE_PART[req.params["screen"] ?? ""];
-      await navigate({ to, search: c.scope, ...(part ? { hash: part } : {}) });
-      return window.location.pathname === to ? { status: "shown" } : { status: "rejected", reason: "unavailable" };
+  // Quarter's assistant may open one of this business's screens or fill in a change for the owner to save, and
+  // hears once what really happened. It never saves anything itself.
+  const business = c.data?.partner ?? null;
+  const assistant = useAssistant(business ? QUARTER_AGENT : null);
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const [proposal, setProposal] = useState<Proposal | null>(null);
+  const count = useRef(0), asked = useRef<number | null>(null);
+  const guide = useGuideBridge({
+    surface: "partner_dashboard", on: Boolean(business), tools: business ? toolNames("partner_dashboard") : [],
+    state: { partner_id: business?.id, environment: business?.status === "active" ? "live" : "test", screen: SCREEN[path.replace(/\/$/, "")] ?? "overview", available_routes: Object.keys(ASSISTANT_TAB) },
+    run: async (req): Promise<First> => {
+      const p = req.params;
+      const show = async (place: Place | undefined, screen: string): Promise<First> => {
+        if (!place) return { stage: "rejected", reason: "not_offered" };
+        await navigate({ to: place.to, search: c.scope, ...(place.hash ? { hash: place.hash } : {}) });
+        return window.location.pathname.replace(/\/$/, "") === place.to ? { stage: "shown", figures: { screen } } : { stage: "rejected", reason: "unavailable" };
+      };
+      if (req.tool === "quarter_partner_action") return show(ASSISTANT_TAB[String(p["tab"])], String(p["tab"]));
+      if (req.tool === "partner_step") return show(ASSISTANT_STEP[String(p["step"])], String(p["step"]));
+      const change = String(p["change"]) as Proposal["change"];
+      // Only the crypto exchange fee is the business's to set; the others are Quarter's.
+      if (change === "update_fee" && p["fee_type"] !== undefined && p["fee_type"] !== "crypto_exchange") return { stage: "rejected", reason: "not_offered", figures: { note: "Only the crypto exchange fee is set by the business." } };
+      if ((change === "request_payout" || change === "update_payout_account") && business?.status !== "active") return { stage: "rejected", reason: "unavailable", figures: { note: "Cash-outs open once Quarter approves this business." } };
+      count.current += 1; asked.current = count.current;
+      setProposal({
+        seq: count.current, change, ...(typeof p["value"] === "string" ? { value: p["value"] } : {}),
+        ...(typeof p["amount_kobo"] === "number" ? { amount: String(p["amount_kobo"] / 100) } : {}), ...(typeof p["fee_percent"] === "number" ? { fee_percent: p["fee_percent"] } : {}),
+      });
+      const place = ASSISTANT_CHANGE[change];
+      await navigate({ to: place.to, search: c.scope, ...(place.hash ? { hash: place.hash } : {}) });
+      return { stage: "prepared" };
     },
   });
+  const { closed } = guide, tellGuide = guide.report;
+  const report = useCallback<Tell>((stage, detail, figures) => { if (asked.current !== null) tellGuide(stage, detail, figures); }, [tellGuide]);
+  const done = useCallback((seq: number) => { if (asked.current === seq) { asked.current = null; setProposal(null); closed(); } }, [closed]);
+  const desk = useMemo(() => ({ proposal, report, done }), [proposal, report, done]);
 
   async function signOut() {
     await queryClient.cancelQueries();
@@ -134,9 +167,9 @@ function DashboardLayout() {
       ) : null}
       <main className="mx-auto max-w-4xl px-4 pb-28 pt-6 sm:px-6 sm:pt-10">
         {!partner ? <p className="mb-6 text-sm text-muted-foreground">There are no businesses yet. Add the first one in <Link to="/dashboard/businesses" className="font-medium text-foreground underline underline-offset-4">Businesses</Link>.</p> : null}
-        <Outlet />
+        <DeskGuideProvider value={desk}><Outlet /></DeskGuideProvider>
       </main>
-      {partner ? <Copilot surface="dashboard" ideas={GUIDE_IDEAS} hint="Say what you want to do and I'll take you there." placeholder="What do you want to do?" miniLabel="Ask Quarter"
+      {partner ? <Copilot surface="dashboard" ideas={GUIDE_IDEAS} hint="Say what you want to do and I'll take you there." placeholder="What do you want to do?" miniLabel="Ask Quarter" assistant={assistant.open}
         onGo={(go) => { const to = GUIDE_TO[go], part = GUIDE_PART[go]; if (to) void navigate({ to, search: c.scope, ...(part ? { hash: part } : {}) }); }} /> : null}
     </div>
   );

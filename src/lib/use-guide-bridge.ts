@@ -1,102 +1,88 @@
 import { useCallback, useEffect, useRef } from "react";
-import { BRIDGE, closeStatus, createLedger, parseRequest, result, stateMessage, trustedSender, type Detail, type GuideRequest, type GuideResult, type Reason, type Status, type Surface } from "./guide-bridge";
+import { BRIDGE, closeStage, createLedger, parseRequest, result, stateMessage, trustedSender, type Detail, type Figures, type GuideRequest, type GuideResult, type Reason, type Stage, type StateValue, type Surface } from "./guide-bridge";
 
-type First = { status: Status; reason?: Reason };
-type Sender = { source: MessageEventSource | null; origin: string };
+export type First = { stage: Stage; reason?: Reason; figures?: Figures };
 type Options = {
   surface: Surface;
   /** The bridge listens only while this is true. */
   on: boolean;
-  /** Where the person is. Sent to the guide whenever it changes. No names, balances or account details. */
-  state: Record<string, unknown>;
+  /** Where the person is. Sent to the assistant when the page is ready and whenever it changes. */
+  state: Record<string, StateValue>;
   /** The requests this page can carry out right now. */
-  actions: readonly string[];
-  /** Carries a request out and says what happened first: shown, prepared or rejected. */
+  tools: readonly string[];
+  /** Carries a request out and says how far it got at once: shown, prepared or rejected. */
   run: (req: GuideRequest) => First | Promise<First>;
 };
 
 /**
- * Lets a guide ask this page for things and hear what really happened. `report` passes on news about the request
- * being worked on (the customer reached the PIN pad, the payment went through, it was refused); `closed` says the
- * form it opened is gone.
+ * Lets Custard AI's assistant ask this page for things and hear, once, what really happened. `report` passes on
+ * how the request being worked on is going (the payment went through, it was refused); `closed` says the form it
+ * opened is gone. Only the final outcome is sent.
  */
-export function useGuideBridge({ surface, on, state, actions, run }: Options) {
+export function useGuideBridge({ surface, on, state, tools, run }: Options) {
   const ledger = useRef(createLedger());
   /** Requests being carried out right now. A repeat that arrives meanwhile waits for the one answer. */
   const running = useRef(new Set<string>());
-  const senders = useRef<Sender[]>([]);
-  const active = useRef<{ requestId: string; action: string; last: Status; to: Sender } | null>(null);
+  const active = useRef<{ requestId: string; tool: string; last: Stage } | null>(null);
   const runNow = useRef(run); runNow.current = run;
-  const stateNow = useRef({ state, actions }); stateNow.current = { state, actions };
+  const stateNow = useRef({ state, tools }); stateNow.current = { state, tools };
 
-  const post = useCallback((msg: unknown, to: Sender) => {
-    try {
-      if (to.source && to.source !== window) (to.source as Window).postMessage(msg, to.origin);
-      else window.postMessage(msg, window.location.origin);
-    } catch { /* the guide's window has gone */ }
-  }, []);
-  const tell = useCallback((r: GuideResult, to: Sender) => { ledger.current.set(r); post(r, to); }, [post]);
+  const post = useCallback((msg: unknown) => { try { window.postMessage(msg, window.location.origin); } catch { /* the page is going away */ } }, []);
+  const tell = useCallback((r: GuideResult | null) => { if (!r) return; ledger.current.set(r); post(r); }, [post]);
 
-  const report = useCallback((status: Status, detail: Detail = {}) => {
+  const report = useCallback((stage: Stage, detail: Detail = {}, figures: Figures = {}) => {
     const a = active.current;
     if (!a) return;
-    const r = result(surface, a, status, detail);
-    a.last = status;
-    if (r.final) active.current = null;
-    tell(r, a.to);
+    a.last = stage;
+    const r = result(surface, a, stage, detail, figures);
+    if (r) { active.current = null; tell(r); }
   }, [surface, tell]);
 
   const closed = useCallback((reason?: Reason) => {
     const a = active.current;
     if (!a) return;
     active.current = null;
-    tell(result(surface, a, closeStatus(a.last), reason ? { reason } : {}, true), a.to);
+    tell(result(surface, a, closeStage(a.last), reason ? { reason } : {}, {}, true));
   }, [surface, tell]);
 
   useEffect(() => {
     if (!on) return;
     const onMessage = (e: MessageEvent) => {
       const d: unknown = e.data;
-      if (typeof d !== "object" || d === null) return;
-      const type = (d as { type?: unknown }).type;
-      if (type !== BRIDGE.request && type !== BRIDGE.hello) return;
+      if (typeof d !== "object" || d === null || (d as { type?: unknown }).type !== BRIDGE.action) return;
       if (!trustedSender({ origin: e.origin, own: window.location.origin, sameWindow: e.source === window })) return;
-      let to = senders.current.find((s) => s.source === e.source);
-      if (!to) { to = { source: e.source, origin: e.origin }; senders.current.push(to); }
-      if (type === BRIDGE.hello) { post(stateMessage(surface, stateNow.current.state, stateNow.current.actions), to); return; }
       const parsed = parseRequest(d, surface);
       if (!parsed.ok) {
-        if (parsed.requestId) post(result(surface, { requestId: parsed.requestId, action: parsed.action }, "rejected", { reason: parsed.reason }), to);
+        if (parsed.requestId) post(result(surface, { requestId: parsed.requestId, tool: parsed.tool }, "rejected", { reason: parsed.reason }));
         return;
       }
       const req = parsed.request;
       const before = ledger.current.get(req.requestId);
-      if (before) { post(before, to); return; }
-      if (running.current.has(req.requestId)) return;
-      if (!stateNow.current.actions.includes(req.action)) { tell(result(surface, req, "rejected", { reason: "unavailable" }), to); return; }
+      if (before) { post(before); return; }
+      if (running.current.has(req.requestId) || active.current?.requestId === req.requestId) return;
+      if (!stateNow.current.tools.includes(req.tool)) { tell(result(surface, req, "rejected", { reason: "unavailable" })); return; }
       // One thing at a time: a new request replaces the form the last one opened.
       closed("superseded");
-      const sender = to;
       running.current.add(req.requestId);
       void Promise.resolve().then(() => runNow.current(req)).then((first) => {
         running.current.delete(req.requestId);
-        const r = result(surface, req, first.status, first.reason ? { reason: first.reason } : {});
-        if (!r.final) active.current = { requestId: req.requestId, action: req.action, last: first.status, to: sender };
-        tell(r, sender);
-      }, () => { running.current.delete(req.requestId); tell(result(surface, req, "rejected", { reason: "unavailable" }), sender); });
+        const r = result(surface, req, first.stage, first.reason ? { reason: first.reason } : {}, first.figures ?? {});
+        if (r) tell(r); else active.current = { requestId: req.requestId, tool: req.tool, last: first.stage };
+      }, () => { running.current.delete(req.requestId); tell(result(surface, req, "rejected", { reason: "unavailable" })); });
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [on, surface, post, tell, closed]);
 
-  // Whoever is listening hears where the person is when the page is ready and each time it changes.
-  const snapshot = JSON.stringify({ state, actions });
+  // The assistant hears where the person is when the page is ready, when its chat opens, and each time it changes.
+  const snapshot = JSON.stringify({ state, tools });
   useEffect(() => {
     if (!on) return;
-    const msg = stateMessage(surface, stateNow.current.state, stateNow.current.actions);
-    // Said to the page itself first, so a guide's script here learns the page is ready without having to ask.
-    post(msg, { source: null, origin: window.location.origin });
-    for (const to of senders.current) if (to.source && to.source !== window) post(msg, to);
+    const say = () => post(stateMessage(surface, stateNow.current.state, stateNow.current.tools));
+    say();
+    window.addEventListener("custard:open", say);
+    window.addEventListener("quarter:assistant_ready", say);
+    return () => { window.removeEventListener("custard:open", say); window.removeEventListener("quarter:assistant_ready", say); };
   }, [on, surface, snapshot, post]);
 
   return { report, closed };

@@ -24,13 +24,15 @@ type Props = {
   onGo: (go: string) => void;
   /** Something to show under an answer, such as a button to sign up. */
   after?: (go: string, close: () => void) => ReactNode;
+  /** Opens Custard AI's chat and voice. True when it opened; otherwise the bar answers itself. */
+  assistant?: () => boolean;
 };
 
 /**
  * The guide. A person types or says what they want; the bar moves to the bottom of the screen, answers there and
  * takes them to the right place, so nothing on the page is covered while they look.
  */
-export function Copilot({ surface, inline = false, ideas, hint, placeholder, miniLabel, onGo, after }: Props) {
+export function Copilot({ surface, inline = false, ideas, hint, placeholder, miniLabel, onGo, after, assistant }: Props) {
   const ask = useServerFn(askQuarterQuestion);
   const [mode, setMode] = useState<Mode>(inline ? "inline" : "mini");
   const [mounted, setMounted] = useState(false);
@@ -113,6 +115,8 @@ export function Copilot({ surface, inline = false, ideas, hint, placeholder, min
 
   function listen() {
     if (listening) { listener.current?.stop(); return; }
+    // Talking goes to Custard AI's assistant when it is there: it listens and speaks back.
+    if (assistant?.()) return;
     const Make = speechListener();
     if (!Make) return;
     const rec = new Make();
@@ -140,7 +144,7 @@ export function Copilot({ surface, inline = false, ideas, hint, placeholder, min
       <input id={id} ref={docked ? dockInput : undefined} value={text} maxLength={600} autoComplete="off" enterKeyHint="send" placeholder={listening ? "Listening…" : placeholder} onChange={(e) => setText(e.target.value)}/>
       <div className="q-co-row">
         <span className="q-co-pair">
-          {canListen ? <button type="button" className="q-co-round q-co-mic" onClick={listen} aria-pressed={listening} aria-label={listening ? "Stop listening" : "Ask by voice"}>
+          {canListen || assistant ? <button type="button" className="q-co-round q-co-mic" onClick={listen} aria-pressed={listening} aria-label={listening ? "Stop listening" : "Ask by voice"}>
             {listening ? <span className="q-co-bars" aria-hidden="true"><i/><i/><i/><i/><i/></span> : <Mic size={19}/>}
           </button> : null}
           <button type="submit" className="q-co-round q-co-send" disabled={busy || text.trim().length < 2} aria-label="Ask"><ArrowUp size={20} strokeWidth={2.4}/></button>
@@ -168,6 +172,6 @@ export function Copilot({ surface, inline = false, ideas, hint, placeholder, min
         {box("q-co-dock-in", true)}
       </div>, document.body) : null}
     {mounted && mode === "mini" ? createPortal(
-      <button type="button" className="q-co q-co-mini" onClick={() => toDock(true)}><Mic size={18}/>{miniLabel}</button>, document.body) : null}
+      <button type="button" className="q-co q-co-mini" onClick={() => { if (!assistant?.()) toDock(true); }}><Mic size={18}/>{miniLabel}</button>, document.body) : null}
   </>;
 }

@@ -1,0 +1,79 @@
+/**
+ * Custard AI's notices to Quarter (handover of 17 Dec 2026): the signature check and the notices Quarter keeps.
+ * Pure: no database and no network, so the rules can be tested on their own.
+ */
+import { z } from "zod";
+
+/** How old a signed notice may be before it is refused as a replay. */
+export const SIGNATURE_WINDOW_SECONDS = 600;
+/** Where Custard AI sends its notices on the live site. */
+export const CUSTARD_NOTICE_PATH = "/api/public/custard/webhook";
+
+/** Reads `t=<unix seconds>,v1=<hex>` from the `X-Custard-Signature` header. */
+export function parseSignature(header: string | null | undefined): { t: number; v1: string } | null {
+  if (!header || header.length > 300) return null;
+  const parts = new Map(header.split(",").map((p) => { const i = p.indexOf("="); return [p.slice(0, i).trim(), p.slice(i + 1).trim()] as const; }));
+  const t = parts.get("t"), v1 = parts.get("v1");
+  if (!t || !v1 || !/^\d{9,11}$/.test(t) || !/^[0-9a-f]{64}$/i.test(v1)) return null;
+  return { t: Number(t), v1: v1.toLowerCase() };
+}
+
+const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+export async function hmacHex(secret: string, message: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return hex(await crypto.subtle.sign("HMAC", key, enc.encode(message)));
+}
+export async function sha256Hex(message: string): Promise<string> {
+  return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(message)));
+}
+/** Same answer whichever character differs first, so the check leaks nothing about the right value. */
+function same(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/** True only for a notice signed with Quarter's secret over `"<t>.<body>"`, and recent enough. */
+export async function verifyCustardSignature(header: string | null | undefined, body: string, secret: string, nowSeconds: number): Promise<boolean> {
+  const sig = parseSignature(header);
+  if (!sig || !secret || Math.abs(nowSeconds - sig.t) > SIGNATURE_WINDOW_SECONDS) return false;
+  return same(await hmacHex(secret, `${sig.t}.${body}`), sig.v1);
+}
+
+const cents = z.number().int().min(0).max(100_000_000_000);
+const Notice = z.object({
+  event: z.string().regex(/^[a-z][a-z0-9_.]{2,60}$/),
+  workspace_id: z.string().uuid().optional(),
+  threshold: z.string().max(40).optional(),
+  balance_cents: cents.optional(), threshold_cents: cents.optional(), covered_cents: cents.optional(), partner_balance_cents: cents.optional(),
+  reference: z.string().min(1).max(120).optional(),
+  currency: z.string().regex(/^[A-Za-z]{3}$/).optional(),
+});
+export type CustardNotice = {
+  event: string; workspace_id: string | null; level: string | null;
+  balance_cents: number | null; threshold_cents: number | null; covered_cents: number | null; currency: string | null;
+  /** Names one notice, so a repeat is kept once. */
+  dedupe_key: string;
+};
+/** Notices about a business's credit. Others (a finished conversation, a case) are kept by name only. */
+const CREDIT = new Set(["custard.credits.threshold", "custard.reserve.covered"]);
+
+/**
+ * What Quarter keeps from a notice: the name, the business and the credit figures. Conversation text, names and
+ * anything else in the body are left out. `bodyHash` names a notice that carries no reference of its own.
+ */
+export function readNotice(raw: unknown, bodyHash: string): CustardNotice | null {
+  const p = Notice.safeParse(raw);
+  if (!p.success) return null;
+  const n = p.data, credit = CREDIT.has(n.event);
+  if (n.event === "custard.reserve.covered" && (!n.reference || n.covered_cents === undefined || !n.workspace_id)) return null;
+  if (n.event === "custard.credits.threshold" && !n.workspace_id) return null;
+  return {
+    event: n.event, workspace_id: n.workspace_id ?? null, level: credit ? n.threshold ?? null : null,
+    balance_cents: credit ? n.balance_cents ?? n.partner_balance_cents ?? null : null, threshold_cents: credit ? n.threshold_cents ?? null : null,
+    covered_cents: n.event === "custard.reserve.covered" ? n.covered_cents ?? null : null, currency: credit ? n.currency?.toUpperCase() ?? null : null,
+    dedupe_key: n.event === "custard.reserve.covered" ? `covered:${n.reference}` : `body:${bodyHash}`,
+  };
+}

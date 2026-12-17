@@ -4,11 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ArrowUpRight, BatteryFull, Bell, Bitcoin, Check, Clock, Copy, CreditCard, Home, Mic, Pause, Play, Plus, Send, Signal, Wifi, X, Zap } from "lucide-react";
 import heroImage from "@/assets/quarter-hero.webp.asset.json";
 import heroVideo from "@/assets/quarter-hero.mp4.asset.json";
-import { actionNames } from "@/lib/guide-bridge";
+import { QUARTER_AGENT, toolNames } from "@/lib/guide-bridge";
+import { useAssistant } from "@/lib/custard-widget";
 import { useGuideBridge } from "@/lib/use-guide-bridge";
 import { Copilot } from "./Ask";
 import { Logo, QUARTER_LINKS } from "./brand";
-import { CryptoStage } from "./Crypto";
+import { CryptoStage, type CoinAsk } from "./Crypto";
 
 export const QUARTER_TITLE = "Quarter | Your brand. Your bank.";
 export const QUARTER_DESCRIPTION = "Launch a bank under your own name, or add banking to the product you already have. Accounts, cards, crypto, bills and a helper that does the work by voice or chat. Ready in under an hour.";
@@ -97,7 +98,7 @@ function showPart(go: string): boolean {
   return el !== null;
 }
 
-function Hero() {
+function Hero({ talk }: { talk: () => boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   useEffect(() => {
@@ -117,7 +118,7 @@ function Hero() {
     </div>
     <div className="q-hero-copy q-wrap">
       <h1><span className="q-line"><span>Your brand.</span></span><span className="q-line"><span>Your bank.</span></span></h1>
-      <Copilot surface="landing" inline ideas={ASK_IDEAS} hint="Ask anything about launching your own bank." placeholder="Ask Quarter anything" miniLabel="Ask Quarter" onGo={showPart} after={(go) => go === "start" ? <Link to="/dashboard" className="q-co-go">Create your account <ArrowRight size={16}/></Link> : null}/>
+      <Copilot surface="landing" inline ideas={ASK_IDEAS} hint="Ask anything about launching your own bank." placeholder="Ask Quarter anything" miniLabel="Ask Quarter" onGo={showPart} assistant={talk} after={(go) => go === "start" ? <Link to="/dashboard" className="q-co-go">Create your account <ArrowRight size={16}/></Link> : null}/>
       <p>A complete bank under your own name. On your own address, or inside the product you already have. Ready in under an hour.</p>
       <div className="q-hero-cta">
         <Link to="/dashboard" className="q-button q-button-white">Launch your bank <ArrowUpRight size={20}/></Link>
@@ -193,11 +194,22 @@ function Demo() {
   </div>;
 }
 
-function Cards() {
+/** Custard AI's names for the four finishes. */
+const FINISH_OF: Record<string, (typeof FINISHES)[number]> = { titanium: "silver", carbon: "black", sand: "sand", emerald: "green" };
+type CardAsk = { seq: number; finish?: string; currency?: string };
+function Cards({ ask }: { ask: CardAsk | null }) {
   const stage = useRef<HTMLDivElement>(null);
   const [kind, setKind] = useState<CardKind>("Naira");
   const [turn, setTurn] = useState(0);
   const [visible, setVisible] = useState(false);
+  /** A finish the assistant brought forward stays in front. */
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (!ask) return;
+    if (ask.currency) setKind(ask.currency === "USD" ? "Dollar" : "Naira");
+    const at = FINISHES.indexOf(FINISH_OF[ask.finish ?? ""] ?? "silver");
+    if (ask.finish && at >= 0) { setTurn(at); setHeld(true); }
+  }, [ask]);
   useEffect(() => {
     const el = stage.current;
     if (!el) return;
@@ -206,10 +218,10 @@ function Cards() {
     return () => observer.disconnect();
   }, []);
   useEffect(() => {
-    if (!visible || reducedMotion()) return;
+    if (!visible || held || reducedMotion()) return;
     const id = setInterval(() => setTurn(t => t + 1), 3400);
     return () => clearInterval(id);
-  }, [visible]);
+  }, [visible, held]);
   return <section className="q-band q-dark q-cards">
     <div className="q-wrap">
       <Reveal><h2>Cards that carry<br/>your name.</h2></Reveal>
@@ -239,12 +251,30 @@ export function QuarterHome() {
   const [copyError, setCopyError] = useState(false);
   const [menu, setMenu] = useState(false);
   const navigate = useNavigate();
-  // A guide may bring a part of this page into view or open sign-up, and hears whether it happened.
+  const assistant = useAssistant(QUARTER_AGENT);
+  const [cardAsk, setCardAsk] = useState<CardAsk | null>(null);
+  const [coinAsk, setCoinAsk] = useState<CoinAsk | null>(null);
+  const asks = useRef(0);
+  // Quarter's assistant may bring a part of this page into view, open sign-up, or play the card and crypto
+  // examples, and hears whether it happened.
   useGuideBridge({
-    surface: "landing", on: true, actions: actionNames("landing"), state: { parts: Object.keys(PARTS) },
+    surface: "landing", on: true, tools: toolNames("landing"),
+    state: { environment: "live", screen: "front_page", available_routes: ["hero", ...Object.keys(PARTS), "dashboard", "signup"] },
     run: async (req) => {
-      if (req.action === "open_signup") { await navigate({ to: "/dashboard" }); return { status: "shown" }; }
-      return showPart(req.params["part"] ?? "") ? { status: "shown" } : { status: "rejected", reason: "unavailable" };
+      const p = req.params, seen = (part: string) => (showPart(part) ? { stage: "shown" as const, figures: { screen: part } } : { stage: "rejected" as const, reason: "unavailable" as const });
+      asks.current += 1;
+      if (req.tool === "quarter_select_card_finish") {
+        setCardAsk({ seq: asks.current, ...(typeof p["finish"] === "string" ? { finish: p["finish"] } : {}), ...(typeof p["currency"] === "string" ? { currency: p["currency"] } : {}) });
+        return seen("cards");
+      }
+      if (req.tool === "quarter_simulate_crypto") {
+        setCoinAsk({ seq: asks.current, ...(typeof p["asset"] === "string" ? { asset: p["asset"] } : {}), ...(typeof p["amount_ngn"] === "number" ? { amount: p["amount_ngn"] } : {}), ...(typeof p["stage"] === "string" ? { stage: p["stage"] } : {}) });
+        return seen("crypto");
+      }
+      const target = String(p["target"] ?? "");
+      if (target === "dashboard" || target === "signup") { await navigate({ to: "/dashboard" }); return { stage: "shown", figures: { screen: target } }; }
+      if (target === "hero") { window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" }); return { stage: "shown", figures: { screen: "hero" } }; }
+      return seen(target);
     },
   });
   useEffect(() => {
@@ -279,7 +309,7 @@ export function QuarterHome() {
       {menu && <nav className="q-drawer" aria-label="Menu"><a href="#tour" onClick={close}>The bank</a><a href="#cards" onClick={close}>Cards</a><a href="#crypto" onClick={close}>Crypto</a><a href="#prompt" onClick={close}>Copy a prompt</a><Link to="/dashboard" onClick={close}>Sign in</Link></nav>}
     </header>
     <main id="main">
-      <Hero/>
+      <Hero talk={assistant.open}/>
 
       <section className="q-partners q-dark" aria-label="Businesses using Quarter"><div className="q-wrap"><p>Already building with Quarter</p><div className="q-partner-marks"><span className="q-keshpay">KeshPay</span><span className="q-monex">monex</span><span className="q-paynaija">PayNaija</span></div></div></section>
 
@@ -302,14 +332,14 @@ export function QuarterHome() {
         </div>
       </div></section>
 
-      <div id="cards"><Cards/></div>
+      <div id="cards"><Cards ask={cardAsk}/></div>
 
       <section className="q-band q-dark q-crypto" id="crypto">
         <div className="q-wrap">
           <Reveal><h2>Buy it. Hold it.<br/>Send it.</h2></Reveal>
           <Reveal delay={90}><p className="q-lead">Crypto lives right next to the naira. No second app. No exchange to juggle.</p></Reveal>
         </div>
-        <CryptoStage/>
+        <CryptoStage ask={coinAsk}/>
         <div className="q-wrap q-trio">
           <Reveal><article><h3>Buy</h3><p>Pay with naira and own crypto in minutes, at the price you were shown.</p></article></Reveal>
           <Reveal delay={90}><article><h3>Hold</h3><p>Bitcoin and digital dollars, kept safely beside the everyday balance.</p></article></Reveal>

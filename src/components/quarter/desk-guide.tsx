@@ -1,0 +1,26 @@
+import { createContext, useContext, useEffect, useRef } from "react";
+import type { Tell } from "@/lib/guide-bridge";
+
+/** A change the assistant was asked to prepare on the dashboard. The form it belongs to fills itself in; the owner saves. */
+export type Proposal = { seq: number; change: "update_fee" | "request_payout" | "update_brand_color" | "update_payout_account"; value?: string; amount?: string; fee_percent?: number };
+type Desk = { proposal: Proposal | null; report: Tell; done: (seq: number) => void };
+const Ctx = createContext<Desk>({ proposal: null, report: () => undefined, done: () => undefined });
+export const DeskGuideProvider = Ctx.Provider;
+
+/**
+ * For a dashboard form: `apply` runs once with a change meant for it. The returned function tells the assistant
+ * what the save came to; it does nothing when the owner opened the form themselves. Leaving the form ends the request.
+ */
+export function useProposal(changes: readonly Proposal["change"][], apply: (p: Proposal) => void): Tell {
+  const { proposal, report, done } = useContext(Ctx);
+  const mine = useRef<number | null>(null), looked = useRef(0);
+  const applyNow = useRef(apply); applyNow.current = apply;
+  const wanted = changes.join(",");
+  useEffect(() => {
+    if (!proposal || looked.current === proposal.seq || !wanted.split(",").includes(proposal.change)) return;
+    looked.current = proposal.seq; mine.current = proposal.seq;
+    applyNow.current(proposal);
+  }, [proposal, wanted]);
+  useEffect(() => () => { if (mine.current !== null) done(mine.current); }, [done]);
+  return (stage, detail, figures) => { if (mine.current === null) return; report(stage, detail, figures); if (stage === "completed") mine.current = null; };
+}

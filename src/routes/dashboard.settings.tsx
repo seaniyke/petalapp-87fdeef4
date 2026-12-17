@@ -1,3 +1,4 @@
+import { useProposal } from "@/components/quarter/desk-guide";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -84,6 +85,11 @@ function BankSettings({ partner, scope }: { partner: B; scope: { partner?: strin
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const live = partner.status === "active";
+  // The assistant may fill in a new exchange fee or colour; the owner still presses Save changes.
+  const tell = useProposal(["update_fee", "update_brand_color"], (p) => {
+    if (p.change === "update_fee" && p.fee_percent !== undefined) setFee(String(p.fee_percent));
+    if (p.change === "update_brand_color" && p.value && /^#[0-9a-fA-F]{6}$/.test(p.value.trim())) setColor(p.value.trim());
+  });
 
   const bank = { site_slug: slug.trim().toLowerCase() || null, site_host: host.trim().toLowerCase() || null, exchange_fee_pct: Number(fee) || 0, assistant_enabled: assistant, signup_enabled: signup, sender_name: sender.trim() || null, reply_to_email: reply.trim().toLowerCase() || null };
   const look = { brand_color: color.trim() || null, support_agent_id: agent.trim() || null };
@@ -100,7 +106,8 @@ function BankSettings({ partner, scope }: { partner: B; scope: { partner?: strin
       // Alerts and allowed websites are edited on Connect; they are sent back as they are.
       if (!failed && lookChanged) { const r = await saveLook({ data: { ...scope, settings: { ...look, embed_origins: partner.embed_origins, webhook_url: partner.webhook_url } } }); if (!r.ok) failed = r.message; }
       await queryClient.invalidateQueries({ queryKey: ["quarter-console"] });
-      if (failed) setError(failed); else toast.success("Saved");
+      if (failed) { setError(failed); tell("failed", { reason: "refused", nothingMoved: true }); }
+      else { tell("completed", { outcome: "successful" }, { fee_percent: bank.exchange_fee_pct, ...(look.brand_color ? { value: look.brand_color } : {}) }); toast.success("Saved"); }
     } catch { setError("The settings could not be saved. Try again."); }
     setBusy(false);
   }

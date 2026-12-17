@@ -104,6 +104,7 @@ import { Route as ApiPublicCronSelfLearningDigestRouteImport } from './routes/ap
 import { Route as ApiPublicCronSubscriptionRenewalReminderRouteImport } from './routes/api/public/cron/subscription-renewal-reminder'
 import { Route as ApiPublicCronThumbnailBackfillRouteImport } from './routes/api/public/cron/thumbnail-backfill'
 import { Route as ApiPublicCronTurnResumeRouteImport } from './routes/api/public/cron/turn-resume'
+import { Route as ApiPublicCustardWebhookRouteImport } from './routes/api/public/custard/webhook'
 import { Route as ApiPublicEmailResendWebhookRouteImport } from './routes/api/public/email/resend-webhook'
 import { Route as ApiPublicEmailSendRouteImport } from './routes/api/public/email/send'
 import { Route as ApiPublicMobileCallbackRouteImport } from './routes/api/public/mobile/callback'
@@ -654,6 +655,11 @@ const ApiPublicCronTurnResumeRoute = ApiPublicCronTurnResumeRouteImport.update({
   path: '/api/public/cron/turn-resume',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicCustardWebhookRoute = ApiPublicCustardWebhookRouteImport.update({
+  id: '/api/public/custard/webhook',
+  path: '/api/public/custard/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicEmailResendWebhookRoute =
   ApiPublicEmailResendWebhookRouteImport.update({
     id: '/api/public/email/resend-webhook',
@@ -1051,6 +1057,7 @@ export interface FileRoutesByFullPath {
   '/api/public/cron/subscription-renewal-reminder': typeof ApiPublicCronSubscriptionRenewalReminderRoute
   '/api/public/cron/thumbnail-backfill': typeof ApiPublicCronThumbnailBackfillRoute
   '/api/public/cron/turn-resume': typeof ApiPublicCronTurnResumeRoute
+  '/api/public/custard/webhook': typeof ApiPublicCustardWebhookRoute
   '/api/public/email/resend-webhook': typeof ApiPublicEmailResendWebhookRoute
   '/api/public/email/send': typeof ApiPublicEmailSendRoute
   '/api/public/mobile/callback': typeof ApiPublicMobileCallbackRoute
@@ -1200,6 +1207,7 @@ export interface FileRoutesByTo {
   '/api/public/cron/subscription-renewal-reminder': typeof ApiPublicCronSubscriptionRenewalReminderRoute
   '/api/public/cron/thumbnail-backfill': typeof ApiPublicCronThumbnailBackfillRoute
   '/api/public/cron/turn-resume': typeof ApiPublicCronTurnResumeRoute
+  '/api/public/custard/webhook': typeof ApiPublicCustardWebhookRoute
   '/api/public/email/resend-webhook': typeof ApiPublicEmailResendWebhookRoute
   '/api/public/email/send': typeof ApiPublicEmailSendRoute
   '/api/public/mobile/callback': typeof ApiPublicMobileCallbackRoute
@@ -1351,6 +1359,7 @@ export interface FileRoutesById {
   '/api/public/cron/subscription-renewal-reminder': typeof ApiPublicCronSubscriptionRenewalReminderRoute
   '/api/public/cron/thumbnail-backfill': typeof ApiPublicCronThumbnailBackfillRoute
   '/api/public/cron/turn-resume': typeof ApiPublicCronTurnResumeRoute
+  '/api/public/custard/webhook': typeof ApiPublicCustardWebhookRoute
   '/api/public/email/resend-webhook': typeof ApiPublicEmailResendWebhookRoute
   '/api/public/email/send': typeof ApiPublicEmailSendRoute
   '/api/public/mobile/callback': typeof ApiPublicMobileCallbackRoute
@@ -1503,6 +1512,7 @@ export interface FileRouteTypes {
     | '/api/public/cron/subscription-renewal-reminder'
     | '/api/public/cron/thumbnail-backfill'
     | '/api/public/cron/turn-resume'
+    | '/api/public/custard/webhook'
     | '/api/public/email/resend-webhook'
     | '/api/public/email/send'
     | '/api/public/mobile/callback'
@@ -1652,6 +1662,7 @@ export interface FileRouteTypes {
     | '/api/public/cron/subscription-renewal-reminder'
     | '/api/public/cron/thumbnail-backfill'
     | '/api/public/cron/turn-resume'
+    | '/api/public/custard/webhook'
     | '/api/public/email/resend-webhook'
     | '/api/public/email/send'
     | '/api/public/mobile/callback'
@@ -1802,6 +1813,7 @@ export interface FileRouteTypes {
     | '/api/public/cron/subscription-renewal-reminder'
     | '/api/public/cron/thumbnail-backfill'
     | '/api/public/cron/turn-resume'
+    | '/api/public/custard/webhook'
     | '/api/public/email/resend-webhook'
     | '/api/public/email/send'
     | '/api/public/mobile/callback'
@@ -1945,6 +1957,7 @@ export interface RootRouteChildren {
   ApiPublicCronSubscriptionRenewalReminderRoute: typeof ApiPublicCronSubscriptionRenewalReminderRoute
   ApiPublicCronThumbnailBackfillRoute: typeof ApiPublicCronThumbnailBackfillRoute
   ApiPublicCronTurnResumeRoute: typeof ApiPublicCronTurnResumeRoute
+  ApiPublicCustardWebhookRoute: typeof ApiPublicCustardWebhookRoute
   ApiPublicEmailResendWebhookRoute: typeof ApiPublicEmailResendWebhookRoute
   ApiPublicEmailSendRoute: typeof ApiPublicEmailSendRoute
   ApiPublicMobileCallbackRoute: typeof ApiPublicMobileCallbackRoute
@@ -2644,6 +2657,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicCronTurnResumeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/custard/webhook': {
+      id: '/api/public/custard/webhook'
+      path: '/api/public/custard/webhook'
+      fullPath: '/api/public/custard/webhook'
+      preLoaderRoute: typeof ApiPublicCustardWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/email/resend-webhook': {
       id: '/api/public/email/resend-webhook'
       path: '/api/public/email/resend-webhook'
@@ -3271,6 +3291,7 @@ const rootRouteChildren: RootRouteChildren = {
     ApiPublicCronSubscriptionRenewalReminderRoute,
   ApiPublicCronThumbnailBackfillRoute: ApiPublicCronThumbnailBackfillRoute,
   ApiPublicCronTurnResumeRoute: ApiPublicCronTurnResumeRoute,
+  ApiPublicCustardWebhookRoute: ApiPublicCustardWebhookRoute,
   ApiPublicEmailResendWebhookRoute: ApiPublicEmailResendWebhookRoute,
   ApiPublicEmailSendRoute: ApiPublicEmailSendRoute,
   ApiPublicMobileCallbackRoute: ApiPublicMobileCallbackRoute,

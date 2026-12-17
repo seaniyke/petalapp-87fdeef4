@@ -1,96 +1,148 @@
 /**
- * The contract between a guide (Custard AI) and Quarter's pages.
+ * The contract between Custard AI's assistant and Quarter's pages, as agreed in Custard's handover of 17 Dec 2026.
  *
- * The guide asks for something by name; the page decides whether it may happen, does it, and reports what really
- * happened. A request never moves money: the furthest it goes is a filled-in form the customer approves with
- * their PIN. Nothing here carries a balance, a name or an account: who is signed in is proved server to server,
- * never by the browser.
+ * The assistant asks for something by name (`quarter:action`); the page decides whether it may happen, shows the
+ * screen or the filled-in form, and answers once (`quarter:action_result`) with what really happened. A request
+ * never moves money: the furthest it goes is a form the person approves themselves, with their PIN in the bank.
+ * The page also says where the person is (`quarter:state_update`). PINs, codes and identity numbers never travel
+ * in either direction.
  */
 import { z } from "zod";
 
-export const BRIDGE_VERSION = 1;
-export const BRIDGE = { request: "quarter:copilot_action", result: "quarter:action_result", state: "quarter:state_update", hello: "quarter:hello" } as const;
-export const SURFACES = ["landing", "dashboard", "bank"] as const;
+export const BRIDGE = { action: "quarter:action", result: "quarter:action_result", state: "quarter:state_update" } as const;
+export const SURFACES = ["landing", "partner_dashboard", "customer_bank"] as const;
 export type Surface = (typeof SURFACES)[number];
-/** The only places a guide may speak from, besides a script running in the page itself. */
-export const GUIDE_ORIGINS: readonly string[] = ["https://custardai.dev"];
+/** Quarter's own assistant on Custard AI: the front page and the dashboard. Each bank's assistant is saved with the business. */
+export const QUARTER_AGENT = "652c6903-e60f-44ba-9563-a46a166c3758";
 
-const money = z.string().regex(/^\d{1,9}(\.\d{1,2})?$/);
-const none = z.object({}).strict();
-/** Every request a page accepts, with the exact details each carries. Anything else is refused. */
-export const ACTIONS = {
+/** Field names that must never arrive in a request or leave in an answer. */
+const SECRET = /^(pin|cvv|cvc|otp|code|password|passcode|secret|token|bvn|nin|pan|card_number)$|_(pin|otp|token|cvv|code)$/i;
+export const isSecretField = (key: string): boolean => SECRET.test(key) && key !== "destination_bank_code";
+
+const blank = (v: unknown) => (v === "" || v === null ? undefined : v);
+const text = (max: number) => z.preprocess((v) => (typeof v === "number" ? String(v) : blank(v)), z.string().trim().min(1).max(max).optional());
+const oneOf = <const T extends readonly [string, ...string[]]>(values: T, upper = false) =>
+  z.preprocess((v) => (typeof v === "string" ? (upper ? v.trim().toUpperCase() : v.trim().toLowerCase()) : blank(v)), z.enum(values).optional());
+const whole = z.preprocess((v) => (typeof v === "string" && /^\d{1,13}$/.test(v.trim()) ? Number(v.trim()) : blank(v)), z.number().int().positive().max(1e12).optional());
+const decimal = z.preprocess((v) => (typeof v === "string" && /^\d{1,13}(\.\d{1,8})?$/.test(v.trim()) ? Number(v.trim()) : blank(v)), z.number().positive().max(1e12).optional());
+const need = <T extends z.ZodType>(shape: T) => shape.refine((v) => v !== undefined, "required");
+
+/** Every request a page accepts, with the details each may carry. Anything else is left out or refused. */
+export const TOOLS = {
   landing: {
-    show_part: z.object({ part: z.enum(["ways", "tour", "cards", "crypto", "prompt"]) }).strict(),
-    open_signup: none,
+    quarter_navigate: z.object({ target: need(oneOf(["hero", "ways", "cards", "crypto", "tour", "prompt", "dashboard", "signup"])) }),
+    quarter_simulate_crypto: z.object({ asset: oneOf(["USDT", "BTC"], true), amount_ngn: decimal, stage: oneOf(["quote", "wallet", "send"]) }),
+    quarter_select_card_finish: z.object({ finish: oneOf(["titanium", "carbon", "sand", "emerald"]), currency: oneOf(["NGN", "USD"], true) }),
   },
-  dashboard: {
-    open_screen: z.object({ screen: z.enum(["earnings", "customers", "install", "settings", "keys"]) }).strict(),
+  partner_dashboard: {
+    quarter_partner_action: z.object({ tab: need(oneOf(["overview", "customers", "cards", "payouts", "integration", "settings"])) }),
+    partner_step: z.object({ step: need(oneOf(["copy_key", "open_custom_domain", "view_payout"])) }),
+    partner_change: z.object({
+      change: need(oneOf(["update_fee", "request_payout", "update_brand_color", "update_payout_account"])),
+      fee_type: oneOf(["crypto_exchange", "transfer", "card", "bills"]), fee_percent: z.preprocess((v) => (typeof v === "string" && /^\d{1,2}(\.\d{1,2})?$/.test(v.trim()) ? Number(v.trim()) : blank(v)), z.number().min(0).max(100).optional()),
+      amount_kobo: whole, value: text(120),
+    }),
   },
-  bank: {
-    open_tab: z.object({ tab: z.enum(["home", "cards", "crypto", "dollars", "me"]) }).strict(),
-    prepare_transfer: z.object({ amount: money.optional(), account_number: z.string().regex(/^\d{10}$/).optional(), bank_name: z.string().trim().min(2).max(60).optional() }).strict(),
-    prepare_bill: z.object({ kind: z.enum(["airtime", "data", "tv", "power"]), amount: money.optional(), phone: z.string().regex(/^0[7-9]\d{9}$/).optional(), network: z.string().trim().min(2).max(40).optional() }).strict(),
-    start_upgrade: none,
-    start_set_pin: none,
+  customer_bank: {
+    start_signup: z.object({ full_name: text(120), email: text(120), phone: text(20) }),
+    send_money: z.object({
+      currency: oneOf(["NGN"], true), amount_kobo: whole, destination_account_number: z.preprocess((v) => (typeof v === "number" ? String(v).padStart(10, "0") : blank(v)), z.string().regex(/^\d{10}$/).optional()),
+      destination_bank_name: text(60), destination_bank_code: text(12), recipient_name: text(120), narration: text(60),
+    }),
+    pay_bill: z.object({ category: need(oneOf(["airtime", "data", "tv", "electricity"])), biller: text(60), plan: text(80), amount_kobo: whole, customer_reference: text(30) }),
+    schedule_payment: z.object({ kind: oneOf(["transfer", "bill", "airtime"]), repeat: oneOf(["once", "weekly", "monthly"]) }),
+    card_action: z.object({ action: need(oneOf(["issue", "fund", "show_details"])), card_currency: oneOf(["NGN", "USD"], true), amount_minor: whole, fund_from: oneOf(["NGN", "USD"], true), card_label: text(40) }),
+    quarter_bank_customer_action: z.object({ action: need(oneOf(["show_qr", "freeze_card", "unfreeze_card"])), card_label: text(40) }),
+    crypto_quote: z.object({ side: need(oneOf(["buy", "sell"])), asset: need(oneOf(["USDT", "BTC"], true)), amount: need(decimal), amount_in: oneOf(["NGN", "USDT", "BTC"], true) }),
+    crypto_swap: z.object({ side: need(oneOf(["buy", "sell"])), asset: need(oneOf(["USDT", "BTC"], true)), amount: decimal, amount_in: oneOf(["NGN", "USDT", "BTC"], true), quote_id: text(80) }),
+    // Not in Custard's list yet; the page already carries them out.
+    open_tab: z.object({ tab: need(oneOf(["home", "cards", "crypto", "dollars", "me"])) }),
+    start_upgrade: z.object({}),
+    start_set_pin: z.object({}),
   },
 } as const satisfies Record<Surface, Record<string, z.ZodType>>;
-export const actionNames = (surface: Surface): string[] => Object.keys(ACTIONS[surface]);
+export const toolNames = (surface: Surface): string[] => Object.keys(TOOLS[surface]);
 
 /**
- * rejected: not done, see `reason`. shown: the screen asked for is on screen. prepared: a form is open and filled in,
- * nothing has moved. awaiting_approval: the customer is looking at the final details and the PIN pad.
- * completed: Quarter's server confirmed it. cancelled: the customer closed it. failed: Quarter's server refused it.
+ * How far a request got on the page. rejected: not done, see `reason`. shown: the screen asked for is on screen.
+ * prepared: a form is open and filled in, nothing has moved. awaiting_approval: the person is looking at the final
+ * details. completed: Quarter's server confirmed it. cancelled: the person closed it. failed: Quarter's server refused it.
  */
-export const STATUSES = ["rejected", "shown", "prepared", "awaiting_approval", "completed", "cancelled", "failed"] as const;
-export type Status = (typeof STATUSES)[number];
-export type Reason = "invalid_request" | "wrong_surface" | "unknown_action" | "unavailable" | "refused" | "superseded";
-export type GuideRequest = { requestId: string; action: string; params: Record<string, string> };
-export type GuideResult = {
-  v: typeof BRIDGE_VERSION; type: typeof BRIDGE.result; surface: Surface; requestId: string; action: string; status: Status;
-  /** False while more news about this request will follow. */
-  final: boolean;
+export const STAGES = ["rejected", "shown", "prepared", "awaiting_approval", "completed", "cancelled", "failed"] as const;
+export type Stage = (typeof STAGES)[number];
+/** The three words Custard's assistant hears. */
+export type Status = "completed" | "failed" | "cancelled";
+export type Reason = "invalid_request" | "wrong_surface" | "unknown_action" | "unavailable" | "refused" | "superseded" | "not_offered";
+export type Params = Record<string, string | number>;
+export type GuideRequest = { requestId: string; tool: string; params: Params };
+export type Detail = {
   reason?: Reason;
   /** With `completed`: settled, or accepted and still on its way. */
   outcome?: "successful" | "pending";
-  /** With `failed`: whether it is certain that no money left the account. */
+  /** With `failed`: whether it is certain that no money moved. */
   nothingMoved?: boolean;
+};
+/** How a form tells the assistant what its request came to. */
+export type Tell = (stage: Stage, detail?: Detail, figures?: Figures) => void;
+/** Confirmed figures that may ride along with an answer. Nothing outside this list leaves the page. */
+export const FIGURES = ["reference", "amount", "fee", "total", "currency", "asset", "side", "rate", "pay", "receive", "quote_id", "screen", "tab", "fee_percent", "value", "card_currency", "note"] as const;
+export type Figures = Partial<Record<(typeof FIGURES)[number], string | number>>;
+export type GuideResult = {
+  type: typeof BRIDGE.result; surface: Surface; tool: string; request_id: string; status: Status;
+  reason?: Reason; outcome?: "successful" | "pending"; nothing_moved?: boolean;
   /** True when this request was seen before and is being answered from memory, not carried out again. */
   repeat?: true;
-};
-export type Detail = Pick<GuideResult, "reason" | "outcome" | "nothingMoved">;
+} & Figures;
 
 const ID = /^[A-Za-z0-9_-]{8,64}$/;
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** A guide's message is trusted only from Custard's own address, or from a script running in this very page. */
+/** Only a script running in this very page may ask: Custard's chat script posts to the page's own window. */
 export function trustedSender(m: { origin: string; own: string; sameWindow: boolean }): boolean {
-  return GUIDE_ORIGINS.includes(m.origin) || (m.sameWindow && m.origin === m.own);
+  return m.sameWindow && m.origin === m.own;
 }
 
-export type Parsed = { ok: true; request: GuideRequest } | { ok: false; requestId: string | null; action: string; reason: Reason };
-/** Reads a request for this page. A request for another page, an unknown name or extra details are all refused. */
+export type Parsed = { ok: true; request: GuideRequest } | { ok: false; requestId: string | null; tool: string; reason: Reason };
+/** Reads a request for this page. A request for another page, an unknown name, a bad detail or anything secret is refused. */
 export function parseRequest(raw: unknown, surface: Surface): Parsed {
-  if (!isRecord(raw) || raw["type"] !== BRIDGE.request) return { ok: false, requestId: null, action: "", reason: "invalid_request" };
-  const requestId = typeof raw["requestId"] === "string" && ID.test(raw["requestId"]) ? raw["requestId"] : null;
-  const action = typeof raw["action"] === "string" ? raw["action"].slice(0, 40) : "";
-  const no = (reason: Reason): Parsed => ({ ok: false, requestId, action, reason });
-  if (!requestId || raw["v"] !== BRIDGE_VERSION) return no("invalid_request");
-  if (raw["surface"] !== undefined && raw["surface"] !== surface) return no("wrong_surface");
-  const shapes: Record<string, z.ZodType> = ACTIONS[surface];
-  const shape = Object.hasOwn(shapes, action) ? shapes[action] : undefined;
-  if (!shape) return no("unknown_action");
-  const params = shape.safeParse(raw["params"] ?? {});
+  if (!isRecord(raw) || raw["type"] !== BRIDGE.action) return { ok: false, requestId: null, tool: "", reason: "invalid_request" };
+  const requestId = typeof raw["request_id"] === "string" && ID.test(raw["request_id"]) ? raw["request_id"] : null;
+  const tool = typeof raw["tool"] === "string" ? raw["tool"].slice(0, 40) : "";
+  const no = (reason: Reason): Parsed => ({ ok: false, requestId, tool, reason });
+  if (!requestId) return no("invalid_request");
+  const shapes: Record<string, z.ZodType> = TOOLS[surface];
+  const shape = Object.hasOwn(shapes, tool) ? shapes[tool] : undefined;
+  if (!shape) return no(SURFACES.some((s) => s !== surface && Object.hasOwn(TOOLS[s], tool)) ? "wrong_surface" : "unknown_action");
+  const given = raw["parameters"] ?? {};
+  if (!isRecord(given) || Object.keys(given).some(isSecretField)) return no("invalid_request");
+  const params = shape.safeParse(given);
   if (!params.success) return no("invalid_request");
-  return { ok: true, request: { requestId, action, params: params.data as Record<string, string> } };
+  const clean: Params = {};
+  for (const [k, v] of Object.entries(params.data as Record<string, unknown>)) if (typeof v === "string" || typeof v === "number") clean[k] = v;
+  return { ok: true, request: { requestId, tool, params: clean } };
 }
 
-const FINAL: ReadonlySet<Status> = new Set(["rejected", "shown", "completed", "cancelled"]);
-/** A refusal is the last word only once the customer has left the form; until then they may correct it and retry. */
-export function result(surface: Surface, req: { requestId: string; action: string }, status: Status, detail: Detail = {}, closed = false): GuideResult {
-  return { v: BRIDGE_VERSION, type: BRIDGE.result, surface, requestId: req.requestId, action: req.action, status, final: FINAL.has(status) || (status === "failed" && closed), ...detail };
+const WORD: Record<Stage, Status | null> = { rejected: "failed", shown: "completed", completed: "completed", cancelled: "cancelled", failed: "failed", prepared: null, awaiting_approval: null };
+function clean(figures: Figures): Figures {
+  const out: Figures = {};
+  for (const k of FIGURES) { const v = figures[k]; if ((typeof v === "string" && v.length > 0 && v.length <= 120) || (typeof v === "number" && Number.isFinite(v))) out[k] = v; }
+  return out;
 }
-/** What to say when a form closes: a refusal the customer walked away from stays a refusal, anything else was cancelled. */
-export const closeStatus = (last: Status): Status => (last === "failed" ? "failed" : "cancelled");
+/**
+ * The one answer a request gets, or null while the person is still deciding. A refusal is the last word only once
+ * the person has left the form (`closed`); until then they may correct it and try again.
+ */
+export function result(surface: Surface, req: { requestId: string; tool: string }, stage: Stage, detail: Detail = {}, figures: Figures = {}, closed = false): GuideResult | null {
+  const status = WORD[stage];
+  if (!status || (stage === "failed" && !closed)) return null;
+  return {
+    type: BRIDGE.result, surface, tool: req.tool, request_id: req.requestId, status,
+    ...(detail.reason ? { reason: detail.reason } : {}), ...(detail.outcome ? { outcome: detail.outcome } : {}), ...(detail.nothingMoved !== undefined ? { nothing_moved: detail.nothingMoved } : {}),
+    ...clean(figures),
+  };
+}
+/** What to say when a form closes: a refusal the person walked away from stays a refusal, anything else was cancelled. */
+export const closeStage = (last: Stage): Stage => (last === "failed" ? "failed" : "cancelled");
 
 /** Remembers what each request came to, so the same request sent twice is answered, never done twice. */
 export function createLedger(limit = 200) {
@@ -98,13 +150,19 @@ export function createLedger(limit = 200) {
   return {
     get: (id: string): GuideResult | undefined => { const r = seen.get(id); return r ? { ...r, repeat: true } : undefined; },
     set(r: GuideResult) {
-      seen.delete(r.requestId); seen.set(r.requestId, r);
+      seen.delete(r.request_id); seen.set(r.request_id, r);
       if (seen.size > limit) { const oldest = seen.keys().next().value; if (oldest !== undefined) seen.delete(oldest); }
     },
   };
 }
 
-/** What a page tells the guide about itself: where the person is and what may be asked for. Never who they are. */
-export function stateMessage(surface: Surface, state: Record<string, unknown>, actions: readonly string[]) {
-  return { v: BRIDGE_VERSION, type: BRIDGE.state, surface, actions: [...actions], state };
+export type StateValue = string | number | boolean | readonly (string | number)[] | null | undefined;
+/** What a page tells the assistant about itself: flat values only, and never anything secret. */
+export function stateMessage(surface: Surface, state: Record<string, StateValue>, tools: readonly string[]) {
+  const out: Record<string, string | number | boolean | (string | number)[]> = {};
+  for (const [k, v] of Object.entries(state)) {
+    if (v === null || v === undefined || isSecretField(k) || k === "type" || k === "surface") continue;
+    out[k] = Array.isArray(v) ? [...v] : (v as string | number | boolean);
+  }
+  return { ...out, type: BRIDGE.state, surface, available_actions: [...tools] };
 }

@@ -27,8 +27,11 @@ function reducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+/** The example the assistant asked to play: which coin, how much naira, and how far to take it. */
+export type CoinAsk = { seq: number; asset?: string; amount?: number; stage?: string };
+
 /** The coins, and a panel where a visitor buys and sends crypto the way a customer would. */
-export function CryptoStage() {
+export function CryptoStage({ ask = null }: { ask?: CoinAsk | null }) {
   const panel = useRef<HTMLDivElement>(null);
   const [coin, setCoin] = useState<CoinKey>("USDT");
   const [amount, setAmount] = useState<number>(50_000);
@@ -55,6 +58,15 @@ export function CryptoStage() {
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+
+  // The assistant plays the example for the visitor: the coin and amount they named, as far as they asked.
+  useEffect(() => {
+    if (!ask) return;
+    played.current = true;
+    if (ask.asset) setCoin(ask.asset === "BTC" ? "Bitcoin" : "USDT");
+    if (ask.amount) setAmount(Math.min(10_000_000, Math.max(1_000, Math.round(ask.amount))));
+    setStep(ask.stage === "quote" ? 0 : ask.stage === "send" ? 3 : 1);
+  }, [ask]);
 
   const c = COINS[coin];
   const got = (amount / c.price).toFixed(c.places);

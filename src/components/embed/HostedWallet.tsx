@@ -3,15 +3,16 @@ import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowUp, ArrowUpRight, Bitcoin, CreditCard, DollarSign, House, KeyRound, Lightbulb, LogOut, Mic, Plus, ShieldCheck, Smartphone, Tv, UserRound, Wifi, X, Zap } from "lucide-react";
 import { startHostedUpgrade } from "@/lib/embed-session.functions";
-import { bankSignOut, bankStartUpgrade, hostedAsk } from "@/lib/bank.functions";
+import { bankAct, bankSignOut, bankStartUpgrade, hostedAsk } from "@/lib/bank.functions";
 import type { HostedWallet as Wallet } from "@/server/rails/hosted.server";
 import { CryptoTab, DollarsTab } from "@/components/bank/Assets";
 import { CardsTab } from "@/components/bank/Cards";
 import { BillSheet, PinSheet, SendSheet, type BillKind, type Prefill } from "@/components/bank/Pay";
 import { heardText, speechListener, type Listener } from "@/lib/speech";
-import { actionNames, type Detail, type GuideRequest, type Status } from "@/lib/guide-bridge";
-import { useGuideBridge } from "@/lib/use-guide-bridge";
-import { BankProvider, Btn, CopyButton, CountUp, Group, Row, Sheet, brandStyle, cx, day, naira } from "@/components/bank/kit";
+import { toolNames, type GuideRequest } from "@/lib/guide-bridge";
+import { useGuideBridge, type First } from "@/lib/use-guide-bridge";
+import { useAssistant } from "@/lib/custard-widget";
+import { BankProvider, Btn, CopyButton, CountUp, Group, Row, Sheet, brandStyle, cx, day, naira, type TabAsk, type Tell } from "@/components/bank/kit";
 
 export type BankTab = "home" | "cards" | "crypto" | "dollars" | "me";
 const UNLOCKS: Record<string, string> = { bank_account: "Bank account", bill_payments: "Bills and airtime", bank_transfer: "Transfers", ngn_card: "Naira card", crypto: "Crypto", usd_account: "Dollar account", usd_card: "Dollar card" };
@@ -59,17 +60,9 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab }: { to
     return () => { window.clearInterval(tick); window.clearTimeout(stop); };
   }, [waiting, router]);
 
-  // The partner's own Custard AI agent, loaded only in the browser and removed when the page goes.
+  // The business's own assistant on Custard AI. Its floating button stays hidden: "Talk to us" opens it.
   const agent = wallet.support?.agent ?? null;
-  useEffect(() => {
-    if (!agent) return;
-    const s = document.createElement("script");
-    s.src = `https://custardai.dev/widget.js?agent=${encodeURIComponent(agent)}`;
-    s.async = true;
-    s.dataset["agent"] = agent;
-    document.body.appendChild(s);
-    return () => { s.remove(); };
-  }, [agent]);
+  const assistant = useAssistant(agent);
 
   // Someone who has just opened their account chooses their PIN before anything else.
   const firstPin = Boolean(pay?.first_pin);
@@ -88,54 +81,107 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab }: { to
   }, [busy, token, slug, start, startOwn, router]);
 
   const style = brandStyle(wallet.partner.color, wallet.partner.on_color);
+  const scope = useMemo(() => ({ ...(token ? { token } : {}), ...(slug ? { slug } : {}) }), [token, slug]);
   const [seq, setSeq] = useState(0);
   const open = (p: Panel, fill: Prefill = {}) => { setPrefill(fill); setSeq((n) => n + 1); setPanel(p); };
   const panelKey = panel === null ? null : panel.kind === "bill" ? `bill:${panel.bill}` : panel.kind;
   /** The form a guide asked for. News from any other form is not about its request. */
   const asked = useRef<string | null>(null);
 
-  // The business's own Custard AI agent may ask this page to show a screen or fill in a form. It hears back what
-  // really happened; it is never told who the customer is or what they hold, and it can never approve anything.
+  /** A form the assistant asked for on the cards or crypto tab; the tab opens it. */
+  const [tabAsk, setTabAsk] = useState<TabAsk | null>(null);
+  const count = useRef(0);
+  const act = useServerFn(bankAct);
+  const hasCards = wallet.cards !== undefined && Boolean(pay), hasCrypto = wallet.sections.crypto;
+
+  // The business's own assistant may ask this page to show a screen or fill in a form, and hears once what really
+  // happened. It can never approve anything: the customer checks the details and enters their PIN.
   const guide = useGuideBridge({
-    surface: "bank", on: Boolean(agent),
-    actions: actionNames("bank").filter((a) => a === "open_tab" || a === "start_upgrade" || Boolean(pay)),
-    state: { tab: current, open: panel?.kind ?? null, tabs: tabs.map((t) => t.id), can_pay: Boolean(pay), has_pin: Boolean(pay?.has_pin), for_you: wallet.insights.map((i) => ({ id: i.id, tone: i.tone, action: i.action })) },
-    run: (req: GuideRequest) => {
+    surface: "customer_bank", on: Boolean(agent),
+    tools: toolNames("customer_bank").filter((t) => t !== "start_signup" && (t === "open_tab" || t === "start_upgrade" || t === "schedule_payment"
+      || ((t === "send_money" || t === "pay_bill" || t === "start_set_pin") && Boolean(pay)) || ((t === "card_action" || t === "quarter_bank_customer_action") && hasCards) || ((t === "crypto_quote" || t === "crypto_swap") && hasCrypto))),
+    state: { partner_id: wallet.partner.id, environment: wallet.partner.live ? "live" : "test", signed_in: true, screen: current, open_form: panelKey, available_routes: tabs.map((t) => t.id), can_pay: Boolean(pay), has_pin: Boolean(pay?.has_pin) },
+    run: async (req: GuideRequest): Promise<First> => {
       const p = req.params;
-      if (req.action === "open_tab") {
-        const to = tabs.find((t) => t.id === p["tab"]);
-        if (!to) return { status: "rejected", reason: "unavailable" };
-        setPanel(null); go(to.id);
-        return { status: "shown" };
+      const word = (k: string) => (p[k] === undefined ? undefined : String(p[k]));
+      /** Kobo or cents as naira or dollars, the way the forms take them. */
+      const major = (k: string) => (typeof p[k] === "number" ? String((p[k] as number) / 100) : undefined);
+      const no = (reason: First["reason"] = "unavailable"): First => ({ stage: "rejected", ...(reason ? { reason } : {}) });
+      const onTabForm = (tab: BankTab, form: string, fill: Record<string, string | undefined>): First => {
+        if (!tabs.some((t) => t.id === tab)) return no();
+        count.current += 1;
+        asked.current = `tab:${count.current}`;
+        setPanel(null); go(tab);
+        setTabAsk({ seq: count.current, form, fill: Object.fromEntries(Object.entries(fill).filter((e): e is [string, string] => e[1] !== undefined)) });
+        return { stage: "prepared" };
+      };
+      switch (req.tool) {
+        case "open_tab": {
+          const to = tabs.find((t) => t.id === p["tab"]);
+          if (!to) return no();
+          setPanel(null); go(to.id);
+          return { stage: "shown", figures: { tab: to.id } };
+        }
+        // Shows where the check starts; only the customer's own tap starts one.
+        case "start_upgrade": setPanel(null); go("me"); return { stage: "shown", figures: { tab: "me" } };
+        case "start_set_pin": asked.current = "pin"; open({ kind: "pin" }); return { stage: "prepared" };
+        case "send_money": {
+          const amount = major("amount_kobo"), account_number = word("destination_account_number"), bank_name = word("destination_bank_name"), note = word("narration");
+          asked.current = "send";
+          open({ kind: "send" }, { ...(amount ? { amount } : {}), ...(account_number ? { account_number } : {}), ...(bank_name ? { bank_name } : {}), ...(note ? { note } : {}) });
+          return { stage: "prepared" };
+        }
+        case "pay_bill": {
+          const bill: BillKind = p["category"] === "electricity" ? "power" : (p["category"] as BillKind);
+          const amount = major("amount_kobo"), network = word("biller"), plan = word("plan"), ref = word("customer_reference");
+          const phone = ref && /^0[7-9]\d{9}$/.test(ref) ? ref : undefined;
+          asked.current = `bill:${bill}`;
+          open({ kind: "bill", bill }, { ...(amount ? { amount } : {}), ...(network ? { network } : {}), ...(plan ? { plan } : {}), ...(bill === "airtime" || bill === "data" ? (phone ? { phone } : {}) : ref ? { number: ref.replace(/[^A-Za-z0-9]/g, "") } : {}) });
+          return { stage: "prepared" };
+        }
+        // Planned payments are not offered yet: every payment is approved with the PIN when it is made.
+        case "schedule_payment": return no("not_offered");
+        case "card_action": {
+          const usd = p["card_currency"] === "USD", a = p["action"];
+          if (a === "issue") return onTabForm("cards", usd ? "cards:dollar" : "cards:naira", { amount: usd ? major("amount_minor") : undefined });
+          return onTabForm("cards", a === "fund" ? "cards:topup" : "cards:details", { currency: p["card_currency"] ? (usd ? "usd" : "ngn") : undefined, amount: major("amount_minor") });
+        }
+        case "quarter_bank_customer_action":
+          // There is no code to scan in the bank; the account number is on the home screen.
+          if (p["action"] === "show_qr") return no("not_offered");
+          return onTabForm("cards", "cards:freeze", { frozen: p["action"] === "freeze_card" ? "1" : "0" });
+        case "crypto_quote": {
+          const side = String(p["side"]), asset = String(p["asset"]), coin = asset.toLowerCase(), paidIn = word("amount_in") ?? (side === "buy" ? "NGN" : asset);
+          // Buying is priced from a naira amount, selling from an amount of the coin.
+          if ((side === "buy") !== (paidIn === "NGN")) return { stage: "rejected", reason: "not_offered", figures: { note: side === "buy" ? "Give the amount to spend in naira." : `Give the amount of ${asset} to sell.` } };
+          const r = await act({ data: { ...scope, action: side === "buy" ? "crypto.buy_quote" : "crypto.quote", input: side === "buy" ? { coin, amount: String(p["amount"]) } : { from: coin, to: "ngn", amount: String(p["amount"]) } } });
+          if (!r?.ok) return { stage: "rejected", reason: "refused", figures: typeof r?.explained?.title === "string" ? { note: r.explained.title.slice(0, 120) } : {} };
+          return { stage: "shown", figures: side === "buy"
+            ? { side, asset, currency: "NGN", pay: Number(r.pay), receive: Number(r.get), rate: Number(r.rate), fee: Number(r.exchange_fee) }
+            : { side, asset, currency: "NGN", pay: Number(p["amount"]), receive: Number(r.get), fee: Number(r.exchange_fee), quote_id: String(r.quote_id) } };
+        }
+        case "crypto_swap": {
+          const side = String(p["side"]), coin = String(p["asset"]).toLowerCase(), paidIn = word("amount_in") ?? (side === "buy" ? "NGN" : String(p["asset"]));
+          if ((side === "buy") !== (paidIn === "NGN")) return no("not_offered");
+          return onTabForm("crypto", side === "buy" ? "crypto:buy" : "crypto:swap", side === "buy" ? { coin, amount: word("amount") } : { from: coin, amount: word("amount") });
+        }
+        default: return no("unknown_action");
       }
-      // Shows where the check starts; only the customer's own tap starts one.
-      if (req.action === "start_upgrade") { setPanel(null); go("me"); return { status: "shown" }; }
-      if (req.action === "start_set_pin") { asked.current = "pin"; open({ kind: "pin" }); return { status: "prepared" }; }
-      if (req.action === "prepare_transfer") {
-        asked.current = "send";
-        open({ kind: "send" }, { ...(p["amount"] ? { amount: p["amount"] } : {}), ...(p["account_number"] ? { account_number: p["account_number"] } : {}), ...(p["bank_name"] ? { bank_name: p["bank_name"] } : {}) });
-        return { status: "prepared" };
-      }
-      if (req.action === "prepare_bill") {
-        asked.current = `bill:${p["kind"]}`;
-        open({ kind: "bill", bill: p["kind"] as BillKind }, { ...(p["amount"] ? { amount: p["amount"] } : {}), ...(p["phone"] ? { phone: p["phone"] } : {}), ...(p["network"] ? { network: p["network"] } : {}) });
-        return { status: "prepared" };
-      }
-      return { status: "rejected", reason: "unknown_action" };
     },
   });
-  // A form that closes, or gives way to another, ends whatever the guide had asked for.
+  // A form that closes, or gives way to another, ends whatever the assistant had asked for.
   const { closed } = guide;
   const panelNow = useRef(panelKey); panelNow.current = panelKey;
-  useEffect(() => { if (panelKey !== asked.current) { asked.current = null; closed(); } }, [panelKey, closed]);
+  useEffect(() => { if (asked.current !== null && !asked.current.startsWith("tab:") && panelKey !== asked.current) { asked.current = null; closed(); } }, [panelKey, closed]);
+  const askClosed = useCallback((seq: number) => { if (asked.current === `tab:${seq}`) { asked.current = null; setTabAsk(null); closed(); } }, [closed]);
   const tellGuide = guide.report;
-  const report = useCallback((status: Status, detail?: Detail) => { if (asked.current !== null && panelNow.current === asked.current) tellGuide(status, detail); }, [tellGuide]);
+  const report = useCallback<Tell>((stage, detail, figures) => { if (asked.current !== null && (asked.current.startsWith("tab:") || panelNow.current === asked.current)) tellGuide(stage, detail, figures); }, [tellGuide]);
   const bank = useMemo(() => ({
-    style, scope: { ...(token ? { token } : {}), ...(slug ? { slug } : {}) }, canPay: Boolean(pay), hasPin: Boolean(pay?.has_pin),
-    onUpgrade: () => { setPanel(null); setLocal("me"); onTab?.("me"); void upgrade(); }, onPin: () => setPanel({ kind: "pin" }), refresh: () => router.invalidate(), report,
+    style, scope, canPay: Boolean(pay), hasPin: Boolean(pay?.has_pin),
+    onUpgrade: () => { setPanel(null); setLocal("me"); onTab?.("me"); void upgrade(); }, onPin: () => setPanel({ kind: "pin" }), refresh: () => router.invalidate(), report, ask: tabAsk, askClosed,
     // The brand colours only change with the business.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [wallet.partner.color, wallet.partner.on_color, token, slug, pay?.has_pin, Boolean(pay), upgrade, router, report]);
+  }), [wallet.partner.color, wallet.partner.on_color, scope, pay?.has_pin, Boolean(pay), upgrade, router, report, tabAsk, askClosed]);
 
   const act = (action: string) => {
     if (action === "upgrade") { go("me"); void upgrade(); }
@@ -182,10 +228,10 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab }: { to
           </nav>
         ) : null}
 
-        {wallet.assistant && panel === null ? (
+        {(wallet.assistant || assistant.ready) && panel === null ? (
           <div className="pointer-events-none fixed inset-x-0 bottom-[calc(5.9rem+env(safe-area-inset-bottom))] z-40 px-4">
             <div className="mx-auto flex w-full max-w-md justify-end">
-              <button type="button" onClick={() => open({ kind: "ask" })} className="qb-press qb-pop pointer-events-auto inline-flex h-12 items-center gap-2 rounded-xl bg-foreground px-4 text-[15px] font-bold text-background shadow-(--qb-shadow)"><Mic className="h-[18px] w-[18px]" />Talk to us</button>
+              <button type="button" onClick={() => { if (!assistant.open() && wallet.assistant) open({ kind: "ask" }); }} className="qb-press qb-pop pointer-events-auto inline-flex h-12 items-center gap-2 rounded-xl bg-foreground px-4 text-[15px] font-bold text-background shadow-(--qb-shadow)"><Mic className="h-[18px] w-[18px]" />Talk to us</button>
             </div>
           </div>
         ) : null}

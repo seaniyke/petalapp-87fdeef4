@@ -2,11 +2,11 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CreditCard, Eye, Plus, Snowflake, Wallet } from "lucide-react";
 import type { Explained } from "@/server/rails/insights";
 import { Confirm } from "./Pay";
-import { Btn, CopyButton, Empty, Field, Group, Notice, PinDots, Row, Sheet, Skeleton, Success, cx, day, dollars, lost, money, naira, newKey, useAct, useBank, useLoad } from "./kit";
+import { Btn, CopyButton, Empty, Field, Group, Notice, PinDots, Row, Sheet, Skeleton, Success, cx, day, dollars, lost, money, naira, newKey, quiet, useAct, useBank, useLoad, type Tell } from "./kit";
 
 type Card = { id: string; currency: string; brand: string | null; last4: string | null; name: string | null; expiry: string | null; status: string; empty: boolean; balance: string | null };
 type Home = { cards: Card[]; naira_card_fee: string | null; needs_profile: boolean; has_bank: boolean; can_pay: boolean };
-type Panel = { kind: "naira" } | { kind: "dollar" } | { kind: "topup"; card: Card } | { kind: "details"; card: Card } | null;
+type Panel = { kind: "naira" } | { kind: "dollar" } | { kind: "topup"; card: Card } | { kind: "details"; card: Card } | { kind: "freeze"; card: Card; frozen: boolean } | null;
 const cash = (c: Card, v: string | null) => (v === null ? "—" : c.currency === "usd" ? dollars(v) : naira(v));
 
 function Face({ card, holder, active }: { card: Card; holder: string; active: boolean }) {
@@ -38,13 +38,33 @@ function Face({ card, holder, active }: { card: Card; holder: string; active: bo
 
 export function CardsTab({ holder }: { holder: string }) {
   const { data, reload } = useLoad<Home>("cards.home");
-  const act = useAct(), { canPay } = useBank();
+  const act = useAct(), { canPay, ask, askClosed, report } = useBank();
   const [at, setAt] = useState(0);
   const [panel, setPanel] = useState<Panel>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Explained | null>(null);
   const rail = useRef<HTMLDivElement>(null);
-  const close = (changed = false) => { setPanel(null); if (changed) reload(); };
+  /** The assistant's request this tab is showing a form for, and the last one it looked at. */
+  const guided = useRef<number | null>(null), looked = useRef(0);
+  const [fill, setFill] = useState<string | undefined>(undefined);
+  const close = (changed = false) => { setPanel(null); if (changed) reload(); if (guided.current !== null) { askClosed(guided.current); guided.current = null; } };
+  // A form the assistant asked for opens here once the cards have loaded; when it can't, the assistant is told so.
+  useEffect(() => {
+    if (!ask || !ask.form.startsWith("cards:") || !data || looked.current === ask.seq) return;
+    looked.current = ask.seq;
+    const want = ask.fill["currency"], form = ask.form.slice(6);
+    const mine = data.cards.find((c) => (want === "usd" ? c.currency === "usd" : want === "ngn" ? c.currency !== "usd" : true)) ?? null;
+    let next: Panel = null;
+    if (form === "naira" && data.has_bank && canPay && !data.cards.some((c) => c.currency !== "usd")) next = { kind: "naira" };
+    else if (form === "dollar" && data.has_bank && canPay) next = { kind: "dollar" };
+    else if (form === "topup" && mine && canPay && (mine.status === "active" || mine.empty)) next = { kind: "topup", card: mine };
+    else if (form === "details" && mine && canPay && mine.status === "active") next = { kind: "details", card: mine };
+    else if (form === "freeze" && mine && mine.status !== "pending" && (mine.status === "active") === (ask.fill["frozen"] === "1")) next = { kind: "freeze", card: mine, frozen: ask.fill["frozen"] === "1" };
+    if (!next) { report("rejected", { reason: "unavailable" }); askClosed(ask.seq); return; }
+    guided.current = ask.seq; setFill(ask.fill["amount"]); setPanel(next);
+  }, [ask, data, canPay, report, askClosed]);
+  useEffect(() => () => { if (guided.current !== null) askClosed(guided.current); }, [askClosed]);
+  const tell: Tell = guided.current !== null ? report : quiet;
 
   if (data === null) return <div className="flex flex-col gap-4"><Skeleton className="aspect-[1.586] w-full rounded-[24px]" /><Skeleton className="h-16" /><Skeleton className="h-40" /></div>;
   if (data === false) return <Empty icon={<CreditCard className="h-6 w-6" />} title="Your cards can't be shown right now" body="Please try again in a moment."><Btn tone="soft" onClick={reload}>Try again</Btn></Empty>;
@@ -58,10 +78,11 @@ export function CardsTab({ holder }: { holder: string }) {
   }
   const sheets = (
     <>
-      <Sheet open={panel?.kind === "naira"} onClose={() => close()} title="Naira card">{panel?.kind === "naira" ? <NairaCard home={data} onDone={() => close(true)} /> : null}</Sheet>
-      <Sheet open={panel?.kind === "dollar"} onClose={() => close()} title="Dollar card">{panel?.kind === "dollar" ? <Dollar onDone={() => close(true)} /> : null}</Sheet>
-      <Sheet open={panel?.kind === "topup"} onClose={() => close()} title="Add money">{panel?.kind === "topup" ? <Topup card={panel.card} onDone={() => close(true)} /> : null}</Sheet>
-      <Sheet open={panel?.kind === "details"} onClose={() => close()} title="Card details">{panel?.kind === "details" ? <Details card={panel.card} /> : null}</Sheet>
+      <Sheet open={panel?.kind === "naira"} onClose={() => close()} title="Naira card">{panel?.kind === "naira" ? <NairaCard home={data} onDone={() => close(true)} tell={tell} /> : null}</Sheet>
+      <Sheet open={panel?.kind === "dollar"} onClose={() => close()} title="Dollar card">{panel?.kind === "dollar" ? <Dollar onDone={() => close(true)} tell={tell} {...(fill ? { fill } : {})} /> : null}</Sheet>
+      <Sheet open={panel?.kind === "topup"} onClose={() => close()} title="Add money">{panel?.kind === "topup" ? <Topup card={panel.card} onDone={() => close(true)} tell={tell} {...(fill ? { fill } : {})} /> : null}</Sheet>
+      <Sheet open={panel?.kind === "details"} onClose={() => close()} title="Card details">{panel?.kind === "details" ? <Details card={panel.card} tell={tell} /> : null}</Sheet>
+      <Sheet open={panel?.kind === "freeze"} onClose={() => close()} title={panel?.kind === "freeze" && !panel.frozen ? "Unfreeze card" : "Freeze card"}>{panel?.kind === "freeze" ? <Freeze card={panel.card} frozen={panel.frozen} onDone={() => close(true)} tell={tell} /> : null}</Sheet>
     </>
   );
   const offers = (
@@ -119,7 +140,31 @@ function Activity({ card }: { card: Card }) {
   );
 }
 
-function NairaCard({ home, onDone }: { home: Home; onDone: () => void }) {
+/** Freezing or unfreezing a card the assistant was asked about: the customer still makes the tap. */
+function Freeze({ card, frozen, onDone, tell }: { card: Card; frozen: boolean; onDone: () => void; tell: Tell }) {
+  const act = useAct();
+  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<Explained | null>(null);
+  async function go() {
+    if (busy) return;
+    setBusy(true); setRefusal(null);
+    try {
+      const r = await act("cards.freeze", { card_id: card.id, frozen });
+      if (r?.ok) { tell("completed", { outcome: "successful" }, { card_currency: card.currency === "usd" ? "USD" : "NGN" }); onDone(); return; }
+      setRefusal(r?.explained ?? lost); tell("failed", { reason: "refused", nothingMoved: true });
+    } catch { setRefusal(lost); tell("failed", { nothingMoved: true }); }
+    setBusy(false);
+  }
+  return (
+    <div className="flex flex-col gap-5">
+      <p className="text-[15px] leading-snug text-muted-foreground">{frozen ? `Your card ending ${card.last4 ?? "••••"} stops working until you unfreeze it. Nothing on it is lost.` : `Your card ending ${card.last4 ?? "••••"} starts working again straight away.`}</p>
+      <Btn busy={busy} onClick={() => { void go(); }}>{frozen ? "Freeze this card" : "Unfreeze this card"}</Btn>
+      {refusal ? <Notice e={refusal} /> : null}
+    </div>
+  );
+}
+
+function NairaCard({ home, onDone, tell = quiet }: { home: Home; onDone: () => void; tell?: Tell }) {
   const act = useAct();
   const [dob, setDob] = useState("");
   const [line1, setLine1] = useState("");
@@ -133,8 +178,9 @@ function NairaCard({ home, onDone }: { home: Home; onDone: () => void }) {
     setBusy(true); setRefusal(null);
     try {
       const r = await act("cards.naira", { ...(home.needs_profile ? { dob, address: { line1, city, state } } : {}), pin, key });
-      if (r?.ok) setStep("done"); else setRefusal(r?.explained ?? lost);
-    } catch { setRefusal(lost); }
+      if (r?.ok) { setStep("done"); tell("completed", { outcome: "successful" }, { card_currency: "NGN", ...(Number(home.naira_card_fee) > 0 ? { fee: Number(home.naira_card_fee) } : {}) }); }
+      else { setRefusal(r?.explained ?? lost); tell("failed", { reason: "refused", nothingMoved: r?.explained?.nothingMoved === true }); }
+    } catch { setRefusal(lost); tell("failed", { nothingMoved: false }); }
     setBusy(false);
   }
   if (step === "done") return <Success title="Your card is ready" body="Add money to it and it works straight away." onDone={onDone} />;
@@ -173,9 +219,9 @@ function useDollarQuote(amount: string, newCard: boolean) {
   return { quote, problem };
 }
 
-function Dollar({ onDone }: { onDone: () => void }) {
+function Dollar({ onDone, tell = quiet, fill }: { onDone: () => void; tell?: Tell; fill?: string }) {
   const act = useAct();
-  const [amount, setAmount] = useState("10");
+  const [amount, setAmount] = useState(fill ?? "10");
   const { quote, problem } = useDollarQuote(amount, true);
   const [step, setStep] = useState<"form" | "confirm" | "done">("form");
   const [busy, setBusy] = useState(false);
@@ -184,7 +230,7 @@ function Dollar({ onDone }: { onDone: () => void }) {
   const [key] = useState(newKey);
   async function go(pin: string) {
     setBusy(true); setRefusal(null);
-    try { const r = await act("cards.dollar", { amount, pin, key }); if (r?.ok) { setPending(Boolean(r.pending)); setStep("done"); } else setRefusal(r?.explained ?? lost); } catch { setRefusal(lost); }
+    try { const r = await act("cards.dollar", { amount, pin, key }); if (r?.ok) { setPending(Boolean(r.pending)); setStep("done"); tell("completed", { outcome: r.pending ? "pending" : "successful" }, { card_currency: "USD", amount: Number(amount), currency: "USD", ...(quote ? { pay: Number(quote.ngn_total), rate: Number(quote.rate) } : {}) }); } else { setRefusal(r?.explained ?? lost); tell("failed", { reason: "refused", nothingMoved: r?.explained?.nothingMoved === true }); } } catch { setRefusal(lost); tell("failed", { nothingMoved: false }); }
     setBusy(false);
   }
   if (step === "done") return <Success title={pending ? "Your card is being made" : "Your card is ready"} body={pending ? "It appears here in under a minute, already loaded." : `It's loaded with ${dollars(amount)}.`} onDone={onDone} />;
@@ -202,9 +248,9 @@ function Dollar({ onDone }: { onDone: () => void }) {
   );
 }
 
-function Topup({ card, onDone }: { card: Card; onDone: () => void }) {
+function Topup({ card, onDone, tell = quiet, fill }: { card: Card; onDone: () => void; tell?: Tell; fill?: string }) {
   const act = useAct(), { refresh } = useBank(), usd = card.currency === "usd";
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState(fill ?? "");
   const { quote, problem } = useDollarQuote(usd ? amount : "", false);
   const [step, setStep] = useState<"form" | "confirm" | "done">("form");
   const [busy, setBusy] = useState(false);
@@ -215,9 +261,9 @@ function Topup({ card, onDone }: { card: Card; onDone: () => void }) {
     setBusy(true); setRefusal(null);
     try {
       const r = await act("cards.topup", { card_id: card.id, amount, pin, key });
-      if (r?.ok) { void refresh(); setWaiting(r.status !== "successful"); setStep("done"); }
-      else { if (r?.explained?.nothingMoved) setKey(newKey()); setRefusal(r?.explained ?? lost); }
-    } catch { setRefusal(lost); }
+      if (r?.ok) { void refresh(); setWaiting(r.status !== "successful"); setStep("done"); tell("completed", { outcome: r.status === "successful" ? "successful" : "pending" }, { card_currency: usd ? "USD" : "NGN", amount: Number(amount), currency: usd ? "USD" : "NGN", ...(usd && quote ? { pay: Number(quote.ngn_total), rate: Number(quote.rate) } : {}) }); }
+      else { if (r?.explained?.nothingMoved) setKey(newKey()); setRefusal(r?.explained ?? lost); tell("failed", { reason: "refused", nothingMoved: r?.explained?.nothingMoved === true }); }
+    } catch { setRefusal(lost); tell("failed", { nothingMoved: false }); }
     setBusy(false);
   }
   if (step === "done") return <Success title={waiting ? "On its way" : "Money added"} body={`${usd ? dollars(amount) : naira(amount)} ${waiting ? "will reach your card shortly." : "is on your card."}`} onDone={onDone} />;
@@ -235,7 +281,7 @@ function Topup({ card, onDone }: { card: Card; onDone: () => void }) {
 }
 
 type Secret = { kind: "shown"; number: string; cvv: string; expiry: string | null; name: string | null; address: Record<string, string | null> | null } | { kind: "vault"; token: string; vault_id: string; card_ref: string };
-function Details({ card }: { card: Card }) {
+function Details({ card, tell = quiet }: { card: Card; tell?: Tell }) {
   const act = useAct(), { hasPin, onPin } = useBank();
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
@@ -245,7 +291,7 @@ function Details({ card }: { card: Card }) {
     e.preventDefault();
     if (busy || pin.length !== 4) return;
     setBusy(true); setRefusal(null);
-    try { const r = await act("cards.secret", { card_id: card.id, pin }); if (r?.ok) setSecret(r); else { setPin(""); setRefusal(r?.explained ?? lost); } } catch { setRefusal(lost); }
+    try { const r = await act("cards.secret", { card_id: card.id, pin }); if (r?.ok) { setSecret(r); tell("completed", { outcome: "successful" }, { card_currency: card.currency === "usd" ? "USD" : "NGN" }); } else { setPin(""); setRefusal(r?.explained ?? lost); } } catch { setRefusal(lost); }
     setBusy(false);
   }
   if (!secret) {

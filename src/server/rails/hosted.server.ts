@@ -15,7 +15,8 @@ import { beginCheck, hostedSession, latest, liveSession, syncVerification, type 
 type Forward = VerificationDeps["forward"];
 export type HostedWallet = {
   /** `on_color` is the readable text colour (black or white) for the partner's accent colour. */
-  partner: { name: string | null; color: string | null; on_color: string | null };
+  /** `id` and `live` tell the assistant which business this is and whether real money moves here. */
+  partner: { id: string; live: boolean; name: string | null; color: string | null; on_color: string | null };
   first_name: string | null;
   return_url: string | null;
   level: ReturnType<typeof publicLevel>;
@@ -48,7 +49,7 @@ export async function hostedPage(token: string, sb: any, forward: Forward): Prom
   if (!s || !showsWallet(s.capabilities)) return { kind: "identity", view: await hostedSession(token, sb, forward) };
   void sb.from("rails_sessions").update({ last_seen_at: new Date().toISOString() }).eq("id", s.id).then(() => undefined, () => undefined);
 
-  const { data: partner } = await sb.from("rails_partners").select("name, brand_color, support_agent_id, assistant_enabled").eq("id", s.partner_id).maybeSingle();
+  const { data: partner } = await sb.from("rails_partners").select("name, status, brand_color, support_agent_id, assistant_enabled").eq("id", s.partner_id).maybeSingle();
   let v = await latest(sb, s.customer_id);
   if (v && (v.status === "pending" || v.status === "in_review")) v = (await syncVerification(sb, v, forward)).row;
   const held = await levelState(sb, s.customer_id);
@@ -57,7 +58,7 @@ export async function hostedPage(token: string, sb: any, forward: Forward): Prom
   const open = v && (v.status === "pending" || v.status === "in_review") ? v : null;
   const state = upgradeState(nextStep(c, ev), open, v?.status === "declined", has(s, "identity"));
   const wallet: HostedWallet = {
-    partner: { name: partner?.name ?? null, color: brandColor(partner?.brand_color), on_color: brandColor(partner?.brand_color) ? onColor(brandColor(partner?.brand_color)!) : null },
+    partner: { id: String(s.partner_id), live: partner?.status === "active", name: partner?.name ?? null, color: brandColor(partner?.brand_color), on_color: brandColor(partner?.brand_color) ? onColor(brandColor(partner?.brand_color)!) : null },
     first_name: c.first_name ?? null, return_url: s.return_url ?? null, has_bank: Boolean(c.safehaven_account_id),
     level: held ? publicLevel(c, ev, await levelRules(sb)) : null,
     upgrade: { state, verify_url: state === "in_progress" && typeof open?.provider_url === "string" && open.provider_url.startsWith("https://") ? open.provider_url : null },

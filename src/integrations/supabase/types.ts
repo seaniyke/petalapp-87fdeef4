@@ -4948,6 +4948,57 @@ export type Database = {
         }
         Relationships: []
       }
+      quarter_custard_notices: {
+        Row: {
+          balance_cents: number | null
+          covered_cents: number | null
+          currency: string | null
+          dedupe_key: string
+          event: string
+          id: string
+          level: string | null
+          partner_id: string | null
+          received_at: string
+          threshold_cents: number | null
+          workspace_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          balance_cents?: number | null
+          covered_cents?: number | null
+          currency?: string | null
+          dedupe_key: string
+          event: string
+          id?: string
+          level?: string | null
+          partner_id?: string | null
+          received_at?: string
+          threshold_cents?: number | null
+          workspace_id?: string | null
+        }
+        Update: {
+          balance_cents?: number | null
+          covered_cents?: number | null
+          currency?: string | null
+          dedupe_key?: string
+          event?: string
+          id?: string
+          level?: string | null
+          partner_id?: string | null
+          received_at?: string
+          threshold_cents?: number | null
+          workspace_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quarter_custard_notices_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_card_access_log: {
         Row: {
           card_id: string
@@ -5594,6 +5645,7 @@ export type Database = {
           brand_color: string | null
           card_details_access: boolean
           created_at: string
+          custard_workspace_id: string | null
           embed_origins: string[]
           exchange_fee_bps: number
           fee_schedule: NonNullable<Json>
@@ -5626,6 +5678,7 @@ export type Database = {
           brand_color?: string | null
           card_details_access?: boolean
           created_at?: string
+          custard_workspace_id?: string | null
           embed_origins?: string[]
           exchange_fee_bps?: number
           fee_schedule?: NonNullable<Json>
@@ -5657,6 +5710,7 @@ export type Database = {
           brand_color?: string | null
           card_details_access?: boolean
           created_at?: string
+          custard_workspace_id?: string | null
           embed_origins?: string[]
           exchange_fee_bps?: number
           fee_schedule?: NonNullable<Json>
