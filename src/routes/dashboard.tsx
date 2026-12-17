@@ -104,7 +104,7 @@ function DashboardLayout() {
     },
   });
   const { closed } = guide, tellGuide = guide.report;
-  const report = useCallback<Tell>((stage, detail, figures) => { if (asked.current !== null) tellGuide(stage, detail, figures); }, [tellGuide]);
+  const report = useCallback((seq: number, ...said: Parameters<Tell>) => { if (asked.current === seq) tellGuide(...said); }, [tellGuide]);
   const done = useCallback((seq: number) => { if (asked.current === seq) { asked.current = null; setProposal(null); closed(); } }, [closed]);
   const desk = useMemo(() => ({ proposal, report, done }), [proposal, report, done]);
 

@@ -21,17 +21,21 @@ export function CryptoTab() {
   const shut = () => { setPanel(null); if (guided.current !== null) { askClosed(guided.current); guided.current = null; } };
   // A form the assistant asked for opens here once crypto has loaded; when it can't, the assistant is told so.
   useEffect(() => {
-    if (!ask || !ask.form.startsWith("crypto:") || !data || looked.current === ask.seq) return;
+    if (!ask || !ask.form.startsWith("crypto:") || data === null || looked.current === ask.seq) return;
     looked.current = ask.seq;
+    if (data === false) { report("rejected", { reason: "unavailable" }); askClosed(ask.seq); return; }
     const form = ask.form.slice(7);
     if (!data.open || !data.can_pay || (form === "buy" && !data.can_buy) || (form !== "buy" && form !== "swap")) { report("rejected", { reason: "unavailable" }); askClosed(ask.seq); return; }
     guided.current = ask.seq; setFill(ask.fill); setPanel(form);
   }, [ask, data, report, askClosed]);
   // Leaving the tab ends the request. Checked a moment later, so a tab that is only being redrawn is not counted as left.
   const here = useRef(false);
+  /** A request for this tab that has not opened its form yet, such as one that arrived while the tab was loading. */
+  const pending = useRef<number | null>(null);
+  pending.current = ask && ask.form.startsWith("crypto:") ? ask.seq : null;
   useEffect(() => {
     here.current = true;
-    return () => { here.current = false; const seq = guided.current; if (seq !== null) window.setTimeout(() => { if (!here.current) askClosed(seq); }, 0); };
+    return () => { here.current = false; const seq = guided.current ?? pending.current; if (seq !== null) window.setTimeout(() => { if (!here.current) askClosed(seq); }, 0); };
   }, [askClosed]);
   const tell: Tell = guided.current !== null ? report : quiet;
   const waiting = data ? data.orders?.length ?? 0 : 0;

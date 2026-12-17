@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect, useRef } from "react";
-import type { Tell } from "@/lib/guide-bridge";
+import type { Detail, Figures, Stage, Tell } from "@/lib/guide-bridge";
 
 /** A change the assistant was asked to prepare on the dashboard. The form it belongs to fills itself in; the owner saves. */
 export type Proposal = { seq: number; change: "update_fee" | "request_payout" | "update_brand_color" | "update_payout_account"; value?: string; amount?: string; fee_percent?: number };
-type Desk = { proposal: Proposal | null; report: Tell; done: (seq: number) => void };
+/** `report` names the request it is about, so a form never answers for a request that went to another form. */
+type Desk = { proposal: Proposal | null; report: (seq: number, stage: Stage, detail?: Detail, figures?: Figures) => void; done: (seq: number) => void };
 const Ctx = createContext<Desk>({ proposal: null, report: () => undefined, done: () => undefined });
 export const DeskGuideProvider = Ctx.Provider;
 
@@ -17,7 +18,9 @@ export function useProposal(changes: readonly Proposal["change"][], apply: (p: P
   const applyNow = useRef(apply); applyNow.current = apply;
   const wanted = changes.join(",");
   useEffect(() => {
-    if (!proposal || looked.current === proposal.seq || !wanted.split(",").includes(proposal.change)) return;
+    if (!proposal || looked.current === proposal.seq) return;
+    // A newer request for another form: this form's own request is over.
+    if (!wanted.split(",").includes(proposal.change)) { mine.current = null; return; }
     looked.current = proposal.seq; mine.current = proposal.seq;
     applyNow.current(proposal);
   }, [proposal, wanted]);
@@ -27,5 +30,5 @@ export function useProposal(changes: readonly Proposal["change"][], apply: (p: P
     here.current = true;
     return () => { here.current = false; const seq = mine.current; if (seq !== null) window.setTimeout(() => { if (!here.current) done(seq); }, 0); };
   }, [done]);
-  return (stage, detail, figures) => { if (mine.current === null) return; report(stage, detail, figures); if (stage === "completed") mine.current = null; };
+  return (stage, detail, figures) => { const seq = mine.current; if (seq === null) return; report(seq, stage, detail, figures); if (stage === "completed") mine.current = null; };
 }
