@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TOPUP_MAX_USD, TOPUP_MIN_USD, TopupInput, publicTopup, reusable, topupNaira, topupState } from "../rails/credit-topup";
 import { CREDIT_KINDS, creditLine, dollars, publicCreditSummary } from "../rails/partner-credit";
-import { TOPUP_PRESETS, topupAmount } from "@/lib/topup-limits";
+import { TOPUP_PRESETS, amountToPaste, timeLeft, topupAmount, topupPollMs } from "@/lib/topup-limits";
 
 const NOW = Date.parse("2026-12-17T12:00:00Z");
 const at = (mins: number) => new Date(NOW + mins * 60_000).toISOString();
@@ -70,5 +70,25 @@ describe("credit history shown to a business", () => {
     expect(dollars("-0.0655")).toBe("0.0655");
     expect(dollars("0.0700")).toBe("0.07");
     expect(publicCreditSummary({ added: "20", used: "0.8155", used_month: "0.0655" })).toEqual({ added: "20.00", used: "0.82", used_month: "0.07" });
+  });
+});
+
+describe("the payment screen for adding credit", () => {
+  it("copies the amount as plain digits a banking app accepts, keeping kobo only when there are any", () => {
+    expect(amountToPaste("7640.00")).toBe("7640");
+    expect(amountToPaste("7640.50")).toBe("7640.50");
+    expect(amountToPaste("₦30,540.05")).toBe("30540.05");
+  });
+  it("counts down to the moment the account closes and stops at zero", () => {
+    const end = "2026-12-17T19:07:47.000Z", t = Date.parse(end);
+    expect(timeLeft(end, t - 58 * 60_000 - 12_000)).toBe("58:12");
+    expect(timeLeft(end, t - 5_000)).toBe("0:05");
+    expect(timeLeft(end, t + 60_000)).toBe("0:00");
+    expect(timeLeft(null, t)).toBe("");
+  });
+  it("asks the bank every 5 seconds, and every 2.5 seconds for three minutes after the owner says the money was sent", () => {
+    expect(topupPollMs(null, 1_000_000)).toBe(5000);
+    expect(topupPollMs(1_000_000, 1_000_000 + 60_000)).toBe(2500);
+    expect(topupPollMs(1_000_000, 1_000_000 + 180_000)).toBe(5000);
   });
 });

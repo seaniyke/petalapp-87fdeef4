@@ -695,6 +695,21 @@ button:not([role="switch"]), a[role="button"] {
 .qd-wallet-go:hover { transform: translateY(-1px); }
 .qd-wallet-go:active { transform: scale(.97); }
 .qd-wallet-go:focus-visible { outline: 2px solid var(--q-white); outline-offset: 3px; }
+/* Adding credit: the watching dot, the waiting ring and the tick when the payment lands. */
+@keyframes qd-pay-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes qd-pay-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--q-live) 55%, transparent); } 100% { box-shadow: 0 0 0 9px transparent; } }
+@keyframes qd-pay-spin { to { transform: rotate(360deg); } }
+@keyframes qd-pay-pop { 0% { transform: scale(.5); opacity: 0; } 60% { transform: scale(1.1); opacity: 1; } 100% { transform: none; } }
+@keyframes qd-pay-draw { to { stroke-dashoffset: 0; } }
+.qd-pay-in { --q-live: oklch(.62 .15 150); animation: qd-pay-in .45s var(--q-ease) both; }
+.qd-pay-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--q-live); animation: qd-pay-pulse 1.6s ease-out infinite; }
+.qd-pay-ring { width: 46px; height: 46px; border: 3px solid color-mix(in oklab, var(--foreground) 12%, transparent); border-top-color: var(--foreground); border-radius: 50%; animation: qd-pay-spin .9s linear infinite; }
+.qd-pay-tick { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--q-live); color: var(--q-white); animation: qd-pay-pop .5s var(--q-ease) both; }
+.qd-pay-tick path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: qd-pay-draw .4s .25s ease-out forwards; }
+.qd-pay-mark { display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid color-mix(in oklab, var(--foreground) 18%, transparent); border-radius: 50%; color: var(--q-white); transition: background .3s, border-color .3s; }
+.qd-pay-mark-done { border-color: var(--q-live); background: var(--q-live); }
+.qd-pay-mark-now { border-color: color-mix(in oklab, var(--foreground) 14%, transparent); border-top-color: var(--foreground); animation: qd-pay-spin .9s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .qd-pay-in,.qd-pay-dot,.qd-pay-tick,.qd-pay-tick path { animation: none; } .qd-pay-tick path { stroke-dashoffset: 0; } .qd-pay-ring,.qd-pay-mark-now { animation-duration: 2.4s; } }
 .qd-wallet-note { margin-top: 14px; font-size: 14px; color: oklch(1 0 0 / .6); }
 .qd-wallet-note a { color: oklch(1 0 0 / .92); text-decoration: underline; text-underline-offset: 4px; }
 .qd-wallet-note strong { color: oklch(1 0 0 / .92); font-weight: 600; }
