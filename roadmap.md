@@ -1,4 +1,9 @@
 # Execution-engine replacement roadmap
+## Quarter landing page (17 Dec)
+- [x] Replace the temporary front page with the approved dark, bold Quarter design, refined mark and partner wordmarks.
+- [x] Add interactive banking showcase, card finishes and a copyable prompt covering Claude, Cursor, Lovable, Bolt and Windsurf.
+- [x] Verify desktop, phone, reduced motion, copying and dashboard navigation.
+- [ ] Publication and real Monex banking walkthrough require publishing and the owner’s sign-in code; no funds move in this design request.
 ## Quarter phase one: editable fees and partner cash-out (16 Dec)
 - [x] Move every fee, share and margin into an editable fee list (owner can change any of them with the master key); naira card 1,000 with 400 to the partner, dollar card $2.50.
 - [x] Partner cash balance (earnings) with cash-out through Safe Haven to the partner's registered bank account only; 250 banking tests pass; wallet and fee pages answered on the preview with Custard's key.
