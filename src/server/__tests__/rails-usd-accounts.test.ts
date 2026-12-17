@@ -259,6 +259,14 @@ describe("dollars received", () => {
     expect(state.tables["rails_transactions"]).toHaveLength(1);
     expect((await (await get()).json()).usd_account.balance).toEqual({ currency: "usd", available: "2475.00" });
   });
+  it("adds the business's own price on top of the provider's charge when that charge is the larger", async () => {
+    state.tables["rails_usd_accounts"] = [{ ...openAccount, opening_fee_charged_at: "2026-12-01T00:00:00Z" }];
+    // $100 arrives, the provider took $5 (more than Quarter's $1 minimum) and the business adds $2: the customer pays $7, the business gets $2.
+    state.maplerad = vi.fn(async () => verified({ amount: 10000, fee: 500 }));
+    state.tables["rails_partners"] = [{ id: "p1", revenue_share_pct: 80, fee_schedule: {}, markups: { usd_deposit: { flat: "2" } } }];
+    await deposit();
+    expect(state.tables["rails_transactions"]?.[0]).toMatchObject({ amount: "100.00", fee: "7.00", partner_share: "2.00" });
+  });
   it("keeps the alert open for a re-send when the partner did not accept it, without crediting twice", async () => {
     state.tables["rails_usd_accounts"] = [{ ...openAccount }];
     state.maplerad = vi.fn(async () => verified());

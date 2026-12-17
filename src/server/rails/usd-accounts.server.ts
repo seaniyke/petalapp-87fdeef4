@@ -352,7 +352,9 @@ export async function handleUsdAccountEvent(ev: UsdAccountEvent, eventId: string
     if (stop) return stop;
     const key = `usd-deposit-${await opaque(ev.transactionId)}`;
     const rule = ruleFor("usd_deposit", partner.fee_schedule), ownIn = markupOf(dep.amount, rule);
-    const received = depositFee(dep.amount, computeFee(dep.amount, rule), dep.providerFee);
+    // The platform's part is its own rule or the provider's charge, whichever is larger; the partner's price goes on top of that, within the payment.
+    const platformPart = depositFee(dep.amount, computeFee(dep.amount, rule) - ownIn, dep.providerFee), left = toUnits(dep.amount) - platformPart;
+    const ownPart = ownIn < left ? ownIn : left, received = platformPart + ownPart;
     // The account's opening price is taken once, from the first payment that arrives, and never more than is left of it.
     const openRule = ruleFor("usd_account_opening", partner.fee_schedule), due = computeFee("0", openRule), room = toUnits(dep.amount) - received;
     let opening = 0n;
@@ -363,7 +365,7 @@ export async function handleUsdAccountEvent(ev: UsdAccountEvent, eventId: string
     const platformOpen = due - markupOf("0", openRule), ownOpen = opening > platformOpen ? opening - platformOpen : 0n;
     const fee = received + opening;
     const opened = await openTx(d, partner, {
-      kind: "usd_deposit", provider: "maplerad", customer_id: account.customer_id, currency: "usd", amount: dep.amount, fee, markup: (ownIn < received ? ownIn : received) + ownOpen, idempotency_key: key,
+      kind: "usd_deposit", provider: "maplerad", customer_id: account.customer_id, currency: "usd", amount: dep.amount, fee, markup: ownPart + ownOpen, idempotency_key: key,
       status: "successful", details: { source: "verified_deposit", provider_fee: dep.providerFee, payer: dep.payer, rail: dep.rail, fee_collection: "collected", ...(opening > 0n ? { opening_fee: fromUnits(opening, 2) } : {}) },
     });
     const tx = "tx" in opened ? opened.tx : opened.replayed;
