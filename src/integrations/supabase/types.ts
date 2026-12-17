@@ -5252,6 +5252,75 @@ export type Database = {
           },
         ]
       }
+      rails_credit_topups: {
+        Row: {
+          account_name: string | null
+          account_number: string | null
+          amount_ngn: number
+          amount_usd: number
+          created_at: string
+          expires_at: string | null
+          id: string
+          idempotency_key: string
+          paid_amount: number | null
+          paid_at: string | null
+          partner_id: string
+          provider_account_id: string | null
+          rate: number
+          review_reason: string | null
+          session_id: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_name?: string | null
+          account_number?: string | null
+          amount_ngn: number
+          amount_usd: number
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          idempotency_key: string
+          paid_amount?: number | null
+          paid_at?: string | null
+          partner_id: string
+          provider_account_id?: string | null
+          rate: number
+          review_reason?: string | null
+          session_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          account_name?: string | null
+          account_number?: string | null
+          amount_ngn?: number
+          amount_usd?: number
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          idempotency_key?: string
+          paid_amount?: number | null
+          paid_at?: string | null
+          partner_id?: string
+          provider_account_id?: string | null
+          rate?: number
+          review_reason?: string | null
+          session_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_credit_topups_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_customer_pins: {
         Row: {
           customer_id: string
@@ -5699,7 +5768,10 @@ export type Database = {
           markups: NonNullable<Json>
           name: string
           owner_email: string | null
+          owner_identity_id: string | null
           owner_user_id: string | null
+          owner_verified_at: string | null
+          owner_verified_name: string | null
           reply_to_email: string | null
           revenue_share_pct: number
           sender_name: string | null
@@ -5735,7 +5807,10 @@ export type Database = {
           markups?: NonNullable<Json>
           name: string
           owner_email?: string | null
+          owner_identity_id?: string | null
           owner_user_id?: string | null
+          owner_verified_at?: string | null
+          owner_verified_name?: string | null
           reply_to_email?: string | null
           revenue_share_pct?: number
           sender_name?: string | null
@@ -5770,7 +5845,10 @@ export type Database = {
           markups?: NonNullable<Json>
           name?: string
           owner_email?: string | null
+          owner_identity_id?: string | null
           owner_user_id?: string | null
+          owner_verified_at?: string | null
+          owner_verified_name?: string | null
           reply_to_email?: string | null
           revenue_share_pct?: number
           sender_name?: string | null
@@ -7680,6 +7758,39 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "rails_collection_receipts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      confirm_rails_credit_topup: {
+        Args: {
+          p_amount: number
+          p_paid_at: string
+          p_session: string
+          p_topup: string
+        }
+        Returns: {
+          account_name: string | null
+          account_number: string | null
+          amount_ngn: number
+          amount_usd: number
+          created_at: string
+          expires_at: string | null
+          id: string
+          idempotency_key: string
+          paid_amount: number | null
+          paid_at: string | null
+          partner_id: string
+          provider_account_id: string | null
+          rate: number
+          review_reason: string | null
+          session_id: string | null
+          status: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "rails_credit_topups"
           isOneToOne: true
           isSetofReturn: false
         }

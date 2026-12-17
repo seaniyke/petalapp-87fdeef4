@@ -3,12 +3,12 @@
  * is then read through the partner's own routes (`asPartner` → `handleRailsAsPartner`), so the dashboard and the
  * API share one copy of every rule. Only page settings, keys, the payout account and the owner link are written here.
  */
-import { AddBusinessInput, ApproveInput, BankSettingsInput, bankPatch, ConsoleSettingsInput, MAX_ACTIVE_KEYS, SignUpInput, claimableEmail, consoleRouteAllowed, inviteEmail, payoutNameMatches, pickPartner, publicConsolePartner, publicKey, publicLookup, settingsPatch, type ConsoleAccess } from "./console";
+import { AddBusinessInput, ApproveInput, BankSettingsInput, bankPatch, ConsoleSettingsInput, MAX_ACTIVE_KEYS, SignUpInput, claimableEmail, consoleRouteAllowed, inviteEmail, OwnerBvn, OwnerBvnCode, payoutNameMatches, personNameMatches, pickPartner, publicConsolePartner, publicKey, publicLookup, settingsPatch, verifiedOwnerName, type ConsoleAccess } from "./console";
 import { SettlementInput, publicSettlement } from "./partner-wallet";
 import { partnerFeeCapBps, partnerFeeCapUsdt } from "./economics";
 import { partnerInsights } from "./insights";
 
-const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, sender_name, reply_to_email, owner_email, markups";
+const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, sender_name, reply_to_email, owner_email, markups, owner_verified_name";
 export type Fail = { ok: false; code: string; message: string };
 const fail = (code: string, message: string): Fail => ({ ok: false, code, message });
 
@@ -162,21 +162,58 @@ export async function revokeKey(sb: any, partnerId: string, keyId: string) {
 
 /**
  * Looks an account up at the bank and, when `save` is set, registers it as the payout account. An owner may only
- * register an account whose bank name carries the business name; the platform owner may register any.
+ * register an account whose bank name carries the business name or their own name as their BVN check confirmed
+ * it; the platform owner may register any.
  */
-export async function payoutAccount(sb: any, partner: { id: string; name: string }, admin: boolean, input: unknown, save: boolean) {
+export async function payoutAccount(sb: any, partner: { id: string; name: string; owner_name?: string | null }, admin: boolean, input: unknown, save: boolean) {
   const parsed = SettlementInput.safeParse(input);
   if (!parsed.success) return fail("invalid_account", "Enter the bank and a 10-digit account number.");
   const { resolveBankAccount } = await import("./router.server");
   const found = await resolveBankAccount(parsed.data.bank_code, parsed.data.account_number);
   if (!found?.name) return fail("account_not_found", "The bank could not confirm this account. Check the bank and number.");
-  const matches = payoutNameMatches(partner.name, found.name);
+  const matches = payoutNameMatches(partner.name, found.name) || personNameMatches(partner.owner_name, found.name);
   const lookup = publicLookup(parsed.data.bank_code, parsed.data.account_number, found.name, matches);
   if (!save) return { ok: true as const, lookup, saved: null };
-  if (!matches && !admin) return fail("name_mismatch", `This account is in the name "${found.name}", which does not match ${partner.name}. Ask Quarter to register it for you.`);
+  if (!matches && !admin) return fail("name_mismatch", `This account is in the name "${found.name}", which does not match ${partner.name}${partner.owner_name ? ` or ${partner.owner_name}` : ""}. Ask Quarter to register it for you.`);
   const { data, error } = await sb.from("rails_partners").update({ settlement_bank_code: parsed.data.bank_code, settlement_account_number: parsed.data.account_number, settlement_account_name: found.name, settlement_bank_name: null, updated_at: new Date().toISOString() }).eq("id", partner.id).select("settlement_bank_code, settlement_bank_name, settlement_account_number, settlement_account_name").maybeSingle();
   if (error || !data) return fail("not_saved", "The account could not be saved. Try again.");
   return { ok: true as const, lookup, saved: publicSettlement(data) };
+}
+
+/** Step one of the owner's BVN check: the bank texts a code to the phone the BVN is registered to. Nothing is kept but the reference. */
+export async function ownerNameStart(sb: any, partner: { id: string; owner_name?: string | null }, admin: boolean, input: unknown) {
+  const parsed = OwnerBvn.safeParse(input);
+  if (!parsed.success) return fail("invalid_bvn", "Enter the 11 digits of your BVN.");
+  if (partner.owner_name && !admin) return fail("already_confirmed", "Your name is already confirmed. Ask Quarter if it needs to change.");
+  const r = await asPartner(partner.id, "POST", "/identity/verify", { type: "BVN", number: parsed.data.bvn });
+  const id = r.status === 200 && typeof r.data?.identity_id === "string" ? r.data.identity_id : null;
+  if (!id) return fail("bvn_not_started", r.status === 503 ? "BVN checks are not available right now. Try again later." : "The bank could not start this check. Check the number and try again.");
+  // Only the check started here may confirm the owner's name; a customer's check never can.
+  const { error } = await sb.from("rails_partners").update({ owner_identity_id: id }).eq("id", partner.id);
+  if (error) return fail("not_saved", "The check could not be started. Try again.");
+  return { ok: true as const };
+}
+
+/** Step two: the code is checked by the bank, and only the first and last name it confirms are saved, once. */
+export async function ownerNameConfirm(sb: any, partner: { id: string; owner_name?: string | null }, admin: boolean, input: unknown) {
+  const parsed = OwnerBvnCode.safeParse(input);
+  if (!parsed.success) return fail("invalid_code", "Enter the code the bank sent you.");
+  if (partner.owner_name && !admin) return fail("already_confirmed", "Your name is already confirmed. Ask Quarter if it needs to change.");
+  const { data: own } = await sb.from("rails_partners").select("owner_identity_id").eq("id", partner.id).maybeSingle();
+  const identityId = typeof own?.owner_identity_id === "string" && own.owner_identity_id ? own.owner_identity_id : null;
+  if (!identityId) return fail("not_started", "Enter your BVN first so the bank can send you a code.");
+  const { data: session } = await sb.from("rails_identity_sessions").select("identity_type, verified_at").eq("partner_id", partner.id).eq("identity_id", identityId).maybeSingle();
+  if (!session || session.identity_type !== "BVN" || session.verified_at) return fail("not_started", "That check can no longer be used. Enter your BVN again.");
+  const r = await asPartner(partner.id, "POST", "/identity/validate", { identity_id: identityId, otp: parsed.data.code });
+  if (r.status !== 200 || r.data?.success !== true) return fail("code_refused", "The bank did not accept that code. Check it and try again.");
+  const name = verifiedOwnerName(r.data?.data?.first_name, r.data?.data?.last_name);
+  if (!name) return fail("no_name", "The bank confirmed the BVN but gave no full name. Ask Quarter to register your account.");
+  let q = sb.from("rails_partners").update({ owner_verified_name: name, owner_verified_at: new Date().toISOString(), owner_identity_id: null, updated_at: new Date().toISOString() }).eq("id", partner.id).eq("owner_identity_id", identityId);
+  // An owner's name is set once; only the platform owner may replace it.
+  if (!admin) q = q.is("owner_verified_name", null);
+  const { data, error } = await q.select("owner_verified_name").maybeSingle();
+  if (error || !data) return fail("not_saved", "Your name could not be saved. Try again.");
+  return { ok: true as const, name: String(data.owner_verified_name) };
 }
 
 /** The account that signs in with this email, or null when nobody has signed up with it. `undefined` = could not look. */

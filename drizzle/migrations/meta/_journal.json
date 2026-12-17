@@ -288,6 +288,27 @@
       "when": 1797526283978,
       "tag": "0040_quarter_customer_username",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797529104969,
+      "tag": "0041_rails_credit_topups",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797529201646,
+      "tag": "0042_rails_partner_owner_verified_name",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797529497727,
+      "tag": "0043_rails_partner_owner_identity_ref",
+      "breakpoints": true
     }
   ]
 }

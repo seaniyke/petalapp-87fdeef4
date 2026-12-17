@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AddBusinessInput, ConsoleSettingsInput, SignUpInput, claimableEmail, consoleBlockedOn, inviteEmail, isQuarterHost, publicConsolePartner, consoleRouteAllowed, customerSearchTerm, hostedOnlyHosts, mayCall, payoutNameMatches, pickPartner, publicKey, safeWebhookUrl, settingsPatch, testRouteAllowed } from "../rails/console";
+import { AddBusinessInput, ConsoleSettingsInput, SignUpInput, claimableEmail, consoleBlockedOn, inviteEmail, isQuarterHost, publicConsolePartner, consoleRouteAllowed, customerSearchTerm, hostedOnlyHosts, mayCall, payoutNameMatches, personNameMatches, pickPartner, publicKey, safeWebhookUrl, settingsPatch, testRouteAllowed, verifiedOwnerName } from "../rails/console";
 import { MAX_LOGO_BYTES, logoKind } from "../rails/hosted";
 
 const seg = (p: string) => p.split("/").filter(Boolean);
@@ -66,6 +66,23 @@ describe("payout account name", () => {
     expect(payoutNameMatches("Monex", "MONEXA VENTURES")).toBe(false);
     expect(payoutNameMatches("Ltd", "ANYONE LTD")).toBe(false);
     expect(payoutNameMatches("Monex", null)).toBe(false);
+  });
+  it("also matches the owner's own name from their BVN check, whatever the order or middle name", () => {
+    expect(personNameMatches("Ada Okafor", "OKAFOR ADA CHIDINMA")).toBe(true);
+    expect(personNameMatches("Ada Okafor", "ADA OKAFOR")).toBe(true);
+  });
+  it("does not match on one name, another person or no confirmed name", () => {
+    expect(personNameMatches("Ada Okafor", "ADA OKONKWO")).toBe(false);
+    expect(personNameMatches("Ada", "ADA OKAFOR")).toBe(false);
+    expect(personNameMatches(null, "ADA OKAFOR")).toBe(false);
+    expect(personNameMatches("Ada Okafor", "ADAEZE OKAFORS LTD")).toBe(false);
+  });
+  it("keeps first and last name only from the BVN check, and nothing without both", () => {
+    expect(verifiedOwnerName("ADA", "OKAFOR")).toBe("ADA OKAFOR");
+    expect(verifiedOwnerName("ADA", null)).toBeNull();
+    expect(verifiedOwnerName("", "OKAFOR")).toBeNull();
+    expect(publicConsolePartner({ id: "a", name: "Monex", owner_verified_name: "ADA OKAFOR" }).owner_name).toBe("ADA OKAFOR");
+    expect(publicConsolePartner({ id: "a", name: "Monex" }).owner_name).toBeNull();
   });
 });
 

@@ -40,6 +40,11 @@ export async function handleBuildWatchdog(request: Request): Promise<Response> {
     .then((m) => m.drainCollectionReceipts())
     .catch(() => { console.error("[cron/build-watchdog] collection delivery unavailable"); return null; });
 
+  // Credit paid for by bank transfer whose alert never arrived is found and added here.
+  const creditTopups = await Promise.all([import("@/server/rails/credit-topup.server"), import("@/integrations/supabase/client.server")])
+    .then(([m, c]) => m.sweepCreditTopups(c.supabaseAdmin))
+    .catch(() => { console.error("[cron/build-watchdog] credit top-ups unavailable"); return null; });
+
   // Crypto orders that were paid for but are still waiting for coins are completed here.
   const cryptoOrders = await Promise.all([import("@/server/rails/crypto-orders.server"), import("@/integrations/supabase/client.server")])
     .then(([m, c]) => m.settleCryptoOrders(c.supabaseAdmin, new URL(request.url).origin))
@@ -47,7 +52,7 @@ export async function handleBuildWatchdog(request: Request): Promise<Response> {
 
   const stalled = await listStalledBuilds(QUIET_MS, MAX_PER_TICK);
   if (stalled.length === 0) {
-    return Response.json({ ok: true, checked: 0, retried: 0, webhooks, collections, cryptoOrders });
+    return Response.json({ ok: true, checked: 0, retried: 0, webhooks, collections, cryptoOrders, creditTopups });
   }
 
   // Ask the build service what it is actually doing before assuming the worst:
@@ -84,7 +89,7 @@ export async function handleBuildWatchdog(request: Request): Promise<Response> {
     checked: stalled.length,
     retried: outcomes.filter((o) => o === "retried").length,
     failed: outcomes.filter((o) => o === "failed").length,
-    webhooks, collections, cryptoOrders,
+    webhooks, collections, cryptoOrders, creditTopups,
   });
 }
 

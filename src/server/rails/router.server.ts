@@ -1063,6 +1063,10 @@ export async function handleRailsWebhook(req: Request, provider: string): Promis
     const { handleCollectionWebhook } = await import("./collections.server");
     return handleCollectionWebhook(req);
   }
+  if (provider === "credit-topups") {
+    const { handleTopupWebhook } = await import("./credit-topup.server");
+    return handleTopupWebhook(req, await db());
+  }
   const raw = await req.text();
   const { hmacHex, safeEqual } = await import("./providers.server");
   if (provider === "sudo") return handleSudoCardWebhook(req, raw, safeEqual);

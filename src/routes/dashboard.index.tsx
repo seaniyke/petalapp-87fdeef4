@@ -3,11 +3,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { Mic } from "lucide-react";
-import { quarterBanks, quarterCashOut, quarterPayoutAccount } from "@/lib/quarter-console.functions";
+import { quarterBanks, quarterCashOut, quarterOwnerNameConfirm, quarterOwnerNameStart, quarterPayoutAccount } from "@/lib/quarter-console.functions";
 import { toast } from "@/lib/notify";
 import { field, heading, naira, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 import { useDeskTalk, useProposal } from "@/components/quarter/desk-guide";
 import { Notes, type Note } from "@/components/quarter/Notes";
+import { AddCredit } from "@/components/quarter/AddCredit";
 
 export const Route = createFileRoute("/dashboard/")({ component: EarningsPage });
 
@@ -63,6 +64,7 @@ function EarningsPage() {
         {credit ? (
           <p className="qd-wallet-note" data-testid="credit">
             {Number(credit.owed) > 0 ? <>You owe ${credit.owed} for identity checks.</> : <>Credit for identity checks: <strong>${credit.balance}</strong></>}
+            {live ? <> <a href="#credit-h">Add credit</a></> : null}
           </p>
         ) : null}
         <p className="qd-wallet-note">You keep everything you add on top of Quarter's prices. <Link to="/dashboard/settings" search={c.scope} hash="fee-h">Set your prices</Link></p>
@@ -72,10 +74,12 @@ function EarningsPage() {
         <p className={`${panel} text-sm text-muted-foreground`}>{live ? "Your earnings could not be loaded just now. Refresh to try again." : "Your earnings will appear here."}</p>
       ) : (
         <div className="grid gap-6 lg:grid-cols-2">
-          <PayoutAccount settlement={wallet.settlement_account ?? null} scope={c.scope} admin={c.data?.access.admin ?? false} live={live} />
+          <PayoutAccount settlement={wallet.settlement_account ?? null} scope={c.scope} admin={c.data?.access.admin ?? false} live={live} ownerName={partner.owner_name} />
           <CashOut available={ngn?.available ?? "0"} fee={wallet.payout_fee?.flat ?? "0"} settlement={wallet.settlement_account ?? null} live={live} scope={c.scope} />
         </div>
       )}
+
+      {wallet ? <AddCredit scope={c.scope} live={live} /> : null}
 
       <section aria-labelledby="payouts-h" className={panel}>
         <h2 id="payouts-h" className={heading}>Cash-outs</h2>
@@ -126,7 +130,7 @@ function TalkCard() {
   );
 }
 
-function PayoutAccount({ settlement, scope, admin, live }: { settlement: Settlement; scope: { partner?: string }; admin: boolean; live: boolean }) {
+function PayoutAccount({ settlement, scope, admin, live, ownerName }: { settlement: Settlement; scope: { partner?: string }; admin: boolean; live: boolean; ownerName: string | null }) {
   const queryClient = useQueryClient();
   const loadBanks = useServerFn(quarterBanks);
   const check = useServerFn(quarterPayoutAccount);
@@ -163,7 +167,7 @@ function PayoutAccount({ settlement, scope, admin, live }: { settlement: Settlem
         </>
       ) : (
         <div className="mt-3 space-y-3">
-          <p className="text-sm text-muted-foreground">Any Nigerian bank. The account must be in your business's name.</p>
+          <p className="text-sm text-muted-foreground">Any Nigerian bank, in your business's name or {ownerName ? <>in <strong className="font-semibold text-foreground">{ownerName}</strong>'s</> : "your own"}.</p>
           <label className="block text-sm text-foreground">Bank
             <select className={`${field} mt-1`} value={bank} onChange={(e) => { setBank(e.target.value); setFound(null); }}>
               <option value="">{banks.isPending ? "Loading banks…" : "Choose a bank"}</option>
@@ -176,9 +180,10 @@ function PayoutAccount({ settlement, scope, admin, live }: { settlement: Settlem
           {found ? (
             <p role="status" className="rounded-lg bg-muted p-3 text-sm text-foreground">
               This account belongs to <strong className="font-semibold">{found.account_name}</strong>.{" "}
-              {found.matches ? "" : admin ? "The name does not match the business name; as the owner you can still save it." : "The name does not match your business name, so Quarter has to register it for you."}
+              {found.matches ? "" : admin ? "The name does not match the business name; as the owner you can still save it." : ownerName ? `The name does not match your business name or ${ownerName}, so Quarter has to register it for you.` : "The name does not match your business name."}
             </p>
           ) : null}
+          {found && !found.matches && !admin && !ownerName ? <OwnerName scope={scope} onDone={() => setFound(null)} /> : null}
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
           <div className="flex flex-wrap gap-2">
             {found && (found.matches || admin)
@@ -189,6 +194,57 @@ function PayoutAccount({ settlement, scope, admin, live }: { settlement: Settlem
         </div>
       )}
     </section>
+  );
+}
+
+/** For an account in the owner's own name: their BVN check confirms that name once, and the account can then be saved. */
+function OwnerName({ scope, onDone }: { scope: { partner?: string }; onDone: () => void }) {
+  const queryClient = useQueryClient();
+  const begin = useServerFn(quarterOwnerNameStart), finish = useServerFn(quarterOwnerNameConfirm);
+  const [open, setOpen] = useState(false);
+  const [bvn, setBvn] = useState("");
+  const [ref, setRef] = useState(false);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function send() {
+    setBusy(true); setError(null);
+    try {
+      const r = await begin({ data: { ...scope, bvn } });
+      if (r.ok) { setRef(true); setBvn(""); } else setError(r.message);
+    } catch { setError("The bank could not be reached. Try again."); }
+    setBusy(false);
+  }
+  async function confirm() {
+    if (!ref) return;
+    setBusy(true); setError(null);
+    try {
+      const r = await finish({ data: { ...scope, code } });
+      if (r.ok) { toast.success(`Name confirmed: ${r.name}`); await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); onDone(); }
+      else setError(r.message);
+    } catch { setError("The bank could not be reached. Try again."); }
+    setBusy(false);
+  }
+
+  if (!open) return <button type="button" className={quietBtn} onClick={() => setOpen(true)}>It's my own account</button>;
+  return (
+    <div className="space-y-3 rounded-lg bg-muted p-3">
+      <p className="text-sm text-foreground">Confirm your name with your BVN. The bank texts a code to the phone on it; Quarter keeps only your first and last name. Costs ₦100 from your credit.</p>
+      {ref ? (
+        <label className="block text-sm text-foreground">Code from the bank
+          <input inputMode="numeric" autoComplete="one-time-code" maxLength={10} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} className={`${field} mt-1`} />
+        </label>
+      ) : (
+        <label className="block text-sm text-foreground">Your BVN
+          <input inputMode="numeric" autoComplete="off" maxLength={11} value={bvn} onChange={(e) => setBvn(e.target.value.replace(/\D/g, ""))} className={`${field} mt-1`} />
+        </label>
+      )}
+      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+      {ref
+        ? <button type="button" className={primaryBtn} disabled={busy || code.length < 4} onClick={() => { void confirm(); }}>{busy ? "Checking…" : "Confirm my name"}</button>
+        : <button type="button" className={primaryBtn} disabled={busy || bvn.length !== 11} onClick={() => { void send(); }}>{busy ? "Sending…" : "Send me a code"}</button>}
+    </div>
   );
 }
 

@@ -141,7 +141,9 @@ export const quarterBanks = createServerFn({ method: "POST" })
     if (!partner) return { banks: [] };
     const { nigerianBanks } = await import("@/server/rails/router.server");
     const banks = await nigerianBanks();
-    return { banks: (banks ?? []).sort((a, b) => a.name.localeCompare(b.name)) };
+    // The bank's list repeats some codes under two names; each code is offered once.
+    const seen = new Set<string>();
+    return { banks: (banks ?? []).filter((b) => (seen.has(b.code) ? false : (seen.add(b.code), true))).sort((a, b) => a.name.localeCompare(b.name)) };
   });
 
 /** Checks an account with the bank; with `save`, registers it as where cash-outs are paid. */
@@ -153,6 +155,50 @@ export const quarterPayoutAccount = createServerFn({ method: "POST" })
     if (!partner) return refusal ?? NOT_YOURS;
     const { payoutAccount } = await import("@/server/rails/console.server");
     return payoutAccount(sb, partner, access.admin, { bank_code: data.bank_code, account_number: data.account_number }, data.save);
+  });
+
+/** The owner's BVN check, step one: the bank texts a code. Confirms the name a personal payout account must carry. */
+export const quarterOwnerNameStart = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ bvn: z.string().max(11) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, access, partner, refusal } = await manage(context.userId, data.partner, true);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { ownerNameStart } = await import("@/server/rails/console.server");
+    return ownerNameStart(sb, partner, access.admin, { bvn: data.bvn });
+  });
+
+/** Step two: the code from the bank. The confirmed first and last name are saved once. */
+export const quarterOwnerNameConfirm = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ code: z.string().max(10) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, access, partner, refusal } = await manage(context.userId, data.partner, true);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { ownerNameConfirm } = await import("@/server/rails/console.server");
+    return ownerNameConfirm(sb, partner, access.admin, { code: data.code });
+  });
+
+/** Opens the temporary bank account a business pays into to add credit. */
+export const quarterTopupStart = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ amount_usd: z.number(), key: z.string().max(64) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner, true);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { startTopup } = await import("@/server/rails/credit-topup.server");
+    return startTopup(sb, partner.id, { amount_usd: data.amount_usd, key: data.key });
+  });
+
+/** Whether a credit payment has arrived; the bank is asked while it is still waiting. */
+export const quarterTopupCheck = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner, true);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { checkTopup } = await import("@/server/rails/credit-topup.server");
+    return checkTopup(sb, partner.id, data.id);
   });
 
 export const quarterKeys = createServerFn({ method: "POST" })

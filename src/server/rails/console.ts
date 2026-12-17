@@ -16,6 +16,8 @@ const CONSOLE_ROUTES: readonly [string, readonly string[]][] = [
   ["GET", ["wallet"]], ["GET", ["payouts"]], ["POST", ["payouts"]], ["GET", ["statement"]], ["GET", ["transactions"]],
   ["GET", ["fees"]], ["GET", ["levels"]], ["GET", ["customers"]], ["GET", ["customers", "*"]], ["GET", ["customers", "*", "level"]],
   ["GET", ["customers", "*", "verification"]], ["POST", ["sessions"]],
+  // The owner's own BVN check, to confirm the name a personal payout account must carry.
+  ["POST", ["identity", "verify"]], ["POST", ["identity", "validate"]],
 ];
 export function consoleRouteAllowed(method: string, seg: readonly string[]): boolean {
   return CONSOLE_ROUTES.some(([m, parts]) => m === method && parts.length === seg.length && parts.every((x, i) => x === "*" || x === seg[i]));
@@ -161,6 +163,7 @@ export function publicConsolePartner(p: any) {
     site_slug: siteSlug(p?.site_slug), site_host: siteHost(p?.site_host), site_host_status: typeof p?.site_host_status === "string" ? p.site_host_status : null,
     exchange_fee_pct: Number(p?.exchange_fee_bps ?? 0) / 100, exchange_fee_usdt: Number(p?.exchange_fee_usdt ?? 0) || 0, assistant_enabled: p?.assistant_enabled === true,
     markups: cleanMarkups(p?.markups),
+    owner_name: typeof p?.owner_verified_name === "string" && p.owner_verified_name.trim() ? p.owner_verified_name.trim() : null,
     signup_enabled: p?.signup_enabled !== false, sender_name: typeof p?.sender_name === "string" ? p.sender_name : null, reply_to_email: typeof p?.reply_to_email === "string" ? p.reply_to_email : null,
   };
 }
@@ -184,6 +187,24 @@ export function payoutNameMatches(partnerName: unknown, bankAccountName: unknown
   const have = new Set(words(bankAccountName));
   return need.length > 0 && need.every((w) => have.has(w));
 }
+
+/**
+ * Whether a bank account is in the owner's own name: both the first and last name their BVN check confirmed
+ * must appear, as whole words, in the name the bank holds. A single name is never enough.
+ */
+export function personNameMatches(verifiedName: unknown, bankAccountName: unknown): boolean {
+  const need = words(verifiedName).filter((w) => w.length > 1);
+  const have = new Set(words(bankAccountName));
+  return need.length >= 2 && need.every((w) => have.has(w));
+}
+/** The name kept from an owner's BVN check: first and last name only. Null unless both are there. */
+export function verifiedOwnerName(first: unknown, last: unknown): string | null {
+  const clean = (v: unknown) => (typeof v === "string" ? v.replace(/[^\p{L}' -]/gu, " ").replace(/\s+/g, " ").trim() : "");
+  const f = clean(first), l = clean(last);
+  return f.length > 1 && l.length > 1 && f.length + l.length <= 120 ? `${f} ${l}` : null;
+}
+export const OwnerBvn = z.object({ bvn: z.string().regex(/^\d{11}$/) });
+export const OwnerBvnCode = z.object({ code: z.string().regex(/^\d{4,10}$/) });
 
 /** Text a customer search may contain; everything else is dropped so it cannot change the query. */
 export function customerSearchTerm(v: unknown): string {

@@ -1,0 +1,1 @@
+ALTER TABLE public.rails_partners ADD COLUMN IF NOT EXISTS owner_verified_name text, ADD COLUMN IF NOT EXISTS owner_verified_at timestamptz;
