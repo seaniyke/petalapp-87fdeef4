@@ -339,3 +339,8 @@
 - [x] Logo upload in Settings, shown with no background on the bank's welcome screen and signed-in header
 - [ ] Owner: publish to show it on usequarter.com
 
+
+## Quarter dashboard: notes stack and wallet card (17 Dec)
+- [x] Weekly notes as a foldable stack: titles only, tap to open, one step each, dismiss one by one (remembered on the device, returns when the numbers change)
+- [x] Balance as a dark wallet card: large amount, three small tiles, payout account and Cash out / Add account on the card
+- [ ] Owner: publish to show it on usequarter.com

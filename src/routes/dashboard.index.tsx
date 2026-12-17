@@ -7,6 +7,7 @@ import { quarterBanks, quarterCashOut, quarterPayoutAccount } from "@/lib/quarte
 import { toast } from "@/lib/notify";
 import { field, heading, naira, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 import { useDeskTalk, useProposal } from "@/components/quarter/desk-guide";
+import { Notes, type Note } from "@/components/quarter/Notes";
 
 export const Route = createFileRoute("/dashboard/")({ component: EarningsPage });
 
@@ -29,36 +30,36 @@ function EarningsPage() {
   const payouts = (c.data?.payouts ?? []) as Payout[];
   const earnings = (c.data?.earnings ?? []) as Earning[];
   const live = partner.status === "active";
-  const insights = (c.data?.insights ?? []) as { id: string; title: string; body: string }[];
+  const insights = (c.data?.insights ?? []) as Note[];
+  const settlement = wallet?.settlement_account ?? null;
 
   return (
     <div className="space-y-6">
       <TalkCard />
-      {insights.length ? (
-        <section aria-labelledby="next-h" className={panel}>
-          <h2 id="next-h" className={heading}>Worth knowing this week</h2>
-          <ul className="mt-3 divide-y divide-border">
-            {insights.map((i) => (
-              <li key={i.id} className="py-3 first:pt-0 last:pb-0">
-                <p className="text-sm font-semibold text-foreground">{i.title}</p>
-                <p className="mt-1 text-sm text-muted-foreground">{i.body}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      <section aria-labelledby="cash-h" className={panel}>
-        <h2 id="cash-h" className="text-base font-semibold text-muted-foreground">Earnings you can cash out</h2>
-        <p className="mt-2 font-display text-5xl font-extrabold tracking-[-0.05em] text-foreground sm:text-7xl" data-testid="available">{naira(ngn?.available ?? 0)}</p>
-        <dl className="mt-5 grid grid-cols-3 gap-4 border-t border-border pt-4 text-sm">
-          <div><dt className="text-muted-foreground">Earned so far</dt><dd className="mt-1 font-medium text-foreground">{naira(ngn?.earned ?? 0)}</dd></div>
-          <div><dt className="text-muted-foreground">Cashed out</dt><dd className="mt-1 font-medium text-foreground">{naira(ngn?.paid_out ?? 0)}</dd></div>
-          <div><dt className="text-muted-foreground">On its way</dt><dd className="mt-1 font-medium text-foreground">{naira(ngn?.pending ?? 0)}</dd></div>
+      <Notes notes={insights} partnerId={partner.id} scope={c.scope} />
+      <section aria-labelledby="cash-h" className="qd-wallet">
+        <div className="qd-wallet-top">
+          <h2 id="cash-h">Earnings you can cash out</h2>
+          <span className="qd-wallet-chip">NGN</span>
+        </div>
+        <p className="qd-wallet-sum" data-testid="available"><Sum value={ngn?.available ?? 0} /></p>
+        <dl className="qd-wallet-pods">
+          <div><dt>Earned so far</dt><dd>{naira(ngn?.earned ?? 0)}</dd></div>
+          <div><dt>Cashed out</dt><dd>{naira(ngn?.paid_out ?? 0)}</dd></div>
+          <div><dt>On its way</dt><dd>{naira(ngn?.pending ?? 0)}</dd></div>
         </dl>
+        {live ? (
+          <div className="qd-wallet-foot">
+            <p className="min-w-0">
+              {settlement ? <><span>Paid to</span> <strong>{settlement.account_name ?? "your account"}</strong> <span className="qd-wallet-dots">···· {(settlement.account_number ?? "").slice(-4)}</span></> : <span>No payout account yet</span>}
+            </p>
+            <a href={settlement ? "#out-h" : "#acct-h"} className="qd-wallet-go">{settlement ? "Cash out" : "Add account"}</a>
+          </div>
+        ) : null}
         {cash.filter((x) => x.currency !== "ngn" && Number(x.earned) > 0).map((x) => (
-          <p key={x.currency} className="mt-3 text-sm text-muted-foreground">Also earned: {money(x.currency, x.earned)}. Only naira can be cashed out for now.</p>
+          <p key={x.currency} className="qd-wallet-note">Also earned: {money(x.currency, x.earned)}. Only naira can be cashed out for now.</p>
         ))}
-        {live ? <p className="mt-4 text-sm text-muted-foreground">You keep {partner.revenue_share_pct}% of the fees your customers pay.</p> : null}
+        {live ? <p className="qd-wallet-note">You keep {partner.revenue_share_pct}% of the fees your customers pay.</p> : null}
       </section>
 
       {!wallet ? (
@@ -99,6 +100,12 @@ function EarningsPage() {
       </section>
     </div>
   );
+}
+
+/** A balance set like a wallet: small currency sign, large whole naira, quiet kobo. */
+function Sum({ value }: { value: unknown }) {
+  const [whole, kobo] = naira(value).slice(1).split(".");
+  return <><span className="qd-wallet-sign">₦</span>{whole}<span className="qd-wallet-kobo">.{kobo ?? "00"}</span></>;
 }
 
 /** The way in to the assistant: speak, or type. Nothing else sits on it. */
