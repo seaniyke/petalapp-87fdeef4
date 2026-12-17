@@ -1,4 +1,11 @@
 # Execution-engine replacement roadmap
+## Quarter: one guide everywhere (17 Dec)
+- [x] Front page: new bar (text on top, round +, mic and send together), sparser hero; asking moves the bar to the bottom of the screen and brings the right part of the page into view. Tried in a browser at phone and desktop sizes with a real question.
+- [x] Dashboard: the same guide as a small button that opens at the bottom and takes a business to the right screen. Rules tested; not yet tried in a browser as a signed-in business.
+- [x] Customer bank: "Talk to us" now opens above the tab bar instead of covering the screen. Not yet tried in a browser as a customer.
+- [x] Requirements brief for Custard AI written (Files: Quarter-Custard-AI-Handshake.md).
+- [ ] Custard AI as the guide's intelligence and voice — waits on the owner's Quarter workspace on Custard, the agent IDs and Custard's answers to the brief. Until then the guide answers with Quarter's own model and the browser's speech-to-text, and does not speak back.
+- [ ] Guide carrying out steps inside a dashboard screen or the bank beyond opening the screen and filling a transfer or airtime form — waits on the agreed action list with Custard.
 ## Quarter: ask bar, crypto, sign-in, dashboard and bank look (17 Dec)
 - [x] Hero line became an ask bar: type or speak, Quarter answers and points to the right part of the page; counted per visitor and per day. Asked two real questions in a browser.
 - [x] Crypto section: four coloured coins that move and a try-it panel (buy, then send) with example amounts. Tried on phone and desktop sizes.

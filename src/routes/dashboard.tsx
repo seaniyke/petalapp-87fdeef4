@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { quarterSignUp } from "@/lib/quarter-console.functions";
 import { AuthFrame, QuarterSignIn } from "@/components/quarter/SignIn";
+import { Copilot } from "@/components/quarter/Ask";
 import { Logo, QUARTER_LINKS } from "@/components/quarter/brand";
 import { primaryBtn, useQuarterConsole } from "@/components/quarter/use-console";
 
@@ -47,6 +48,9 @@ const TABS = [
   { to: "/dashboard/settings", label: "Page settings", exact: false },
   { to: "/dashboard/developers", label: "Keys", exact: false },
 ] as const;
+const GUIDE_IDEAS = ["Cash out my earnings", "Put the bank in my app", "Change my colour and logo", "Set my exchange fee"] as const;
+/** Where the guide's answers lead. */
+const GUIDE_TO: Record<string, (typeof TABS)[number]["to"]> = { earnings: "/dashboard", customers: "/dashboard/customers", install: "/dashboard/install", settings: "/dashboard/settings", keys: "/dashboard/developers" };
 /** Shown to the platform owner only. */
 const OWNER_TAB = { to: "/dashboard/businesses", label: "Businesses", exact: false } as const;
 
@@ -115,6 +119,8 @@ function DashboardLayout() {
         {!partner ? <p className="mb-6 text-sm text-muted-foreground">There are no businesses yet. Add the first one in <Link to="/dashboard/businesses" className="font-medium text-foreground underline underline-offset-4">Businesses</Link>.</p> : null}
         <Outlet />
       </main>
+      {partner ? <Copilot surface="dashboard" ideas={GUIDE_IDEAS} hint="Say what you want to do and I'll take you there." placeholder="What do you want to do?" miniLabel="Ask Quarter"
+        onGo={(go) => { const to = GUIDE_TO[go]; if (to) void navigate({ to, search: c.scope }); }} /> : null}
     </div>
   );
 }

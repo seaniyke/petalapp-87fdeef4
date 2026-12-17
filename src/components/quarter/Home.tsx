@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ArrowUpRight, BatteryFull, Bell, Bitcoin, Check, Clock, Copy, CreditCard, Home, Mic, Pause, Play, Plus, Send, Signal, Wifi, X, Zap } from "lucide-react";
 import heroImage from "@/assets/quarter-hero.webp.asset.json";
 import heroVideo from "@/assets/quarter-hero.mp4.asset.json";
-import { HeroAsk } from "./Ask";
+import { Copilot } from "./Ask";
 import { Logo, QUARTER_LINKS } from "./brand";
 import { CryptoStage } from "./Crypto";
 
@@ -86,10 +86,17 @@ function Tilt({ children, className = "" }: { children: React.ReactNode; classNa
   return <div ref={ref} className={`q-tilt ${className}`} onPointerMove={move} onPointerLeave={rest}>{children}</div>;
 }
 
+const ASK_IDEAS = ["What is Quarter?", "How do I add it to my app?", "How does crypto work?", "How do I earn?"] as const;
+const PARTS: Record<string, string> = { ways: "your-way", tour: "tour", cards: "cards", crypto: "crypto", prompt: "prompt" };
+/** Brings the part of the page an answer is about into view. */
+function showPart(go: string) {
+  const id = PARTS[go];
+  if (id) document.getElementById(id)?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+}
+
 function Hero() {
   const video = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
-  const [asking, setAsking] = useState(false);
   useEffect(() => {
     const el = video.current;
     if (!el || reducedMotion()) return;
@@ -105,13 +112,12 @@ function Hero() {
       <img src={heroImage.url} alt="" width={1920} height={1080} fetchPriority="high"/>
       <video ref={video} src={heroVideo.url} muted loop playsInline preload="metadata" data-on={playing} onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)}/>
     </div>
-    <div className="q-hero-copy q-wrap" data-asking={asking}>
+    <div className="q-hero-copy q-wrap">
       <h1><span className="q-line"><span>Your brand.</span></span><span className="q-line"><span>Your bank.</span></span></h1>
-      <HeroAsk onOpen={setAsking}/>
+      <Copilot surface="landing" inline ideas={ASK_IDEAS} hint="Ask anything about launching your own bank." placeholder="Ask Quarter anything" miniLabel="Ask Quarter" onGo={showPart} after={(go) => go === "start" ? <Link to="/dashboard" className="q-co-go">Create your account <ArrowRight size={16}/></Link> : null}/>
       <p>A complete bank under your own name. On your own address, or inside the product you already have. Ready in under an hour.</p>
       <div className="q-hero-cta">
         <Link to="/dashboard" className="q-button q-button-white">Launch your bank <ArrowUpRight size={20}/></Link>
-        <a href="#prompt" className="q-button q-button-line">Copy a prompt <ArrowRight size={20}/></a>
         <button type="button" className="q-icon-button" onClick={toggle} aria-label={playing ? "Pause film" : "Play film"}>{playing ? <Pause size={18}/> : <Play size={18}/>}</button>
       </div>
     </div>

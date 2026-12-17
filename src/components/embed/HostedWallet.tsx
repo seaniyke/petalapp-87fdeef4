@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowUpRight, Bitcoin, CreditCard, DollarSign, House, KeyRound, Lightbulb, LogOut, Mic, Plus, ShieldCheck, Smartphone, Tv, UserRound, Wifi, Zap } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Bitcoin, CreditCard, DollarSign, House, KeyRound, Lightbulb, LogOut, Mic, Plus, ShieldCheck, Smartphone, Tv, UserRound, Wifi, X, Zap } from "lucide-react";
 import { startHostedUpgrade } from "@/lib/embed-session.functions";
 import { bankSignOut, bankStartUpgrade, hostedAsk } from "@/lib/bank.functions";
 import type { HostedWallet as Wallet } from "@/server/rails/hosted.server";
@@ -163,9 +163,7 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab }: { to
             </div>
           ) : <p className="text-[15px] text-muted-foreground">Your account details can't be shown right now.</p>}
         </Sheet>
-        <Sheet open={panel?.kind === "ask"} onClose={() => setPanel(null)} title="Talk to us">
-          {panel?.kind === "ask" ? <Assistant token={token} canPay={Boolean(pay)} onAction={(type, fill) => { if (type === "upgrade") { setPanel(null); go("me"); void upgrade(); } else if (type === "set_pin") open({ kind: "pin" }); else if (type === "send_money") open({ kind: "send" }, fill); else open({ kind: "bill", bill: "airtime" }, fill); }} /> : null}
-        </Sheet>
+        {panel?.kind === "ask" ? <Assistant token={token} canPay={Boolean(pay)} onClose={() => setPanel(null)} onAction={(type, fill) => { if (type === "upgrade") { setPanel(null); go("me"); void upgrade(); } else if (type === "set_pin") open({ kind: "pin" }); else if (type === "send_money") open({ kind: "send" }, fill); else open({ kind: "bill", bill: "airtime" }, fill); }} /> : null}
       </div>
     </BankProvider>
   );
@@ -295,7 +293,7 @@ function Me({ wallet, waiting, busy, problem, onUpgrade, onPin, onSignOut }: { w
 }
 
 type Next = { type: "send_money" | "buy_airtime" | "upgrade" | "set_pin"; fill: Prefill };
-function Assistant({ token, canPay, onAction }: { token: string | null; canPay: boolean; onAction: (type: Next["type"], fill: Prefill) => void }) {
+function Assistant({ token, canPay, onClose, onAction }: { token: string | null; canPay: boolean; onClose: () => void; onAction: (type: Next["type"], fill: Prefill) => void }) {
   const ask = useServerFn(hostedAsk);
   const [text, setText] = useState("");
   const [asked, setAsked] = useState<string | null>(null);
@@ -338,22 +336,32 @@ function Assistant({ token, canPay, onAction }: { token: string | null; canPay: 
     } catch { setReply("The assistant isn't answering right now. You can still use the buttons on your home screen."); }
     setBusy(false);
   }
+  const placeholder = canPay ? "Send 5,000 to 0123456789 at GTBank" : "How much can I send today?";
+  // Sits above the tab bar and leaves the screen behind it in view.
   return (
-    <div className="flex flex-col gap-4">
-      <div aria-live="polite" className="flex min-h-32 flex-col gap-3">
-        {asked ? (
-          <>
-            <p className="qb-rise ml-auto max-w-[85%] rounded-[20px] rounded-br-md bg-primary px-4 py-2.5 text-[15px] text-primary-foreground">{asked}</p>
-            <p className="qb-rise mr-auto max-w-[90%] rounded-[20px] rounded-bl-md bg-muted px-4 py-2.5 text-[15px] leading-snug text-foreground">{busy ? "Looking at your account…" : reply}</p>
-            {next ? <Btn tone="soft" className="qb-rise" onClick={() => onAction(next.type, next.fill)}>{NEXT[next.type]}</Btn> : null}
-          </>
-        ) : <p className="text-[17px] font-medium leading-snug text-muted-foreground">{listening ? "Listening. Say what you want done." : "Say or type what you want done, or ask about your balance, limits or level. Anything that moves money is filled in for you to check and approve with your PIN."}</p>}
+    <div className="q-co q-co-dock qb-co" role="dialog" aria-label="Talk to us">
+      <div className="q-co-card">
+        <button type="button" className="q-co-close" onClick={onClose} aria-label="Close"><X size={17} /></button>
+        <div className="q-co-thread" aria-live="polite">
+          {asked ? (
+            <>
+              <p className="q-co-me">{asked}</p>
+              {busy ? <p className="q-co-wait" role="status"><span className="q-co-bars" aria-hidden="true"><i /><i /><i /><i /><i /></span><span className="q-co-sr">Looking at your account</span></p>
+                : <div className="q-co-them"><p>{reply}</p>{next ? <button type="button" className="q-co-go" onClick={() => onAction(next.type, next.fill)}>{NEXT[next.type]}</button> : null}</div>}
+            </>
+          ) : <p className="q-co-hint">{listening ? "Listening. Say what you want done." : "Say or type what you want done. Anything that moves money is filled in for you to check and approve with your PIN."}</p>}
+        </div>
       </div>
-      <form onSubmit={submit} className={cx("grid gap-2", canListen ? "grid-cols-[auto_minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,1fr)_auto]")}>
-        {canListen ? <button type="button" onClick={listen} aria-pressed={listening} aria-label={listening ? "Stop listening" : "Speak instead of typing"} className={cx("qb-press flex h-[52px] w-[52px] items-center justify-center rounded-2xl", listening ? "bg-primary text-primary-foreground" : "bg-muted text-foreground")}><Mic className={cx("h-5 w-5", listening && "animate-pulse")} /></button> : null}
-        <label className="sr-only" htmlFor="assistant-q">Your question</label>
-        <input id="assistant-q" maxLength={500} value={text} onChange={(e) => setText(e.target.value)} placeholder={listening ? "Listening…" : canPay ? "Send 5,000 to 0123456789 at GTBank" : "How much can I send today?"} className="h-[52px] w-full rounded-2xl bg-muted px-4 text-[16px] text-foreground outline-hidden placeholder:text-muted-foreground/70" />
-        <Btn type="submit" className="w-auto px-6" busy={busy} disabled={text.trim().length < 2}>Ask</Btn>
+      <form className="q-co-box" onSubmit={submit} data-listening={listening}>
+        <label className="q-co-sr" htmlFor="assistant-q">Your question</label>
+        <input id="assistant-q" maxLength={500} value={text} autoComplete="off" enterKeyHint="send" onChange={(e) => setText(e.target.value)} placeholder={listening ? "Listening…" : placeholder} />
+        <div className="q-co-row">
+          <span />
+          <span className="q-co-pair">
+            {canListen ? <button type="button" className="q-co-round q-co-mic" onClick={listen} aria-pressed={listening} aria-label={listening ? "Stop listening" : "Speak instead of typing"}>{listening ? <span className="q-co-bars" aria-hidden="true"><i /><i /><i /><i /><i /></span> : <Mic size={19} />}</button> : null}
+            <button type="submit" className="q-co-round q-co-send" disabled={busy || text.trim().length < 2} aria-label="Ask"><ArrowUp size={20} strokeWidth={2.4} /></button>
+          </span>
+        </div>
       </form>
     </div>
   );

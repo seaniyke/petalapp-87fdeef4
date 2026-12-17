@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ASK_RULES, ASK_SAFE, ASK_TURNS, AskInput, allowedReply, readAnswer, visitorBucket } from "@/server/rails/quarter-ask";
+import { ASK_RULES, ASK_SAFE, DASH_RULES, askSetup, ASK_TURNS, AskInput, allowedReply, readAnswer, visitorBucket } from "@/server/rails/quarter-ask";
 
 describe("Ask Quarter on the front page", () => {
   it("takes a short conversation that ends with the visitor", () => {
@@ -35,5 +35,22 @@ describe("Ask Quarter on the front page", () => {
   });
   it("names no provider, pound or euro in what the helper is told", () => {
     expect(ASK_RULES).not.toMatch(/safe ?haven|quidax|maplerad|didit|sudo|pounds?|euros?|£|€/i);
+  });
+});
+
+describe("The guide inside the business dashboard", () => {
+  it("leads only to dashboard screens", () => {
+    expect(readAnswer(JSON.stringify({ reply: "Open Earnings and choose Cash out.", go: "earnings" }), "dashboard")).toEqual({ reply: "Open Earnings and choose Cash out.", go: "earnings" });
+    expect(readAnswer(JSON.stringify({ reply: "See the cards.", go: "crypto" }), "dashboard")).toEqual({ reply: "See the cards.", go: "none" });
+    expect(readAnswer(JSON.stringify({ reply: "Open Keys.", go: "keys" }))).toEqual({ reply: "Open Keys.", go: "none" });
+  });
+  it("replaces an answer that names a provider or quotes a figure, without sending them anywhere", () => {
+    expect(readAnswer(JSON.stringify({ reply: "Your fee is 2%.", go: "settings" }), "dashboard")).toEqual(askSetup("dashboard").safe);
+    expect(askSetup("dashboard").safe.go).toBe("none");
+  });
+  it("names no provider in what the guide is told, and defaults to the front page", () => {
+    expect(DASH_RULES).not.toMatch(/safe ?haven|quidax|maplerad|didit|sudo|pounds?|euros?|£|€/i);
+    expect(AskInput.parse({ messages: [{ role: "user", content: "Hello there" }] }).surface).toBe("landing");
+    expect(AskInput.safeParse({ surface: "bank", messages: [{ role: "user", content: "Hello there" }] }).success).toBe(false);
   });
 });

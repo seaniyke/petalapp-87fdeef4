@@ -1,31 +1,39 @@
-import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowRight, ArrowUp, Mic, X } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { createPortal, flushSync } from "react-dom";
+import { ArrowUp, Mic, Plus, X } from "lucide-react";
 import { askQuarterQuestion } from "@/lib/quarter-ask.functions";
 import { heardText, speechListener, type Listener } from "@/lib/speech";
 
-type Go = "none" | "ways" | "tour" | "cards" | "crypto" | "prompt" | "start";
-type Turn = { role: "user" | "assistant"; content: string; go?: Go; failed?: boolean };
-
-const IDEAS = ["What is Quarter?", "How do I add it to my app?", "How does crypto work?", "How do I earn?"] as const;
-const GO: Record<Exclude<Go, "none" | "start">, { label: string; href: string }> = {
-  ways: { label: "See both ways to launch", href: "#your-way" },
-  tour: { label: "Watch the helper work", href: "#tour" },
-  cards: { label: "See the cards", href: "#cards" },
-  crypto: { label: "Try the crypto", href: "#crypto" },
-  prompt: { label: "Get the prompt", href: "#prompt" },
-};
+type Turn = { role: "user" | "assistant"; content: string; go?: string; failed?: boolean };
+/** inline: sitting in the page. dock: moved to the bottom of the screen with the conversation. mini: a small button. */
+type Mode = "inline" | "dock" | "mini";
 /** Turns the page keeps and sends back with the next question. */
 const KEEP = 8;
+const calm = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+type Props = {
+  surface: "landing" | "dashboard";
+  /** True when the bar starts in the page (the front page). Otherwise it starts as the small button. */
+  inline?: boolean;
+  ideas: readonly string[];
+  hint: string;
+  placeholder: string;
+  miniLabel: string;
+  /** Takes the person to the place an answer points at. */
+  onGo: (go: string) => void;
+  /** Something to show under an answer, such as a button to sign up. */
+  after?: (go: string, close: () => void) => ReactNode;
+};
 
 /**
- * The bar under the headline. A visitor types or says a question and Quarter answers right there,
- * then points to the part of the page that shows it. `onOpen` tells the hero to make room.
+ * The guide. A person types or says what they want; the bar moves to the bottom of the screen, answers there and
+ * takes them to the right place, so nothing on the page is covered while they look.
  */
-export function HeroAsk({ onOpen }: { onOpen: (open: boolean) => void }) {
+export function Copilot({ surface, inline = false, ideas, hint, placeholder, miniLabel, onGo, after }: Props) {
   const ask = useServerFn(askQuarterQuestion);
-  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<Mode>(inline ? "inline" : "mini");
+  const [mounted, setMounted] = useState(false);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -34,25 +42,64 @@ export function HeroAsk({ onOpen }: { onOpen: (open: boolean) => void }) {
   const listener = useRef<Listener | null>(null);
   const heard = useRef("");
   const thread = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const slot = useRef<HTMLDivElement>(null);
+  const dock = useRef<HTMLDivElement>(null);
+  const dockInput = useRef<HTMLInputElement>(null);
+  const inView = useRef(true);
+  const modeNow = useRef(mode);
+  modeNow.current = mode;
 
   // Stops listening without asking what was heard so far.
   function drop() { const r = listener.current; if (!r) return; r.onend = null; r.onresult = null; r.onerror = null; heard.current = ""; listener.current = null; r.abort(); }
-  useEffect(() => { setCanListen(speechListener() !== null); return drop; }, []);
-  useEffect(() => { onOpen(open); }, [open, onOpen]);
-  useEffect(() => { const el = thread.current; if (el) el.scrollTop = el.scrollHeight; }, [turns, busy]);
+  useEffect(() => { setMounted(true); setCanListen(speechListener() !== null); return drop; }, []);
+  useEffect(() => { const el = thread.current; if (el) el.scrollTop = el.scrollHeight; }, [turns, busy, mode]);
+
+  // Once the bar in the page scrolls away, the small button takes its place; it steps back when the bar returns.
+  useEffect(() => {
+    const el = slot.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => {
+      inView.current = Boolean(e?.isIntersecting);
+      if (modeNow.current === "inline" && !inView.current) setMode("mini");
+      else if (modeNow.current === "mini" && inView.current) setMode("inline");
+    }, { threshold: 0.2 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (mode !== "dock") return;
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+
+  /** Moves the bar to the bottom of the screen, gliding from where it sat in the page. */
+  function toDock(focus = false) {
+    if (modeNow.current === "dock") { if (focus) dockInput.current?.focus(); return; }
+    const from = modeNow.current === "inline" ? slot.current?.querySelector(".q-co-box")?.getBoundingClientRect() : null;
+    flushSync(() => setMode("dock"));
+    const el = dock.current;
+    const to = el?.querySelector(".q-co-box")?.getBoundingClientRect();
+    if (el && from && to && !calm()) {
+      el.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)` }, { transform: "none" }], { duration: 640, easing: "cubic-bezier(.16, 1, .3, 1)" });
+    }
+    if (focus) dockInput.current?.focus();
+  }
 
   async function send(question: string) {
     const q = question.trim().slice(0, 600);
     if (busy || q.length < 2) return;
     const next: Turn[] = [...turns, { role: "user", content: q }];
-    setTurns(next); setText(""); setBusy(true); setOpen(true);
+    setTurns(next); setText(""); setBusy(true);
+    toDock();
     try {
       const messages = next.filter((t) => !t.failed).slice(-KEEP).map((t) => ({ role: t.role, content: t.content.slice(0, 600) }));
-      // The conversation sent always starts with the visitor.
+      // The conversation sent always starts with the person asking.
       while (messages[0] && messages[0].role !== "user") messages.shift();
-      const r = await ask({ data: { messages } });
+      const r = await ask({ data: { surface, messages } });
       setTurns((t) => [...t, r.ok ? { role: "assistant", content: r.reply, go: r.go } : { role: "assistant", content: r.message, failed: true }]);
+      if (r.ok && r.go !== "none") onGo(r.go);
     } catch {
       setTurns((t) => [...t, { role: "assistant", content: "I can't answer right now. Check your connection and ask again.", failed: true }]);
     }
@@ -70,40 +117,52 @@ export function HeroAsk({ onOpen }: { onOpen: (open: boolean) => void }) {
     rec.onerror = () => setListening(false);
     rec.onend = () => { setListening(false); listener.current = null; if (heard.current.trim().length > 1) void send(heard.current); };
     listener.current = rec;
-    setOpen(true); setListening(true);
+    toDock(); setListening(true);
     try { rec.start(); } catch { setListening(false); }
   }
 
   function close() {
     drop();
-    setOpen(false); setListening(false); setText("");
-    input.current?.blur();
+    setListening(false); setText("");
+    setMode(inline && inView.current ? "inline" : "mini");
   }
   const submit = (e: FormEvent) => { e.preventDefault(); void send(text); };
 
-  return <div className="q-ask" data-open={open}>
-    {open ? <div className="q-ask-panel">
-      <div className="q-ask-thread" ref={thread} role="log" aria-live="polite" aria-label="Your conversation with Quarter">
-        {turns.length === 0 && !busy ? <p className="q-ask-hint">{listening ? "Listening. Say what you’d like to know." : "Ask anything about launching your own bank, or pick one."}</p> : null}
-        {turns.map((t, i) => t.role === "user"
-          ? <p key={i} className="q-ask-me">{t.content}</p>
-          : <div key={i} className="q-ask-them">
-              <p>{t.content}</p>
-              {t.go === "start" ? <Link to="/dashboard" className="q-ask-go">Create your account <ArrowRight size={17}/></Link>
-                : t.go && t.go !== "none" ? <a href={GO[t.go].href} className="q-ask-go" onClick={close}>{GO[t.go].label} <ArrowRight size={17}/></a> : null}
-            </div>)}
-        {busy ? <p className="q-ask-wait" role="status"><span className="q-voice" aria-hidden="true"><i/><i/><i/><i/><i/></span><span className="q-sr">Quarter is answering</span></p> : null}
+  const box = (id: string, docked: boolean) => (
+    <form className="q-co-box" onSubmit={submit} data-listening={listening}>
+      <label className="q-co-sr" htmlFor={id}>{placeholder}</label>
+      <input id={id} ref={docked ? dockInput : undefined} value={text} maxLength={600} autoComplete="off" enterKeyHint="send" placeholder={listening ? "Listening…" : placeholder} onChange={(e) => setText(e.target.value)}/>
+      <div className="q-co-row">
+        <button type="button" className="q-co-round" onClick={() => { if (docked) setTurns([]); else toDock(true); }} aria-label={docked ? "Start again" : "Things you can ask"} disabled={docked && (busy || turns.length === 0)}><Plus size={20}/></button>
+        <span className="q-co-pair">
+          {canListen ? <button type="button" className="q-co-round q-co-mic" onClick={listen} aria-pressed={listening} aria-label={listening ? "Stop listening" : "Ask by voice"}>
+            {listening ? <span className="q-co-bars" aria-hidden="true"><i/><i/><i/><i/><i/></span> : <Mic size={19}/>}
+          </button> : null}
+          <button type="submit" className="q-co-round q-co-send" disabled={busy || text.trim().length < 2} aria-label="Ask"><ArrowUp size={20} strokeWidth={2.4}/></button>
+        </span>
       </div>
-      {turns.length === 0 && !busy ? <div className="q-ask-ideas">{IDEAS.map((x) => <button key={x} type="button" onClick={() => { void send(x); }}>{x}</button>)}</div> : null}
-    </div> : null}
-    <form className="q-ask-bar" onSubmit={submit} data-listening={listening}>
-      {canListen ? <button type="button" className="q-ask-mic" onClick={listen} aria-pressed={listening} aria-label={listening ? "Stop listening" : "Ask by voice"}>
-        {listening ? <span className="q-voice" aria-hidden="true"><i/><i/><i/><i/><i/></span> : <Mic size={20}/>}
-      </button> : null}
-      <label className="q-sr" htmlFor="q-ask-input">Ask Quarter a question</label>
-      <input id="q-ask-input" ref={input} value={text} maxLength={600} autoComplete="off" enterKeyHint="send" placeholder={listening ? "Listening…" : "Ask Quarter anything"} onFocus={() => setOpen(true)} onChange={(e) => setText(e.target.value)}/>
-      {open ? <button type="button" className="q-ask-close" onClick={close} aria-label="Close the conversation"><X size={18}/></button> : null}
-      <button type="submit" className="q-ask-send" disabled={busy || text.trim().length < 2} aria-label="Ask"><ArrowUp size={20} strokeWidth={2.6}/></button>
     </form>
-  </div>;
+  );
+
+  const fresh = turns.length === 0 && !busy;
+  return <>
+    {inline ? <div className="q-co q-co-slot" ref={slot} data-away={mode !== "inline"} inert={mode !== "inline"}>{box("q-co-in", false)}</div> : null}
+    {mounted && mode === "dock" ? createPortal(
+      <div className="q-co q-co-dock" ref={dock} role="dialog" aria-label="Ask Quarter">
+        <div className="q-co-card">
+          <button type="button" className="q-co-close" onClick={close} aria-label="Close"><X size={17}/></button>
+          <div className="q-co-thread" ref={thread} role="log" aria-live="polite">
+            {fresh ? <p className="q-co-hint">{listening ? "Listening. Say what you’d like." : hint}</p> : null}
+            {turns.map((t, i) => t.role === "user"
+              ? <p key={i} className="q-co-me">{t.content}</p>
+              : <div key={i} className="q-co-them"><p>{t.content}</p>{t.go && i === turns.length - 1 ? after?.(t.go, close) : null}</div>)}
+            {busy ? <p className="q-co-wait" role="status"><span className="q-co-bars" aria-hidden="true"><i/><i/><i/><i/><i/></span><span className="q-co-sr">Quarter is answering</span></p> : null}
+          </div>
+          {fresh && !listening ? <div className="q-co-ideas">{ideas.map((x) => <button key={x} type="button" onClick={() => { void send(x); }}>{x}</button>)}</div> : null}
+        </div>
+        {box("q-co-dock-in", true)}
+      </div>, document.body) : null}
+    {mounted && mode === "mini" ? createPortal(
+      <button type="button" className="q-co q-co-mini" onClick={() => toDock(true)}><Mic size={18}/>{miniLabel}</button>, document.body) : null}
+  </>;
 }
