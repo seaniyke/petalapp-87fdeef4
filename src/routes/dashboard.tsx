@@ -138,22 +138,20 @@ function DashboardLayout() {
 
   return (
     <div className="qd min-h-[100dvh] bg-background">
-      <div className="qd-stick">
+      <header className="qd-stick">
         <div className="qd-bar">
-          <Link to="/" aria-label="Quarter home"><Logo tone="white" /></Link>
+          <Link to="/" aria-label="Quarter home" className="qd-home"><Logo tone="white" /></Link>
+          <div className="qd-name">
+            {!partner ? <h1>No business yet</h1> : access.partners.length > 1 ? (
+              <label>
+                <span className="sr-only">Business</span>
+                <select value={partner.id} onChange={(e) => { void navigate({ to: ".", search: { partner: e.target.value } }); }}>
+                  {access.partners.map((p) => <option key={p.id} value={p.id}>{p.name}{p.status === "active" ? "" : ` (${p.status === "testing" ? "test mode" : p.status})`}</option>)}
+                </select>
+              </label>
+            ) : <h1>{partner.name}</h1>}
+          </div>
           <button type="button" className="qd-out" onClick={() => { void signOut(); }}>Sign out</button>
-        </div>
-      </div>
-      <header className="qd-top">
-        <div className="qd-name">
-          {!partner ? <h1>No business yet</h1> : access.partners.length > 1 ? (
-            <label>
-              <span className="sr-only">Business</span>
-              <select value={partner.id} onChange={(e) => { void navigate({ to: ".", search: { partner: e.target.value } }); }}>
-                {access.partners.map((p) => <option key={p.id} value={p.id}>{p.name}{p.status === "active" ? "" : ` (${p.status === "testing" ? "test mode" : p.status})`}</option>)}
-              </select>
-            </label>
-          ) : <h1>{partner.name}</h1>}
         </div>
         <nav aria-label="Dashboard" className="qd-tabs">
           {tabs.map((t) => (
