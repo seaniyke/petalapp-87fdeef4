@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { quarterCreateKey, quarterInstall, quarterKeys, quarterRevokeKey, quarterSaveSettings } from "@/lib/quarter-console.functions";
 import { toast } from "@/lib/notify";
 import { Code, CopyButton, More } from "@/components/quarter/console-ui";
@@ -19,6 +19,12 @@ function ConnectPage() {
   const load = useServerFn(quarterInstall);
   const partner = c.data?.partner;
   const facts = useQuery({ queryKey: ["quarter-install", c.scope.partner ?? null, partner?.site_slug ?? null, partner?.site_host ?? null], queryFn: () => load({ data: c.scope }), enabled: Boolean(partner) });
+  // A link to one part of this screen (#developers) arrives before the screen has loaded, so go there once it has.
+  const ready = Boolean(facts.data);
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (ready && id) document.getElementById(id)?.scrollIntoView();
+  }, [ready]);
   if (!partner) return null;
   if (facts.isPending) return <p role="status" className="text-sm text-muted-foreground">Loading…</p>;
   if (facts.isError || !facts.data) return <p role="alert" className="text-sm text-destructive">This page could not be loaded. Refresh to try again.</p>;

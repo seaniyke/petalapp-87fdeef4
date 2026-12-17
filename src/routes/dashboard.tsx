@@ -52,6 +52,8 @@ const TABS = [
 const GUIDE_IDEAS = ["Cash out my earnings", "Put the bank in my app", "Change my colour", "Set my exchange fee"] as const;
 /** Where the guide's answers lead. */
 const GUIDE_TO: Record<string, (typeof TABS)[number]["to"]> = { earnings: "/dashboard", customers: "/dashboard/customers", install: "/dashboard/install", settings: "/dashboard/settings", keys: "/dashboard/install" };
+/** The part of a screen an answer leads to, when it is not the top. */
+const GUIDE_PART: Record<string, string> = { keys: "developers" };
 /** Shown to the platform owner only. */
 const OWNER_TAB = { to: "/dashboard/businesses", label: "Businesses", exact: false } as const;
 
@@ -67,7 +69,8 @@ function DashboardLayout() {
     run: async (req) => {
       const to = GUIDE_TO[req.params["screen"] ?? ""];
       if (!to) return { status: "rejected", reason: "unavailable" };
-      await navigate({ to, search: c.scope });
+      const part = GUIDE_PART[req.params["screen"] ?? ""];
+      await navigate({ to, search: c.scope, ...(part ? { hash: part } : {}) });
       return window.location.pathname === to ? { status: "shown" } : { status: "rejected", reason: "unavailable" };
     },
   });
@@ -134,7 +137,7 @@ function DashboardLayout() {
         <Outlet />
       </main>
       {partner ? <Copilot surface="dashboard" ideas={GUIDE_IDEAS} hint="Say what you want to do and I'll take you there." placeholder="What do you want to do?" miniLabel="Ask Quarter"
-        onGo={(go) => { const to = GUIDE_TO[go]; if (to) void navigate({ to, search: c.scope }); }} /> : null}
+        onGo={(go) => { const to = GUIDE_TO[go], part = GUIDE_PART[go]; if (to) void navigate({ to, search: c.scope, ...(part ? { hash: part } : {}) }); }} /> : null}
     </div>
   );
 }
