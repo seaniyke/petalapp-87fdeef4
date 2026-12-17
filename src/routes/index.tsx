@@ -1,12 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { QUARTER_DESCRIPTION, QUARTER_TITLE, QuarterHome } from "@/components/quarter/Home";
+import { QUARTER_DESCRIPTION, QUARTER_LINKS, QUARTER_TITLE, QuarterHome } from "@/components/quarter/Home";
 import { quarterFrontDoor } from "@/lib/quarter-console.functions";
 
 export const Route = createFileRoute("/")({
   // Quarter's own address opens on Quarter; every other address keeps the engine's page.
   loader: async () => { try { return await quarterFrontDoor(); } catch { return { quarter: false }; } },
   head: ({ loaderData }) => loaderData?.quarter ? {
-    links: [{ rel: "icon", type: "image/svg+xml", href: "/quarter-icon.svg" }],
+    links: QUARTER_LINKS,
     meta: [
       { title: QUARTER_TITLE }, { name: "description", content: QUARTER_DESCRIPTION },
       { property: "og:title", content: QUARTER_TITLE }, { property: "og:description", content: QUARTER_DESCRIPTION },

@@ -1,74 +1,271 @@
-import { Link, useHydrated } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, ArrowDownLeft, ArrowRight, Check, Copy, CreditCard, Globe2, Layers, Plus, Send, Smartphone, Zap } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Bitcoin, Check, Copy, CreditCard, Pause, Play, Plus, Send, Zap } from "lucide-react";
+import heroImage from "@/assets/quarter-hero.webp.asset.json";
+import heroVideo from "@/assets/quarter-hero.mp4.asset.json";
+import cardsImage from "@/assets/quarter-cards.webp.asset.json";
+import coinsImage from "@/assets/quarter-coins.webp.asset.json";
 
 export const QUARTER_TITLE = "Quarter | Your brand. Your bank.";
-export const QUARTER_DESCRIPTION = "Launch or embed your own digital bank with Quarter. Banking, cards, crypto and bills in one experience, on your domain or inside your product.";
+export const QUARTER_DESCRIPTION = "Launch a bank under your own name, or add banking to the product you already have. Accounts, cards, crypto and bills, ready in under an hour.";
+export const QUARTER_LINKS = [
+  { rel: "icon", type: "image/svg+xml", href: "/quarter-icon.svg" },
+  { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" as const },
+  { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..900&display=swap" },
+];
 
 const PROMPT = `Add Quarter banking to my product using the hosted customer experience.\n\nInclude accounts, transfers, naira and dollar cards, crypto buying and sending, bills and dollar accounts. Keep the experience under my brand.\n\nFirst ask me for my Quarter bank address from the business dashboard. Add a Banking entry to my product using that address. For an authenticated embed, follow the session instructions in Quarter's “Add to your app” screen. Create sessions on my server and never expose my partner key in browser code.\n\nPreserve my existing design and sign-in. Do not invent endpoints, credentials or a banking backend.`;
-const VIEWS = ["Overview", "Cards", "Crypto", "Bills"] as const;
-type View = typeof VIEWS[number];
 
-function Mark({ className = "" }: { className?: string }) {
-  return <svg className={className} width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M2 15A13 13 0 0 1 15 2v13H2Z" fill="currentColor"/><path d="M17 2h13v13H17V2Z" fill="currentColor" opacity=".38"/><path d="M2 17h13v13H2V17Z" fill="var(--q-accent)"/><path d="M17 17h13a13 13 0 0 1-13 13V17Z" fill="currentColor"/></svg>;
+const TOOLS = ["Claude Code", "Cursor", "Lovable", "Bolt", "Windsurf"];
+
+// Illustrative moments from a customer's day, shown on the phone.
+const SCENES = [
+  { tab: "Get paid", line: "Money lands in seconds.", label: "Naira balance", balance: "₦229,250.00", kicker: "Money received", amount: "+ ₦45,000", note: "Bank transfer", positive: true },
+  { tab: "Buy crypto", line: "Straight from the naira balance.", label: "Naira balance", balance: "₦179,250.00", kicker: "USDT bought", amount: "+ 30.00 USDT", note: "Paid from naira", positive: true },
+  { tab: "Pay bills", line: "Lights on. Token delivered.", label: "Naira balance", balance: "₦174,250.00", kicker: "Electricity paid", amount: "− ₦5,000", note: "Token sent to you", positive: false },
+  { tab: "Spend anywhere", line: "A dollar card for the rest of the world.", label: "Dollar card", balance: "$88.00", kicker: "Card payment", amount: "− $12.00", note: "Online purchase", positive: false },
+] as const;
+const SCENE_MS = 3600;
+const ACTIONS = [["Send", Send], ["Add", Plus], ["Cards", CreditCard], ["Crypto", Bitcoin], ["Bills", Zap]] as const;
+
+const CARD_COPY = {
+  Naira: "For every day at home. Shops, online checkouts and everything in between.",
+  Dollar: "For the rest of the world. Subscriptions, travel and shopping in dollars.",
+} as const;
+type CardKind = keyof typeof CARD_COPY;
+
+const EVERYDAY = [
+  ["Accounts", "A real account number in each customer’s name."],
+  ["Transfers", "Send to any bank and get paid in seconds."],
+  ["Dollars", "Hold dollars and spend them anywhere."],
+  ["Bills", "Airtime, data, electricity and TV in a few taps."],
+  ["Built-in help", "An assistant that answers questions and gets things done."],
+] as const;
+
+function reducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-function Reveal({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+function Logo({ tone }: { tone: "ink" | "white" }) {
+  return <span className={`q-logo q-logo-${tone}`}><span className="q-logo-mark" aria-hidden="true">Qtr</span><span className="q-logo-word">Quarter</span></span>;
+}
+
+function Reveal({ children, className = "", delay = 0 }: { children: React.ReactNode; className?: string; delay?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
-    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!el) return;
+    if (reducedMotion()) { el.classList.add("q-in"); return; }
     const observer = new IntersectionObserver(([entry]) => {
-      if (entry?.isIntersecting) { el.classList.add("q-enter"); observer.disconnect(); }
-    }, { threshold: .12 });
+      if (entry?.isIntersecting) { el.classList.add("q-in"); observer.disconnect(); }
+    }, { threshold: .15 });
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  return <div ref={ref} className={`q-reveal ${className}`}>{children}</div>;
+  return <div ref={ref} className={`q-reveal ${className}`} style={{ transitionDelay: `${delay}ms` }}>{children}</div>;
 }
 
-function BankStage() {
-  const [view, setView] = useState<View>("Overview");
-  const [finish, setFinish] = useState("Titanium");
-  const hydrated = useHydrated();
-  return <div className="q-console" id="experience">
-    <div className="q-console-bar"><span><Mark /> YOUR BRAND</span><span className="q-micro">THE CUSTOMER EXPERIENCE</span><span className="q-console-address">banking.yourbrand.com</span></div>
-    <div className="q-console-grid">
-      <div className="q-treasury"><span className="q-micro">TOTAL BALANCE</span><div className="q-balance">₦184,250<span>.00</span></div><span className="q-balance-note">Everything, in one place.</span>
-        <div className={`q-metal-card q-finish-${finish.toLowerCase()}`}><div className="q-card-top"><Mark /><span>YOUR BRAND</span></div><div className="q-chip"/><span className="q-card-number">•••• &nbsp; •••• &nbsp; •••• &nbsp; 8824</span><div className="q-card-bottom"><span>THE EVERYDAY CARD</span><span>12/29</span></div></div>
-        <div className="q-finishes" aria-label="Card finish">{["Titanium", "Carbon", "Sand"].map(x => <button key={x} aria-label={`${x} card finish`} aria-pressed={finish === x} onClick={() => setFinish(x)} className={`q-swatch q-swatch-${x.toLowerCase()}`}/>)}<span>{finish}</span></div>
+/** A picture that leans toward the pointer, like an object on a table. */
+function Tilt({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  function move(e: React.PointerEvent<HTMLDivElement>) {
+    const el = ref.current;
+    if (!el || e.pointerType !== "mouse" || reducedMotion()) return;
+    const box = el.getBoundingClientRect();
+    el.style.setProperty("--q-rx", `${((e.clientY - box.top) / box.height - .5) * -5}deg`);
+    el.style.setProperty("--q-ry", `${((e.clientX - box.left) / box.width - .5) * 7}deg`);
+  }
+  function rest() {
+    ref.current?.style.setProperty("--q-rx", "0deg");
+    ref.current?.style.setProperty("--q-ry", "0deg");
+  }
+  return <div ref={ref} className={`q-tilt ${className}`} onPointerMove={move} onPointerLeave={rest}>{children}</div>;
+}
+
+function Hero() {
+  const video = useRef<HTMLVideoElement>(null);
+  const [playing, setPlaying] = useState(false);
+  useEffect(() => {
+    const el = video.current;
+    if (!el || reducedMotion()) return;
+    el.play().catch(() => setPlaying(false));
+  }, []);
+  function toggle() {
+    const el = video.current;
+    if (!el) return;
+    if (el.paused) void el.play().catch(() => setPlaying(false)); else el.pause();
+  }
+  return <section className="q-hero">
+    <div className="q-hero-media" aria-hidden="true">
+      <img src={heroImage.url} alt="" width={1920} height={1080} fetchPriority="high"/>
+      <video ref={video} src={heroVideo.url} muted loop playsInline preload="metadata" data-on={playing} onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)}/>
+    </div>
+    <div className="q-hero-copy q-wrap">
+      <h1><span className="q-line"><span>Your brand.</span></span><span className="q-line"><span>Your bank.</span></span></h1>
+      <div className="q-hero-rule"/>
+      <p>A complete bank under your own name. On your own address, or inside the product you already have. Ready in under an hour.</p>
+      <div className="q-hero-cta">
+        <Link to="/dashboard" className="q-button q-button-white">Launch your bank <ArrowUpRight size={20}/></Link>
+        <a href="#prompt" className="q-button q-button-line">Copy a prompt <ArrowRight size={20}/></a>
+        <button type="button" className="q-icon-button" onClick={toggle} aria-label={playing ? "Pause film" : "Play film"}>{playing ? <Pause size={18}/> : <Play size={18}/>}</button>
       </div>
-      <div className="q-operations"><div className="q-tabs" aria-label="Explore banking features">{VIEWS.map(x => <button key={x} type="button" aria-pressed={view === x} disabled={!hydrated} onClick={() => setView(x)}>{x}</button>)}</div>
-        <div key={view} className="q-view">
-          {view === "Overview" && <><div className="q-view-heading"><span className="q-micro">GOOD MORNING, ALEX</span><h3>A little more freedom.</h3></div><div className="q-action-row"><span><Send size={18}/>Send</span><span><Plus size={18}/>Add money</span><span><CreditCard size={18}/>Cards</span></div><div className="q-mini-grid"><div><Globe2/><h4>Across currencies.</h4><p>Naira, dollars and crypto. Together.</p></div><div><Zap/><h4>Everyday, sorted.</h4><p>Pay bills without changing apps.</p></div></div></>}
-          {view === "Cards" && <><div className="q-view-heading"><span className="q-micro">MADE FOR THE WAY YOU LIVE</span><h3>Your name. On every card.</h3></div><div className="q-currency-card"><CreditCard/><div><h4>Naira card</h4><p>For the everyday.</p></div><span>NGN</span></div><div className="q-currency-card"><Globe2/><div><h4>Dollar card</h4><p>For a world of possibilities.</p></div><span>USD</span></div><p className="q-view-foot">Choose a finish on the left. Make it yours.</p></>}
-          {view === "Crypto" && <><div className="q-view-heading"><span className="q-micro">CASH MEETS CRYPTO</span><h3>Buy it. Hold it. Send it.</h3></div><div className="q-coin-row"><b className="q-coin">₮</b><div><h4>USDT</h4><p>Digital dollars</p></div><strong>240.00 <small>USDT</small></strong></div><div className="q-coin-row"><b className="q-coin">₿</b><div><h4>Bitcoin</h4><p>BTC</p></div><strong>0.0024 <small>BTC</small></strong></div><div className="q-crypto-note"><Check size={17}/><p>Buy from your naira balance.<br/>Send to another wallet.</p></div></>}
-          {view === "Bills" && <><div className="q-view-heading"><span className="q-micro">LESS LIFE ADMIN</span><h3>The essentials. Handled.</h3></div><div className="q-bill-grid">{["Airtime", "Mobile data", "Electricity", "TV"].map((x, i) => <div key={x}>{i < 2 ? <Smartphone/> : <Zap/>}<h4>{x}</h4></div>)}</div><p className="q-view-foot">Keep life moving, all from your account.</p></>}
+    </div>
+  </section>;
+}
+
+function Demo() {
+  const stage = useRef<HTMLDivElement>(null);
+  const [index, setIndex] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [visible, setVisible] = useState(false);
+  // Decided after mount: the server cannot read the visitor's motion setting.
+  useEffect(() => { setPlaying(!reducedMotion()); }, []);
+  useEffect(() => {
+    const el = stage.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(Boolean(entry?.isIntersecting)), { threshold: .3 });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const running = playing && visible;
+  useEffect(() => {
+    if (!running) return;
+    const id = setInterval(() => setIndex(i => (i + 1) % SCENES.length), SCENE_MS);
+    return () => clearInterval(id);
+  }, [running]);
+  const scene = SCENES[index] ?? SCENES[0];
+  return <div className="q-demo" ref={stage}>
+    <div className="q-demo-list">
+      {SCENES.map((x, i) => <button key={x.tab} type="button" className="q-demo-step" aria-pressed={i === index} onClick={() => { setIndex(i); setPlaying(false); }}>
+        <strong>{x.tab}</strong><span>{x.line}</span>
+        <i className="q-demo-bar" aria-hidden="true">{i === index && <b key={`${index}-${running}`} data-running={running} style={{ animationDuration: `${SCENE_MS}ms` }}/>}</i>
+      </button>)}
+      <button type="button" className="q-demo-toggle" onClick={() => setPlaying(p => !p)}>{playing ? <Pause size={16}/> : <Play size={16}/>} {playing ? "Pause the tour" : "Play the tour"}</button>
+    </div>
+    <div className="q-phone" aria-live="off">
+      <div className="q-phone-screen">
+        <div className="q-phone-top"><span className="q-phone-brand"><b>YB</b> Your Brand</span><span>09:41</span></div>
+        <div className="q-phone-balance" key={`b${index}`}><span>{scene.label}</span><strong>{scene.balance}</strong></div>
+        <div className="q-receipt" key={`r${index}`}>
+          <span className="q-receipt-tick"><Check size={22} strokeWidth={3}/></span>
+          <span className="q-receipt-kicker">{scene.kicker}</span>
+          <strong className={scene.positive ? "q-plus" : ""}>{scene.amount}</strong>
+          <span className="q-receipt-note">{scene.note}</span>
         </div>
+        <div className="q-phone-actions" aria-hidden="true">{ACTIONS.map(([label, Icon]) => <span key={label}><i><Icon size={18}/></i>{label}</span>)}</div>
       </div>
-      <div className="q-activity"><span className="q-micro">A DAY IN YOUR ACCOUNT</span>{[{ title: "Money received", sub: "Bank transfer", amount: "+ ₦45,000", incoming: true }, { title: "Dollar card", sub: "Online purchase", amount: "− $12.00", incoming: false }, { title: "USDT bought", sub: "From naira balance", amount: "+ 240 USDT", incoming: true }, { title: "Electricity", sub: "Home, taken care of", amount: "− ₦5,000", incoming: false }].map(x => <div className="q-activity-item" key={x.title}><span className="q-activity-icon">{x.incoming ? <ArrowDownLeft size={15}/> : <ArrowUpRight size={15}/>}</span><div><h4>{x.title}</h4><p>{x.sub}</p><strong className={x.incoming ? "q-positive" : ""}>{x.amount}</strong></div></div>)}<span className="q-activity-bottom">Your money. Your next move.</span></div>
     </div>
   </div>;
 }
 
+function Cards() {
+  const [kind, setKind] = useState<CardKind>("Naira");
+  return <section className="q-band q-dark q-cards">
+    <div className="q-wrap">
+      <Reveal><h2>Cards that carry<br/>your name.</h2></Reveal>
+      <Reveal delay={90} className="q-lead-row">
+        <p className="q-lead" key={kind}>{CARD_COPY[kind]}</p>
+        <div className="q-segment" aria-label="Card type">{(Object.keys(CARD_COPY) as CardKind[]).map(x => <button key={x} type="button" aria-pressed={kind === x} onClick={() => setKind(x)}>{x} card</button>)}</div>
+      </Reveal>
+    </div>
+    <Reveal className="q-wide"><Tilt><img src={cardsImage.url} alt="Four metal cards in silver, black, sand and green standing in a brushed aluminium tray" width={1600} height={1200} loading="lazy"/></Tilt></Reveal>
+  </section>;
+}
+
 export function QuarterHome() {
+  const root = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
   const [menu, setMenu] = useState(false);
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      el.style.setProperty("--q-scroll", String(Math.min(window.scrollY, 1400)));
+      el.toggleAttribute("data-scrolled", window.scrollY > 24);
+    };
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(update); };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => { window.removeEventListener("scroll", onScroll); if (frame) cancelAnimationFrame(frame); };
+  }, []);
   async function copyPrompt() {
     try { await navigator.clipboard.writeText(PROMPT); setCopied(true); setCopyError(false); }
     catch { setCopyError(true); }
   }
-  return <div className="q-site">
+  const close = () => setMenu(false);
+  return <div className="q-site" ref={root}>
     <a className="q-skip" href="#main">Skip to content</a>
-    <header className="q-header"><div className="q-wrap q-header-inner"><Link to="/quarter" className="q-wordmark" aria-label="Quarter home"><Mark/><span>QUARTER</span></Link><nav className={menu ? "q-nav q-nav-open" : "q-nav"} aria-label="Main"><a href="#experience" onClick={() => setMenu(false)}>The experience</a><a href="#your-way" onClick={() => setMenu(false)}>Your way</a><a href="#prompt" onClick={() => setMenu(false)}>Copy a prompt</a></nav><div className="q-header-actions"><Link to="/dashboard" className="q-signin">Sign in</Link><Link to="/dashboard" className="q-button q-button-light q-header-launch">Get started <ArrowUpRight size={14}/></Link><button className="q-menu" aria-label={menu ? "Close menu" : "Open menu"} aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? "Close" : "Menu"}</button></div></div></header>
+    <header className="q-header">
+      <Link to="/quarter" className="q-plate q-plate-logo" aria-label="Quarter home"><Logo tone="ink"/></Link>
+      <div className="q-plate q-plate-actions">
+        <nav className="q-nav" aria-label="Main"><a href="#tour">The bank</a><a href="#cards">Cards</a><a href="#crypto">Crypto</a><a href="#prompt">Copy a prompt</a></nav>
+        <Link to="/dashboard" className="q-signin">Sign in</Link>
+        <Link to="/dashboard" className="q-button q-button-ink q-header-launch">Get started</Link>
+        <button type="button" className="q-menu" aria-label={menu ? "Close menu" : "Open menu"} aria-expanded={menu} onClick={() => setMenu(!menu)}><i/><i/></button>
+      </div>
+      {menu && <nav className="q-drawer" aria-label="Menu"><a href="#tour" onClick={close}>The bank</a><a href="#cards" onClick={close}>Cards</a><a href="#crypto" onClick={close}>Crypto</a><a href="#prompt" onClick={close}>Copy a prompt</a><Link to="/dashboard" onClick={close}>Sign in</Link></nav>}
+    </header>
     <main id="main">
-      <section className="q-hero q-wrap"><div className="q-hero-top"><span className="q-eyebrow">FINANCE. WITH YOUR NAME ON IT.</span><span className="q-edition">01 / A NEW WAY TO BANK</span></div><h1>Your brand.<br/>Your bank.<br/><span>One hour away.</span></h1><div className="q-hero-bottom"><p>A bank on your own domain. Banking inside the product you’re building. Accounts, cards, crypto and bills, ready to make your own.</p><div className="q-hero-cta"><Link to="/dashboard" className="q-button q-button-light">Launch your bank <ArrowUpRight size={18}/></Link><a href="#prompt" className="q-text-link">Building with AI? Copy a prompt <ArrowRight size={16}/></a></div></div><Reveal><BankStage/></Reveal></section>
-      <section className="q-partners" aria-label="Businesses using Quarter"><div className="q-wrap"><p className="q-micro">GOOD COMPANY. SHARED AMBITION.</p><div className="q-partner-marks"><span className="q-monex">monex<span>↗</span></span><span className="q-paynaija">paynaija.</span><span className="q-keshpay">KeshPay</span><span className="q-custard">custard ai</span></div></div></section>
-      <section className="q-section q-wrap" id="your-way"><Reveal><div className="q-section-label"><span className="q-eyebrow">01 / MAKE IT YOURS</span><span className="q-micro">NO BANKING TEAM REQUIRED</span></div><div className="q-section-heading"><h2>You bring the ambition.<br/>We bring the bank.</h2><p>Start something new or add more to what you’ve already built. Same Quarter. Your choice.</p></div><div className="q-way-grid"><article><span className="q-large-index">01</span><Globe2 className="q-way-icon"/><h3>A bank of your own.</h3><p>Your logo. Your colours. Your address. Give customers a place to open an account and do their everyday banking, even if you don’t have an app.</p><div className="q-domain">banking.<strong>yourbrand</strong>.com</div><Link to="/dashboard" className="q-text-link">Make it yours <ArrowUpRight size={16}/></Link></article><article><span className="q-large-index">02</span><Layers className="q-way-icon"/><h3>Part of your product.</h3><p>Let customers bank where they already spend their time. Copy a prompt into your AI coding tool or use the setup guide in your dashboard.</p><div className="q-tool-list">Claude Code · Cursor · Lovable · Bolt · Windsurf</div><a href="#prompt" className="q-text-link">Get the prompt <ArrowUpRight size={16}/></a></article></div></Reveal></section>
-      <section className="q-features"><div className="q-wrap"><Reveal><div className="q-section-label"><span className="q-eyebrow">02 / THE WHOLE PICTURE</span><span className="q-micro">ONE EXPERIENCE. MORE POSSIBILITIES.</span></div><div className="q-section-heading"><h2>Not just an account.<br/>A reason to stay.</h2><p>The things your customers need. Together, under your name.</p></div><div className="q-feature-grid"><article className="q-feature q-feature-crypto"><span className="q-micro">01 / CRYPTO</span><div className="q-coin-art" aria-hidden="true"><span>₿</span><span>₮</span><span>Ξ</span></div><h3>From naira.<br/>To what’s next.</h3><p>Buy crypto from a naira balance. Hold it. Send it to another wallet. No separate exchange to juggle.</p><span className="q-feature-caption">BUY · HOLD · SEND</span></article><article className="q-feature q-feature-bank"><span className="q-micro">02 / BANKING</span><div className="q-transfer-art"><ArrowDownLeft/><span>Money, received.</span><strong>+ ₦45,000</strong></div><h3>Everyday money.<br/>Without the detour.</h3><p>Open an account, receive money and make transfers. Right where your customers already are.</p><span className="q-feature-caption">ACCOUNTS · TRANSFERS · DOLLARS</span></article><article className="q-feature q-feature-cards"><span className="q-micro">03 / CARDS</span><div className="q-card-art" aria-hidden="true"><Mark/><span>YOUR BRAND</span><CreditCard/></div><h3>Your brand.<br/>Their spending power.</h3><p>Naira and dollar cards for everyday spending, subscriptions and the things they love.</p><span className="q-feature-caption">NAIRA · DOLLAR</span></article><article className="q-feature q-feature-bills"><span className="q-micro">04 / LIFE, CONNECTED</span><div className="q-utilities-art" aria-hidden="true"><Smartphone/><Zap/><Globe2/></div><h3>Keep the lights on.<br/>And life moving.</h3><p>Airtime, data, electricity and TV. With a built-in assistant to help customers find their next step.</p><span className="q-feature-caption">BILLS · BUILT-IN HELP</span></article></div></Reveal></div></section>
-      <section className="q-section q-wrap" id="prompt"><Reveal><div className="q-prompt-dock"><div className="q-prompt-info"><span className="q-eyebrow">03 / FROM IDEA TO YOUR PRODUCT</span><h2>Already building?<br/>Keep going.</h2><p>Claude Code, Cursor, Lovable, Bolt or Windsurf. Copy the prompt, add your Quarter bank address and let your coding tool help put banking in your product.</p><button type="button" className="q-button q-button-light" onClick={() => { void copyPrompt(); }}>{copied ? <Check size={17}/> : <Copy size={17}/>} {copied ? "Prompt copied" : "Copy the prompt"}</button><p className="q-copy-status" role="status">{copyError ? "Copy is unavailable here. Select the prompt beside this message and copy it." : copied ? "Ready to paste into your AI coding tool." : "Your bank address and setup guide are in your dashboard."}</p><Link to="/dashboard/install" className="q-text-link">Open the setup guide <ArrowUpRight size={16}/></Link></div><div className="q-prompt-code"><div className="q-code-bar"><span>quarter-integration.txt</span><Copy size={14}/></div><pre tabIndex={0} aria-label="Quarter integration prompt">{PROMPT}</pre><div className="q-code-footer">ONE PROMPT. YOUR EXISTING PRODUCT.</div></div></div></Reveal></section>
-      <section className="q-last q-wrap"><Reveal><span className="q-eyebrow">THE NEXT CHAPTER IS YOURS.</span><div className="q-last-row"><h2>Make money<br/>move your way.</h2><div><p>Your brand. Your customers. Your fees.<br/>Make Quarter your own.</p><Link to="/dashboard" className="q-button q-button-light">Let’s get started <ArrowUpRight size={18}/></Link></div></div></Reveal></section>
-    </main><footer className="q-footer q-wrap"><div className="q-footer-top"><Link to="/quarter" className="q-wordmark" aria-label="Quarter home"><Mark/><span>QUARTER</span></Link><span>Finance, made yours.</span><Link to="/dashboard" className="q-text-link">Business dashboard <ArrowUpRight size={15}/></Link></div><div className="q-footer-bottom"><span>© 2026 Quarter</span><span>YOUR BRAND. YOUR BANK.</span></div></footer>
+      <Hero/>
+
+      <section className="q-partners q-dark" aria-label="Businesses using Quarter"><div className="q-wrap"><p>Already building with Quarter</p><div className="q-partner-marks"><span className="q-monex">monex</span><span className="q-paynaija">PayNaija</span><span className="q-keshpay">KeshPay</span></div></div></section>
+
+      <section className="q-band q-paper" id="your-way"><div className="q-wrap">
+        <Reveal><h2>You bring the name.<br/>We bring the bank.</h2></Reveal>
+        <div className="q-ways">
+          <Reveal delay={60}><article><h3>Start a bank of your own.</h3><p>No app? No problem. Your logo, your colours, your address. Customers open an account and start banking the same day.</p><div className="q-address">banking.<b>yourbrand</b>.com</div><Link to="/dashboard" className="q-button q-button-ink">Make it yours <ArrowUpRight size={20}/></Link></article></Reveal>
+          <Reveal delay={160}><article><h3>Add it to what you’ve built.</h3><p>Already have a product? Paste one prompt into your AI coding tool and your customers can bank without ever leaving you.</p><div className="q-tools">{TOOLS.map(x => <span key={x}>{x}</span>)}</div><a href="#prompt" className="q-button q-button-ink">Get the prompt <ArrowRight size={20}/></a></article></Reveal>
+        </div>
+      </div></section>
+
+      <section className="q-band q-dark" id="tour"><div className="q-wrap">
+        <Reveal><h2>This is what your<br/>customers get.</h2></Reveal>
+        <Reveal delay={90}><p className="q-lead">One home for their money. Naira, dollars and crypto, side by side.</p></Reveal>
+        <Reveal delay={140}><Demo/></Reveal>
+      </div></section>
+
+      <div id="cards"><Cards/></div>
+
+      <section className="q-band q-dark q-crypto" id="crypto">
+        <div className="q-wrap">
+          <Reveal><h2>Buy it. Hold it.<br/>Send it.</h2></Reveal>
+          <Reveal delay={90}><p className="q-lead">Crypto lives right next to the naira. No second app. No exchange to juggle.</p></Reveal>
+        </div>
+        <Reveal className="q-wide"><Tilt><img src={coinsImage.url} alt="Four minted metal coins showing Bitcoin, Tether, naira and dollar symbols" width={1920} height={1080} loading="lazy"/></Tilt></Reveal>
+        <div className="q-wrap q-trio">
+          <Reveal><article><h3>Buy</h3><p>Pay with naira and own crypto in minutes, at the price you were shown.</p></article></Reveal>
+          <Reveal delay={90}><article><h3>Hold</h3><p>Bitcoin and digital dollars, kept safely beside the everyday balance.</p></article></Reveal>
+          <Reveal delay={180}><article><h3>Send</h3><p>Move it to any wallet in the world whenever it’s needed.</p></article></Reveal>
+        </div>
+      </section>
+
+      <section className="q-band q-paper"><div className="q-wrap">
+        <Reveal><h2>Everyday money,<br/>handled.</h2></Reveal>
+        <div className="q-everyday">{EVERYDAY.map(([title, text], i) => <Reveal key={title} delay={i * 60}><div className="q-everyday-row"><h3>{title}</h3><p>{text}</p></div></Reveal>)}</div>
+      </div></section>
+
+      <section className="q-band q-dark" id="prompt"><div className="q-wrap q-prompt">
+        <Reveal className="q-prompt-info">
+          <h2>Already building?<br/>Keep going.</h2>
+          <p className="q-lead">Copy this prompt into {TOOLS.slice(0, -1).join(", ")} or {TOOLS[TOOLS.length - 1]}. Add your Quarter bank address and let your tool do the rest.</p>
+          <button type="button" className="q-button q-button-white" onClick={() => { void copyPrompt(); }}>{copied ? <Check size={20}/> : <Copy size={20}/>} {copied ? "Prompt copied" : "Copy the prompt"}</button>
+          <p className="q-copy-status" role="status">{copyError ? "Copying isn’t available here. Select the prompt and copy it yourself." : copied ? "Ready to paste into your AI coding tool." : "Your bank address and setup guide are in your dashboard."}</p>
+          <Link to="/dashboard/install" className="q-text-link">Open the setup guide <ArrowUpRight size={18}/></Link>
+        </Reveal>
+        <Reveal delay={120} className="q-prompt-code"><pre tabIndex={0} aria-label="Quarter integration prompt">{PROMPT}</pre></Reveal>
+      </div></section>
+
+      <section className="q-band q-paper q-last"><div className="q-wrap">
+        <Reveal><h2>Your brand.<br/>Your customers.<br/>Your fees.</h2></Reveal>
+        <Reveal delay={90} className="q-last-row"><p className="q-lead">You set the prices. You keep what you add. Start today and be open for business within the hour.</p><Link to="/dashboard" className="q-button q-button-ink">Launch your bank <ArrowUpRight size={20}/></Link></Reveal>
+      </div></section>
+    </main>
+    <footer className="q-footer q-dark"><div className="q-wrap">
+      <div className="q-footer-top"><Link to="/quarter" aria-label="Quarter home"><Logo tone="white"/></Link><Link to="/dashboard" className="q-text-link">Business dashboard <ArrowUpRight size={18}/></Link></div>
+      <div className="q-footer-bottom"><span>© 2026 Quarter</span><span>Your brand. Your bank.</span></div>
+    </div></footer>
   </div>;
 }
