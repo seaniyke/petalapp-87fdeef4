@@ -1,7 +1,7 @@
 # Execution-engine replacement roadmap
 ## Quarter front page: who it's for, small prompt bar (17 Dec)
 - [x] The open prompt text is replaced by a turning wheel of eight kinds of product, each with one line and an example moment, plus Pause/Play; the prompt is now a copy button with a small "Read it" link that unfolds the text. Tried in a browser at phone and desktop sizes (turns on its own, pause, pick a name, copy, read, hide).
-- [ ] Heading "Built for what you're building." — in use until the owner picks one.
+- [x] Heading "Built for what you're building." — confirmed by the owner 17 Dec.
 ## Quarter dashboard: mic card on the first screen (17 Dec)
 - [x] Dark card at the top of Overview with the mic in the middle, "Tap the mic to start talking" and "Prefer to chat?"; it opens Custard AI's assistant where Custard allows it, and Quarter's own helper elsewhere. The small "Ask Quarter" button is gone from Overview and stays on the other screens; earnings moved to a light card under it. Tried in a browser as a temporary test business at phone and desktop sizes.
 - [ ] Mic card opening Custard AI's own voice and chat — only seen with Quarter's own helper; Custard's chat is not allowed on the test address, so it needs publishing.
