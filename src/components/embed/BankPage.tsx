@@ -94,9 +94,9 @@ function Welcome({ site, slug }: { site: NonNullable<BankData["site"]>; slug?: s
         </div>
 
         <section key={step} className="qb-rise mt-6 flex flex-1 flex-col">
-          {step === "email" ? <div aria-hidden="true" className="qb-card-face mb-7 flex h-16 w-16 items-center justify-center rounded-[22px] text-[28px] font-bold shadow-(--qb-shadow)">{site.name.trim().charAt(0).toUpperCase()}</div> : null}
-          <h1 className="text-[32px] font-bold leading-[1.1] text-foreground">{heading[step]}</h1>
-          <p className="mt-3 text-[16px] leading-snug text-muted-foreground">{sub[step]}</p>
+          {step === "email" ? <div aria-hidden="true" className="qb-card-face mb-7 flex h-16 w-16 items-center justify-center rounded-2xl text-[30px] font-extrabold shadow-(--qb-shadow)">{site.name.trim().charAt(0).toUpperCase()}</div> : null}
+          <h1 className="text-[42px] font-extrabold leading-[1] tracking-[-0.05em] text-foreground">{heading[step]}</h1>
+          <p className="mt-4 text-[18px] font-medium leading-snug text-muted-foreground">{sub[step]}</p>
 
           {step === "email" ? (
             <form onSubmit={ask} className="mt-7 flex flex-col gap-4">
@@ -106,8 +106,8 @@ function Welcome({ site, slug }: { site: NonNullable<BankData["site"]>; slug?: s
                 <ul className="mt-6 flex flex-col gap-4">
                   {([[<Landmark key="a" className="h-5 w-5" />, "A bank account in your name", "Receive money from any Nigerian bank the moment it opens."], [<Zap key="b" className="h-5 w-5" />, "Pay for everything", "Transfers, airtime, data, TV and electricity, plus cards, crypto and dollars."], [<ShieldCheck key="c" className="h-5 w-5" />, "Only you can move money", "Every payment needs the PIN you choose."]] as [ReactNode, string, string][]).map(([icon, t, b], i) => (
                     <li key={t} className="qb-rise grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3.5" style={{ animationDelay: `${120 + i * 70}ms` }}>
-                      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary">{icon}</span>
-                      <span><span className="block text-[15px] font-semibold text-foreground">{t}</span><span className="block text-[14px] leading-snug text-muted-foreground">{b}</span></span>
+                      <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground">{icon}</span>
+                      <span><span className="block text-[17px] font-bold text-foreground">{t}</span><span className="block text-[15px] leading-snug text-muted-foreground">{b}</span></span>
                     </li>
                   ))}
                 </ul>

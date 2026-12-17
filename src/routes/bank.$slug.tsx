@@ -1,6 +1,7 @@
 import { createFileRoute, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { getBank } from "@/lib/bank.functions";
 import { BankPage } from "@/components/embed/BankPage";
+import { BANK_LINKS } from "@/components/bank/kit";
 
 const meta = (name: string | null) => {
   const title = name ? `${name} — your account` : "Your account";
@@ -18,7 +19,7 @@ export const Route = createFileRoute("/bank/$slug")({
     ...(typeof s["tab"] === "string" && /^[a-z]{2,10}$/.test(s["tab"]) ? { tab: s["tab"] } : {}),
   }),
   loader: ({ params }) => getBank({ data: { slug: params.slug } }),
-  head: ({ loaderData }) => ({ meta: meta(loaderData?.site?.name ?? null) }),
+  head: ({ loaderData }) => ({ links: BANK_LINKS, meta: meta(loaderData?.site?.name ?? null) }),
   component: Page,
   errorComponent: Failed,
   notFoundComponent: () => <BankPage data={{ site: null, wallet: null }} returned={false} />,

@@ -3,12 +3,14 @@ import { useEffect, useState } from "react";
 import type { HostedView } from "@/server/rails/verification.server";
 import { getHostedSession } from "@/lib/embed-session.functions";
 import { HostedWallet } from "@/components/embed/HostedWallet";
+import { BANK_LINKS } from "@/components/bank/kit";
 
 const TITLE = "Your account — Quarter";
 const DESCRIPTION = "Your secure account page, hosted by Quarter.";
 
 export const Route = createFileRoute("/embed/$token")({
   head: () => ({
+    links: BANK_LINKS,
     meta: [
       { title: TITLE },
       { name: "description", content: DESCRIPTION },

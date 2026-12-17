@@ -273,7 +273,7 @@ export function DollarsTab() {
       <section className="qb-card-ink qb-rise rounded-[26px] p-6 shadow-(--qb-shadow)">
         <p className="text-[13px] font-semibold uppercase tracking-[0.12em] opacity-70">Dollar balance</p>
         <p className="mt-2 text-[40px] font-bold leading-none tracking-tight tabular-nums">{data.balance == null ? "—" : dollars(data.balance)}</p>
-        <button type="button" disabled={!data.can_pay || !(Number(data.balance) > 0)} onClick={() => setPanel("convert")} className="qb-press mt-6 inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-[14px] font-bold text-black disabled:opacity-40"><ArrowLeftRight className="h-4 w-4" />Move to naira</button>
+        <button type="button" disabled={!data.can_pay || !(Number(data.balance) > 0)} onClick={() => setPanel("convert")} className="qb-press mt-6 inline-flex h-11 items-center gap-2 rounded-xl bg-white px-5 text-[14px] font-bold text-black disabled:opacity-40"><ArrowLeftRight className="h-4 w-4" />Move to naira</button>
       </section>
       {d?.consent_url ? <a href={d.consent_url} rel="noreferrer" className="rounded-2xl bg-[var(--qb-warn)]/15 p-4 text-[14px] font-semibold text-foreground">The bank needs your agreement before money can arrive. Tap to review and accept.</a> : null}
       {us.length ? us.map((r, i) => (

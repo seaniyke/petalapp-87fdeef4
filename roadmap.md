@@ -1,4 +1,11 @@
 # Execution-engine replacement roadmap
+## Quarter: ask bar, crypto, sign-in, dashboard and bank look (17 Dec)
+- [x] Hero line became an ask bar: type or speak, Quarter answers and points to the right part of the page; counted per visitor and per day. Asked two real questions in a browser.
+- [x] Crypto section: four coloured coins that move and a try-it panel (buy, then send) with example amounts. Tried on phone and desktop sizes.
+- [x] Sign-in, business registration and the partner dashboard restyled; opened every dashboard tab as a temporary test business.
+- [x] Customer bank restyled (bold type, square corners, floating "Talk to us" with voice); opened every tab as a pretend customer with no bank account.
+- [ ] Not tried: speaking into the microphone (the test browser has none), Google sign-in, and the bank with a customer who has a real account, cards and balances.
+- [ ] Publishing — the owner's click; none of this is on usequarter.com until then.
 ## Quarter landing page (17 Dec)
 - [x] Replace the temporary front page with the approved dark, bold Quarter design, refined mark and partner wordmarks.
 - [x] Add interactive banking showcase, card finishes and a copyable prompt covering Claude, Cursor, Lovable, Bolt and Windsurf.

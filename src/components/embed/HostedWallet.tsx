@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowUpRight, Bitcoin, ChevronRight, CreditCard, DollarSign, House, KeyRound, Lightbulb, LogOut, Plus, ShieldCheck, Smartphone, Sparkles, Tv, UserRound, Wifi, Zap } from "lucide-react";
+import { ArrowUpRight, Bitcoin, CreditCard, DollarSign, House, KeyRound, Lightbulb, LogOut, Mic, Plus, ShieldCheck, Smartphone, Tv, UserRound, Wifi, Zap } from "lucide-react";
 import { startHostedUpgrade } from "@/lib/embed-session.functions";
 import { bankSignOut, bankStartUpgrade, hostedAsk } from "@/lib/bank.functions";
 import type { HostedWallet as Wallet } from "@/server/rails/hosted.server";
 import { CryptoTab, DollarsTab } from "@/components/bank/Assets";
 import { CardsTab } from "@/components/bank/Cards";
 import { BillSheet, PinSheet, SendSheet, type BillKind, type Prefill } from "@/components/bank/Pay";
+import { heardText, speechListener, type Listener } from "@/lib/speech";
 import { BankProvider, Btn, CopyButton, CountUp, Group, Row, Sheet, brandStyle, cx, day, naira } from "@/components/bank/kit";
 
 export type BankTab = "home" | "cards" | "crypto" | "dollars" | "me";
@@ -109,9 +110,9 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab }: { to
           <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 pb-4 pt-2">
             <div className="min-w-0">
               {wallet.partner.name ? <p className="truncate text-[13px] font-semibold text-muted-foreground">{wallet.partner.name}</p> : null}
-              <h1 key={current} className="qb-fade truncate text-[30px] font-bold leading-tight text-foreground">{titles[current]}</h1>
+              <h1 key={current} className="qb-fade truncate text-[34px] font-extrabold leading-tight tracking-[-0.045em] text-foreground">{titles[current]}</h1>
             </div>
-            {wallet.return_url ? <a href={wallet.return_url} className="qb-press shrink-0 rounded-full bg-card px-4 py-2 text-[13px] font-semibold text-foreground shadow-(--qb-shadow)">Back to app</a>
+            {wallet.return_url ? <a href={wallet.return_url} className="qb-press shrink-0 rounded-xl bg-card px-4 py-2.5 text-[14px] font-bold text-foreground shadow-(--qb-shadow)">Back to app</a>
               : <button type="button" aria-label="Account" onClick={() => go("me")} className="qb-press flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-[16px] font-bold text-primary-foreground">{(name || wallet.partner.name || "A").charAt(0).toUpperCase()}</button>}
           </header>
 
@@ -138,6 +139,14 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab }: { to
           </nav>
         ) : null}
 
+        {wallet.assistant && panel === null ? (
+          <div className="pointer-events-none fixed inset-x-0 bottom-[calc(5.9rem+env(safe-area-inset-bottom))] z-40 px-4">
+            <div className="mx-auto flex w-full max-w-md justify-end">
+              <button type="button" onClick={() => open({ kind: "ask" })} className="qb-press qb-pop pointer-events-auto inline-flex h-12 items-center gap-2 rounded-xl bg-foreground px-4 text-[15px] font-bold text-background shadow-(--qb-shadow)"><Mic className="h-[18px] w-[18px]" />Talk to us</button>
+            </div>
+          </div>
+        ) : null}
+
         <SendSheet open={panel?.kind === "send"} onClose={() => setPanel(null)} prefill={prefill} />
         <BillSheet kind={panel?.kind === "bill" ? panel.bill : null} onClose={() => setPanel(null)} prefill={prefill} />
         <PinSheet open={panel?.kind === "pin"} onClose={() => setPanel(null)} firstPin={firstPin} hint={pay?.email_hint ?? null} />
@@ -154,7 +163,7 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab }: { to
             </div>
           ) : <p className="text-[15px] text-muted-foreground">Your account details can't be shown right now.</p>}
         </Sheet>
-        <Sheet open={panel?.kind === "ask"} onClose={() => setPanel(null)} title="Assistant">
+        <Sheet open={panel?.kind === "ask"} onClose={() => setPanel(null)} title="Talk to us">
           {panel?.kind === "ask" ? <Assistant token={token} canPay={Boolean(pay)} onAction={(type, fill) => { if (type === "upgrade") { setPanel(null); go("me"); void upgrade(); } else if (type === "set_pin") open({ kind: "pin" }); else if (type === "send_money") open({ kind: "send" }, fill); else open({ kind: "bill", bill: "airtime" }, fill); }} /> : null}
         </Sheet>
       </div>
@@ -179,8 +188,8 @@ function Home({ wallet, onOpen, onAct }: { wallet: Wallet; onOpen: (p: Panel, fi
     <>
       {account !== undefined ? (
         <section aria-label="Balance" className="qb-card-face qb-rise relative overflow-hidden rounded-[28px] p-6 shadow-(--qb-shadow)">
-          <p className="text-[13px] font-semibold uppercase tracking-[0.12em] opacity-75">Available balance</p>
-          <p className="mt-2 text-[44px] font-bold leading-none tracking-[-0.04em] tabular-nums">
+          <p className="text-[15px] font-semibold opacity-80">Available balance</p>
+          <p className="mt-2 text-[46px] font-extrabold leading-none tracking-[-0.055em]">
             {account ? <CountUp value={Number(account.balance)} format={(n) => naira(n)} /> : wallet.has_bank ? "—" : naira(0)}
           </p>
           {account?.account_number ? (
@@ -205,21 +214,13 @@ function Home({ wallet, onOpen, onAct }: { wallet: Wallet; onOpen: (p: Panel, fi
         </section>
       ) : null}
 
-      {wallet.assistant ? (
-        <button type="button" onClick={() => onOpen({ kind: "ask" })} className="qb-press qb-rise grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-[22px] bg-card px-4 py-3.5 text-left shadow-(--qb-shadow)" style={{ animationDelay: "100ms" }}>
-          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary text-primary-foreground"><Sparkles className="h-5 w-5" /></span>
-          <span className="min-w-0"><span className="block text-[15px] font-semibold text-foreground">Ask or tell me what to do</span><span className="block truncate text-[13px] text-muted-foreground">{pay ? "“Send 5,000 to my GTBank account”" : "“How much can I send today?”"}</span></span>
-          <ChevronRight className="h-4 w-4 text-muted-foreground/60" />
-        </button>
-      ) : null}
-
       {wallet.insights.length ? (
         <section aria-label="For you" className="qb-rise -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none]" style={{ animationDelay: "140ms" }}>
           {wallet.insights.map((i) => (
             <article key={i.id} className={cx("flex w-[82%] shrink-0 snap-center flex-col rounded-[22px] p-4 shadow-(--qb-shadow)", TONE[i.tone])}>
               <p className="flex items-center gap-2 text-[15px] font-bold text-foreground"><Lightbulb className="h-4 w-4 shrink-0" />{i.title}</p>
               <p className="mt-1.5 text-[14px] leading-snug text-muted-foreground">{i.body}</p>
-              {i.action && (i.action !== "set_pin" || pay) ? <button type="button" onClick={() => onAct(i.action!)} className="qb-press mt-3 inline-flex h-9 w-fit items-center rounded-full bg-foreground px-4 text-[13px] font-semibold text-background">{ACTION[i.action]}</button> : null}
+              {i.action && (i.action !== "set_pin" || pay) ? <button type="button" onClick={() => onAct(i.action!)} className="qb-press mt-3 inline-flex h-10 w-fit items-center rounded-xl bg-foreground px-4 text-[14px] font-bold text-background">{ACTION[i.action]}</button> : null}
             </article>
           ))}
         </section>
@@ -242,7 +243,7 @@ function Home({ wallet, onOpen, onAct }: { wallet: Wallet; onOpen: (p: Panel, fi
 }
 function CopyNumber({ text }: { text: string }) {
   const [done, setDone] = useState(false);
-  return <button type="button" onClick={() => { void navigator.clipboard.writeText(text).then(() => { setDone(true); window.setTimeout(() => setDone(false), 1800); }, () => undefined); }} className="qb-press shrink-0 rounded-full bg-white/20 px-3.5 py-1.5 text-[13px] font-semibold backdrop-blur-sm">{done ? "Copied" : "Copy"}</button>;
+  return <button type="button" onClick={() => { void navigator.clipboard.writeText(text).then(() => { setDone(true); window.setTimeout(() => setDone(false), 1800); }, () => undefined); }} className="qb-press shrink-0 rounded-xl bg-white/20 px-3.5 py-2 text-[13px] font-bold">{done ? "Copied" : "Copy"}</button>;
 }
 
 function Me({ wallet, waiting, busy, problem, onUpgrade, onPin, onSignOut }: { wallet: Wallet; waiting: boolean; busy: boolean; problem: string | null; onUpgrade: () => void; onPin: () => void; onSignOut: (() => void) | null }) {
@@ -302,9 +303,28 @@ function Assistant({ token, canPay, onAction }: { token: string | null; canPay: 
   const [busy, setBusy] = useState(false);
   const [next, setNext] = useState<Next | null>(null);
   const NEXT = { send_money: "Open the transfer", buy_airtime: "Open airtime", upgrade: "Upgrade now", set_pin: "Set my PIN" } as const;
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    const q = text.trim();
+  const [canListen, setCanListen] = useState(false);
+  const [listening, setListening] = useState(false);
+  const listener = useRef<Listener | null>(null);
+  const heard = useRef("");
+  useEffect(() => { setCanListen(speechListener() !== null); return () => listener.current?.abort(); }, []);
+  // Speaking fills the same box as typing, then asks once the customer stops.
+  function listen() {
+    if (listening) { listener.current?.stop(); return; }
+    const Make = speechListener();
+    if (!Make) return;
+    const rec = new Make();
+    rec.lang = "en-NG"; rec.interimResults = true; rec.continuous = false;
+    heard.current = "";
+    rec.onresult = (e) => { const said = heardText(e).slice(0, 500); heard.current = said; setText(said); };
+    rec.onerror = () => setListening(false);
+    rec.onend = () => { setListening(false); listener.current = null; if (heard.current.trim().length > 1) void run(heard.current); };
+    listener.current = rec; setListening(true);
+    try { rec.start(); } catch { setListening(false); }
+  }
+  function submit(e: FormEvent) { e.preventDefault(); void run(text); }
+  async function run(said: string) {
+    const q = said.trim();
     if (busy || q.length < 2) return;
     setBusy(true); setAsked(q); setReply(null); setNext(null); setText("");
     try {
@@ -327,11 +347,12 @@ function Assistant({ token, canPay, onAction }: { token: string | null; canPay: 
             <p className="qb-rise mr-auto max-w-[90%] rounded-[20px] rounded-bl-md bg-muted px-4 py-2.5 text-[15px] leading-snug text-foreground">{busy ? "Looking at your account…" : reply}</p>
             {next ? <Btn tone="soft" className="qb-rise" onClick={() => onAction(next.type, next.fill)}>{NEXT[next.type]}</Btn> : null}
           </>
-        ) : <p className="text-[15px] leading-snug text-muted-foreground">Ask about your balance, limits or level, or say what you want done. Anything that moves money is filled in for you to check and approve with your PIN.</p>}
+        ) : <p className="text-[17px] font-medium leading-snug text-muted-foreground">{listening ? "Listening. Say what you want done." : "Say or type what you want done, or ask about your balance, limits or level. Anything that moves money is filled in for you to check and approve with your PIN."}</p>}
       </div>
-      <form onSubmit={(e) => { void submit(e); }} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+      <form onSubmit={submit} className={cx("grid gap-2", canListen ? "grid-cols-[auto_minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,1fr)_auto]")}>
+        {canListen ? <button type="button" onClick={listen} aria-pressed={listening} aria-label={listening ? "Stop listening" : "Speak instead of typing"} className={cx("qb-press flex h-[52px] w-[52px] items-center justify-center rounded-2xl", listening ? "bg-primary text-primary-foreground" : "bg-muted text-foreground")}><Mic className={cx("h-5 w-5", listening && "animate-pulse")} /></button> : null}
         <label className="sr-only" htmlFor="assistant-q">Your question</label>
-        <input id="assistant-q" maxLength={500} value={text} onChange={(e) => setText(e.target.value)} placeholder={canPay ? "Send 5,000 to 0123456789 at GTBank" : "How much can I send today?"} className="h-[52px] w-full rounded-2xl bg-muted px-4 text-[16px] text-foreground outline-hidden placeholder:text-muted-foreground/70" />
+        <input id="assistant-q" maxLength={500} value={text} onChange={(e) => setText(e.target.value)} placeholder={listening ? "Listening…" : canPay ? "Send 5,000 to 0123456789 at GTBank" : "How much can I send today?"} className="h-[52px] w-full rounded-2xl bg-muted px-4 text-[16px] text-foreground outline-hidden placeholder:text-muted-foreground/70" />
         <Btn type="submit" className="w-auto px-6" busy={busy} disabled={text.trim().length < 2}>Ask</Btn>
       </form>
     </div>

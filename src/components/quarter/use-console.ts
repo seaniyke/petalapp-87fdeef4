@@ -24,7 +24,7 @@ export function useQuarterConsole() {
 
 export const naira = (v: unknown) => `₦${Number(v ?? 0).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const when = (v: unknown) => (typeof v === "string" && v ? new Date(v).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
-export const field = "h-10 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground outline-hidden focus-visible:ring-2 focus-visible:ring-ring";
-export const primaryBtn = "inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50";
-export const quietBtn = "inline-flex h-10 items-center justify-center rounded-lg border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50";
-export const panel = "rounded-2xl border border-border bg-card p-5 sm:p-6";
+export const field = "h-12 w-full rounded-lg border-2 border-input bg-card px-3.5 text-base font-medium text-foreground outline-hidden transition-colors focus-visible:border-foreground";
+export const primaryBtn = "inline-flex h-12 items-center justify-center rounded-lg bg-primary px-5 text-base font-bold text-primary-foreground transition-transform duration-200 hover:-translate-y-0.5 active:scale-[0.98] disabled:translate-y-0 disabled:opacity-50";
+export const quietBtn = "inline-flex h-12 items-center justify-center rounded-lg border-2 border-foreground/25 px-5 text-base font-bold text-foreground transition-colors hover:border-foreground disabled:opacity-50";
+export const panel = "rounded-[14px] bg-card p-6 sm:p-8";

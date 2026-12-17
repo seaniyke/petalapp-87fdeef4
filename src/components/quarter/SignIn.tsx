@@ -1,7 +1,41 @@
-import { useState, type FormEvent } from "react";
+import { Link } from "@tanstack/react-router";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { ArrowRight } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
-import { field, primaryBtn, quietBtn } from "./use-console";
+import ngn from "@/assets/quarter-coin-ngn.webp.asset.json";
+import btc from "@/assets/quarter-coin-btc.webp.asset.json";
+import { Logo } from "./brand";
+
+/** The frame every signed-out Quarter screen shares: the form on the left, a card and coins on the right. */
+export function AuthFrame({ title, sub, children, foot }: { title: string; sub: string; children: ReactNode; foot?: ReactNode }) {
+  return (
+    <main className="q-site q-auth">
+      <header className="q-auth-top"><Link to="/" className="q-plate q-plate-logo" aria-label="Quarter home"><Logo tone="ink"/></Link></header>
+      <div className="q-auth-grid">
+        <section className="q-auth-form">
+          <h1 key={title}>{title}</h1>
+          <p className="q-auth-sub">{sub}</p>
+          {children}
+          {foot ? <div className="q-auth-foot">{foot}</div> : null}
+        </section>
+        <aside className="q-auth-art" aria-hidden="true">
+          <div className="q-auth-card"><div className="q-card q-card-silver">
+            <span className="q-card-mark">Qtr</span><span className="q-card-kind">Your brand</span><i className="q-card-chip"/>
+            <span className="q-card-name">Your customer</span><span className="q-card-digits">•••• 4471</span>
+          </div></div>
+          <img className="q-auth-coin q-auth-coin-a" src={ngn.url} alt="" width={640} height={640}/>
+          <img className="q-auth-coin q-auth-coin-b" src={btc.url} alt="" width={640} height={640}/>
+          <p>Your brand.<br/>Your bank.</p>
+        </aside>
+      </div>
+    </main>
+  );
+}
+
+function GoogleMark() {
+  return <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M21.6 12.23c0-.68-.06-1.36-.19-2.02H12v3.83h5.38a4.6 4.6 0 0 1-2 3.02v2.5h3.23c1.9-1.74 2.99-4.31 2.99-7.33Z"/><path fill="currentColor" opacity=".8" d="M12 22c2.7 0 4.97-.9 6.62-2.44l-3.23-2.5c-.9.6-2.05.96-3.39.96-2.6 0-4.81-1.76-5.6-4.12H3.06v2.58A10 10 0 0 0 12 22Z"/><path fill="currentColor" opacity=".6" d="M6.4 13.9a6 6 0 0 1 0-3.8V7.52H3.06a10 10 0 0 0 0 8.96L6.4 13.9Z"/><path fill="currentColor" opacity=".9" d="M12 5.98c1.47 0 2.79.5 3.83 1.5l2.86-2.86A9.97 9.97 0 0 0 12 2a10 10 0 0 0-8.94 5.52L6.4 10.1C7.19 7.74 9.4 5.98 12 5.98Z"/></svg>;
+}
 
 /** Sign-in and account creation for the Quarter dashboard, shown in place of the dashboard while signed out. */
 export function QuarterSignIn() {
@@ -33,32 +67,31 @@ export function QuarterSignIn() {
   }
 
   return (
-    <main className="flex min-h-[100dvh] items-center justify-center bg-background px-4 py-10">
-      <section className="w-full max-w-sm rounded-2xl border border-border bg-card p-7">
-        <p className="font-display text-lg font-semibold tracking-tight text-foreground">Quarter</p>
-        <h1 className="mt-5 font-display text-xl font-semibold text-foreground">{mode === "signin" ? "Sign in to your dashboard" : "Create your business account"}</h1>
-        <p className="mt-2 text-sm text-muted-foreground">{mode === "signin" ? "Earnings, customers, page settings and keys for your business." : "You start in test mode. Real customers and money open once Quarter approves your business."}</p>
-        {sent ? (
-          <p role="status" className="mt-6 rounded-lg bg-muted p-4 text-sm text-foreground">Check your email for a link to confirm your account, then come back here to sign in.</p>
-        ) : (
-          <>
-            <button type="button" className={`${quietBtn} mt-6 w-full`} disabled={busy} onClick={() => { void google(); }}>Continue with Google</button>
-            <form onSubmit={(e) => { void submit(e); }} className="mt-5 space-y-3 border-t border-border pt-5">
-              <label className="block text-sm text-foreground">Email
-                <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className={`${field} mt-1`} />
-              </label>
-              <label className="block text-sm text-foreground">Password
-                <input type="password" required minLength={8} autoComplete={mode === "signin" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)} className={`${field} mt-1`} />
-              </label>
-              {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-              <button type="submit" disabled={busy} className={`${primaryBtn} w-full`}>{busy ? "One moment…" : mode === "signin" ? "Sign in" : "Create account"}</button>
-            </form>
-          </>
-        )}
-        <button type="button" className="mt-5 text-sm font-medium text-primary underline-offset-4 hover:underline" onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setError(null); setSent(false); }}>
-          {mode === "signin" ? "New here? Create a business account" : "Already have an account? Sign in"}
-        </button>
-      </section>
-    </main>
+    <AuthFrame
+      title={mode === "signin" ? "Welcome back." : "Start your bank."}
+      sub={mode === "signin" ? "Sign in to your dashboard. Earnings, customers, page settings and keys for your business." : "Create your business account. You start in test mode. Real customers and money open once Quarter approves your business."}
+      foot={<button type="button" className="q-text-link" onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setError(null); setSent(false); }}>
+        {mode === "signin" ? "New here? Create a business account" : "Already have an account? Sign in"}
+      </button>}
+    >
+      {sent ? (
+        <p role="status" className="q-auth-note">Check your email for a link to confirm your account, then come back here to sign in.</p>
+      ) : (
+        <>
+          <button type="button" className="q-button q-button-line q-auth-wide" disabled={busy} onClick={() => { void google(); }}><GoogleMark/> Continue with Google</button>
+          <p className="q-auth-or"><span>or use your email</span></p>
+          <form onSubmit={(e) => { void submit(e); }} className="q-auth-fields">
+            <label>Email
+              <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            </label>
+            <label>Password
+              <input type="password" required minLength={8} autoComplete={mode === "signin" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)} />
+            </label>
+            {error ? <p role="alert" className="q-auth-error">{error}</p> : null}
+            <button type="submit" disabled={busy} className="q-button q-button-white q-auth-wide">{busy ? "One moment…" : mode === "signin" ? "Sign in" : "Create account"} {busy ? null : <ArrowRight size={20}/>}</button>
+          </form>
+        </>
+      )}
+    </AuthFrame>
   );
 }

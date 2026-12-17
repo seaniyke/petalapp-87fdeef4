@@ -33,7 +33,7 @@ function EarningsPage() {
     <div className="space-y-6">
       {insights.length ? (
         <section aria-labelledby="next-h" className={panel}>
-          <h2 id="next-h" className="font-display text-base font-semibold text-foreground">Worth knowing this week</h2>
+          <h2 id="next-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">Worth knowing this week</h2>
           <ul className="mt-3 divide-y divide-border">
             {insights.map((i) => (
               <li key={i.id} className="py-3 first:pt-0 last:pb-0">
@@ -44,9 +44,9 @@ function EarningsPage() {
           </ul>
         </section>
       ) : null}
-      <section aria-labelledby="cash-h" className={panel}>
-        <h2 id="cash-h" className="text-sm font-medium text-muted-foreground">Earnings you can cash out</h2>
-        <p className="mt-2 font-display text-4xl font-semibold tracking-tight text-foreground" data-testid="available">{naira(ngn?.available ?? 0)}</p>
+      <section aria-labelledby="cash-h" className={`${panel} qd-hero`}>
+        <h2 id="cash-h" className="text-base font-semibold text-muted-foreground">Earnings you can cash out</h2>
+        <p className="mt-2 font-display text-5xl font-extrabold tracking-[-0.05em] text-foreground sm:text-7xl" data-testid="available">{naira(ngn?.available ?? 0)}</p>
         <dl className="mt-5 grid grid-cols-3 gap-4 border-t border-border pt-4 text-sm">
           <div><dt className="text-muted-foreground">Earned so far</dt><dd className="mt-1 font-medium text-foreground">{naira(ngn?.earned ?? 0)}</dd></div>
           <div><dt className="text-muted-foreground">Cashed out</dt><dd className="mt-1 font-medium text-foreground">{naira(ngn?.paid_out ?? 0)}</dd></div>
@@ -68,7 +68,7 @@ function EarningsPage() {
       )}
 
       <section aria-labelledby="payouts-h" className={panel}>
-        <h2 id="payouts-h" className="font-display text-base font-semibold text-foreground">Cash-outs</h2>
+        <h2 id="payouts-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">Cash-outs</h2>
         {payouts.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">No cash-outs yet.</p> : (
           <ul className="mt-3 divide-y divide-border">
             {payouts.map((p) => (
@@ -82,7 +82,7 @@ function EarningsPage() {
       </section>
 
       <section aria-labelledby="by-h" className={panel}>
-        <h2 id="by-h" className="font-display text-base font-semibold text-foreground">Where your earnings come from</h2>
+        <h2 id="by-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">Where your earnings come from</h2>
         {earnings.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">Nothing yet. Your share of each fee shows here as customers use your product.</p> : (
           <ul className="mt-3 divide-y divide-border">
             {earnings.map((e) => (
@@ -124,7 +124,7 @@ function PayoutAccount({ settlement, scope, admin, live }: { settlement: Settlem
 
   return (
     <section aria-labelledby="acct-h" className={panel}>
-      <h2 id="acct-h" className="font-display text-base font-semibold text-foreground">Where your money is paid</h2>
+      <h2 id="acct-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">Where your money is paid</h2>
       {!live ? <p className="mt-3 text-sm text-muted-foreground">You can add your bank account once Quarter approves this business.</p> : settlement && !editing ? (
         <>
           <p className="mt-3 text-sm font-medium text-foreground">{settlement.account_name ?? "Your account"}</p>
@@ -186,7 +186,7 @@ function CashOut({ available, fee, settlement, live, scope }: { available: strin
 
   return (
     <section aria-labelledby="out-h" className={panel}>
-      <h2 id="out-h" className="font-display text-base font-semibold text-foreground">Cash out</h2>
+      <h2 id="out-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">Cash out</h2>
       {blocked ? <p className="mt-3 text-sm text-muted-foreground">{blocked}</p> : (
         <div className="mt-3 space-y-3">
           <label className="block text-sm text-foreground">Amount in naira

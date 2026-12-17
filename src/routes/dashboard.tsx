@@ -5,15 +5,17 @@ import { useState, type FormEvent } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { quarterSignUp } from "@/lib/quarter-console.functions";
-import { QuarterSignIn } from "@/components/quarter/SignIn";
-import { field, primaryBtn, useQuarterConsole } from "@/components/quarter/use-console";
+import { AuthFrame, QuarterSignIn } from "@/components/quarter/SignIn";
+import { Logo, QUARTER_LINKS } from "@/components/quarter/brand";
+import { primaryBtn, useQuarterConsole } from "@/components/quarter/use-console";
 
-const TITLE = "Dashboard — Quarter";
+const TITLE = "Dashboard | Quarter";
 const DESCRIPTION = "Your Quarter business dashboard: earnings, customers, page settings and keys.";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const Route = createFileRoute("/dashboard")({
   head: () => ({
+    links: QUARTER_LINKS,
     meta: [
       { title: TITLE }, { name: "description", content: DESCRIPTION },
       { property: "og:title", content: TITLE }, { property: "og:description", content: DESCRIPTION },
@@ -35,7 +37,7 @@ function DashboardRoot() {
 }
 
 function Centered({ children }: { children: React.ReactNode }) {
-  return <main className="flex min-h-[100dvh] items-center justify-center bg-background px-4 py-10">{children}</main>;
+  return <main className="qd flex min-h-[100dvh] items-center justify-center bg-background px-4 py-10">{children}</main>;
 }
 
 const TABS = [
@@ -66,9 +68,9 @@ function DashboardLayout() {
   if (c.isError || !c.data) {
     return (
       <Centered>
-        <section className="w-full max-w-sm rounded-2xl border border-border bg-card p-7 text-center">
-          <h1 className="font-display text-xl font-semibold text-foreground">We could not load your dashboard</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Check your connection and try again.</p>
+        <section className="w-full max-w-md rounded-[14px] bg-card p-8 text-center">
+          <h1 className="font-display text-3xl font-extrabold tracking-[-0.04em] text-foreground">We could not load your dashboard</h1>
+          <p className="mt-3 text-base text-muted-foreground">Check your connection and try again.</p>
           <button type="button" className={`${primaryBtn} mt-6`} onClick={() => { void c.refetch(); }}>Try again</button>
         </section>
       </Centered>
@@ -80,44 +82,36 @@ function DashboardLayout() {
   const tabs = partner ? [...TABS, ...(access.admin ? [OWNER_TAB] : [])] : [OWNER_TAB];
 
   return (
-    <div className="min-h-[100dvh] bg-background">
-      <header className="border-b border-border bg-card">
-        <div className="mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-4 sm:px-6">
-          <div className="min-w-0">
-            <p className="font-display text-sm font-semibold tracking-tight text-muted-foreground">Quarter</p>
-            {!partner ? <h1 className="truncate font-display text-lg font-semibold text-foreground">No business yet</h1> : access.partners.length > 1 ? (
-              <label className="mt-1 block">
-                <span className="sr-only">Business</span>
-                <select
-                  className="h-9 max-w-full rounded-lg border border-input bg-background px-2 font-display text-base font-semibold text-foreground"
-                  value={partner.id}
-                  onChange={(e) => { void navigate({ to: ".", search: { partner: e.target.value } }); }}
-                >
-                  {access.partners.map((p) => <option key={p.id} value={p.id}>{p.name}{p.status === "active" ? "" : ` (${p.status === "testing" ? "test mode" : p.status})`}</option>)}
-                </select>
-              </label>
-            ) : <h1 className="truncate font-display text-lg font-semibold text-foreground">{partner.name}</h1>}
-          </div>
-          <button type="button" className="shrink-0 text-sm font-medium text-muted-foreground hover:text-foreground" onClick={() => { void signOut(); }}>Sign out</button>
+    <div className="qd min-h-[100dvh] bg-background">
+      <header className="qd-top">
+        <div className="qd-bar">
+          <Link to="/" aria-label="Quarter home"><Logo tone="white" /></Link>
+          <button type="button" className="qd-out" onClick={() => { void signOut(); }}>Sign out</button>
         </div>
-        <nav aria-label="Dashboard" className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-4 sm:px-6">
+        <div className="qd-name">
+          {!partner ? <h1>No business yet</h1> : access.partners.length > 1 ? (
+            <label>
+              <span className="sr-only">Business</span>
+              <select value={partner.id} onChange={(e) => { void navigate({ to: ".", search: { partner: e.target.value } }); }}>
+                {access.partners.map((p) => <option key={p.id} value={p.id}>{p.name}{p.status === "active" ? "" : ` (${p.status === "testing" ? "test mode" : p.status})`}</option>)}
+              </select>
+            </label>
+          ) : <h1>{partner.name}</h1>}
+        </div>
+        <nav aria-label="Dashboard" className="qd-tabs">
           {tabs.map((t) => (
-            <Link
-              key={t.to} to={t.to} search={c.scope} activeOptions={{ exact: t.exact, includeSearch: false }}
-              className="shrink-0 border-b-2 border-transparent px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground"
-              activeProps={{ className: "shrink-0 border-b-2 border-primary px-3 py-2.5 text-sm font-semibold text-foreground" }}
-            >{t.label}</Link>
+            <Link key={t.to} to={t.to} search={c.scope} activeOptions={{ exact: t.exact, includeSearch: false }} className="qd-tab" activeProps={{ className: "qd-tab qd-tab-on" }}>{t.label}</Link>
           ))}
         </nav>
       </header>
       {!partner ? null : partner.status === "testing" ? (
-        <p role="status" className="border-b border-border bg-muted px-4 py-3 text-center text-sm text-foreground">
-          <strong className="font-semibold">Test mode.</strong> You can set up your pages and keys now. Real customers and money open once Quarter approves this business.
+        <p role="status" className="qd-flag">
+          <strong>Test mode.</strong> You can set up your pages and keys now. Real customers and money open once Quarter approves this business.
         </p>
       ) : partner.status !== "active" ? (
-        <p role="status" className="border-b border-border bg-muted px-4 py-3 text-center text-sm text-foreground">This business is switched off. Contact Quarter to turn it back on.</p>
+        <p role="status" className="qd-flag">This business is switched off. Contact Quarter to turn it back on.</p>
       ) : null}
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
         {!partner ? <p className="mb-6 text-sm text-muted-foreground">There are no businesses yet. Add the first one in <Link to="/dashboard/businesses" className="font-medium text-foreground underline underline-offset-4">Businesses</Link>.</p> : null}
         <Outlet />
       </main>
@@ -144,20 +138,18 @@ function RegisterBusiness({ email, onSignOut }: { email: string; onSignOut: () =
   }
 
   return (
-    <Centered>
-      <section className="w-full max-w-sm rounded-2xl border border-border bg-card p-7">
-        <p className="font-display text-lg font-semibold tracking-tight text-foreground">Quarter</p>
-        <h1 className="mt-5 font-display text-xl font-semibold text-foreground">Register your business</h1>
-        <p className="mt-2 text-sm text-muted-foreground">You start in test mode, where you can set up your pages and keys. Real customers and money open once Quarter approves your business.</p>
-        <form onSubmit={(e) => { void submit(e); }} className="mt-6 space-y-3">
-          <label className="block text-sm text-foreground">Business name
-            <input required minLength={2} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} className={`${field} mt-1`} />
-          </label>
-          {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-          <button type="submit" disabled={busy} className={`${primaryBtn} w-full`}>{busy ? "Registering…" : "Register"}</button>
-        </form>
-        <p className="mt-6 text-xs text-muted-foreground">Signed in as {email}. <button type="button" className="font-medium text-primary underline-offset-4 hover:underline" onClick={onSignOut}>Sign out</button></p>
-      </section>
-    </Centered>
+    <AuthFrame
+      title="Name your business."
+      sub="You start in test mode, where you can set up your pages and keys. Real customers and money open once Quarter approves your business."
+      foot={<p className="q-auth-signed">Signed in as {email}. <button type="button" className="q-text-link" onClick={onSignOut}>Sign out</button></p>}
+    >
+      <form onSubmit={(e) => { void submit(e); }} className="q-auth-fields">
+        <label>Business name
+          <input required minLength={2} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        {error ? <p role="alert" className="q-auth-error">{error}</p> : null}
+        <button type="submit" disabled={busy} className="q-button q-button-white q-auth-wide">{busy ? "Registering…" : "Register"}</button>
+      </form>
+    </AuthFrame>
   );
 }

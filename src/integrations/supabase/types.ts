@@ -4929,6 +4929,25 @@ export type Database = {
           },
         ]
       }
+      quarter_ask_usage: {
+        Row: {
+          bucket: string
+          count: number
+          day: string
+        }
+        ComputedFields: never
+        Insert: {
+          bucket: string
+          count?: number
+          day: string
+        }
+        Update: {
+          bucket?: string
+          count?: number
+          day?: string
+        }
+        Relationships: []
+      }
       rails_card_access_log: {
         Row: {
           card_id: string
@@ -7863,6 +7882,10 @@ export type Database = {
           title: string
           updated_at: string
         }[]
+      }
+      quarter_ask_bump: {
+        Args: { p_bucket: string; p_max: number }
+        Returns: boolean
       }
       rails_assistant_use: {
         Args: { p_max: number; p_session: string }

@@ -13,6 +13,12 @@ const Ctx = createContext<Brand>({ style: {}, scope: {}, canPay: false, hasPin: 
 export const BankProvider = Ctx.Provider;
 export const useBank = () => useContext(Ctx);
 
+/** The font the bank is set in; each bank page lists it in its head. */
+export const BANK_LINKS = [
+  { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" as const },
+  { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..900&display=swap" },
+];
+
 export function brandStyle(color: string | null, on: string | null): CSSProperties {
   return color ? ({ "--qb-brand": color, "--qb-on-brand": on ?? "#ffffff" } as CSSProperties) : {};
 }
@@ -55,7 +61,7 @@ const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).jo
 export function Btn({ children, tone = "brand", busy, className, ...rest }: { children: ReactNode; tone?: "brand" | "soft" | "plain" | "danger"; busy?: boolean; className?: string } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "className">) {
   const tones = { brand: "bg-primary text-primary-foreground", soft: "bg-muted text-foreground", plain: "text-foreground", danger: "bg-destructive/10 text-destructive" } as const;
   return (
-    <button type="button" {...rest} disabled={rest.disabled || busy} className={cx("qb-press inline-flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-[15px] font-semibold disabled:opacity-40", tones[tone], className)}>
+    <button type="button" {...rest} disabled={rest.disabled || busy} className={cx("qb-press inline-flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-[16px] font-bold disabled:opacity-40", tones[tone], className)}>
       {busy ? <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : null}
       {children}
     </button>
@@ -123,7 +129,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
         <Drawer.Content style={style} aria-describedby={undefined} className="qb fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[94dvh] w-full max-w-md flex-col rounded-t-[28px] bg-background outline-hidden">
           <div aria-hidden="true" className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-foreground/15" />
           <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-5 pb-2 pt-3">
-            <Drawer.Title className="truncate font-display text-[22px] font-bold tracking-tight text-foreground">{title}</Drawer.Title>
+            <Drawer.Title className="truncate font-display text-[26px] font-extrabold tracking-[-0.04em] text-foreground">{title}</Drawer.Title>
             <button type="button" aria-label="Close" onClick={onClose} className="qb-press flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><X className="h-4 w-4" strokeWidth={2.5} /></button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2">{children}</div>
@@ -157,7 +163,7 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
   const timer = useRef<number | null>(null);
   useEffect(() => () => { if (timer.current) window.clearTimeout(timer.current); }, []);
   return (
-    <button type="button" onClick={() => { void navigator.clipboard.writeText(text).then(() => { setDone(true); timer.current = window.setTimeout(() => setDone(false), 1800); }, () => undefined); }} className="qb-press inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-muted px-3.5 text-[13px] font-semibold text-foreground">
+    <button type="button" onClick={() => { void navigator.clipboard.writeText(text).then(() => { setDone(true); timer.current = window.setTimeout(() => setDone(false), 1800); }, () => undefined); }} className="qb-press inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-muted px-3.5 text-[13px] font-bold text-foreground">
       {done ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : <Copy className="h-3.5 w-3.5" />}{done ? "Copied" : label}
     </button>
   );
@@ -190,7 +196,7 @@ export function Success({ title, body, keep, onDone }: { title: string; body?: s
 export function Group({ title, children, action }: { title?: string; children: ReactNode; action?: ReactNode }) {
   return (
     <section>
-      {title || action ? <div className="mb-2 flex items-center justify-between px-1"><h2 className="text-[13px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">{title}</h2>{action}</div> : null}
+      {title || action ? <div className="mb-2 flex items-center justify-between px-1"><h2 className="text-[19px] font-extrabold tracking-[-0.03em] text-foreground">{title}</h2>{action}</div> : null}
       <div className="overflow-hidden rounded-[22px] bg-card shadow-(--qb-shadow) [&>*+*]:border-t [&>*+*]:border-border/70">{children}</div>
     </section>
   );

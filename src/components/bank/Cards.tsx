@@ -29,7 +29,7 @@ function Face({ card, holder, active }: { card: Card; holder: string; active: bo
       </div>
       {frozen ? (
         <div className="absolute inset-0 flex items-center justify-center bg-black/35 backdrop-blur-[3px]">
-          <span className="inline-flex items-center gap-2 rounded-full bg-white/90 px-4 py-2 text-[13px] font-bold text-black"><Snowflake className="h-4 w-4" />{card.status === "pending" ? "Being made" : card.empty ? "Empty. Add money to use it" : "Frozen"}</span>
+          <span className="inline-flex items-center gap-2 rounded-xl bg-white/90 px-4 py-2 text-[13px] font-bold text-black"><Snowflake className="h-4 w-4" />{card.status === "pending" ? "Being made" : card.empty ? "Empty. Add money to use it" : "Frozen"}</span>
         </div>
       ) : null}
     </div>

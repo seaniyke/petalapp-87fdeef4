@@ -52,7 +52,7 @@ function BankSettings({ partner, scope }: { partner: B; scope: { partner?: strin
   return (
     <form onSubmit={(e) => { void submit(e); }} className="space-y-6">
       <section aria-labelledby="bank-h" className={panel}>
-        <h2 id="bank-h" className="font-display text-base font-semibold text-foreground">Your own bank</h2>
+        <h2 id="bank-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">Your own bank</h2>
         <p className="mt-1 text-sm text-muted-foreground">Your customers open an account, sign in with their email, send money, pay bills and use cards, crypto and dollars in an app-like bank with your name and colour. You don't need a website or an app.</p>
         <label className="mt-4 block text-sm text-foreground">Short name
           <input placeholder="yourbusiness" maxLength={40} value={slug} onChange={(e) => setSlug(e.target.value)} className={`${field} mt-1`} />
@@ -69,7 +69,7 @@ function BankSettings({ partner, scope }: { partner: B; scope: { partner?: strin
       </section>
 
       <section aria-labelledby="join-h" className={panel}>
-        <h2 id="join-h" className="font-display text-base font-semibold text-foreground">New customers</h2>
+        <h2 id="join-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">New customers</h2>
         <p className="mt-1 text-sm text-muted-foreground">People can open an account on your bank themselves: they confirm their email, give their BVN or NIN, enter the code their bank texts them and choose a PIN. {partner.status !== "active" ? "This opens once Quarter approves your business." : "Each BVN or NIN check is a paid check with the bank."}</p>
         <label className="mt-4 flex items-center gap-3 text-sm text-foreground">
           <input type="checkbox" checked={signup} onChange={(e) => setSignup(e.target.checked)} className="h-4 w-4 rounded border-input" />
@@ -78,7 +78,7 @@ function BankSettings({ partner, scope }: { partner: B; scope: { partner?: strin
       </section>
 
       <section aria-labelledby="mail-h" className={panel}>
-        <h2 id="mail-h" className="font-display text-base font-semibold text-foreground">Emails to your customers</h2>
+        <h2 id="mail-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">Emails to your customers</h2>
         <p className="mt-1 text-sm text-muted-foreground">Sign-in and PIN codes arrive under your name, and a customer who replies reaches you.</p>
         <label className="mt-4 block text-sm text-foreground">Sender name
           <input placeholder={partner.name} maxLength={40} value={sender} onChange={(e) => setSender(e.target.value)} className={`${field} mt-1`} />
@@ -89,7 +89,7 @@ function BankSettings({ partner, scope }: { partner: B; scope: { partner?: strin
       </section>
 
       <section aria-labelledby="fee-h" className={panel}>
-        <h2 id="fee-h" className="font-display text-base font-semibold text-foreground">Your exchange fee</h2>
+        <h2 id="fee-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">Your exchange fee</h2>
         <p className="mt-1 text-sm text-muted-foreground">Quarter charges no fee on crypto swaps. Whatever you add here is taken from each swap your customers make and is all yours.</p>
         <label className="mt-4 block max-w-40 text-sm text-foreground">Fee (%)
           <input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value.replace(/[^\d.]/g, "").slice(0, 5))} className={`${field} mt-1`} />
@@ -97,7 +97,7 @@ function BankSettings({ partner, scope }: { partner: B; scope: { partner?: strin
       </section>
 
       <section aria-labelledby="assist-h" className={panel}>
-        <h2 id="assist-h" className="font-display text-base font-semibold text-foreground">Assistant</h2>
+        <h2 id="assist-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">Assistant</h2>
         <p className="mt-1 text-sm text-muted-foreground">Lets your customers ask about their account in plain words and have a transfer or airtime purchase filled in for them. They still check it and enter their PIN. To answer, it reads what the customer's own page shows: first name, balance, level, recent activity and cards.</p>
         <label className="mt-4 flex items-center gap-3 text-sm text-foreground">
           <input type="checkbox" checked={assistant} onChange={(e) => setAssistant(e.target.checked)} className="h-4 w-4 rounded border-input" />
@@ -141,7 +141,7 @@ function PageSettings({ partner, scope }: { partner: P; scope: { partner?: strin
   return (
     <form onSubmit={(e) => { void submit(e); }} className="space-y-6">
       <section aria-labelledby="look-h" className={panel}>
-        <h2 id="look-h" className="font-display text-base font-semibold text-foreground">How your hosted pages look</h2>
+        <h2 id="look-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">How your hosted pages look</h2>
         <p className="mt-1 text-sm text-muted-foreground">Your customers see your name and colour on their account page, not Quarter's.</p>
         <div className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] items-end gap-3">
           <label className="block text-sm text-foreground">Colour
@@ -154,7 +154,7 @@ function PageSettings({ partner, scope }: { partner: P; scope: { partner?: strin
       </section>
 
       <section aria-labelledby="support-h" className={panel}>
-        <h2 id="support-h" className="font-display text-base font-semibold text-foreground">Customer support</h2>
+        <h2 id="support-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">Customer support</h2>
         <p className="mt-1 text-sm text-muted-foreground">Paste your Custard AI agent ID to put your own support chat on your hosted pages. Leave it empty for banking only, with no chat.</p>
         <label className="mt-4 block text-sm text-foreground">Custard AI agent ID
           <input value={agent} maxLength={200} onChange={(e) => setAgent(e.target.value)} className={`${field} mt-1`} />
@@ -162,7 +162,7 @@ function PageSettings({ partner, scope }: { partner: P; scope: { partner?: strin
       </section>
 
       <section aria-labelledby="sites-h" className={panel}>
-        <h2 id="sites-h" className="font-display text-base font-semibold text-foreground">Websites that may show your pages</h2>
+        <h2 id="sites-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">Websites that may show your pages</h2>
         <p className="mt-1 text-sm text-muted-foreground">One address per line, for example https://app.yourbusiness.com. With none listed, the pages open only in a phone app or their own tab, never inside another website.</p>
         <label className="mt-4 block text-sm text-foreground">Website addresses
           <textarea rows={3} value={sites} onChange={(e) => setSites(e.target.value)} className={`${field} mt-1 h-auto py-2 font-mono text-xs`} />
@@ -170,7 +170,7 @@ function PageSettings({ partner, scope }: { partner: P; scope: { partner?: strin
       </section>
 
       <section aria-labelledby="alerts-h" className={panel}>
-        <h2 id="alerts-h" className="font-display text-base font-semibold text-foreground">Alerts to your server</h2>
+        <h2 id="alerts-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">Alerts to your server</h2>
         <p className="mt-1 text-sm text-muted-foreground">Where Quarter sends signed alerts about deposits, payments, cards and identity checks.</p>
         <label className="mt-4 block text-sm text-foreground">Alert address
           <input type="url" placeholder="https://api.yourbusiness.com/quarter" value={webhook} onChange={(e) => setWebhook(e.target.value)} className={`${field} mt-1`} />
@@ -211,7 +211,7 @@ function OwnerTools({ partnerId, status, hasOwner, invited, share }: { partnerId
 
   return (
     <section aria-labelledby="owner-h" className={`${panel} border-dashed`}>
-      <h2 id="owner-h" className="font-display text-base font-semibold text-foreground">Quarter owner tools</h2>
+      <h2 id="owner-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">Quarter owner tools</h2>
       <p className="mt-1 text-sm text-muted-foreground">Only you see this section.</p>
       {status === "testing" ? (
         <div className="mt-4 border-t border-border pt-4">

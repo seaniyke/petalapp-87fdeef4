@@ -47,7 +47,7 @@ function KeysPage() {
   return (
     <div className="space-y-6">
       <section aria-labelledby="keys-h" className={panel}>
-        <h2 id="keys-h" className="font-display text-base font-semibold text-foreground">Keys</h2>
+        <h2 id="keys-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">Keys</h2>
         <p className="mt-1 text-sm text-muted-foreground">Your app's server uses a key to talk to Quarter. Keep keys on your server; never put one in a phone app or a web page.</p>
         <div className="mt-4 flex flex-wrap gap-2">
           <button type="button" className={primaryBtn} disabled={busy} onClick={() => { void make(live ? "live" : "test"); }}>{live ? "New live key" : "New test key"}</button>
@@ -82,7 +82,7 @@ function KeysPage() {
         )}
       </section>
       <section aria-labelledby="start-h" className={panel}>
-        <h2 id="start-h" className="font-display text-base font-semibold text-foreground">Opening a customer's page from your app</h2>
+        <h2 id="start-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">Opening a customer's page from your app</h2>
         <p className="mt-1 text-sm text-muted-foreground">Your server asks Quarter for a private link, then your app opens it for the customer.</p>
         <pre className="mt-4 overflow-x-auto rounded-lg bg-muted p-4 font-mono text-xs leading-relaxed text-foreground">{`POST /api/public/rails/v1/sessions
 Authorization: Bearer <your key>

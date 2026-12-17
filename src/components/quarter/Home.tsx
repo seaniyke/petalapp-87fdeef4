@@ -3,15 +3,13 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ArrowUpRight, BatteryFull, Bell, Bitcoin, Check, Clock, Copy, CreditCard, Home, Mic, Pause, Play, Plus, Send, Signal, Wifi, X, Zap } from "lucide-react";
 import heroImage from "@/assets/quarter-hero.webp.asset.json";
 import heroVideo from "@/assets/quarter-hero.mp4.asset.json";
-import coinsImage from "@/assets/quarter-coins.webp.asset.json";
+import { HeroAsk } from "./Ask";
+import { Logo, QUARTER_LINKS } from "./brand";
+import { CryptoStage } from "./Crypto";
 
 export const QUARTER_TITLE = "Quarter | Your brand. Your bank.";
 export const QUARTER_DESCRIPTION = "Launch a bank under your own name, or add banking to the product you already have. Accounts, cards, crypto, bills and a helper that does the work by voice or chat. Ready in under an hour.";
-export const QUARTER_LINKS = [
-  { rel: "icon", type: "image/svg+xml", href: "/quarter-icon.svg" },
-  { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" as const },
-  { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..900&display=swap" },
-];
+export { QUARTER_LINKS };
 
 const PROMPT = `Add Quarter banking to my product using the hosted customer experience.\n\nInclude accounts, transfers, naira and dollar cards, crypto buying and sending, bills, dollar accounts and the built-in voice and chat helper. Keep the experience under my brand.\n\nFirst ask me for my Quarter bank address from the business dashboard. Add a Banking entry to my product using that address. For an authenticated embed, follow the session instructions in Quarter's “Add to your app” screen. Create sessions on my server and never expose my partner key in browser code.\n\nPreserve my existing design and sign-in. Do not invent endpoints, credentials or a banking backend.`;
 
@@ -56,10 +54,6 @@ function reducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-function Logo({ tone }: { tone: "ink" | "white" }) {
-  return <span className={`q-logo q-logo-${tone}`}><span className="q-logo-mark" aria-hidden="true">Qtr</span><span className="q-logo-word">Quarter</span></span>;
-}
-
 function Reveal({ children, className = "", delay = 0 }: { children: React.ReactNode; className?: string; delay?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -95,6 +89,7 @@ function Tilt({ children, className = "" }: { children: React.ReactNode; classNa
 function Hero() {
   const video = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
+  const [asking, setAsking] = useState(false);
   useEffect(() => {
     const el = video.current;
     if (!el || reducedMotion()) return;
@@ -110,9 +105,9 @@ function Hero() {
       <img src={heroImage.url} alt="" width={1920} height={1080} fetchPriority="high"/>
       <video ref={video} src={heroVideo.url} muted loop playsInline preload="metadata" data-on={playing} onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)}/>
     </div>
-    <div className="q-hero-copy q-wrap">
+    <div className="q-hero-copy q-wrap" data-asking={asking}>
       <h1><span className="q-line"><span>Your brand.</span></span><span className="q-line"><span>Your bank.</span></span></h1>
-      <div className="q-hero-rule"/>
+      <HeroAsk onOpen={setAsking}/>
       <p>A complete bank under your own name. On your own address, or inside the product you already have. Ready in under an hour.</p>
       <div className="q-hero-cta">
         <Link to="/dashboard" className="q-button q-button-white">Launch your bank <ArrowUpRight size={20}/></Link>
@@ -296,7 +291,7 @@ export function QuarterHome() {
           <Reveal><h2>Buy it. Hold it.<br/>Send it.</h2></Reveal>
           <Reveal delay={90}><p className="q-lead">Crypto lives right next to the naira. No second app. No exchange to juggle.</p></Reveal>
         </div>
-        <Reveal className="q-wide"><Tilt><img src={coinsImage.url} alt="Four minted metal coins showing Bitcoin, Tether, naira and dollar symbols" width={1920} height={1080} loading="lazy"/></Tilt></Reveal>
+        <CryptoStage/>
         <div className="q-wrap q-trio">
           <Reveal><article><h3>Buy</h3><p>Pay with naira and own crypto in minutes, at the price you were shown.</p></article></Reveal>
           <Reveal delay={90}><article><h3>Hold</h3><p>Bitcoin and digital dollars, kept safely beside the everyday balance.</p></article></Reveal>

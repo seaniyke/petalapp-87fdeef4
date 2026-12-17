@@ -73,7 +73,7 @@ const { session } = await res.json();
   return (
     <div className="space-y-6">
       <section aria-labelledby="addr-h" className={panel}>
-        <h2 id="addr-h" className="font-display text-base font-semibold text-foreground">1. Your bank's address</h2>
+        <h2 id="addr-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">1. Your bank's address</h2>
         <p className="mt-1 text-sm text-muted-foreground">This is the whole bank: customers open an account, sign in and move money here. Everything below simply puts this address in front of them.</p>
         {bank ? (
           <div className="mt-4 space-y-3">
@@ -90,7 +90,7 @@ const { session } = await res.json();
       </section>
 
       <section aria-labelledby="own-h" className={panel}>
-        <h2 id="own-h" className="font-display text-base font-semibold text-foreground">2. Use your own web address (no code)</h2>
+        <h2 id="own-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">2. Use your own web address (no code)</h2>
         <p className="mt-1 text-sm text-muted-foreground">Have the bank open at an address like banking.yourbusiness.com. You don't need a website for this.</p>
         {partner.site_host ? (
           <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
@@ -105,13 +105,13 @@ const { session } = await res.json();
       {bank ? (
         <>
           <section aria-labelledby="btn-h" className={panel}>
-            <h2 id="btn-h" className="font-display text-base font-semibold text-foreground">3. Add a button to your website</h2>
+            <h2 id="btn-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">3. Add a button to your website</h2>
             <p className="mt-1 text-sm text-muted-foreground">Paste this anywhere on your site. It opens your bank in your colour.</p>
             <Code label="Website button" code={button} />
           </section>
 
           <section aria-labelledby="app-h" className={panel}>
-            <h2 id="app-h" className="font-display text-base font-semibold text-foreground">4. Open it inside your phone app</h2>
+            <h2 id="app-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">4. Open it inside your phone app</h2>
             <p className="mt-1 text-sm text-muted-foreground">Show the bank as a screen in your own app. Customers sign in once and stay signed in.</p>
             <Code label="React Native" code={reactNative} />
             <Code label="Flutter" code={flutter} />
@@ -120,7 +120,7 @@ const { session } = await res.json();
       ) : null}
 
       <section aria-labelledby="srv-h" className={panel}>
-        <h2 id="srv-h" className="font-display text-base font-semibold text-foreground">5. Skip the sign-in for customers your app already knows</h2>
+        <h2 id="srv-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">5. Skip the sign-in for customers your app already knows</h2>
         <p className="mt-1 text-sm text-muted-foreground">If people are already signed in to your app, your server can open each customer's account page directly. You need a key from <Link to="/dashboard/developers" search={c.scope} className="font-medium text-foreground underline underline-offset-4">Keys</Link> and the ID Quarter gave that customer when your server registered them.</p>
         <Code label="Your server (JavaScript)" code={server} />
         <Code label="Or from a terminal" code={curl} />
