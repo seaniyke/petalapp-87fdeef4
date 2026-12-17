@@ -5,9 +5,10 @@
  */
 import { z } from "zod";
 import { fromUnits, toUnits } from "./economics";
+import { TOPUP_MAX_USD, TOPUP_MIN_USD } from "@/lib/topup-limits";
 
-/** Smallest and largest single top-up, in dollars of credit. */
-export const TOPUP_MIN_USD = 5, TOPUP_MAX_USD = 500;
+/** Smallest and largest single top-up, in dollars of credit (one definition, shared with the page). */
+export { TOPUP_MAX_USD, TOPUP_MIN_USD };
 /** How long the temporary account stays open. */
 export const TOPUP_MINUTES = 60;
 /** Accounts one business may open in an hour. */

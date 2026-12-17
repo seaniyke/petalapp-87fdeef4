@@ -8,7 +8,6 @@ import { toast } from "@/lib/notify";
 import { field, heading, naira, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 import { useDeskTalk, useProposal } from "@/components/quarter/desk-guide";
 import { Notes, type Note } from "@/components/quarter/Notes";
-import { AddCredit } from "@/components/quarter/AddCredit";
 
 export const Route = createFileRoute("/dashboard/")({ component: EarningsPage });
 
@@ -50,50 +49,50 @@ function EarningsPage() {
           <div><dt>Cashed out</dt><dd>{naira(ngn?.paid_out ?? 0)}</dd></div>
           <div><dt>On its way</dt><dd>{naira(ngn?.pending ?? 0)}</dd></div>
         </dl>
-        {live ? (
-          <div className="qd-wallet-foot">
-            <p className="min-w-0">
-              {settlement ? <><span>Paid to</span> <strong>{settlement.account_name ?? "your account"}</strong> <span className="qd-wallet-dots">···· {(settlement.account_number ?? "").slice(-4)}</span></> : <span>No payout account yet</span>}
-            </p>
-            <a href={settlement ? "#out-h" : "#acct-h"} className="qd-wallet-go">{settlement ? "Cash out" : "Add account"}</a>
-          </div>
-        ) : null}
+        {live ? <a href={settlement ? "#out-h" : "#acct-h"} className="qd-wallet-go qd-wallet-act">{settlement ? "Cash out" : "Add your bank account"}</a> : null}
         {cash.filter((x) => x.currency !== "ngn" && Number(x.earned) > 0).map((x) => (
           <p key={x.currency} className="qd-wallet-note">Also earned: {money(x.currency, x.earned)}. Only naira can be cashed out for now.</p>
         ))}
-        {credit ? (
-          <p className="qd-wallet-note" data-testid="credit">
-            {Number(credit.owed) > 0 ? <>You owe ${credit.owed} for identity checks.</> : <>Credit for identity checks: <strong>${credit.balance}</strong></>}
-            {live ? <> <a href="#credit-h">Add credit</a></> : null}
-          </p>
-        ) : null}
-        <p className="qd-wallet-note">You keep everything you add on top of Quarter's prices. <Link to="/dashboard/settings" search={c.scope} hash="fee-h">Set your prices</Link></p>
       </section>
+
+      {credit ? (
+        <section aria-labelledby="credit-h" className={`${panel} grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4`} data-testid="credit">
+          <div className="min-w-0">
+            <h2 id="credit-h" className="text-sm text-muted-foreground">{Number(credit.owed) > 0 ? "Credit owed" : "Credit"}</h2>
+            <p className="font-display text-2xl font-bold tracking-[-0.03em] text-foreground">${Number(credit.owed) > 0 ? credit.owed : credit.balance}</p>
+          </div>
+          <Link to="/dashboard/credit" search={c.scope} className={`${quietBtn} shrink-0`}>Add or view</Link>
+        </section>
+      ) : null}
 
       {!wallet ? (
         <p className={`${panel} text-sm text-muted-foreground`}>{live ? "Your earnings could not be loaded just now. Refresh to try again." : "Your earnings will appear here."}</p>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <PayoutAccount settlement={wallet.settlement_account ?? null} scope={c.scope} admin={c.data?.access.admin ?? false} live={live} ownerName={partner.owner_name} />
-          <CashOut available={ngn?.available ?? "0"} fee={wallet.payout_fee?.flat ?? "0"} settlement={wallet.settlement_account ?? null} live={live} scope={c.scope} />
-        </div>
+        <section aria-labelledby="out-h" className={panel}>
+          <h2 id="out-h" className={heading}>Cash out</h2>
+          {!live ? <p className="mt-3 text-sm text-muted-foreground">Cash-outs open once Quarter approves this business.</p> : (
+            <div className="mt-4 grid gap-6 lg:grid-cols-2">
+              <PayoutAccount settlement={settlement} scope={c.scope} admin={c.data?.access.admin ?? false} ownerName={partner.owner_name} />
+              {settlement ? <CashOut available={ngn?.available ?? "0"} fee={wallet.payout_fee?.flat ?? "0"} settlement={settlement} scope={c.scope} /> : null}
+            </div>
+          )}
+          <div id="payouts-h" className="scroll-mt-32">
+            {payouts.length === 0 ? null : (
+              <>
+                <h3 className="mt-6 border-t border-border pt-5 text-sm font-semibold text-foreground">Recent</h3>
+                <ul className="mt-1 divide-y divide-border">
+                  {payouts.map((p) => (
+                    <li key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-3 text-sm">
+                      <div className="min-w-0"><p className="font-medium text-foreground">{naira(p.amount)} <span className="font-normal text-muted-foreground">to {p.account_number ?? "your account"}</span></p><p className="text-muted-foreground">{when(p.created_at)} · fee {naira(p.fee)}</p></div>
+                      <p className="shrink-0 text-muted-foreground">{STATUS[p.status] ?? p.status}</p>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        </section>
       )}
-
-      {wallet ? <AddCredit scope={c.scope} live={live} /> : null}
-
-      <section aria-labelledby="payouts-h" className={panel}>
-        <h2 id="payouts-h" className={heading}>Cash-outs</h2>
-        {payouts.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">No cash-outs yet.</p> : (
-          <ul className="mt-3 divide-y divide-border">
-            {payouts.map((p) => (
-              <li key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-3 text-sm">
-                <div className="min-w-0"><p className="font-medium text-foreground">{naira(p.amount)} <span className="font-normal text-muted-foreground">to {p.account_number ?? "your account"}</span></p><p className="text-muted-foreground">{when(p.created_at)} · fee {naira(p.fee)}</p></div>
-                <p className="shrink-0 text-muted-foreground">{STATUS[p.status] ?? p.status}</p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
 
       <section aria-labelledby="by-h" className={panel}>
         <h2 id="by-h" className={heading}>Where your earnings come from</h2>
@@ -107,6 +106,7 @@ function EarningsPage() {
             ))}
           </ul>
         )}
+        <p className="mt-4 text-sm text-muted-foreground">You keep everything you add on top of Quarter's prices. <Link to="/dashboard/settings" search={c.scope} hash="fee-h" className="font-medium text-foreground underline underline-offset-4">Set your prices</Link></p>
       </section>
     </div>
   );
@@ -130,7 +130,8 @@ function TalkCard() {
   );
 }
 
-function PayoutAccount({ settlement, scope, admin, live, ownerName }: { settlement: Settlement; scope: { partner?: string }; admin: boolean; live: boolean; ownerName: string | null }) {
+/** The account earnings are paid to. Sits inside the cash-out section, which is only shown to a working business. */
+function PayoutAccount({ settlement, scope, admin, ownerName }: { settlement: Settlement; scope: { partner?: string }; admin: boolean; ownerName: string | null }) {
   const queryClient = useQueryClient();
   const loadBanks = useServerFn(quarterBanks);
   const check = useServerFn(quarterPayoutAccount);
@@ -143,7 +144,7 @@ function PayoutAccount({ settlement, scope, admin, live, ownerName }: { settleme
   const open = editing || !settlement;
   // The assistant may open this form, with the account number the owner gave it; the owner still checks and saves.
   const tell = useProposal(["update_payout_account"], (p) => { setEditing(true); setFound(null); if (p.value && /^\d{10}$/.test(p.value)) setNumber(p.value); });
-  const banks = useQuery({ queryKey: ["quarter-banks"], queryFn: () => loadBanks({ data: scope }), enabled: open && live, staleTime: 3_600_000 });
+  const banks = useQuery({ queryKey: ["quarter-banks"], queryFn: () => loadBanks({ data: scope }), enabled: open, staleTime: 3_600_000 });
 
   async function run(save: boolean) {
     setBusy(true); setError(null);
@@ -157,16 +158,18 @@ function PayoutAccount({ settlement, scope, admin, live, ownerName }: { settleme
   }
 
   return (
-    <section aria-labelledby="acct-h" className={panel}>
-      <h2 id="acct-h" className={heading}>Where your money is paid</h2>
-      {!live ? <p className="mt-3 text-sm text-muted-foreground">You can add your bank account once Quarter approves this business.</p> : settlement && !editing ? (
-        <>
-          <p className="mt-3 text-sm font-medium text-foreground">{settlement.account_name ?? "Your account"}</p>
-          <p className="text-sm text-muted-foreground">{settlement.account_number}</p>
-          <button type="button" className={`${quietBtn} mt-4`} onClick={() => setEditing(true)}>Change account</button>
-        </>
+    <div aria-labelledby="acct-h" role="group" className="min-w-0">
+      <h3 id="acct-h" className="scroll-mt-32 text-sm font-semibold text-foreground">{settlement && !editing ? "Paid to" : "Your bank account"}</h3>
+      {settlement && !editing ? (
+        <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg bg-muted p-3">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium text-foreground">{settlement.account_name ?? "Your account"}</p>
+            <p className="text-sm text-muted-foreground">{settlement.bank_name ? `${settlement.bank_name} · ` : ""}{settlement.account_number}</p>
+          </div>
+          <button type="button" className={`${quietBtn} shrink-0`} onClick={() => setEditing(true)}>Change</button>
+        </div>
       ) : (
-        <div className="mt-3 space-y-3">
+        <div className="mt-2 space-y-3">
           <p className="text-sm text-muted-foreground">Any Nigerian bank, in your business's name or {ownerName ? <>in <strong className="font-semibold text-foreground">{ownerName}</strong>'s</> : "your own"}.</p>
           <label className="block text-sm text-foreground">Bank
             <select className={`${field} mt-1`} value={bank} onChange={(e) => { setBank(e.target.value); setFound(null); }}>
@@ -193,7 +196,7 @@ function PayoutAccount({ settlement, scope, admin, live, ownerName }: { settleme
           </div>
         </div>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -248,7 +251,7 @@ function OwnerName({ scope, onDone }: { scope: { partner?: string }; onDone: () 
   );
 }
 
-function CashOut({ available, fee, settlement, live, scope }: { available: string; fee: string; settlement: Settlement; live: boolean; scope: { partner?: string } }) {
+function CashOut({ available, fee, settlement, scope }: { available: string; fee: string; settlement: Settlement; scope: { partner?: string } }) {
   const queryClient = useQueryClient();
   const send = useServerFn(quarterCashOut);
   const [amount, setAmount] = useState("");
@@ -258,7 +261,6 @@ function CashOut({ available, fee, settlement, live, scope }: { available: strin
   const valid = /^\d+(\.\d{1,2})?$/.test(amount) && Number(amount) > 0;
   // The assistant may fill in the amount; the owner still presses Cash out and confirms.
   const tell = useProposal(["request_payout"], (p) => { if (p.amount) { setConfirming(null); setError(null); setAmount(p.amount); } });
-  const blocked = !live ? "Cash-outs open once Quarter approves this business." : !settlement ? "Add the account your money is paid to first." : null;
 
   async function confirm() {
     if (!confirming) return;
@@ -268,16 +270,14 @@ function CashOut({ available, fee, settlement, live, scope }: { available: strin
       if (r.ok) { tell("completed", { outcome: r.pending ? "pending" : "successful" }, { amount: Number(amount), fee: Number(fee), currency: "NGN" }); toast.success(r.pending ? "Cash-out sent to the bank" : "Cash-out paid", r.pending ? { description: r.message } : {}); setAmount(""); setConfirming(null); }
       else { tell("failed", { reason: "refused", nothingMoved: true }); setError(r.message); setConfirming(null); }
       await queryClient.invalidateQueries({ queryKey: ["quarter-console"] });
-    } catch { setError("We could not confirm what happened. Check your cash-outs below before trying again."); await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }
+    } catch { setError("We could not confirm what happened. Check Recent below before trying again."); await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }
     setBusy(false);
   }
 
   return (
-    <section aria-labelledby="out-h" className={panel}>
-      <h2 id="out-h" className={heading}>Cash out</h2>
-      {blocked ? <p className="mt-3 text-sm text-muted-foreground">{blocked}</p> : (
-        <div className="mt-3 space-y-3">
-          <label className="block text-sm text-foreground">Amount in naira
+    <div className="min-w-0">
+        <div className="space-y-3">
+          <label className="block text-sm font-semibold text-foreground">Amount in naira
             <input inputMode="decimal" placeholder="0.00" value={amount} disabled={Boolean(confirming)} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))} className={`${field} mt-1`} />
           </label>
           <p className="text-sm text-muted-foreground">{naira(available)} available. Each cash-out costs {naira(fee)}, taken from your earnings.</p>
@@ -292,7 +292,6 @@ function CashOut({ available, fee, settlement, live, scope }: { available: strin
             </div>
           ) : <button type="button" className={primaryBtn} disabled={!valid} onClick={() => { setError(null); setConfirming(crypto.randomUUID()); }}>Cash out</button>}
         </div>
-      )}
-    </section>
+    </div>
   );
 }

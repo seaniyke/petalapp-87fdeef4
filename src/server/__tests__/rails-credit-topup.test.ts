@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TOPUP_MAX_USD, TOPUP_MIN_USD, TopupInput, publicTopup, reusable, topupNaira, topupState } from "../rails/credit-topup";
-import { CREDIT_KINDS } from "../rails/partner-credit";
+import { CREDIT_KINDS, creditLine, dollars, publicCreditSummary } from "../rails/partner-credit";
+import { TOPUP_PRESETS, topupAmount } from "@/lib/topup-limits";
 
 const NOW = Date.parse("2026-12-17T12:00:00Z");
 const at = (mins: number) => new Date(NOW + mins * 60_000).toISOString();
@@ -41,4 +42,33 @@ describe("adding credit by bank transfer", () => {
     expect(reusable({ ...row, status: "paid" }, 10, NOW)).toBe(false);
   });
   it("is its own kind of credit row", () => { expect(CREDIT_KINDS).toContain("topup"); });
+  it("offers $10, $20, $50 and $100, and takes a typed whole amount from $5 to $500", () => {
+    expect([...TOPUP_PRESETS]).toEqual([10, 20, 50, 100]);
+    expect(topupAmount("35")).toBe(35);
+    expect(topupAmount("5")).toBe(5);
+    expect(topupAmount("500")).toBe(500);
+    expect(topupAmount("4")).toBeNull();
+    expect(topupAmount("501")).toBeNull();
+    expect(topupAmount("12.5")).toBeNull();
+    expect(topupAmount("")).toBeNull();
+    for (const a of TOPUP_PRESETS) expect(TopupInput.safeParse({ amount_usd: a, key: "abcdefgh-1234" }).success).toBe(true);
+  });
+});
+
+describe("credit history shown to a business", () => {
+  it("names each line and says whether it added or used credit", () => {
+    expect(creditLine({ id: "a", kind: "topup", amount_usd: "20.0000", details: { ngn: 30540 }, created_at: "2026-12-17T12:00:00Z" }))
+      .toEqual({ id: "a", added: true, amount: "20.00", label: "Credit added by bank transfer", naira: "30540.00", at: "2026-12-17T12:00:00Z" });
+    expect(creditLine({ id: "b", kind: "kyc_verification", amount_usd: "-0.7500", details: {} })).toMatchObject({ added: false, amount: "0.75", label: "Identity check", naira: null });
+    expect(creditLine({ id: "c", kind: "kyc_lookup", amount_usd: "-0.0655", details: { ngn: "100" } })).toMatchObject({ added: false, amount: "0.0655", label: "BVN or NIN lookup", naira: null });
+    expect(creditLine({ id: "d", kind: "grant", amount_usd: "2" })).toMatchObject({ added: true, amount: "2.00", label: "Starting credit from Quarter" });
+    expect(creditLine({ id: "e", kind: "adjustment", amount_usd: "-1" }).label).toBe("Taken by Quarter");
+    expect(creditLine({ id: "f", kind: "adjustment", amount_usd: "1" }).label).toBe("Added by Quarter");
+  });
+  it("shows dollars to the cent, and smaller charges in full", () => {
+    expect(dollars("10")).toBe("10.00");
+    expect(dollars("-0.0655")).toBe("0.0655");
+    expect(dollars("0.0700")).toBe("0.07");
+    expect(publicCreditSummary({ added: "20", used: "0.8155", used_month: "0.0655" })).toEqual({ added: "20.00", used: "0.82", used_month: "0.07" });
+  });
 });

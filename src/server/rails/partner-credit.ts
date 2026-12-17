@@ -36,3 +36,32 @@ export function publicCredit(balance: unknown) {
 export function publicCreditRow(r: any) {
   return { id: String(r.id), kind: String(r.kind), amount_usd: Number(r.amount_usd ?? 0).toFixed(4), ref: String(r.ref), created_at: r.created_at };
 }
+
+/** Dollars to the cent, or to a hundredth of a cent when a charge is smaller than that. */
+export function dollars(v: unknown): string {
+  const n = Math.abs(Number(v ?? 0));
+  if (!Number.isFinite(n)) return "0.00";
+  return n.toFixed(4).replace(/0{1,2}$/, "");
+}
+
+const LINE: Record<string, string> = {
+  grant: "Starting credit from Quarter", topup: "Credit added by bank transfer", kyc_lookup: "BVN or NIN lookup",
+  kyc_verification: "Identity check", support: "Assistant conversations",
+};
+/** One line of a business's credit history, in words: what it was, whether it added or used credit, and how much. */
+export function creditLine(r: any) {
+  const n = Number(r?.amount_usd ?? 0), kind = String(r?.kind ?? "");
+  const paid = kind === "topup" ? Number(r?.details?.ngn) : NaN;
+  return {
+    id: String(r?.id), added: n >= 0, amount: dollars(n),
+    label: kind === "adjustment" ? (n >= 0 ? "Added by Quarter" : "Taken by Quarter") : LINE[kind] ?? "Other",
+    naira: Number.isFinite(paid) && paid > 0 ? paid.toFixed(2) : null,
+    at: typeof r?.created_at === "string" ? r.created_at : null,
+  };
+}
+
+/** The totals above the history: added by bank transfer, used so far and used this month. */
+export function publicCreditSummary(row: any) {
+  const two = (v: unknown) => { const n = Number(v ?? 0); return (Number.isFinite(n) ? Math.round(n * 100) / 100 : 0).toFixed(2); };
+  return { added: two(row?.added), used: two(row?.used), used_month: two(row?.used_month) };
+}

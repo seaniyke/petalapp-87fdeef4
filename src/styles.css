@@ -690,11 +690,8 @@ button:not([role="switch"]), a[role="button"] {
 .qd-wallet-pods>div { min-width: 0; padding: 12px; border-radius: 16px; background: oklch(1 0 0 / .07); box-shadow: 0 1px 0 oklch(1 0 0 / .08) inset; }
 .qd-wallet-pods dt { font-size: 13px; line-height: 1.25; color: oklch(1 0 0 / .62); }
 .qd-wallet-pods dd { margin-top: 6px; font-size: 15.5px; font-weight: 600; letter-spacing: -.02em; overflow-wrap: anywhere; }
-.qd-wallet-foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; margin-top: 14px; padding: 8px 8px 8px 14px; border-radius: 16px; background: oklch(1 0 0 / .07); font-size: 14.5px; color: oklch(1 0 0 / .68); }
-.qd-wallet-foot p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.qd-wallet-foot strong { font-weight: 600; color: var(--q-white); }
-.qd-wallet-dots { font-variant-numeric: tabular-nums; }
 .qd-wallet-go { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 10px; background: var(--q-white); color: var(--q-ink); font-size: 14.5px; font-weight: 600; transition: transform .2s var(--q-ease); }
+.qd-wallet-act { justify-content: center; width: 100%; min-height: 48px; margin-top: 14px; border-radius: 10px; font-size: 15.5px; }
 .qd-wallet-go:hover { transform: translateY(-1px); }
 .qd-wallet-go:active { transform: scale(.97); }
 .qd-wallet-go:focus-visible { outline: 2px solid var(--q-white); outline-offset: 3px; }

@@ -179,6 +179,17 @@ export const quarterOwnerNameConfirm = createServerFn({ method: "POST" })
     return ownerNameConfirm(sb, partner, access.admin, { code: data.code });
   });
 
+/** A business's credit: balance, totals, its history a page at a time, and a payment account still waiting. */
+export const quarterCredit = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ before: z.string().regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?(Z|[+-]\d\d:\d\d)\|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).optional() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner } = await open(context.userId, data.partner);
+    if (!partner) return NOT_YOURS;
+    const { creditActivity } = await import("@/server/rails/partner-credit.server");
+    return creditActivity(sb, partner.id, data.before ?? null);
+  });
+
 /** Opens the temporary bank account a business pays into to add credit. */
 export const quarterTopupStart = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

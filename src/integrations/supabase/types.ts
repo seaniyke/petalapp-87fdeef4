@@ -8125,6 +8125,15 @@ export type Database = {
         Args: { p_partner: string }
         Returns: number
       }
+      rails_partner_credit_summary: {
+        Args: { p_partner: string }
+        Returns: {
+          added: number
+          balance: number
+          used: number
+          used_month: number
+        }[]
+      }
       rails_partner_wallet: {
         Args: { p_partner: string }
         Returns: {

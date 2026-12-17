@@ -52,6 +52,7 @@ import { Route as BankIndexRouteImport } from './routes/bank.index'
 import { Route as BankSlugRouteImport } from './routes/bank.$slug'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard.index'
 import { Route as DashboardBusinessesRouteImport } from './routes/dashboard.businesses'
+import { Route as DashboardCreditRouteImport } from './routes/dashboard.credit'
 import { Route as DashboardCustomersRouteImport } from './routes/dashboard.customers'
 import { Route as DashboardDevelopersRouteImport } from './routes/dashboard.developers'
 import { Route as DashboardInstallRouteImport } from './routes/dashboard.install'
@@ -374,6 +375,11 @@ const DashboardIndexRoute = DashboardIndexRouteImport.update({
 const DashboardBusinessesRoute = DashboardBusinessesRouteImport.update({
   id: '/businesses',
   path: '/businesses',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const DashboardCreditRoute = DashboardCreditRouteImport.update({
+  id: '/credit',
+  path: '/credit',
   getParentRoute: () => DashboardRoute,
 } as any)
 const DashboardCustomersRoute = DashboardCustomersRouteImport.update({
@@ -1014,6 +1020,7 @@ export interface FileRoutesByFullPath {
   '/api/visitors': typeof ApiVisitorsRoute
   '/bank/$slug': typeof BankSlugRoute
   '/dashboard/businesses': typeof DashboardBusinessesRoute
+  '/dashboard/credit': typeof DashboardCreditRoute
   '/dashboard/customers': typeof DashboardCustomersRoute
   '/dashboard/developers': typeof DashboardDevelopersRoute
   '/dashboard/install': typeof DashboardInstallRoute
@@ -1166,6 +1173,7 @@ export interface FileRoutesByTo {
   '/api/visitors': typeof ApiVisitorsRoute
   '/bank/$slug': typeof BankSlugRoute
   '/dashboard/businesses': typeof DashboardBusinessesRoute
+  '/dashboard/credit': typeof DashboardCreditRoute
   '/dashboard/customers': typeof DashboardCustomersRoute
   '/dashboard/developers': typeof DashboardDevelopersRoute
   '/dashboard/install': typeof DashboardInstallRoute
@@ -1320,6 +1328,7 @@ export interface FileRoutesById {
   '/api/visitors': typeof ApiVisitorsRoute
   '/bank/$slug': typeof BankSlugRoute
   '/dashboard/businesses': typeof DashboardBusinessesRoute
+  '/dashboard/credit': typeof DashboardCreditRoute
   '/dashboard/customers': typeof DashboardCustomersRoute
   '/dashboard/developers': typeof DashboardDevelopersRoute
   '/dashboard/install': typeof DashboardInstallRoute
@@ -1475,6 +1484,7 @@ export interface FileRouteTypes {
     | '/api/visitors'
     | '/bank/$slug'
     | '/dashboard/businesses'
+    | '/dashboard/credit'
     | '/dashboard/customers'
     | '/dashboard/developers'
     | '/dashboard/install'
@@ -1627,6 +1637,7 @@ export interface FileRouteTypes {
     | '/api/visitors'
     | '/bank/$slug'
     | '/dashboard/businesses'
+    | '/dashboard/credit'
     | '/dashboard/customers'
     | '/dashboard/developers'
     | '/dashboard/install'
@@ -1780,6 +1791,7 @@ export interface FileRouteTypes {
     | '/api/visitors'
     | '/bank/$slug'
     | '/dashboard/businesses'
+    | '/dashboard/credit'
     | '/dashboard/customers'
     | '/dashboard/developers'
     | '/dashboard/install'
@@ -2317,6 +2329,13 @@ declare module '@tanstack/react-router' {
       path: '/businesses'
       fullPath: '/dashboard/businesses'
       preLoaderRoute: typeof DashboardBusinessesRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/credit': {
+      id: '/dashboard/credit'
+      path: '/credit'
+      fullPath: '/dashboard/credit'
+      preLoaderRoute: typeof DashboardCreditRouteImport
       parentRoute: typeof DashboardRoute
     }
     '/dashboard/customers': {
@@ -3080,6 +3099,7 @@ declare module '@tanstack/react-router' {
 
 interface DashboardRouteChildren {
   DashboardBusinessesRoute: typeof DashboardBusinessesRoute
+  DashboardCreditRoute: typeof DashboardCreditRoute
   DashboardCustomersRoute: typeof DashboardCustomersRoute
   DashboardDevelopersRoute: typeof DashboardDevelopersRoute
   DashboardInstallRoute: typeof DashboardInstallRoute
@@ -3089,6 +3109,7 @@ interface DashboardRouteChildren {
 
 const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardBusinessesRoute: DashboardBusinessesRoute,
+  DashboardCreditRoute: DashboardCreditRoute,
   DashboardCustomersRoute: DashboardCustomersRoute,
   DashboardDevelopersRoute: DashboardDevelopersRoute,
   DashboardInstallRoute: DashboardInstallRoute,

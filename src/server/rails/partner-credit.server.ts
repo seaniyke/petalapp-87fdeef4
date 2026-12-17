@@ -5,7 +5,8 @@
  */
 import type { z } from "zod";
 import { toUnits } from "./economics";
-import { CreditAdjustment, ngnToUsd, publicCredit, publicCreditRow, type CreditKind } from "./partner-credit";
+import { CreditAdjustment, creditLine, ngnToUsd, publicCredit, publicCreditRow, publicCreditSummary, type CreditKind } from "./partner-credit";
+import { publicTopup } from "./credit-topup";
 import { usdFx } from "./usd-cards.server";
 
 export async function creditBalance(sb: any, partnerId: string) {
@@ -32,6 +33,41 @@ export async function chargeCreditNgn(sb: any, partnerId: string, kind: CreditKi
   const usd = rate ? ngnToUsd(ngn, rate) : null;
   if (!usd) { console.error("partner credit charge skipped: no dollar rate", kind); return false; }
   return chargeCredit(sb, partnerId, kind, usd, ref, { ngn: ngn.toString(), rate });
+}
+
+const CREDIT_PAGE = 30;
+/**
+ * A business's credit as its dashboard shows it: the balance and totals, one page of its history (newest first,
+ * continued from `before`), and a payment account it opened that is still waiting to be paid.
+ */
+export async function creditActivity(sb: any, partnerId: string, before: string | null) {
+  let q = sb.from("rails_partner_credits").select("id, kind, amount_usd, details, created_at").eq("partner_id", partnerId)
+    .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(CREDIT_PAGE + 1);
+  // The place to continue from is a time and an id, so lines written at the same moment are never skipped.
+  const [t, id] = (before ?? "").split("|");
+  if (before) {
+    if (!t || !id) return { ok: false as const, code: "unavailable", message: "Your credit could not be loaded just now. Try again." };
+    q = q.or(`created_at.lt."${t}",and(created_at.eq."${t}",id.lt.${id})`);
+  }
+  const now = Date.now();
+  const [rows, totals, waiting] = await Promise.all([
+    q,
+    before ? null : sb.rpc("rails_partner_credit_summary", { p_partner: partnerId }),
+    before ? null : sb.from("rails_credit_topups").select("*").eq("partner_id", partnerId).eq("status", "pending")
+      .gt("expires_at", new Date(now).toISOString()).order("created_at", { ascending: false }).limit(1),
+  ]);
+  if (rows.error || totals?.error) return { ok: false as const, code: "unavailable", message: "Your credit could not be loaded just now. Try again." };
+  const all: any[] = rows.data ?? [], page = all.slice(0, CREDIT_PAGE), last = page[page.length - 1];
+  const total = Array.isArray(totals?.data) ? totals.data[0] : totals?.data;
+  const open = waiting?.data?.[0];
+  return {
+    ok: true as const,
+    credit: total ? publicCredit(total.balance) : null,
+    summary: total ? publicCreditSummary(total) : null,
+    rows: page.map(creditLine),
+    next: all.length > CREDIT_PAGE && typeof last?.created_at === "string" ? `${last.created_at as string}|${String(last.id)}` : null,
+    open: open ? publicTopup(open, now) : null,
+  };
 }
 
 type Deps = { json: (data: unknown, status?: number) => Response; err: (status: number, code: string, message?: string) => Response; body: <T>(req: Request, schema: z.ZodType<T>) => Promise<T | Response>; db: () => Promise<any> };
