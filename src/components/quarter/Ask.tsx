@@ -26,13 +26,17 @@ type Props = {
   after?: (go: string, close: () => void) => ReactNode;
   /** Opens Custard AI's chat and voice. True when it opened; otherwise the bar answers itself. */
   assistant?: () => boolean;
+  /** Lets a button elsewhere on the page start the helper: by voice, or open for typing. */
+  control?: { current: { talk: () => void; chat: () => void } | null };
+  /** True where the page has its own way in, so the small floating button stays away. */
+  quiet?: boolean;
 };
 
 /**
  * The guide. A person types or says what they want; the bar moves to the bottom of the screen, answers there and
  * takes them to the right place, so nothing on the page is covered while they look.
  */
-export function Copilot({ surface, inline = false, ideas, hint, placeholder, miniLabel, onGo, after, assistant }: Props) {
+export function Copilot({ surface, inline = false, ideas, hint, placeholder, miniLabel, onGo, after, assistant, control, quiet = false }: Props) {
   const ask = useServerFn(askQuarterQuestion);
   const [mode, setMode] = useState<Mode>(inline ? "inline" : "mini");
   const [mounted, setMounted] = useState(false);
@@ -137,6 +141,15 @@ export function Copilot({ surface, inline = false, ideas, hint, placeholder, min
     setMode(inline && inView.current ? "inline" : "mini");
   }
   const submit = (e: FormEvent) => { e.preventDefault(); void send(text); };
+  // The page's own mic and chat buttons. Without a microphone the mic opens the bar for typing instead of doing nothing.
+  useEffect(() => {
+    if (!control) return;
+    control.current = {
+      talk: () => { if (listening) listen(); else if (!assistant?.()) { if (speechListener()) listen(); else toDock(true); } },
+      chat: () => { if (!assistant?.()) toDock(true); },
+    };
+    return () => { control.current = null; };
+  });
 
   const box = (id: string, docked: boolean) => (
     <form className="q-co-box" onSubmit={submit} data-listening={listening}>
@@ -171,7 +184,7 @@ export function Copilot({ surface, inline = false, ideas, hint, placeholder, min
         </div>
         {box("q-co-dock-in", true)}
       </div>, document.body) : null}
-    {mounted && mode === "mini" ? createPortal(
+    {mounted && mode === "mini" && !quiet ? createPortal(
       <button type="button" className="q-co q-co-mini" onClick={() => { if (!assistant?.()) toDock(true); }}><Mic size={18}/>{miniLabel}</button>, document.body) : null}
   </>;
 }

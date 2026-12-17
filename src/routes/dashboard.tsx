@@ -10,7 +10,7 @@ import { Copilot } from "@/components/quarter/Ask";
 import { QUARTER_AGENT, toolNames, type Tell } from "@/lib/guide-bridge";
 import { useGuideBridge, type First } from "@/lib/use-guide-bridge";
 import { useAssistant } from "@/lib/custard-widget";
-import { DeskGuideProvider, type Proposal } from "@/components/quarter/desk-guide";
+import { DeskGuideProvider, DeskTalkProvider, type DeskTalk, type Proposal } from "@/components/quarter/desk-guide";
 import { Logo, QUARTER_LINKS } from "@/components/quarter/brand";
 import { primaryBtn, useQuarterConsole } from "@/components/quarter/use-console";
 
@@ -107,6 +107,9 @@ function DashboardLayout() {
   const report = useCallback((seq: number, ...said: Parameters<Tell>) => { if (asked.current === seq) tellGuide(...said); }, [tellGuide]);
   const done = useCallback((seq: number) => { if (asked.current === seq) { asked.current = null; setProposal(null); closed(); } }, [closed]);
   const desk = useMemo(() => ({ proposal, report, done }), [proposal, report, done]);
+  // The mic card on the first screen starts the same helper as the small button on the other screens.
+  const helper = useRef<DeskTalk | null>(null);
+  const talk = useMemo<DeskTalk>(() => ({ talk: () => helper.current?.talk(), chat: () => helper.current?.chat() }), []);
 
   async function signOut() {
     await queryClient.cancelQueries();
@@ -167,9 +170,9 @@ function DashboardLayout() {
       ) : null}
       <main className="mx-auto max-w-4xl px-4 pb-28 pt-6 sm:px-6 sm:pt-10">
         {!partner ? <p className="mb-6 text-sm text-muted-foreground">There are no businesses yet. Add the first one in <Link to="/dashboard/businesses" className="font-medium text-foreground underline underline-offset-4">Businesses</Link>.</p> : null}
-        <DeskGuideProvider value={desk}><Outlet /></DeskGuideProvider>
+        <DeskGuideProvider value={desk}><DeskTalkProvider value={talk}><Outlet /></DeskTalkProvider></DeskGuideProvider>
       </main>
-      {partner ? <Copilot surface="dashboard" ideas={GUIDE_IDEAS} hint="Say what you want to do and I'll take you there." placeholder="What do you want to do?" miniLabel="Ask Quarter" assistant={assistant.open}
+      {partner ? <Copilot surface="dashboard" ideas={GUIDE_IDEAS} hint="Say what you want to do and I'll take you there." placeholder="What do you want to do?" miniLabel="Ask Quarter" assistant={assistant.open} control={helper} quiet={path.replace(/\/$/, "") === "/dashboard"}
         onGo={(go) => { const to = GUIDE_TO[go], part = GUIDE_PART[go]; if (to) void navigate({ to, search: c.scope, ...(part ? { hash: part } : {}) }); }} /> : null}
     </div>
   );

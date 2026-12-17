@@ -2,10 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
+import { Mic } from "lucide-react";
 import { quarterBanks, quarterCashOut, quarterPayoutAccount } from "@/lib/quarter-console.functions";
 import { toast } from "@/lib/notify";
 import { field, heading, naira, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
-import { useProposal } from "@/components/quarter/desk-guide";
+import { useDeskTalk, useProposal } from "@/components/quarter/desk-guide";
 
 export const Route = createFileRoute("/dashboard/")({ component: EarningsPage });
 
@@ -32,6 +33,7 @@ function EarningsPage() {
 
   return (
     <div className="space-y-6">
+      <TalkCard />
       {insights.length ? (
         <section aria-labelledby="next-h" className={panel}>
           <h2 id="next-h" className={heading}>Worth knowing this week</h2>
@@ -45,7 +47,7 @@ function EarningsPage() {
           </ul>
         </section>
       ) : null}
-      <section aria-labelledby="cash-h" className={`${panel} qd-hero`}>
+      <section aria-labelledby="cash-h" className={panel}>
         <h2 id="cash-h" className="text-base font-semibold text-muted-foreground">Earnings you can cash out</h2>
         <p className="mt-2 font-display text-5xl font-extrabold tracking-[-0.05em] text-foreground sm:text-7xl" data-testid="available">{naira(ngn?.available ?? 0)}</p>
         <dl className="mt-5 grid grid-cols-3 gap-4 border-t border-border pt-4 text-sm">
@@ -96,6 +98,18 @@ function EarningsPage() {
         )}
       </section>
     </div>
+  );
+}
+
+/** The way in to the assistant: speak, or type. Nothing else sits on it. */
+function TalkCard() {
+  const { talk, chat } = useDeskTalk();
+  return (
+    <section aria-label="Talk to Quarter" className="qd-talk">
+      <button type="button" className="qd-talk-mic" onClick={talk} aria-label="Start talking"><Mic size={42} strokeWidth={1.7} aria-hidden="true" /></button>
+      <p className="qd-talk-say">Tap the mic to start talking</p>
+      <button type="button" className="qd-talk-chat" onClick={chat}>Prefer to chat?</button>
+    </section>
   );
 }
 
