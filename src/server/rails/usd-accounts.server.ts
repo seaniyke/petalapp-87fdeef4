@@ -7,7 +7,7 @@
  * elsewhere the provider's local payout (mobile money or bank). The pending ledger row is the hold; a payout
  * that was not confirmed is never re-sent.
  */
-import { usdSpreadBps, computeFee, fromUnits, ruleFor, toUnits, usdToNgn, type FeeSchedule } from "./economics";
+import { usdSpreadBps, computeFee, fromUnits, markupOf, ruleFor, toUnits, usdToNgn, type FeeSchedule } from "./economics";
 import { pooledBalanceUnits } from "./pooled";
 import { maplerad, mapleradConfigured } from "./providers.server";
 import { definiteRefusal, fromCents } from "./usd-cards";
@@ -38,7 +38,7 @@ export async function usdAccountRoute(req: Request, m: string, seg: string[], p:
   const tail = seg.slice(3).join("/");
   if (m === "POST" && tail === "") return apply(req, p, c, d);
   if (m === "GET" && tail === "") return read(c, d);
-  if (m === "GET" && tail === "quote") return quote(req, c, d);
+  if (m === "GET" && tail === "quote") return quote(req, p, c, d);
   if (m === "GET" && tail === "destinations") return destinations(req, c, d);
   if (m === "POST" && tail === "convert") return convert(req, p, c, d);
   return d.err(404, "not_found");
@@ -109,11 +109,24 @@ async function read(c: any, d: UsdCardDeps): Promise<Response> {
   return d.json({ usd_account: { ...publicUsdAccount(row), details, balance: publicUsdBalance(await usdBalance(sb, c.id)) } });
 }
 
-/** What `usd` dollars pay out in naira right now. Rounded down to the kobo. */
-function payout(amount: string, fx: { base: string; rate: string; source: string; spread_bps: number }) {
-  const usd = toUnits(amount), ngn = usdToNgn(usd, fx.rate, "down"), atBase = usdToNgn(usd, fx.base, "down");
+/**
+ * The withdrawal fee, in dollars, for taking `amount` out of the balance: the platform's flat fee plus the partner's
+ * own price. It comes off the dollars, and only what is left is exchanged, so the exchange rate itself is untouched.
+ * Null when the fee would take the whole amount.
+ */
+type Withdrawal = { gross: bigint; fee: bigint; markup: bigint; net: string };
+function withdrawal(amount: string, schedule: FeeSchedule): Withdrawal | null {
+  const rule = ruleFor("usd_conversion", schedule), gross = toUnits(amount), fee = computeFee(amount, rule), own = markupOf(amount, rule);
+  return fee >= gross ? null : { gross, fee, markup: own < fee ? own : fee, net: fromUnits(gross - fee, 2) };
+}
+const TOO_SMALL = "The amount does not cover the withdrawal fee.";
+const usdSide = (w: Withdrawal) => ({ amount: fromUnits(w.gross, 2), fee: fromUnits(w.fee, 2), converted: w.net });
+
+/** What the dollars left after the withdrawal fee pay out in naira right now. Rounded down to the kobo. */
+function payout(w: Withdrawal, fx: { base: string; rate: string; source: string; spread_bps: number }) {
+  const usd = toUnits(w.net), ngn = usdToNgn(usd, fx.rate, "down"), atBase = usdToNgn(usd, fx.base, "down");
   const shown = fromUnits(ngn, 2);
-  return { usd, ngn, body: { rate: fx.rate, usd: { amount: fromUnits(usd, 2) }, ngn: { amount: shown }, receives: { currency: "ngn", amount: shown, fee: "0.00" } }, fx: { source: fx.source, spread_bps: fx.spread_bps, margin: fromUnits(atBase > ngn ? atBase - ngn : 0n, 2) } };
+  return { usd, ngn, body: { rate: fx.rate, usd: usdSide(w), ngn: { amount: shown }, receives: { currency: "ngn", amount: shown, fee: "0.00" } }, fx: { source: fx.source, spread_bps: fx.spread_bps, margin: fromUnits(atBase > ngn ? atBase - ngn : 0n, 2) } };
 }
 
 /** Payouts use only a live rate: a hand-set fallback could be stale, and a payout cannot be taken back. */
@@ -137,8 +150,8 @@ async function localQuote(currency: string, cents: number) {
 }
 
 /** A local payout priced right now, or the answer to give instead. */
-async function priceLocal(c: any, amount: string, type: PayoutType, d: UsdCardDeps) {
-  const corridor = corridorOf(c)!;
+async function priceLocal(c: any, w: Withdrawal, type: PayoutType, d: UsdCardDeps) {
+  const corridor = corridorOf(c)!, amount = w.net;
   if (!corridor.types.includes(type)) return d.err(422, "payout_type_not_supported", `Payouts in ${countryOf(c)} go to: ${corridor.types.join(", ")}.`);
   const live = await localQuote(corridor.currency, minor(toUnits(amount)));
   if (!live) return d.err(503, "usd_rate_unavailable", "No live exchange rate right now. Nothing was converted; try again shortly.");
@@ -146,22 +159,24 @@ async function priceLocal(c: any, amount: string, type: PayoutType, d: UsdCardDe
   const q = localPayout(amount, live.base, bps, corridor, type);
   if (!q.inRange) return d.err(422, "amount_out_of_range", q.limit ? `A payout must deliver between ${q.limit.min} and ${q.limit.max} ${corridor.currency}.` : "The amount is too small to pay out.");
   const currency = corridor.currency.toLowerCase();
-  return { corridor, q, base: live.base, bps, body: { rate: q.rate, usd: { amount: fromUnits(q.usd, 2) }, receives: { currency, amount: fromUnits(q.receive, 2), fee: fromUnits(q.charge, 2) } } };
+  return { corridor, q, base: live.base, bps, body: { rate: q.rate, usd: usdSide(w), receives: { currency, amount: fromUnits(q.receive, 2), fee: fromUnits(q.charge, 2) } } };
 }
 
 /** GET …/usd-account/quote?amount=250.00[&type=mobile_money] */
-async function quote(req: Request, c: any, d: UsdCardDeps): Promise<Response> {
+async function quote(req: Request, p: Partner, c: any, d: UsdCardDeps): Promise<Response> {
   const u = new URL(req.url), amount = u.searchParams.get("amount") ?? "";
   if (!AMOUNT.test(amount) || toUnits(amount) <= 0n) return d.err(422, "invalid_amount", "amount in dollars, e.g. 250.00");
   const corridor = corridorOf(c);
   if (!corridor) return d.err(422, "country_not_supported");
+  const w = withdrawal(amount, p.fee_schedule);
+  if (!w) return d.err(422, "amount_too_small", TOO_SMALL);
   if (corridor.via === "safehaven") {
     const fx = await liveSellRate(await d.db());
-    return fx ? d.json(payout(amount, fx).body) : d.err(503, "usd_rate_unavailable", "No live exchange rate right now. Try again shortly.");
+    return fx ? d.json(payout(w, fx).body) : d.err(503, "usd_rate_unavailable", "No live exchange rate right now. Try again shortly.");
   }
   const type = PayoutType.safeParse(u.searchParams.get("type") ?? corridor.types[0]);
   if (!type.success) return d.err(422, "payout_type_not_supported");
-  const priced = await priceLocal(c, amount, type.data, d);
+  const priced = await priceLocal(c, w, type.data, d);
   return priced instanceof Response ? priced : d.json(priced.body);
 }
 
@@ -188,11 +203,12 @@ const SHORT = "The dollar balance does not cover this amount.";
  * Opens the pending ledger row that holds the dollars. The hold stands only while the balance with it counted
  * is not negative; otherwise the row is closed and the answer to give is returned.
  */
-async function hold(sb: any, d: UsdCardDeps, p: Partner, c: any, usd: bigint, key: string, provider: string, details: Record<string, unknown>) {
+async function hold(sb: any, d: UsdCardDeps, p: Partner, c: any, w: Withdrawal, key: string, provider: string, details: Record<string, unknown>) {
   const before = await usdBalance(sb, c.id);
   if (before === null) return d.err(503, "balance_unavailable");
-  if (before < usd) return d.err(402, "insufficient_funds", SHORT);
-  const opened = await openTx(d, p, { kind: "usd_conversion", provider, customer_id: c.id, currency: "usd", amount: fromUnits(usd, 2), fee: 0n, idempotency_key: key, status: "pending", details });
+  if (before < w.gross) return d.err(402, "insufficient_funds", SHORT);
+  // The row holds the dollars exchanged plus the withdrawal fee: together, exactly what leaves the balance.
+  const opened = await openTx(d, p, { kind: "usd_conversion", provider, customer_id: c.id, currency: "usd", amount: w.net, fee: w.fee, markup: w.markup, idempotency_key: key, status: "pending", details });
   if ("replayed" in opened) return d.json({ transaction: opened.replayed, replayed: true });
   const after = await usdBalance(sb, c.id);
   if (after === null || after < 0n) { await closeTx(sb, opened.tx, "failed", { payout: "not_sent" }); return d.err(402, "insufficient_funds", SHORT); }
@@ -212,9 +228,11 @@ async function convert(req: Request, p: Partner, c: any, d: UsdCardDeps): Promis
   if (toUnits(b.amount) <= 0n) return d.err(400, "invalid_amount");
   const corridor = corridorOf(c);
   if (!corridor) return d.err(422, "country_not_supported");
+  const w = withdrawal(b.amount, p.fee_schedule);
+  if (!w) return d.err(422, "amount_too_small", TOO_SMALL);
   if (corridor.via === "maplerad") {
     if (!b.destination) return d.err(422, "payout_destination_required", "Send destination: where the customer's money should be paid. GET …/usd-account/destinations lists the choices.");
-    return convertLocal(sb, p, c, d, b.amount, b.idempotency_key, b.destination);
+    return convertLocal(sb, p, c, d, w, b.idempotency_key, b.destination);
   }
   if (!b.destination && !c.safehaven_account_number) return d.err(422, "payout_destination_required", "This customer has no Rails naira account. Send destination with their own bank account; GET …/usd-account/destinations lists the banks.");
   if (b.destination && (b.destination.type !== "bank" || !/^\d{10}$/.test(b.destination.account_number))) return d.err(422, "invalid_destination", "A naira payout goes to a 10-digit Nigerian bank account.");
@@ -222,7 +240,7 @@ async function convert(req: Request, p: Partner, c: any, d: UsdCardDeps): Promis
   if (!from) return d.err(503, "usd_payouts_not_configured");
   const fx = await liveSellRate(sb);
   if (!fx) return d.err(503, "usd_rate_unavailable", "No live exchange rate right now. Nothing was converted; try again shortly.");
-  const q = payout(b.amount, fx);
+  const q = payout(w, fx);
   if (q.ngn <= 0n) return d.err(400, "invalid_amount");
   // Another bank: the account must be the customer's own, checked against the bank's record before anything is held.
   let found: { name: string | null; session: string } | null = null;
@@ -232,7 +250,7 @@ async function convert(req: Request, p: Partner, c: any, d: UsdCardDeps): Promis
     if (!sameHolder(c, found.name)) return d.err(422, "destination_name_mismatch", "Dollars are paid out only to the customer's own bank account. The name on that account does not match the customer.");
   }
   const where = b.destination ? { destination: { type: "bank", bank_code: b.destination.bank_code, account: maskAccount(b.destination.account_number), account_name: found?.name ?? null } } : {};
-  const tx = await hold(sb, d, p, c, q.usd, b.idempotency_key, "safehaven", { ...q.body, ...where, fx: q.fx });
+  const tx = await hold(sb, d, p, c, w, b.idempotency_key, "safehaven", { ...q.body, ...where, fx: q.fx });
   if (tx instanceof Response) return tx;
   const ref = `${b.idempotency_key}-payout`;
   const sent = b.destination && found
@@ -249,22 +267,22 @@ async function convert(req: Request, p: Partner, c: any, d: UsdCardDeps): Promis
  * (only what the provider's wallet does not already hold), then sent to the customer's mobile money or bank.
  * Dollars return to the balance only when the provider certainly did nothing; an unclear answer keeps them held.
  */
-async function convertLocal(sb: any, p: Partner, c: any, d: UsdCardDeps, amount: string, key: string, dest: PayoutDestination): Promise<Response> {
+async function convertLocal(sb: any, p: Partner, c: any, d: UsdCardDeps, w: Withdrawal, key: string, dest: PayoutDestination): Promise<Response> {
   if (!mapleradConfigured()) return d.err(503, "usd_payouts_not_configured");
   const name = [str(c.first_name), str(c.last_name)].filter(Boolean).join(" ");
   if (!name) return d.err(422, "customer_details_incomplete");
-  const priced = await priceLocal(c, amount, dest.type, d);
+  const priced = await priceLocal(c, w, dest.type, d);
   if (priced instanceof Response) return priced;
   const { corridor, q } = priced;
-  const tx = await hold(sb, d, p, c, q.usd, key, "maplerad", {
+  const tx = await hold(sb, d, p, c, w, key, "maplerad", {
     ...priced.body, destination: { type: dest.type, bank_code: dest.bank_code, account: maskAccount(dest.account_number) },
     fx: { source: "live", spread_bps: priced.bps, base: priced.base },
   });
   if (tx instanceof Response) return tx;
 
   // Buy only what the local wallet lacks. A wallet that cannot be read counts as empty.
-  const w = await maplerad("GET", "/wallets");
-  const wallet = w.ok && Array.isArray(w.data?.data) ? w.data.data.find((x: any) => String(x?.currency).toUpperCase() === corridor.currency) : null;
+  const wallets = await maplerad("GET", "/wallets");
+  const wallet = wallets.ok && Array.isArray(wallets.data?.data) ? wallets.data.data.find((x: any) => String(x?.currency).toUpperCase() === corridor.currency) : null;
   const held = Math.max(0, Number(wallet?.available_balance) || 0), need = minor(q.need), lacking = need - held;
   let bought = "0.00";
   if (lacking > 0) {
@@ -327,16 +345,26 @@ export async function handleUsdAccountEvent(ev: UsdAccountEvent, eventId: string
     if (!dep) return ignored();
     const { data: account } = await accounts().eq("provider_account_id", dep.accountId).maybeSingle();
     if (!account) return ignored();
-    const { data: found } = await sb.from("rails_partners").select("id, revenue_share_pct, fee_schedule").eq("id", account.partner_id).maybeSingle();
+    const { data: found } = await sb.from("rails_partners").select("id, revenue_share_pct, fee_schedule, markups").eq("id", account.partner_id).maybeSingle();
     if (!found) return ignored();
     const partner = await withPricing(sb, found);
     const stop = await d.claimEvent("maplerad", eventId, "usd_account.deposit", { usd_account_id: account.id, customer_id: account.customer_id });
     if (stop) return stop;
     const key = `usd-deposit-${await opaque(ev.transactionId)}`;
-    const fee = depositFee(dep.amount, computeFee(dep.amount, ruleFor("usd_deposit", partner.fee_schedule)), dep.providerFee);
+    const rule = ruleFor("usd_deposit", partner.fee_schedule), ownIn = markupOf(dep.amount, rule);
+    const received = depositFee(dep.amount, computeFee(dep.amount, rule), dep.providerFee);
+    // The account's opening price is taken once, from the first payment that arrives, and never more than is left of it.
+    const openRule = ruleFor("usd_account_opening", partner.fee_schedule), due = computeFee("0", openRule), room = toUnits(dep.amount) - received;
+    let opening = 0n;
+    if (due > 0n && room > 0n && !account.opening_fee_charged_at) {
+      const { data: mine } = await sb.from("rails_usd_accounts").update({ opening_fee_charged_at: new Date().toISOString() }).eq("id", account.id).is("opening_fee_charged_at", null).select("id").maybeSingle();
+      if (mine) opening = due < room ? due : room;
+    }
+    const platformOpen = due - markupOf("0", openRule), ownOpen = opening > platformOpen ? opening - platformOpen : 0n;
+    const fee = received + opening;
     const opened = await openTx(d, partner, {
-      kind: "usd_deposit", provider: "maplerad", customer_id: account.customer_id, currency: "usd", amount: dep.amount, fee, idempotency_key: key,
-      status: "successful", details: { source: "verified_deposit", provider_fee: dep.providerFee, payer: dep.payer, rail: dep.rail },
+      kind: "usd_deposit", provider: "maplerad", customer_id: account.customer_id, currency: "usd", amount: dep.amount, fee, markup: (ownIn < received ? ownIn : received) + ownOpen, idempotency_key: key,
+      status: "successful", details: { source: "verified_deposit", provider_fee: dep.providerFee, payer: dep.payer, rail: dep.rail, fee_collection: "collected", ...(opening > 0n ? { opening_fee: fromUnits(opening, 2) } : {}) },
     });
     const tx = "tx" in opened ? opened.tx : opened.replayed;
     partnerId = account.partner_id;

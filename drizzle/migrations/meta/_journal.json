@@ -267,6 +267,13 @@
       "when": 1797513542857,
       "tag": "0037_quarter_partner_logo",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797524372550,
+      "tag": "0038_quarter_partner_prices_and_credit",
+      "breakpoints": true
     }
   ]
 }

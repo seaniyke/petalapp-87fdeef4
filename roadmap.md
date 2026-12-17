@@ -1,4 +1,18 @@
 # Execution-engine replacement roadmap
+## Quarter: floor prices, business prices, credit, Privacy and Terms (17 Dec)
+- [x] Quarter's prices changed to the owner's list: TV and electricity ₦50, naira card ₦500, naira card loads free, money arriving free, cash-out ₦500, dollar withdrawal $1 before the exchange (rate untouched), dollar account $3 taken once from the first payment, BVN/NIN lookup ₦100 in credit, airtime and data no fee with the commission shared 50/50. 626 checks pass.
+- [x] "Your prices" in Settings: a business adds its own price (naira/dollar amount, or a percentage where it makes sense) to eight services and keeps all of it; limits held on the server. Tried in a browser as a temporary test business at phone and desktop sizes.
+- [x] Business credit: every business has $2 (existing ones too), lookups and document checks are taken from it once each, shown on the overview; the owner can add or take credit with the master key.
+- [x] Privacy and Terms pages for HashIT App Limited (doing business as Quarter, Enugu State), linked from the front page footer and sign-in. Opened in a browser at phone and desktop sizes. Drafted by the assistant: needs a lawyer's read.
+- [ ] Dollar card price: owner wrote both $2.50 and $3.00 — asked; $2.50 in use.
+- [ ] Dollars received: Maplerad's uploaded price lists give no fee for it — asked what Quarter adds; 1% (min $1) stays in use, with Maplerad's own charge used when it is larger.
+- [ ] Contact email on Privacy and Terms — asked; hello@usequarter.com is a placeholder.
+- [ ] Fixed (not percentage) exchange fee on crypto swaps — asked which currency; percentage only until answered.
+- [ ] Custard AI support price — the flat $0.15 is switched off; waits on Custard AI's real cost per conversation (question written in Files: Quarter-Question-to-Custard-AI-Support-Cost.md, for the owner to send).
+- [ ] Credit below zero is shown as owed but not yet taken from a business's earnings, and a business cannot buy more credit itself — needs the owner's go-ahead on how (take from earnings automatically, or pay in).
+- [ ] A business's own dollar earnings (on dollars received and withdrawals) are counted but cannot be cashed out; only naira can.
+- [ ] None of the new prices tried with real money: a bill with a business price, a naira card, a dollar load, a first dollar payment, a dollar withdrawal, a real lookup charge. Needs publishing and a pilot customer.
+- [ ] Owner to note: dollar card loads cost Quarter more at Maplerad (3% wallet move + $1 or 2% load) than the 1.5% + 3% rate margin charged — a loss on most loads until the price changes.
 ## Quarter front page: who it's for, small prompt bar (17 Dec)
 - [x] The open prompt text is replaced by a turning wheel of eight kinds of product, each with one line and an example moment, plus Pause/Play; the prompt is now a copy button with a small "Read it" link that unfolds the text. Tried in a browser at phone and desktop sizes (turns on its own, pause, pick a name, copy, read, hide).
 - [x] Heading "Built for what you're building." — confirmed by the owner 17 Dec.
@@ -64,12 +78,12 @@
 - [x] Move every fee, share and margin into an editable fee list (owner can change any of them with the master key); naira card 1,000 with 400 to the partner, dollar card $2.50.
 - [x] Partner cash balance (earnings) with cash-out through Safe Haven to the partner's registered bank account only; 250 banking tests pass; wallet and fee pages answered on the preview with Custard's key.
 - [ ] Register each partner's payout bank account and run one real cash-out — requires the partner's bank details from the owner and publishing; no real payout sent yet.
-- [ ] Credits side of the wallet (free starting grant, moving earnings into credits, what happens at zero) — waits on the owner's decisions; only the balance of a linked credits account is shown today.
+- [x] Credits side of the wallet: $2 starting credit and charges built 17 Dec (see top); taking a negative balance from earnings is still open.
 - [x] Phase 2: hosted sessions and Didit identity checks (16 Dec) — built and tested against a stand-in provider.
 - [x] Customer levels 0–3 (16 Dec): level worked out from evidence, editable unlocks and limits, level-targeted hosted sessions, per-partner blocking switch (off for everyone); 309 banking tests pass; ladder read on the preview with Custard's key.
 - [ ] Turn level blocking on for a partner — waits on the owner's say-so and on confirming the starting limits against Safe Haven's own account tiers.
 - [ ] Phase 2 go-live — waits on the owner's Didit API key, webhook secret and two workflow IDs (level 2: ID + selfie + sanctions; level 3: proof of address), then one real check.
-- [ ] Charging partners for identity checks — waits on the credits decision; each decided check is recorded as owed.
+- [x] Charging partners for identity checks — taken from the business's credit since 17 Dec.
 - [x] Phase 3, view layer (16 Dec): hosted wallet page (balance, account, activity, cards, level upgrade), partner colour, partner's own Custard agent, framing limited to the partner's listed websites; 327 banking tests pass; page opened in a browser for a test customer.
 - [x] Standalone bank (16 Dec, "go ahead and build"): a business's own bank at a short name or its own address, emailed-code sign-in, 4-digit PIN, send money and airtime through the same rails, advice and refusal explanations, optional assistant that fills forms but never sends and never sees account/phone numbers; crypto flat fee removed, business keeps its own exchange fee; level amounts from Kuda/Moniepoint/OPay; 389 banking tests pass; tried in a browser as a customer without a bank account and as a new business in the dashboard.
 - [ ] Standalone bank, real money — untested: the code email arriving, a transfer and an airtime purchase for a customer with a bank account, a swap with an exchange fee, a business's own address end to end (needs an approved business and its DNS record). Needs publishing and a pilot customer.

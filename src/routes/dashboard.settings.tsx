@@ -17,7 +17,7 @@ function SettingsPage() {
   if (!partner) return null;
   return (
     <div className="space-y-5">
-      <BankSettings key={partner.id} partner={partner} scope={c.scope} />
+      <BankSettings key={partner.id} partner={partner} scope={c.scope} prices={c.data?.prices ?? []} />
       <PasswordSettings />
       {c.data?.access.admin ? <OwnerTools key={`o-${partner.id}`} partnerId={partner.id} status={partner.status} hasOwner={partner.has_owner} invited={partner.invited_email} share={partner.revenue_share_pct} /> : null}
     </div>
@@ -66,10 +66,27 @@ function PasswordSettings() {
 type B = {
   id: string; name: string; status: string; site_slug: string | null; site_host: string | null; exchange_fee_pct: number; assistant_enabled: boolean; signup_enabled: boolean;
   sender_name: string | null; reply_to_email: string | null; brand_color: string | null; logo_url: string | null; support_agent_id: string | null; embed_origins: string[]; webhook_url: string | null;
+  markups: Record<string, { flat?: string; percent?: number }>;
+};
+type Price = { op: string; label: string; currency: string; quarter: string; max_flat: string; max_percent: number };
+type Own = Record<string, { unit: "flat" | "percent"; value: string }>;
+const ownFrom = (prices: Price[], saved: B["markups"]): Own => Object.fromEntries(prices.map((p) => {
+  const m = saved[p.op];
+  return [p.op, m?.percent ? { unit: "percent" as const, value: String(m.percent) } : { unit: "flat" as const, value: m?.flat ?? "" }];
+}));
+/** What is sent and saved: only the services with a price above zero, held to what Quarter allows. */
+const markupsOf = (prices: Price[], own: Own): B["markups"] => Object.fromEntries(prices.flatMap((p) => {
+  const o = own[p.op], n = Number(o?.value);
+  if (!o || !Number.isFinite(n) || n <= 0) return [];
+  return [[p.op, o.unit === "percent" && p.max_percent > 0 ? { percent: Math.min(Math.round(n * 100) / 100, p.max_percent) } : { flat: Math.min(Math.round(n * 100) / 100, Number(p.max_flat)).toFixed(2) }]];
+}));
+const sameMarkups = (a: B["markups"], b: B["markups"]) => {
+  const flat = (m: B["markups"]) => Object.keys(m).sort().map((k) => `${k}:${m[k]?.percent ? `${m[k]?.percent}%` : Number(m[k]?.flat ?? 0)}`).join("|");
+  return flat(a) === flat(b);
 };
 
 /** Everything a business decides about its bank, in one form with one save. Only the parts that changed are sent. */
-function BankSettings({ partner, scope }: { partner: B; scope: { partner?: string } }) {
+function BankSettings({ partner, scope, prices }: { partner: B; scope: { partner?: string }; prices: Price[] }) {
   const queryClient = useQueryClient();
   const saveBank = useServerFn(quarterSaveBank);
   const saveLook = useServerFn(quarterSaveSettings);
@@ -82,6 +99,7 @@ function BankSettings({ partner, scope }: { partner: B; scope: { partner?: strin
   const [reply, setReply] = useState(partner.reply_to_email ?? "");
   const [color, setColor] = useState(partner.brand_color ?? "");
   const [agent, setAgent] = useState(partner.support_agent_id ?? "");
+  const [own, setOwn] = useState<Own>(() => ownFrom(prices, partner.markups));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const live = partner.status === "active";
@@ -91,10 +109,11 @@ function BankSettings({ partner, scope }: { partner: B; scope: { partner?: strin
     if (p.change === "update_brand_color" && p.value && /^#[0-9a-fA-F]{6}$/.test(p.value.trim())) setColor(p.value.trim());
   });
 
-  const bank = { site_slug: slug.trim().toLowerCase() || null, site_host: host.trim().toLowerCase() || null, exchange_fee_pct: Number(fee) || 0, assistant_enabled: assistant, signup_enabled: signup, sender_name: sender.trim() || null, reply_to_email: reply.trim().toLowerCase() || null };
+  const markups = markupsOf(prices, own);
+  const bank = { site_slug: slug.trim().toLowerCase() || null, site_host: host.trim().toLowerCase() || null, exchange_fee_pct: Number(fee) || 0, assistant_enabled: assistant, signup_enabled: signup, sender_name: sender.trim() || null, reply_to_email: reply.trim().toLowerCase() || null, markups };
   const look = { brand_color: color.trim() || null, support_agent_id: agent.trim() || null };
   const bankChanged = bank.site_slug !== partner.site_slug || bank.site_host !== partner.site_host || bank.exchange_fee_pct !== partner.exchange_fee_pct || assistant !== partner.assistant_enabled
-    || signup !== partner.signup_enabled || bank.sender_name !== partner.sender_name || bank.reply_to_email !== partner.reply_to_email;
+    || signup !== partner.signup_enabled || bank.sender_name !== partner.sender_name || bank.reply_to_email !== partner.reply_to_email || !sameMarkups(markups, partner.markups);
   const lookChanged = (look.brand_color ?? "").toLowerCase() !== (partner.brand_color ?? "").toLowerCase() || look.support_agent_id !== partner.support_agent_id;
 
   async function submit(e: FormEvent) {
@@ -162,16 +181,42 @@ function BankSettings({ partner, scope }: { partner: B; scope: { partner?: strin
       </section>
 
       <section aria-labelledby="fee-h" className={panel}>
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
-          <div className="min-w-0">
-            <h2 id="fee-h" className={heading}>Your exchange fee</h2>
-            <p className={hint}>Added to each crypto swap. All of it is yours.</p>
-          </div>
-          <label className="relative block w-24 shrink-0"><span className="sr-only">Fee in percent</span>
-            <input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value.replace(/[^\d.]/g, "").slice(0, 5))} className={`${field} pr-8`} />
-            <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">%</span>
-          </label>
-        </div>
+        <h2 id="fee-h" className={heading}>Your prices</h2>
+        <p className={hint}>Add your own price on top of Quarter's. All of it is yours.</p>
+        <ul className="mt-4 divide-y divide-border border-t border-border">
+          <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-3.5">
+            <div className="min-w-0">
+              <p className="text-[15px] font-medium text-foreground">Crypto swap</p>
+              <p className="text-sm text-muted-foreground">Quarter earns on the rate only</p>
+            </div>
+            <label className="relative block w-[5.5rem] shrink-0"><span className="sr-only">Your exchange fee in percent</span>
+              <input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value.replace(/[^\d.]/g, "").slice(0, 5))} className={`${field} pr-8`} />
+              <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">%</span>
+            </label>
+          </li>
+          {prices.map((p) => {
+            const o = own[p.op] ?? { unit: "flat" as const, value: "" }, sign = p.currency === "ngn" ? "₦" : "$";
+            const set = (next: Partial<Own[string]>) => setOwn((all) => ({ ...all, [p.op]: { ...o, ...next } }));
+            return (
+              <li key={p.op} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-3.5" data-testid={`price-${p.op}`}>
+                <div className="min-w-0">
+                  <p className="text-[15px] font-medium text-foreground">{p.label}</p>
+                  <p className="text-sm text-muted-foreground">Quarter: {p.quarter}</p>
+                </div>
+                <div className="grid shrink-0 grid-cols-[4rem_5.5rem] items-center gap-2">
+                  {p.max_percent > 0 ? (
+                    <select aria-label={`${p.label}: how you add your price`} value={o.unit} onChange={(e) => set({ unit: e.target.value === "percent" ? "percent" : "flat", value: "" })} className={`${field} px-2`}>
+                      <option value="flat">{sign}</option>
+                      <option value="percent">%</option>
+                    </select>
+                  ) : <span aria-hidden="true" className="pr-1 text-right text-sm text-muted-foreground">{sign}</span>}
+                  <input aria-label={`${p.label}: your price on top`} inputMode="decimal" placeholder="0" value={o.value} onChange={(e) => set({ value: e.target.value.replace(/[^\d.]/g, "").slice(0, 8) })} className={field} />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="mt-3 text-sm text-muted-foreground">Airtime and data carry no fee. You share the network's commission with Quarter.</p>
       </section>
 
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}

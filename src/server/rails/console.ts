@@ -7,6 +7,7 @@
  */
 import { z } from "zod";
 import { brandColor, brandLogo, embedOrigin, onColor, supportAgent } from "./hosted";
+import { MARKUP_LIMITS, MARKUP_OPS, cleanMarkups, type FeeRule, type FeeSchedule, type MarkupOp } from "./economics";
 import { maskNumber } from "./partner-wallet";
 import { siteHost, siteSlug } from "./bank";
 
@@ -109,6 +110,8 @@ export const BankSettingsInput = z.object({
   site_host: z.string().refine((v) => siteHost(v) !== null, 'an address you own, e.g. "banking.yourbusiness.com"').nullable(),
   exchange_fee_pct: z.number().min(0, "The fee can't be below zero").max(100, "Enter the fee as a percentage").refine((v) => Number.isInteger(Math.round(v * 100)) && Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, "at most two decimal places"),
   assistant_enabled: z.boolean(),
+  /** The business's own prices on top of Quarter's, per service; left out = unchanged. */
+  markups: z.record(z.string(), z.object({ flat: z.string().max(12).optional(), percent: z.number().min(0).max(100).optional() })).optional(),
   /** Whether new customers may open an account on the bank themselves. */
   signup_enabled: z.boolean().default(true),
   /** The name on emails to the business's customers; empty = the business's own name. */
@@ -118,8 +121,32 @@ export const BankSettingsInput = z.object({
 });
 export type BankSettings = z.infer<typeof BankSettingsInput>;
 export function bankPatch(s: BankSettings) {
-  return { site_slug: s.site_slug === null ? null : siteSlug(s.site_slug), site_host: s.site_host === null ? null : siteHost(s.site_host), exchange_fee_bps: Math.round(s.exchange_fee_pct * 100), assistant_enabled: s.assistant_enabled, signup_enabled: s.signup_enabled, sender_name: s.sender_name && s.sender_name.length >= 2 ? s.sender_name : null, reply_to_email: s.reply_to_email || null };
+  return { site_slug: s.site_slug === null ? null : siteSlug(s.site_slug), site_host: s.site_host === null ? null : siteHost(s.site_host), exchange_fee_bps: Math.round(s.exchange_fee_pct * 100), assistant_enabled: s.assistant_enabled, signup_enabled: s.signup_enabled, sender_name: s.sender_name && s.sender_name.length >= 2 ? s.sender_name : null, reply_to_email: s.reply_to_email || null, ...(s.markups ? { markups: cleanMarkups(s.markups) } : {}) };
 }
+
+const PRICE_LABELS: Record<MarkupOp, string> = {
+  vas_cable_tv: "TV subscription", vas_utility: "Electricity bill", card_issuance: "New naira card", usd_card_issuance: "New dollar card",
+  usd_card_topup: "Loading a dollar card", usd_account_opening: "Opening a dollar account", usd_deposit: "Dollars received", usd_conversion: "Dollar withdrawal",
+};
+/** A rule in plain words: "₦50", "1.5%, at least $0.50". */
+export function priceWords(rule: FeeRule | undefined, currency: "ngn" | "usd"): string {
+  const sign = currency === "ngn" ? "₦" : "$", amount = (v: string) => `${sign}${Number(v).toLocaleString("en-NG", { minimumFractionDigits: currency === "usd" ? 2 : 0, maximumFractionDigits: 2 })}`;
+  const parts: string[] = [];
+  if (rule?.percent) parts.push(`${rule.percent}%`);
+  if (rule?.flat && Number(rule.flat) > 0) parts.push(amount(rule.flat));
+  let out = parts.join(" + ") || "Free";
+  if (rule?.percent && rule.min && Number(rule.min) > 0) out += `, at least ${amount(rule.min)}`;
+  if (rule?.percent && rule.cap) out += `, at most ${amount(rule.cap)}`;
+  return out;
+}
+/** Quarter's price for each service a business may add its own price to, and how much it may add. */
+export function priceList(platform: FeeSchedule) {
+  return MARKUP_OPS.map((op) => {
+    const lim = MARKUP_LIMITS[op];
+    return { op, label: PRICE_LABELS[op], currency: lim.currency, quarter: priceWords(platform[op], lim.currency), max_flat: lim.max_flat, max_percent: lim.max_percent };
+  });
+}
+export type PriceRow = ReturnType<typeof priceList>[number];
 
 export function publicConsolePartner(p: any) {
   const color = brandColor(p?.brand_color);
@@ -131,6 +158,7 @@ export function publicConsolePartner(p: any) {
     has_owner: Boolean(p?.owner_user_id), invited_email: p?.owner_user_id ? null : inviteEmail(p?.owner_email),
     site_slug: siteSlug(p?.site_slug), site_host: siteHost(p?.site_host), site_host_status: typeof p?.site_host_status === "string" ? p.site_host_status : null,
     exchange_fee_pct: Number(p?.exchange_fee_bps ?? 0) / 100, assistant_enabled: p?.assistant_enabled === true,
+    markups: cleanMarkups(p?.markups),
     signup_enabled: p?.signup_enabled !== false, sender_name: typeof p?.sender_name === "string" ? p.sender_name : null, reply_to_email: typeof p?.reply_to_email === "string" ? p.reply_to_email : null,
   };
 }

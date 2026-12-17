@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -24,7 +24,8 @@ function EarningsPage() {
   const c = useQuarterConsole();
   const partner = c.data?.partner;
   if (!partner) return null;
-  const wallet = c.data?.wallet as { cash?: Cash[]; settlement_account?: Settlement; payout_fee?: { flat?: string } } | null;
+  const wallet = c.data?.wallet as { cash?: Cash[]; settlement_account?: Settlement; payout_fee?: { flat?: string }; credit?: { balance: string; owed: string } | null } | null;
+  const credit = wallet?.credit ?? null;
   const cash = wallet?.cash ?? [];
   const ngn = cash.find((x) => x.currency === "ngn");
   const payouts = (c.data?.payouts ?? []) as Payout[];
@@ -59,7 +60,12 @@ function EarningsPage() {
         {cash.filter((x) => x.currency !== "ngn" && Number(x.earned) > 0).map((x) => (
           <p key={x.currency} className="qd-wallet-note">Also earned: {money(x.currency, x.earned)}. Only naira can be cashed out for now.</p>
         ))}
-        {live ? <p className="qd-wallet-note">You keep {partner.revenue_share_pct}% of the fees your customers pay.</p> : null}
+        {credit ? (
+          <p className="qd-wallet-note" data-testid="credit">
+            {Number(credit.owed) > 0 ? <>You owe ${credit.owed} for identity checks.</> : <>Credit for identity checks: <strong>${credit.balance}</strong></>}
+          </p>
+        ) : null}
+        <p className="qd-wallet-note">You keep everything you add on top of Quarter's prices. <Link to="/dashboard/settings" search={c.scope} hash="fee-h">Set your prices</Link></p>
       </section>
 
       {!wallet ? (

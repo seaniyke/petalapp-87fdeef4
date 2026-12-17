@@ -14,10 +14,11 @@ import {
   OPERATIONS, computeFee, decimalsFor, fromUnits, ruleFor, splitFee, tierSplit, toUnits,
   type FeeSchedule, type Operation, markupRate, conversionSplit, usdtFeeIn, priceConversion, customerRate, partnerExchangeBps,
   customerStatus,
-  vasCommissionSplit, vasDiscount, usdSpreadBps, isPlatformOnly, FeeRuleZ,
+  vasCommissionSplit, vasDiscount, usdSpreadBps, isPlatformOnly, FeeRuleZ, addMarkup, markupOf,
 } from "./economics";
 import { platformSchedule, resetPricingCache, withPricing } from "./pricing.server";
 import { handlePartnerWallet, handleWalletAdmin } from "./partner-wallet.server";
+import { chargeCreditNgn, handleCreditAdmin } from "./partner-credit.server";
 import type { VerificationDeps } from "./verification.server";
 import { handleLevelAdmin, handleLevels, levelRefusal, releaseTransferHold, signupRefusal, type LevelDeps } from "./levels.server";
 import { hasLevels } from "./levels";
@@ -63,7 +64,7 @@ async function partnerFromKey(req: Request): Promise<Partner | Response> {
   const sb = await db();
   const { data: k } = await sb.from("rails_partner_keys").select("id, partner_id, revoked_at").eq("key_hash", await sha256Hex(key)).maybeSingle();
   if (!k || k.revoked_at) return err(401, "unauthorized");
-  const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, webhook_url, level_enforcement, level_enforced_from, exchange_fee_bps").eq("id", k.partner_id).maybeSingle();
+  const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, markups, webhook_url, level_enforcement, level_enforced_from, exchange_fee_bps").eq("id", k.partner_id).maybeSingle();
   if (!p || !mayCall(p.status)) return err(403, "partner_inactive");
   void sb.from("rails_partner_keys").update({ last_used_at: new Date().toISOString() }).eq("id", k.id).then(() => undefined, () => undefined);
   return withPricing(sb, p);
@@ -102,13 +103,23 @@ async function pooledGuard(req: Request, m: string, seg: string[], p: Partner): 
   return !data || pooledRouteAllowed(m, seg) ? null : err(403, "not_available_for_pooled_account", POOLED_REFUSAL);
 }
 
+/** A BVN/NIN lookup that came back good is charged to the partner's credit, once per identity reference. */
+async function chargeLookup(sb: any, p: Partner, identityId: string) {
+  await chargeCreditNgn(sb, p.id, "kyc_lookup", computeFee("0", ruleFor("kyc_lookup", p.fee_schedule)), `lookup-${identityId}`);
+}
+
 /** Records a ledger row with the fee split; returns the existing row on idempotent replay. */
-async function record(p: Partner, row: { kind: Operation; provider: string; customer_id: string | null; currency: string; amount: string; fee: bigint; flat_fee?: bigint; partner_fee?: bigint; idempotency_key?: string | undefined; provider_ref?: string | null; status: string; details: unknown }) {
-  const dec = decimalsFor(row.currency);
-  const split = row.kind === "conversion" || row.kind === "crypto_buy"
+async function record(p: Partner, row: { kind: Operation; provider: string; customer_id: string | null; currency: string; amount: string; fee: bigint; flat_fee?: bigint; partner_fee?: bigint; markup?: bigint; idempotency_key?: string | undefined; provider_ref?: string | null; status: string; details: unknown }) {
+  const dec = decimalsFor(row.currency), rule = ruleFor(row.kind, p.fee_schedule);
+  const swap = row.kind === "conversion" || row.kind === "crypto_buy";
+  // The partner's own price inside the fee (`markup`, in the row's currency; worked out from the rule when the caller
+  // gives none) is all the partner's and never more than what was charged. The rest is split as the rule says.
+  const asked = swap ? 0n : row.markup ?? markupOf(row.amount, rule);
+  const markup = asked > row.fee ? row.fee : asked, base = row.fee - markup;
+  const split = swap
     ? conversionSplit(row.fee, row.flat_fee ?? 0n, p.revenue_share_pct, dec, row.partner_fee ?? 0n)
-    : isPlatformOnly(row.kind, p.platform_schedule) ? splitFee(row.fee, 0, dec)
-    : tierSplit(row.amount, ruleFor(row.kind, p.fee_schedule), dec) ?? splitFee(row.fee, ruleFor(row.kind, p.fee_schedule).partner_pct ?? p.revenue_share_pct, dec);
+    : addMarkup(isPlatformOnly(row.kind, p.platform_schedule) ? splitFee(base, 0, dec)
+      : tierSplit(row.amount, rule, dec) ?? splitFee(base, rule.partner_pct ?? p.revenue_share_pct, dec), markup, dec);
   const sb = await db();
   const { data, error } = await sb.from("rails_transactions").insert({
     partner_id: p.id, customer_id: row.customer_id, kind: row.kind, provider: row.provider, currency: row.currency.toLowerCase(),
@@ -166,7 +177,7 @@ export const handleRails = (req: Request, path: string): Promise<Response> => ro
  */
 export async function handleRailsAsPartner(partnerId: string, req: Request, path: string): Promise<Response> {
   const sb = await db();
-  const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, webhook_url, level_enforcement, level_enforced_from, exchange_fee_bps").eq("id", partnerId).maybeSingle();
+  const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, markups, webhook_url, level_enforcement, level_enforced_from, exchange_fee_bps").eq("id", partnerId).maybeSingle();
   if (!p) return err(404, "not_found");
   if (!mayCall(p.status)) return err(403, "partner_inactive");
   return route(req, path, await withPricing(sb, p));
@@ -200,7 +211,7 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       return json({ partner: p, api_key: await issueKey(p.id, b.mode ?? "test"), webhook_secret, note: "Store the key and webhook secret now; they are not shown again." }, 201);
     }
     if (m === "GET" && at("admin", "partners")) {
-      const { data } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, webhook_url, level_enforcement, level_enforced_from, support_agent_id, brand_color, embed_origins, created_at").order("created_at", { ascending: false });
+      const { data } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, markups, webhook_url, level_enforcement, level_enforced_from, support_agent_id, brand_color, embed_origins, created_at").order("created_at", { ascending: false });
       return json({ data });
     }
     if (m === "PATCH" && at("admin", "partners", "*")) {
@@ -243,6 +254,8 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     if (levelAdmin) return levelAdmin;
     const checks = await (await import("./verification.server")).handleVerificationAdmin(req, m, seg, verifyDeps);
     if (checks) return checks;
+    const creditAdmin = await handleCreditAdmin(req, m, seg, walletDeps);
+    if (creditAdmin) return creditAdmin;
     const walletAdmin = await handleWalletAdmin(req, m, seg, walletDeps);
     if (walletAdmin) return walletAdmin;
     // Fallback naira per dollar for USD cards, used only when Maplerad's live rate is unavailable. GET also shows the rates in force.
@@ -375,6 +388,7 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       // Safe Haven can answer HTTP 201 with a 400 statusCode in the body; that is a refusal, not an account.
       if (r.ok && !(r.data?.statusCode && r.data.statusCode >= 400)) sh = r.data?.data ?? r.data; else errors["safehaven"] = r.data?.message ?? r.status;
     } else errors["safehaven"] = "skipped: BVN or NIN, identity_id and otp are needed to open the bank account";
+    if (sh && person && b.identity_id) await chargeLookup(sb, p, b.identity_id);
     if (b.require_bank && !sh) return json({ error: "bank_account_not_opened", message: typeof errors["safehaven"] === "string" ? errors["safehaven"].slice(0, 200) : "The bank did not open the account." }, 422);
     // Crypto opens after the bank step, so a person whose bank account did not open is judged at level 0.
     let cryptoAllowed = Boolean(b.enable_crypto);
@@ -430,7 +444,10 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     const r = await safeHaven("POST", "/identity/v2/validate", { identityId: b.identity_id, type: session.identity_type, otp: b.otp });
     if (!r.ok) return json({ error: "identity_validation_failed", provider: "safehaven", provider_status: r.status, message: "Safe Haven could not validate this code. Check the code and identity reference.", success: false }, r.status === 503 ? 503 : r.status >= 400 && r.status < 500 ? 422 : 502);
     const result = identityResult(r.data, session.identity_type);
-    if (result.success) await sb.from("rails_identity_sessions").update({ verified_at: new Date().toISOString() }).eq("identity_id", b.identity_id).eq("partner_id", p.id);
+    if (result.success) {
+      await sb.from("rails_identity_sessions").update({ verified_at: new Date().toISOString() }).eq("identity_id", b.identity_id).eq("partner_id", p.id);
+      await chargeLookup(sb, p, b.identity_id);
+    }
     return json({ ...result, identity_id: b.identity_id }, result.success ? 200 : result.status === "pending" ? 202 : 422);
   }
 
@@ -1090,7 +1107,7 @@ export async function handleRailsWebhook(req: Request, provider: string): Promis
     const col = isCrypto ? "quidax_user_id" : "safehaven_account_number";
     const { data: c } = userKey ? await sb.from("rails_customers").select("id, partner_id").eq(col, userKey).eq("pooled", false).maybeSingle() : { data: null };
     if (c && /deposit|credit|inward/i.test(String(eventType ?? "deposit"))) {
-      const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, webhook_url").eq("id", c.partner_id).maybeSingle();
+      const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, markups, webhook_url").eq("id", c.partner_id).maybeSingle();
       if (p) {
         const currency = isCrypto ? String(d?.currency ?? "usdt").toLowerCase() : "ngn";
         const amount = String(d?.amount ?? "0");

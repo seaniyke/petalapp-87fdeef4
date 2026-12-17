@@ -8,7 +8,7 @@ import { SettlementInput, publicSettlement } from "./partner-wallet";
 import { partnerFeeCapBps } from "./economics";
 import { partnerInsights } from "./insights";
 
-const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, assistant_enabled, signup_enabled, sender_name, reply_to_email, owner_email";
+const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, assistant_enabled, signup_enabled, sender_name, reply_to_email, owner_email, markups";
 export type Fail = { ok: false; code: string; message: string };
 const fail = (code: string, message: string): Fail => ({ ok: false, code, message });
 

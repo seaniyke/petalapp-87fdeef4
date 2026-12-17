@@ -18,6 +18,7 @@ export function AuthFrame({ title, sub, children, foot }: { title: string; sub: 
           <p className="q-auth-sub">{sub}</p>
           {children}
           {foot ? <div className="q-auth-foot">{foot}</div> : null}
+          <p className="q-auth-legal">By continuing you agree to our <Link to="/terms">Terms</Link> and <Link to="/privacy">Privacy Policy</Link>.</p>
         </section>
         <aside className="q-auth-art" aria-hidden="true">
           <div className="q-auth-card"><div className="q-card q-card-silver">

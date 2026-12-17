@@ -31,15 +31,12 @@ describe("Sudo cards", () => {
 import { computeFee, ruleFor } from "../rails/economics";
 import { cardAccountId } from "../rails/cards";
 
-describe("card fees (13 Dec 2026)", () => {
-  it("charges ₦1,000 to issue a card", () => {
-    expect(computeFee("0", ruleFor("card_issuance", {}))).toBe(100000000000n);
+describe("card fees (17 Dec 2026)", () => {
+  it("charges ₦500 to issue a card", () => {
+    expect(computeFee("0", ruleFor("card_issuance", {}))).toBe(50000000000n);
   });
-  it("charges 1% per top-up, at least ₦50 and at most ₦500", () => {
-    const f = (a: string) => Number(computeFee(a, ruleFor("card_topup", {})) / 100000000n);
-    expect(f("10000")).toBe(100);
-    expect(f("2000")).toBe(50);
-    expect(f("100000")).toBe(500);
+  it("charges nothing to load a naira card", () => {
+    for (const a of ["2000", "10000", "100000"]) expect(computeFee(a, ruleFor("card_topup", {}))).toBe(0n);
   });
   it("reads the card's balance account from Sudo", () => {
     expect(cardAccountId({ account: "acc1" })).toBe("acc1");

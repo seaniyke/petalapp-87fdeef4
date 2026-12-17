@@ -8,6 +8,7 @@ import { levelRules, levelState } from "./levels.server";
 import { publicLevel, targetMet } from "./levels";
 import { sessionMinutes } from "./hosted";
 import { isPooled } from "./pooled";
+import { chargeCredit } from "./partner-credit.server";
 import { withPricing } from "./pricing.server";
 import { didit, diditConfigured, hmacHex, randomToken, safeEqual, sha256Hex } from "./providers.server";
 import {
@@ -31,7 +32,7 @@ export const latest = async (sb: any, customerId: string) =>
 
 /** What the partner owes for a decided check, from its fee rule (dollars). */
 async function chargeFor(sb: any, partnerId: string): Promise<string> {
-  const { data: p } = await sb.from("rails_partners").select("id, revenue_share_pct, fee_schedule").eq("id", partnerId).maybeSingle();
+  const { data: p } = await sb.from("rails_partners").select("id, revenue_share_pct, fee_schedule, markups").eq("id", partnerId).maybeSingle();
   const priced = await withPricing(sb, p ?? { fee_schedule: {} });
   return fromUnits(computeFee("0", ruleFor("kyc_verification", priced.fee_schedule)), 2);
 }
@@ -67,6 +68,11 @@ async function settle(sb: any, row: any, next: { status: VerificationStatus; rea
   if (next.billable && row.charge_status === "none") { patch["charge"] = await chargeFor(sb, row.partner_id); patch["charge_status"] = "owed"; }
   const { data: saved, error } = await sb.from("rails_verifications").update(patch).eq("id", row.id).eq("status", row.status).select("*").maybeSingle();
   if (error || !saved) return { row, delivered: true, saved: false };
+  // The check is taken from the partner's credit, once; it stays "owed" on the row if that could not be written.
+  if (saved.charge_status === "owed" && Number(saved.charge) > 0 && await chargeCredit(sb, row.partner_id, "kyc_verification", Number(saved.charge).toFixed(2), `check-${row.id}`)) {
+    await sb.from("rails_verifications").update({ charge_status: "collected" }).eq("id", row.id).eq("charge_status", "owed");
+    saved.charge_status = "collected";
+  }
   const { data: c } = await sb.from("rails_customers").select("kyc_status").eq("id", row.customer_id).maybeSingle();
   const kyc = customerKyc(c?.kyc_status, row.status, next.status);
   if (kyc && kyc !== c?.kyc_status) {

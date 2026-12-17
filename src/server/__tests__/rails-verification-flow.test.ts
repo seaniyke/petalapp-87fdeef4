@@ -153,7 +153,9 @@ describe("provider alerts", () => {
     provider.didit.mockImplementation(async () => decision("Approved", v["id"]));
     // The alert claims "Declined"; only the provider's answer counts.
     expect((await alert({ webhook_type: "status.updated", session_id: "ds1", status: "Declined" })).status).toBe(200);
-    expect(v).toMatchObject({ status: "verified", name_match: true, charge: "0.75", charge_status: "owed", notified_status: "verified" });
+    expect(v).toMatchObject({ status: "verified", name_match: true, charge: "0.75", charge_status: "collected", notified_status: "verified" });
+    // The check is taken from the business's credit, once.
+    expect(tables["rails_partner_credits"]).toEqual([expect.objectContaining({ amount_usd: "-0.75", kind: "kyc_verification", ref: `check-${v["id"]}` })]);
     expect(v["document_hash"]).toMatch(/^[0-9a-f]{64}$/);
     expect(JSON.stringify(v)).not.toContain("A1\"");
     expect(tables["rails_customers"]![0]).toMatchObject({ kyc_status: "verified" });
@@ -162,6 +164,7 @@ describe("provider alerts", () => {
     await alert({ webhook_type: "status.updated", session_id: "ds1" });
     expect(sent).toHaveLength(1);
     expect(v["charge"]).toBe("0.75");
+    expect(tables["rails_partner_credits"]).toHaveLength(1);
   });
   it("ignore an answer that belongs to a different check", async () => {
     await open();

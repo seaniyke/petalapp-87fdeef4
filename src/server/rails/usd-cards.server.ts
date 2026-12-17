@@ -7,7 +7,7 @@
  */
 import type { z } from "zod";
 import { publicCard } from "./cards";
-import { usdSpreadBps, computeFee, fromUnits, ruleFor, toUnits, usdCustomerRate, usdToNgn, type FeeSchedule, type Operation } from "./economics";
+import { usdSpreadBps, computeFee, fromUnits, markupOf, ruleFor, toUnits, usdCustomerRate, usdToNgn, type FeeSchedule, type Operation } from "./economics";
 import { isPooled, pooledBalanceUnits } from "./pooled";
 import { platformSchedule } from "./pricing.server";
 import { maplerad, mapleradConfigured } from "./providers.server";
@@ -18,7 +18,7 @@ import {
 import { usdAccountEvent } from "./usd-accounts";
 
 type Partner = { id: string; fee_schedule: FeeSchedule };
-export type LedgerRow = { kind: Operation; provider: string; customer_id: string | null; currency: string; amount: string; fee: bigint; idempotency_key?: string | undefined; provider_ref?: string | null; status: string; details: unknown };
+export type LedgerRow = { kind: Operation; provider: string; customer_id: string | null; currency: string; amount: string; fee: bigint; /** The partner's own price inside `fee`, in the row's currency. */ markup?: bigint; idempotency_key?: string | undefined; provider_ref?: string | null; status: string; details: unknown };
 
 /** Router helpers, passed in so this module never imports the router. */
 export type UsdCardDeps = {
@@ -87,10 +87,13 @@ export async function usdFx(sb: any, side: FxSide): Promise<UsdFx | null> {
  */
 function price(amountUsd: string, schedule: FeeSchedule, fx: UsdFx, newCard: boolean) {
   const usd = toUnits(amountUsd);
-  const usdFee = (newCard ? computeFee("0", ruleFor("usd_card_issuance", schedule)) : 0n) + computeFee(amountUsd, ruleFor("usd_card_topup", schedule));
+  const issue = ruleFor("usd_card_issuance", schedule), load = ruleFor("usd_card_topup", schedule);
+  const usdFee = (newCard ? computeFee("0", issue) : 0n) + computeFee(amountUsd, load);
   const ngn = usdToNgn(usd, fx.rate), ngnFee = usdToNgn(usdFee, fx.rate), total = ngn + ngnFee;
-  const cost = usdToNgn(usd, fx.base), principal = cost < total ? cost : total;
-  return { usd, usdFee, ngn, ngnFee, total, principal, revenue: total - principal };
+  const cost = usdToNgn(usd, fx.base), principal = cost < total ? cost : total, revenue = total - principal;
+  // The partner's own price on the card and the load, in naira at the same rate; the exchange margin is never part of it.
+  const own = usdToNgn((newCard ? markupOf("0", issue) : 0n) + markupOf(amountUsd, load), fx.rate, "down");
+  return { usd, usdFee, ngn, ngnFee, total, principal, revenue, markup: own < ngnFee ? own : ngnFee };
 }
 
 const quoteBody = (q: ReturnType<typeof price>, fx: UsdFx) => ({
@@ -112,7 +115,10 @@ export async function usdQuote(req: Request, p: Partner, d: UsdCardDeps): Promis
 }
 
 export async function closeTx(sb: any, tx: any, status: string, extra: Record<string, unknown>, providerRef?: string | null) {
-  const patch: Record<string, unknown> = { status, details: { ...(tx.details ?? {}), ...extra }, updated_at: new Date().toISOString() };
+  const details: Record<string, unknown> = { ...(tx.details ?? {}), ...extra };
+  // A partner's own price counts as its earnings only once the row succeeded with the money in hand.
+  if (status === "successful" && Number(tx.partner_share ?? 0) > 0 && details["fee_collection"] === undefined) details["fee_collection"] = "collected";
+  const patch: Record<string, unknown> = { status, details, updated_at: new Date().toISOString() };
   if (providerRef) patch["provider_ref"] = providerRef;
   if (status === "failed") { patch["fee"] = 0; patch["partner_share"] = 0; patch["platform_share"] = 0; }
   const { data } = await sb.from("rails_transactions").update(patch).eq("id", tx.id).select("*").maybeSingle();
@@ -207,7 +213,7 @@ export async function issueUsdCard(req: Request, p: Partner, c: any, d: UsdCardD
   const setCard = async (patch: Record<string, unknown>) => (await sb.from("rails_cards").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", card.id).select("*").maybeSingle()).data ?? { ...card, ...patch };
 
   const tx = await d.record(p, {
-    kind: "usd_card_issuance", provider: "maplerad", customer_id: c.id, currency: "ngn", amount: fromUnits(q.principal, 2), fee: q.revenue,
+    kind: "usd_card_issuance", provider: "maplerad", customer_id: c.id, currency: "ngn", amount: fromUnits(q.principal, 2), fee: q.revenue, markup: q.markup,
     idempotency_key: `card-${b.idempotency_key}`, status: "pending", details: { card_id: card.id, ...ledgerDetails(q, rate) },
   });
   const debit = await collect(sb, d, c, settlement, q.total, `${b.idempotency_key}-load`, "USD card");
@@ -354,7 +360,7 @@ export async function usdCardRoute(req: Request, m: string, seg: string[], p: Pa
     if (!rate) return d.err(503, "usd_rate_not_set");
     const q = price(b.amount, p.fee_schedule, rate, false);
     if (!(await canPay(sb, d, c, q.total))) return d.err(402, "insufficient_funds", `Needs ₦${fromUnits(q.total, 2)} including the ₦${fromUnits(q.ngnFee, 2)} fee.`);
-    const opened = await openTx(d, p, { kind: "usd_card_topup", provider: "maplerad", customer_id: c.id, currency: "ngn", amount: fromUnits(q.principal, 2), fee: q.revenue, idempotency_key: b.idempotency_key, status: "pending", details: { card_id: card.id, ...ledgerDetails(q, rate) } });
+    const opened = await openTx(d, p, { kind: "usd_card_topup", provider: "maplerad", customer_id: c.id, currency: "ngn", amount: fromUnits(q.principal, 2), fee: q.revenue, markup: q.markup, idempotency_key: b.idempotency_key, status: "pending", details: { card_id: card.id, ...ledgerDetails(q, rate) } });
     if ("replayed" in opened) return d.json({ transaction: opened.replayed, replayed: true });
     const debit = await collect(sb, d, c, settlement, q.total, `${b.idempotency_key}-load`, "USD card top-up");
     if (debit === "failed") {

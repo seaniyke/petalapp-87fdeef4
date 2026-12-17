@@ -5540,6 +5540,45 @@ export type Database = {
           },
         ]
       }
+      rails_partner_credits: {
+        Row: {
+          amount_usd: number
+          created_at: string
+          details: NonNullable<Json>
+          id: string
+          kind: string
+          partner_id: string
+          ref: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_usd: number
+          created_at?: string
+          details?: NonNullable<Json>
+          id?: string
+          kind: string
+          partner_id: string
+          ref: string
+        }
+        Update: {
+          amount_usd?: number
+          created_at?: string
+          details?: NonNullable<Json>
+          id?: string
+          kind?: string
+          partner_id?: string
+          ref?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_partner_credits_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_partner_keys: {
         Row: {
           created_at: string
@@ -5653,6 +5692,7 @@ export type Database = {
           level_enforced_from: string | null
           level_enforcement: string
           logo_url: string | null
+          markups: NonNullable<Json>
           name: string
           owner_email: string | null
           owner_user_id: string | null
@@ -5687,6 +5727,7 @@ export type Database = {
           level_enforced_from?: string | null
           level_enforcement?: string
           logo_url?: string | null
+          markups?: NonNullable<Json>
           name: string
           owner_email?: string | null
           owner_user_id?: string | null
@@ -5720,6 +5761,7 @@ export type Database = {
           level_enforced_from?: string | null
           level_enforcement?: string
           logo_url?: string | null
+          markups?: NonNullable<Json>
           name?: string
           owner_email?: string | null
           owner_user_id?: string | null
@@ -6001,6 +6043,7 @@ export type Database = {
           decline_reasons: NonNullable<Json>
           id: string
           kyc_link: string | null
+          opening_fee_charged_at: string | null
           partner_id: string
           provider: string
           provider_account_id: string | null
@@ -6016,6 +6059,7 @@ export type Database = {
           decline_reasons?: NonNullable<Json>
           id?: string
           kyc_link?: string | null
+          opening_fee_charged_at?: string | null
           partner_id: string
           provider?: string
           provider_account_id?: string | null
@@ -6030,6 +6074,7 @@ export type Database = {
           decline_reasons?: NonNullable<Json>
           id?: string
           kyc_link?: string | null
+          opening_fee_charged_at?: string | null
           partner_id?: string
           provider?: string
           provider_account_id?: string | null
@@ -7955,6 +8000,10 @@ export type Database = {
       rails_code_attempt: {
         Args: { p_id: string; p_max: number }
         Returns: boolean
+      }
+      rails_partner_credit_balance: {
+        Args: { p_partner: string }
+        Returns: number
       }
       rails_partner_wallet: {
         Args: { p_partner: string }

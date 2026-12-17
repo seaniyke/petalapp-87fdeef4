@@ -29,11 +29,14 @@ export const OPERATIONS = [
   "usd_card_issuance",
   "usd_card_topup",
   "usd_card_withdrawal",
+  "usd_account_opening",
   "usd_deposit",
   "usd_conversion",
   "partner_payout",
+  "kyc_lookup",
   "kyc_verification",
   "support_resolution",
+  "starting_credit",
 ] as const;
 export type Operation = (typeof OPERATIONS)[number];
 
@@ -55,6 +58,9 @@ export type FeeRule = {
   commission_partner_pct?: number;
   /** Platform rule only: the fee and margin of this operation are never shared, whatever a partner's schedule says. */
   platform_only?: boolean;
+  /** The partner's own price on top of this rule, filled in by `effectiveSchedule` from its saved markups; never stored on a rule. */
+  markup_flat?: string;
+  markup_percent?: number;
 };
 
 const Dec = z.string().regex(/^\d+(\.\d+)?$/);
@@ -93,37 +99,84 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   conversion: { spread_bps: 200, usdt_fee: "0", partner_max_bps: 500 },
   // Buying crypto with naira: priced by the conversion rule (rate margin + the partner's own exchange fee); no fee of its own.
   crypto_buy: { flat: "0" },
-  // Bill payments (3 Dec 2026): ₦100 bill fee split 50/50 with the partner.
+  // Floor prices (17 Dec 2026): the platform's price is all the platform's; each partner adds its own price on top and keeps all of that.
+  // Airtime and data carry no fee from anyone; the provider's commission is the one thing shared with the partner.
   vas_airtime: { flat: "0", commission_partner_pct: 50 },
-  vas_data: { flat: "0", commission_partner_pct: 0 },
-  vas_cable_tv: { flat: "100", partner_pct: 50 },
-  vas_utility: { flat: "100", partner_pct: 50 },
-  // Cards (13 Dec 2026): pre-funded NGN cards. Fees go to the platform revenue account, split by revenue share.
-  card_issuance: { flat: "1000", partner_pct: 40 }, // customer pays 1,000; the partner keeps 400 (16 Dec 2026)
-  card_topup: { percent: 1, min: "50", cap: "500" },
+  vas_data: { flat: "0", commission_partner_pct: 50 },
+  vas_cable_tv: { flat: "50", partner_pct: 0 },
+  vas_utility: { flat: "50", partner_pct: 0 },
+  card_issuance: { flat: "500", partner_pct: 0 },
+  // No fee on loading a naira card: it draws on the customer's own bank account (17 Dec 2026).
+  card_topup: { flat: "0" },
   // USD cards (15 Dec 2026): rules are in dollars, charged in naira at the customer rate; fees and exchange margin are 100% platform.
   usd_card_issuance: { flat: "2.50", partner_pct: 0, platform_only: true }, // provider charges $2 per card (16 Dec 2026)
   usd_card_topup: { percent: 1.5, min: "0.50", partner_pct: 0, platform_only: true, spread_bps: 300 }, // spread_bps: exchange margin on loads
   usd_card_withdrawal: { flat: "0", partner_pct: 0, platform_only: true },
-  // USD accounts (15 Dec 2026): 1% of each dollar payment received, minimum $1, 100% platform; partners add their own markup.
+  // USD accounts: opening is taken once, in dollars, from the first payment received (17 Dec 2026).
+  usd_account_opening: { flat: "3", partner_pct: 0, platform_only: true },
+  // 1% of each dollar payment received, minimum $1 (15 Dec 2026); the provider's own charge is used when it is larger.
   usd_deposit: { percent: 1, min: "1", partner_pct: 0, platform_only: true },
-  // Dollars paid out from the platform account: no fee, the platform keeps the exchange margin (spread_bps).
-  usd_conversion: { flat: "0", partner_pct: 0, platform_only: true, spread_bps: 300 },
+  // Dollars paid out: the exchange margin (spread_bps) is untouched; a flat withdrawal fee in dollars comes off before the exchange (17 Dec 2026).
+  usd_conversion: { flat: "1", partner_pct: 0, platform_only: true, spread_bps: 300 },
   // Partner cash-out of earnings to its own bank account, in naira, taken from the earnings on top of the amount.
-  partner_payout: { flat: "25" },
-  // Priced in dollars; not charged yet.
+  partner_payout: { flat: "500" },
+  // Charged to the partner's credit. A BVN/NIN lookup is priced in naira, a document check in dollars.
+  kyc_lookup: { flat: "100" },
   kyc_verification: { flat: "0.75" },
-  support_resolution: { flat: "0.15" },
+  // Not charged until the assistant provider's real cost per conversation is known (17 Dec 2026).
+  support_resolution: { flat: "0" },
+  // Free credit, in dollars, every new partner starts with.
+  starting_credit: { flat: "2" },
 };
+
+/** Operations a partner may add its own price to. Airtime, data and the exchange rate are never among them. */
+export const MARKUP_OPS = ["vas_cable_tv", "vas_utility", "card_issuance", "usd_card_issuance", "usd_card_topup", "usd_account_opening", "usd_deposit", "usd_conversion"] as const;
+export type MarkupOp = (typeof MARKUP_OPS)[number];
+export type Markup = { flat?: string; percent?: number };
+export type Markups = Partial<Record<MarkupOp, Markup>>;
+/** The currency each price is in, the most a partner may add, and whether a share of the amount makes sense for it. */
+export const MARKUP_LIMITS: Record<MarkupOp, { currency: "ngn" | "usd"; max_flat: string; max_percent: number }> = {
+  vas_cable_tv: { currency: "ngn", max_flat: "5000", max_percent: 5 },
+  vas_utility: { currency: "ngn", max_flat: "5000", max_percent: 5 },
+  card_issuance: { currency: "ngn", max_flat: "5000", max_percent: 0 },
+  usd_card_issuance: { currency: "usd", max_flat: "20", max_percent: 0 },
+  usd_card_topup: { currency: "usd", max_flat: "20", max_percent: 5 },
+  usd_account_opening: { currency: "usd", max_flat: "20", max_percent: 0 },
+  usd_deposit: { currency: "usd", max_flat: "20", max_percent: 5 },
+  usd_conversion: { currency: "usd", max_flat: "20", max_percent: 5 },
+};
+
+/** A partner's saved markups, made safe: unknown operations and empty entries dropped, each amount held to its limit. */
+export function cleanMarkups(raw: unknown): Markups {
+  const out: Markups = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const op of MARKUP_OPS) {
+    const m = (raw as Record<string, unknown>)[op] as { flat?: unknown; percent?: unknown } | null | undefined;
+    if (!m || typeof m !== "object") continue;
+    const lim = MARKUP_LIMITS[op], entry: Markup = {};
+    if (typeof m.flat === "string" && /^\d{1,7}(\.\d{1,2})?$/.test(m.flat) && toUnits(m.flat) > 0n) entry.flat = toUnits(m.flat) > toUnits(lim.max_flat) ? lim.max_flat : m.flat;
+    const pct = typeof m.percent === "number" && Number.isFinite(m.percent) ? Math.round(m.percent * 100) / 100 : 0;
+    if (pct > 0 && lim.max_percent > 0) entry.percent = Math.min(pct, lim.max_percent);
+    if (entry.flat !== undefined || entry.percent !== undefined) out[op] = entry;
+  }
+  return out;
+}
 
 /** The platform rules in force: stored rows over the fallback, one whole rule per operation. */
 export function platformRules(stored: FeeSchedule | null | undefined): FeeSchedule {
   return { ...DEFAULT_SCHEDULE, ...(stored ?? {}) };
 }
 
-/** What a partner is charged: its own rule for an operation, else the platform's. */
-export function effectiveSchedule(platform: FeeSchedule | null | undefined, partner: FeeSchedule | null | undefined): FeeSchedule {
-  return { ...platformRules(platform), ...(partner ?? {}) };
+/** What a partner's customers are charged: its own rule for an operation, else the platform's, with the partner's own price added on top. */
+export function effectiveSchedule(platform: FeeSchedule | null | undefined, partner: FeeSchedule | null | undefined, markups?: unknown): FeeSchedule {
+  const out: FeeSchedule = { ...platformRules(platform), ...(partner ?? {}) };
+  const own = cleanMarkups(markups);
+  for (const op of MARKUP_OPS) {
+    const { markup_flat: _f, markup_percent: _p, ...rule } = out[op] ?? {};
+    const m = own[op];
+    out[op] = m ? { ...rule, ...(m.flat !== undefined ? { markup_flat: m.flat } : {}), ...(m.percent !== undefined ? { markup_percent: m.percent } : {}) } : rule;
+  }
+  return out;
 }
 
 /** Exchange margin on dollars: loads ("buy") pay the provider rate plus it, payouts ("sell") get the rate minus it; 100% platform. */
@@ -176,13 +229,26 @@ export function tierSplit(amount: string, rule: FeeRule, decimals = 2): Split | 
   return { fee: fromUnits(fee, decimals), partner_share: fromUnits(fee - platform, decimals), platform_share: fromUnits(platform, decimals) };
 }
 
+/** The partner's own price on top of a rule, for this amount. Zero unless `effectiveSchedule` put one on the rule. */
+export function markupOf(amount: string, rule: FeeRule): bigint {
+  const m = toUnits(rule.markup_flat ?? "0") + (rule.markup_percent ? pctOf(toUnits(amount), rule.markup_percent) : 0n);
+  return m < 0n ? 0n : m;
+}
+
+/** What the customer pays for an operation: the rule's fee, clamped to its minimum and cap, plus the partner's own price. */
 export function computeFee(amount: string, rule: FeeRule): bigint {
-  const a = toUnits(amount);
-  if (rule.tiers?.length) { const t = tierFor(amount, rule); return t ? toUnits(t.fee) : 0n; }
+  const a = toUnits(amount), own = markupOf(amount, rule);
+  if (rule.tiers?.length) { const t = tierFor(amount, rule); return (t ? toUnits(t.fee) : 0n) + own; }
   let fee = toUnits(rule.flat ?? "0") + (rule.percent ? pctOf(a, rule.percent) : 0n);
   if (rule.min !== undefined && fee < toUnits(rule.min)) fee = toUnits(rule.min);
   if (rule.cap !== undefined && fee > toUnits(rule.cap)) fee = toUnits(rule.cap);
-  return fee < 0n ? 0n : fee;
+  return (fee < 0n ? 0n : fee) + own;
+}
+
+/** Adds the partner's own price to a split of the platform's fee: the whole of it is the partner's. */
+export function addMarkup(split: Split, markup: bigint, decimals = 2): Split {
+  if (markup <= 0n) return split;
+  return { fee: fromUnits(toUnits(split.fee) + markup, decimals), partner_share: fromUnits(toUnits(split.partner_share) + markup, decimals), platform_share: split.platform_share };
 }
 
 export type Split = { fee: string; partner_share: string; platform_share: string };

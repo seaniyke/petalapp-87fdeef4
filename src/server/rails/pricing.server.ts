@@ -35,8 +35,8 @@ export async function platformSchedule(sb: any): Promise<FeeSchedule> {
   return schedule;
 }
 
-/** A partner row with its charges resolved: `fee_schedule` is what it is charged, `platform_schedule` the platform rules. */
-export async function withPricing<T extends { fee_schedule?: FeeSchedule | null; revenue_share_pct?: unknown }>(sb: any, partner: T) {
+/** A partner row with its charges resolved: `fee_schedule` is what its customers are charged (platform rules, its own overrides, its own prices on top); `platform_schedule` is the platform rules. Select `markups` with the row. */
+export async function withPricing<T extends { fee_schedule?: FeeSchedule | null; revenue_share_pct?: unknown; markups?: unknown }>(sb: any, partner: T) {
   const platform_schedule = await platformSchedule(sb);
-  return { ...partner, revenue_share_pct: Number(partner.revenue_share_pct ?? 0), platform_schedule, fee_schedule: effectiveSchedule(platform_schedule, partner.fee_schedule) };
+  return { ...partner, revenue_share_pct: Number(partner.revenue_share_pct ?? 0), platform_schedule, fee_schedule: effectiveSchedule(platform_schedule, partner.fee_schedule, partner.markups) };
 }

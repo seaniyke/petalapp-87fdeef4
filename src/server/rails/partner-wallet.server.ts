@@ -6,6 +6,7 @@
  */
 import type { z } from "zod";
 import { fromUnits, ruleFor, toUnits, type FeeSchedule } from "./economics";
+import { creditBalance } from "./partner-credit.server";
 import { PayoutInput, PayoutResolution, SettlementInput, payoutCost, publicCash, publicPayout, publicSettlement, sameAccountName } from "./partner-wallet";
 
 type Outcome = "confirmed" | "failed" | "uncertain";
@@ -46,7 +47,7 @@ export async function handlePartnerWallet(req: Request, m: string, seg: string[]
       credits = { linked: true, balance: e || bal == null ? null : Number(bal) };
     }
     const fee = payoutCost("0", p.fee_schedule).fee;
-    return d.json({ cash: publicCash(cash), settlement_account: publicSettlement(row ?? {}), payout_fee: { currency: "ngn", rule: ruleFor("partner_payout", p.fee_schedule), flat: fromUnits(fee, 2) }, credits });
+    return d.json({ cash: publicCash(cash), settlement_account: publicSettlement(row ?? {}), payout_fee: { currency: "ngn", rule: ruleFor("partner_payout", p.fee_schedule), flat: fromUnits(fee, 2) }, credits, credit: await creditBalance(sb, p.id) });
   }
 
   if (m === "GET" && is("payouts")) {
@@ -110,7 +111,7 @@ export async function handleWalletAdmin(req: Request, m: string, seg: string[], 
     ]);
     if (!row) return d.err(404, "not_found");
     if (error) return d.err(503, "wallet_unavailable");
-    return d.json({ cash: publicCash(cash), settlement_account: publicSettlement(row), credits_account: row.owner_user_id ?? null });
+    return d.json({ cash: publicCash(cash), settlement_account: publicSettlement(row), credits_account: row.owner_user_id ?? null, credit: await creditBalance(sb, seg[2]!) });
   }
   if (seg[1] === "payouts" && seg.length === 2 && m === "GET") {
     const status = new URL(req.url).searchParams.get("status");

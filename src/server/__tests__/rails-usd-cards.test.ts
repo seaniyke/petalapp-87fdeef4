@@ -19,7 +19,7 @@ describe("USD card fees (15 Dec 2026)", () => {
     expect(ruleFor("usd_card_withdrawal", null).partner_pct).toBe(0);
   });
   it("never shares USD card earnings with a partner, whatever the partner's own settings", () => {
-    expect(OPERATIONS.filter((op) => isPlatformOnly(op))).toEqual(["usd_card_issuance", "usd_card_topup", "usd_card_withdrawal", "usd_deposit", "usd_conversion"]);
+    expect(OPERATIONS.filter((op) => isPlatformOnly(op))).toEqual(["usd_card_issuance", "usd_card_topup", "usd_card_withdrawal", "usd_account_opening", "usd_deposit", "usd_conversion"]);
   });
   it("adds 3% to the provider rate on loads and takes 3% off on withdrawals", () => {
     expect([usdSpreadBps("buy"), usdSpreadBps("sell")]).toEqual([300, 300]);
@@ -164,7 +164,8 @@ const deps: UsdCardDeps = {
   record: async (p, row) => {
     const rows = (state.tables["rails_transactions"] ??= []);
     if (row.idempotency_key && rows.some((r) => r["idempotency_key"] === row.idempotency_key)) throw new Error("duplicate key");
-    const tx = { id: `tx-${rows.length + 1}`, partner_id: p.id, ...row, fee: fromUnits(row.fee, 2) }; rows.push(tx); return tx;
+    const { markup, ...rest } = row;
+    const tx = { id: `tx-${rows.length + 1}`, partner_id: p.id, ...rest, fee: fromUnits(row.fee, 2), partner_share: fromUnits(markup ?? 0n, 2) }; rows.push(tx); return tx;
   },
   replay: async (_p, key) => (state.tables["rails_transactions"] ?? []).find((r) => r["idempotency_key"] === key) ?? null,
   hasFunds: async () => true,

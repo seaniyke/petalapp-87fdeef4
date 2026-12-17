@@ -382,7 +382,7 @@ export function QuarterHome() {
     </main>
     <footer className="q-footer q-dark"><div className="q-wrap">
       <div className="q-footer-top"><Link to="/quarter" aria-label="Quarter home"><Logo tone="white"/></Link><Link to="/dashboard" className="q-text-link">Business dashboard <ArrowUpRight size={18}/></Link></div>
-      <div className="q-footer-bottom"><span>© 2026 Quarter</span><span>Your brand. Your bank.</span></div>
+      <div className="q-footer-bottom"><span>© 2026 HashIT App Limited</span><span className="q-footer-legal"><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link></span></div>
     </div></footer>
   </div>;
 }

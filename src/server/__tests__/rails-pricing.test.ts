@@ -6,17 +6,17 @@ import { payoutCost, publicCash, publicSettlement, sameAccountName, PayoutInput 
 const naira = (u: bigint) => fromUnits(u, 2);
 
 describe("Quarter prices (16 Dec 2026)", () => {
-  it("a naira card costs the customer 1,000: the partner keeps 400 and the platform 600", () => {
+  it("a naira card costs 500 from Quarter, all of it Quarter's (17 Dec 2026)", () => {
     const rule = ruleFor("card_issuance", null);
     const fee = computeFee("0", rule);
-    expect(splitFee(fee, rule.partner_pct ?? 80)).toEqual({ fee: "1000.00", partner_share: "400.00", platform_share: "600.00" });
+    expect(splitFee(fee, rule.partner_pct ?? 80)).toEqual({ fee: "500.00", partner_share: "0.00", platform_share: "500.00" });
   });
   it("a dollar card costs $2.50", () => {
     expect(naira(computeFee("0", ruleFor("usd_card_issuance", null)))).toBe("2.50");
   });
-  it("a partner cash-out costs 25 naira on top of the amount", () => {
+  it("a partner cash-out costs 500 naira on top of the amount (17 Dec 2026)", () => {
     const c = payoutCost("5000", null);
-    expect([naira(c.amount), naira(c.fee), naira(c.total)]).toEqual(["5000.00", "25.00", "5025.00"]);
+    expect([naira(c.amount), naira(c.fee), naira(c.total)]).toEqual(["5000.00", "500.00", "5500.00"]);
   });
 });
 
@@ -36,7 +36,7 @@ describe("fees come from the stored fee list, not from code", () => {
     expect(naira(computeFee("0", ruleFor("card_issuance", platform)))).toBe("1500.00");
     expect(naira(computeFee("100", ruleFor("usd_card_topup", platform)))).toBe("2.00");
     expect(naira(payoutCost("1000", platform).fee)).toBe("10.00");
-    expect(naira(computeFee("0", ruleFor("vas_cable_tv", platform)))).toBe("100.00");
+    expect(naira(computeFee("0", ruleFor("vas_cable_tv", platform)))).toBe("50.00");
   });
   it("skips unknown services and invalid rules, keeping the fallback", () => {
     expect(Object.keys(stored)).not.toContain("not_a_service");

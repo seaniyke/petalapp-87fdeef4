@@ -40,10 +40,13 @@ export const getQuarterConsole = createServerFn({ method: "POST" })
     // A business the platform owner added with this person's email becomes theirs the first time they arrive.
     await claimInvites(supabaseAdmin, context.userId);
     const { access, partner } = await open(context.userId, data.partner);
-    if (!partner) return { access, partner: null, wallet: null, payouts: [], earnings: [], insights: [] };
+    if (!partner) return { access, partner: null, wallet: null, payouts: [], earnings: [], insights: [], prices: [] };
+    const { platformSchedule } = await import("@/server/rails/pricing.server");
+    const { priceList } = await import("@/server/rails/console");
     const [wallet, payouts, statement] = await Promise.all([asPartner(partner.id, "GET", "/wallet"), asPartner(partner.id, "GET", "/payouts"), asPartner(partner.id, "GET", "/statement")]);
     return {
       access, partner,
+      prices: priceList(await platformSchedule(supabaseAdmin)),
       insights: await insightsFor(supabaseAdmin, partner, wallet.status === 200 ? wallet.data : null),
       wallet: wallet.status === 200 ? wallet.data : null,
       payouts: payouts.status === 200 && Array.isArray(payouts.data?.data) ? payouts.data.data : [],
@@ -122,7 +125,7 @@ export const quarterSaveLogo = createServerFn({ method: "POST" })
 /** The business's own bank: short name, own web address, its exchange fee on crypto swaps and the assistant. */
 export const quarterSaveBank = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => Partner.extend({ bank: z.object({ site_slug: z.string().max(60).nullable(), site_host: z.string().max(260).nullable(), exchange_fee_pct: z.number().min(0).max(100), assistant_enabled: z.boolean(), signup_enabled: z.boolean().optional(), sender_name: z.string().max(60).nullable().optional(), reply_to_email: z.string().max(200).nullable().optional() }) }).parse(d))
+  .inputValidator((d) => Partner.extend({ bank: z.object({ site_slug: z.string().max(60).nullable(), site_host: z.string().max(260).nullable(), exchange_fee_pct: z.number().min(0).max(100), assistant_enabled: z.boolean(), signup_enabled: z.boolean().optional(), sender_name: z.string().max(60).nullable().optional(), reply_to_email: z.string().max(200).nullable().optional(), markups: z.record(z.string().max(40), z.object({ flat: z.string().max(12).optional(), percent: z.number().min(0).max(100).optional() })).optional() }) }).parse(d))
   .handler(async ({ data, context }) => {
     const { sb, partner, refusal } = await manage(context.userId, data.partner);
     if (!partner) return refusal ?? NOT_YOURS;
