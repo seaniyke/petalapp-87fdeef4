@@ -4,12 +4,12 @@
  * first and last name on the document are kept, once, as the name a personal payout account must carry.
  */
 import { ownerCheckView, verifiedOwnerName, type OwnerCheckView } from "./console";
-import { chargeCredit } from "./partner-credit.server";
+import { chargeCreditOnce } from "./partner-credit.server";
 import { didit, diditConfigured } from "./providers.server";
 import { decisionResult, diditSessionPayload, isDecision, providerStatus } from "./verification";
 
 /** Runaway guard, not a price: ID checks one business may start in a day. */
-export const OWNER_CHECKS_PER_DAY = 3;
+const OWNER_CHECKS_PER_DAY = 3;
 /** How long an unfinished check's link is handed back instead of starting a new one. */
 const REUSE_MS = 30 * 60_000;
 
@@ -23,8 +23,8 @@ const latest = async (sb: any, partnerId: string) =>
 export async function ownerIdStart(sb: any, partner: { id: string; owner_name?: string | null }, admin: boolean, callback: string): Promise<{ ok: true; url: string } | Fail> {
   if (partner.owner_name && !admin) return fail("already_confirmed", "Your name is already confirmed. Ask Quarter if it needs to change.");
   if (!diditConfigured()) return fail("not_available", "ID checks are not available right now. Ask Quarter to register your account for you.");
-  const open = await latest(sb, partner.id);
-  if (open?.status === "pending" && typeof open.provider_url === "string" && Date.parse(open.created_at) > Date.now() - REUSE_MS) return { ok: true, url: open.provider_url };
+  const last = await latest(sb, partner.id);
+  if (last?.status === "pending" && typeof last.provider_url === "string" && Date.parse(last.created_at) > Date.now() - REUSE_MS) return { ok: true, url: last.provider_url };
   const since = new Date(Date.now() - 86_400_000).toISOString();
   const { count, error: countError } = await sb.from("rails_owner_checks").select("id", { count: "exact", head: true }).eq("partner_id", partner.id).gte("created_at", since);
   if (countError) return fail("not_started", "The check could not be started. Try again.");
@@ -51,9 +51,15 @@ async function checkPrice(sb: any, partnerId: string): Promise<string> {
   return fromUnits(computeFee("0", ruleFor("kyc_verification", priced.fee_schedule)), 2);
 }
 
-/** Reads the provider's answer for a waiting check and applies it once. Leaves the check alone when it cannot be read. */
-export async function syncOwnerCheck(sb: any, row: any): Promise<any> {
-  if (!row || row.status !== "pending" || !row.provider_session_id) return row;
+/**
+ * A check the provider may still change: one that is waiting, or one the provider itself is reviewing (no decision
+ * time yet). A check Quarter holds because its name could not be read has a decision time and is never read again.
+ */
+const open = (row: any): boolean => row?.status === "pending" || (row?.status === "in_review" && !row?.decided_at);
+
+/** Reads the provider's answer for an open check and applies it. Leaves the check alone when it cannot be read. */
+async function syncOwnerCheck(sb: any, row: any): Promise<any> {
+  if (!row || !open(row) || !row.provider_session_id) return row;
   const r = await didit("GET", `/session/${encodeURIComponent(row.provider_session_id)}/decision/`);
   // The answer must be for this very check: the id we handed the provider comes back on it.
   if (!r.ok || !r.data || typeof r.data !== "object" || r.data.vendor_data !== row.id) return row;
@@ -61,9 +67,12 @@ export async function syncOwnerCheck(sb: any, row: any): Promise<any> {
   if (status === "pending") return row;
   const result = decisionResult(r.data);
   const name = status === "verified" ? verifiedOwnerName(result.first_name, result.last_name) : null;
-  // Approved with no readable first and last name: Quarter looks at it by hand.
+  // The provider's own review is not a final answer: it is read again later, so it carries no decision time.
+  const final = status !== "in_review";
+  // Approved with no readable first and last name: Quarter looks at it by hand, and it is not read again.
   if (status === "verified" && !name) status = "in_review";
-  const { data: saved } = await sb.from("rails_owner_checks").update({ status, decided_at: now() }).eq("id", row.id).eq("status", "pending").select("*").maybeSingle();
+  const { data: saved } = status === row.status && !final ? { data: null }
+    : await sb.from("rails_owner_checks").update({ status, ...(final ? { decided_at: now() } : {}) }).eq("id", row.id).eq("status", row.status).select("*").maybeSingle();
   const next = saved ?? (await sb.from("rails_owner_checks").select("*").eq("id", row.id).maybeSingle()).data ?? row;
   // An owner's name is set once; a name already confirmed another way is never replaced here.
   if (saved && status === "verified" && name) {
@@ -71,9 +80,10 @@ export async function syncOwnerCheck(sb: any, row: any): Promise<any> {
   }
   // The provider bills a check once it reaches a decision, so it is taken from the business's credit once.
   if (isDecision(r.data.status) && next.charge_status === "none") {
-    const price = await checkPrice(sb, row.partner_id);
-    if (Number(price) > 0) await chargeCredit(sb, row.partner_id, "kyc_verification", price, `owner-check-${row.id}`);
-    await sb.from("rails_owner_checks").update({ charge_status: "collected" }).eq("id", row.id).eq("charge_status", "none");
+    // Left unmarked when the charge could not be written, so the next read tries again; the ref stops a second charge.
+    let done: string = "failed";
+    try { done = await chargeCreditOnce(sb, row.partner_id, "kyc_verification", await checkPrice(sb, row.partner_id), `owner-check-${row.id}`); } catch { done = "failed"; }
+    if (done !== "failed") await sb.from("rails_owner_checks").update({ charge_status: "collected" }).eq("id", row.id).eq("charge_status", "none");
   }
   return next;
 }
@@ -89,6 +99,7 @@ export async function ownerIdState(sb: any, partnerId: string): Promise<{ ok: tr
 export async function ownerCheckAlert(sb: any, sessionId: string): Promise<"none" | "read" | "unread"> {
   const { data: row } = await sb.from("rails_owner_checks").select("*").eq("provider_session_id", sessionId).maybeSingle();
   if (!row) return "none";
-  if (row.status !== "pending") return "read";
+  if (!open(row)) return "read";
+  // Only a check still waiting with no answer is asked for again; the provider's review is a readable answer.
   return (await syncOwnerCheck(sb, row)).status === "pending" ? "unread" : "read";
 }
