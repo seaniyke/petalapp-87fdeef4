@@ -2,7 +2,7 @@
 ## Quarter dashboard: mic card on the first screen (17 Dec)
 - [x] Dark card at the top of Overview with the mic in the middle, "Tap the mic to start talking" and "Prefer to chat?"; it opens Custard AI's assistant where Custard allows it, and Quarter's own helper elsewhere. The small "Ask Quarter" button is gone from Overview and stays on the other screens; earnings moved to a light card under it. Tried in a browser as a temporary test business at phone and desktop sizes.
 - [ ] Mic card opening Custard AI's own voice and chat — only seen with Quarter's own helper; Custard's chat is not allowed on the test address, so it needs publishing.
-- [ ] Owner's answer: mic card above the earnings (built) or in place of them.
+- [x] Owner's answer: mic card above the earnings (built, confirmed 17 Dec).
 ## Quarter connected to Custard AI's assistant (17 Dec, from Custard's handover)
 - [x] Pages speak Custard's three messages and three surface names; every request gets one answer (completed, failed or cancelled) with confirmed figures only; PINs, codes and identity numbers are refused both ways. 28 rule checks pass.
 - [x] Front page (show a part, play the card and crypto examples, open sign-up), dashboard (open a screen; fill in exchange fee, colour, cash-out or payout account for the owner to save) and customer bank (transfer, bills, cards, freeze, crypto price and buy/sell, sign-up) carry the requests out. Tried in a browser as a temporary test business and pretend customer by sending the pages Custard's requests.
