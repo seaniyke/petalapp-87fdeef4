@@ -3,7 +3,7 @@
  * is then read through the partner's own routes (`asPartner` → `handleRailsAsPartner`), so the dashboard and the
  * API share one copy of every rule. Only page settings, keys, the payout account and the owner link are written here.
  */
-import { AddBusinessInput, ApproveInput, BankSettingsInput, bankPatch, ConsoleSettingsInput, MAX_ACTIVE_KEYS, SignUpInput, claimableEmail, consoleRouteAllowed, inviteEmail, OwnerBvn, OwnerBvnCode, payoutNameMatches, personNameMatches, pickPartner, publicConsolePartner, publicKey, publicLookup, settingsPatch, verifiedOwnerName, type ConsoleAccess } from "./console";
+import { AddBusinessInput, ApproveInput, BankSettingsInput, bankPatch, ConsoleSettingsInput, MAX_ACTIVE_KEYS, SignUpInput, claimableEmail, consoleRouteAllowed, inviteEmail, OwnerBvn, OwnerBvnCode, payoutNameMatches, personNameMatches, pickPartner, siteHostStep, publicConsolePartner, publicKey, publicLookup, settingsPatch, verifiedOwnerName, type ConsoleAccess } from "./console";
 import { SettlementInput, publicSettlement } from "./partner-wallet";
 import { partnerFeeCapBps, partnerFeeCapUsdt } from "./economics";
 import { partnerInsights } from "./insights";
@@ -178,6 +178,22 @@ export async function payoutAccount(sb: any, partner: { id: string; name: string
   const { data, error } = await sb.from("rails_partners").update({ settlement_bank_code: parsed.data.bank_code, settlement_account_number: parsed.data.account_number, settlement_account_name: found.name, settlement_bank_name: null, updated_at: new Date().toISOString() }).eq("id", partner.id).select("settlement_bank_code, settlement_bank_name, settlement_account_number, settlement_account_name").maybeSingle();
   if (error || !data) return fail("not_saved", "The account could not be saved. Try again.");
   return { ok: true as const, lookup, saved: publicSettlement(data) };
+}
+
+/**
+ * Asks whether a business's own address is serving yet, and marks it live the first time it is. Nothing is
+ * changed while it is still waiting.
+ */
+export async function siteHostCheck(sb: any, partner: { id: string; site_host: string | null; site_host_status?: string | null }) {
+  if (!partner.site_host) return { ok: true as const, step: null };
+  if (partner.site_host_status === "active") return { ok: true as const, step: "live" as const };
+  let step: "record" | "certificate" | "live";
+  try {
+    const { findCustomHostnameByName } = await import("@/server/cloudflare-saas.server");
+    step = siteHostStep(await findCustomHostnameByName(partner.site_host));
+  } catch { return fail("unavailable", "We couldn't check your address just now. Try again in a moment."); }
+  if (step === "live") await sb.from("rails_partners").update({ site_host_status: "active", updated_at: new Date().toISOString() }).eq("id", partner.id).eq("site_host", partner.site_host);
+  return { ok: true as const, step };
 }
 
 /** Step one of the owner's BVN check: the bank texts a code to the phone the BVN is registered to. Nothing is kept but the reference. */

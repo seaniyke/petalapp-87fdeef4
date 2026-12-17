@@ -1,9 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Mic } from "lucide-react";
-import { quarterBanks, quarterCashOut, quarterOwnerNameConfirm, quarterOwnerNameStart, quarterPayoutAccount } from "@/lib/quarter-console.functions";
+import { quarterBanks, quarterCashOut, quarterOwnerIdStart, quarterOwnerIdState, quarterOwnerNameConfirm, quarterOwnerNameStart, quarterPayoutAccount } from "@/lib/quarter-console.functions";
+import { showCredits } from "@/lib/credit-units";
 import { toast } from "@/lib/notify";
 import { field, heading, naira, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 import { useDeskTalk, useProposal } from "@/components/quarter/desk-guide";
@@ -24,7 +25,7 @@ function EarningsPage() {
   const c = useQuarterConsole();
   const partner = c.data?.partner;
   if (!partner) return null;
-  const wallet = c.data?.wallet as { cash?: Cash[]; settlement_account?: Settlement; payout_fee?: { flat?: string }; credit?: { balance: string; owed: string } | null } | null;
+  const wallet = c.data?.wallet as { cash?: Cash[]; settlement_account?: Settlement; payout_fee?: { flat?: string }; credit?: { balance: string; owed: string; credits: string; credits_owed: string } | null } | null;
   const credit = wallet?.credit ?? null;
   const cash = wallet?.cash ?? [];
   const ngn = cash.find((x) => x.currency === "ngn");
@@ -59,7 +60,7 @@ function EarningsPage() {
         <section aria-labelledby="credit-h" className={`${panel} grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4`} data-testid="credit">
           <div className="min-w-0">
             <h2 id="credit-h" className="text-sm text-muted-foreground">{Number(credit.owed) > 0 ? "Credit owed" : "Credit"}</h2>
-            <p className="font-display text-2xl font-bold tracking-[-0.03em] text-foreground">${Number(credit.owed) > 0 ? credit.owed : credit.balance}</p>
+            <p className="font-display text-2xl font-bold tracking-[-0.03em] text-foreground">{showCredits(Number(credit.owed) > 0 ? credit.credits_owed : credit.credits)} <span className="text-sm font-medium tracking-normal text-muted-foreground">credits</span></p>
           </div>
           <Link to="/dashboard/credit" search={c.scope} className={`${quietBtn} shrink-0`}>Add or view</Link>
         </section>
@@ -186,6 +187,7 @@ function PayoutAccount({ settlement, scope, admin, ownerName }: { settlement: Se
               {found.matches ? "" : admin ? "The name does not match the business name; as the owner you can still save it." : ownerName ? `The name does not match your business name or ${ownerName}, so Quarter has to register it for you.` : "The name does not match your business name."}
             </p>
           ) : null}
+          {!admin && !ownerName ? <OwnerIdStatus scope={scope} /> : null}
           {found && !found.matches && !admin && !ownerName ? <OwnerName scope={scope} onDone={() => setFound(null)} /> : null}
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
           <div className="flex flex-wrap gap-2">
@@ -200,23 +202,60 @@ function PayoutAccount({ settlement, scope, admin, ownerName }: { settlement: Se
   );
 }
 
-/** For an account in the owner's own name: their BVN check confirms that name once, and the account can then be saved. */
+/** How long the page keeps asking about an ID check by itself after it opens; after that the owner asks. */
+const ID_WATCH_MS = 180_000;
+
+/**
+ * Where the owner's ID-and-selfie check stands, shown when they come back from it. It asks by itself for a few
+ * minutes, and the confirmed name appears on the form above as soon as it is saved.
+ */
+function OwnerIdStatus({ scope }: { scope: { partner?: string } }) {
+  const queryClient = useQueryClient();
+  const read = useServerFn(quarterOwnerIdState);
+  const [since] = useState(() => Date.now());
+  const state = useQuery({
+    queryKey: ["quarter-owner-id", scope.partner ?? null], queryFn: () => read({ data: scope }), staleTime: 0, retry: false,
+    refetchInterval: (q) => (q.state.data?.ok && q.state.data.state === "waiting" && Date.now() - since < ID_WATCH_MS ? 4000 : false),
+  });
+  const view = state.data?.ok ? state.data.state : "none";
+  useEffect(() => { if (view === "confirmed") void queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }, [view, queryClient]);
+  if (view === "none" || view === "confirmed") return null;
+  return (
+    <div role="status" data-testid="owner-id-status" className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg bg-muted p-3 text-sm text-foreground">
+      <p className="min-w-0">
+        {view === "waiting" ? "Your ID check is not finished yet. If you completed it, the answer usually arrives within a minute."
+          : view === "review" ? "Quarter is looking at your ID check. You can save your own account once it is confirmed."
+          : "Your ID check was not accepted. You can try again, or use your BVN."}
+      </p>
+      {view === "waiting" ? <button type="button" className={`${quietBtn} shrink-0`} disabled={state.isFetching} onClick={() => { void state.refetch(); }}>{state.isFetching ? "Checking…" : "Check again"}</button> : null}
+    </div>
+  );
+}
+
+const linkBtn = "inline-flex min-h-11 items-center text-left text-sm font-semibold text-foreground underline underline-offset-4";
+
+/**
+ * For an account in the owner's own name: their name is confirmed once, and the account can then be saved. There
+ * is always a next way: the BVN code, then an ID and a selfie when the code cannot be received, then Quarter.
+ */
 function OwnerName({ scope, onDone }: { scope: { partner?: string }; onDone: () => void }) {
   const queryClient = useQueryClient();
-  const begin = useServerFn(quarterOwnerNameStart), finish = useServerFn(quarterOwnerNameConfirm);
+  const begin = useServerFn(quarterOwnerNameStart), finish = useServerFn(quarterOwnerNameConfirm), beginId = useServerFn(quarterOwnerIdStart);
   const [open, setOpen] = useState(false);
+  const [way, setWay] = useState<"bvn" | "id">("bvn");
   const [bvn, setBvn] = useState("");
   const [ref, setRef] = useState(false);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const go = (next: "bvn" | "id") => { setWay(next); setRef(false); setCode(""); setError(null); };
 
   async function send() {
     setBusy(true); setError(null);
     try {
       const r = await begin({ data: { ...scope, bvn } });
       if (r.ok) { setRef(true); setBvn(""); } else setError(r.message);
-    } catch { setError("The bank could not be reached. Try again."); }
+    } catch { setError("The bank could not be reached. Try again, or use your ID instead."); }
     setBusy(false);
   }
   async function confirm() {
@@ -226,27 +265,52 @@ function OwnerName({ scope, onDone }: { scope: { partner?: string }; onDone: () 
       const r = await finish({ data: { ...scope, code } });
       if (r.ok) { toast.success(`Name confirmed: ${r.name}`); await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); onDone(); }
       else setError(r.message);
-    } catch { setError("The bank could not be reached. Try again."); }
+    } catch { setError("The bank could not be reached. Try again, or use your ID instead."); }
+    setBusy(false);
+  }
+  async function withId() {
+    setBusy(true); setError(null);
+    try {
+      const r = await beginId({ data: scope });
+      if (r.ok) { window.location.assign(r.url); return; }
+      setError(r.message);
+    } catch { setError("That did not go through. Check your connection and try again."); }
     setBusy(false);
   }
 
   if (!open) return <button type="button" className={quietBtn} onClick={() => setOpen(true)}>It's my own account</button>;
   return (
-    <div className="space-y-3 rounded-lg bg-muted p-3">
-      <p className="text-sm text-foreground">Confirm your name with your BVN. The bank texts a code to the phone on it; Quarter keeps only your first and last name. Costs ₦100 from your credit.</p>
-      {ref ? (
-        <label className="block text-sm text-foreground">Code from the bank
-          <input inputMode="numeric" autoComplete="one-time-code" maxLength={10} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} className={`${field} mt-1`} />
-        </label>
+    <div className="space-y-3 rounded-lg bg-muted p-3" data-testid="owner-name">
+      {way === "bvn" ? (
+        <>
+          <p className="text-sm text-foreground">{ref ? "Enter the code the bank texted to the phone on your BVN." : "Confirm your name with your BVN. The bank texts a code to the phone on it, and Quarter keeps only your first and last name."}</p>
+          {ref ? (
+            <label className="block text-sm text-foreground">Code from the bank
+              <input inputMode="numeric" autoComplete="one-time-code" maxLength={10} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} className={`${field} mt-1`} />
+            </label>
+          ) : (
+            <label className="block text-sm text-foreground">Your BVN
+              <input inputMode="numeric" autoComplete="off" maxLength={11} value={bvn} onChange={(e) => setBvn(e.target.value.replace(/\D/g, ""))} className={`${field} mt-1`} />
+            </label>
+          )}
+          {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+          {ref
+            ? <button type="button" className={primaryBtn} disabled={busy || code.length < 4} onClick={() => { void confirm(); }}>{busy ? "Checking…" : "Confirm my name"}</button>
+            : <button type="button" className={primaryBtn} disabled={busy || bvn.length !== 11} onClick={() => { void send(); }}>{busy ? "Sending…" : "Send me a code"}</button>}
+          <div className="flex flex-wrap gap-x-5">
+            {ref ? <button type="button" className={linkBtn} onClick={() => go("bvn")}>Send a new code</button> : null}
+            <button type="button" className={linkBtn} onClick={() => go("id")}>{ref ? "No code? Use my ID instead" : "No access to that phone? Use my ID"}</button>
+          </div>
+        </>
       ) : (
-        <label className="block text-sm text-foreground">Your BVN
-          <input inputMode="numeric" autoComplete="off" maxLength={11} value={bvn} onChange={(e) => setBvn(e.target.value.replace(/\D/g, ""))} className={`${field} mt-1`} />
-        </label>
+        <>
+          <p className="text-sm text-foreground">Take a photo of your ID and a quick selfie. You come back here when it is done, and Quarter keeps only your first and last name.</p>
+          {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+          <button type="button" className={primaryBtn} disabled={busy} onClick={() => { void withId(); }}>{busy ? "Opening…" : "Continue with my ID"}</button>
+          <div><button type="button" className={linkBtn} onClick={() => go("bvn")}>Use my BVN instead</button></div>
+        </>
       )}
-      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-      {ref
-        ? <button type="button" className={primaryBtn} disabled={busy || code.length < 4} onClick={() => { void confirm(); }}>{busy ? "Checking…" : "Confirm my name"}</button>
-        : <button type="button" className={primaryBtn} disabled={busy || bvn.length !== 11} onClick={() => { void send(); }}>{busy ? "Sending…" : "Send me a code"}</button>}
+      <p className="text-sm text-muted-foreground">Taken from your credits once the check is done. Neither way works? Write to <a className="font-medium text-foreground underline underline-offset-4" href="mailto:hello@usequarter.com?subject=Add%20my%20payout%20account">hello@usequarter.com</a> and Quarter adds your account for you.</p>
     </div>
   );
 }

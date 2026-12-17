@@ -203,6 +203,24 @@ export function verifiedOwnerName(first: unknown, last: unknown): string | null 
   const f = clean(first), l = clean(last);
   return f.length > 1 && l.length > 1 && f.length + l.length <= 120 ? `${f} ${l}` : null;
 }
+/** What the owner is shown about their ID check: nothing started, waiting, confirmed, declined, or being looked at by Quarter. */
+export type OwnerCheckView = { state: "none" | "waiting" | "confirmed" | "declined" | "review"; name: string | null };
+export function ownerCheckView(status: unknown, ownerName: unknown): OwnerCheckView {
+  const name = typeof ownerName === "string" && ownerName.trim() ? ownerName.trim() : null;
+  // A confirmed name wins however it was confirmed.
+  if (name) return { state: "confirmed", name };
+  if (status === "pending") return { state: "waiting", name: null };
+  if (status === "declined") return { state: "declined", name: null };
+  // "verified" with no saved name means the name could not be kept; Quarter looks at it.
+  if (status === "in_review" || status === "verified") return { state: "review", name: null };
+  return { state: "none", name: null };
+}
+
+/** Whether a business's own address is serving: its record is in place and its certificate has been issued. */
+export function siteHostStep(h: { status?: unknown; ssl?: { status?: unknown } | null } | null | undefined): "record" | "certificate" | "live" {
+  if (!h || h.status !== "active") return "record";
+  return h.ssl?.status === "active" ? "live" : "certificate";
+}
 export const OwnerBvn = z.object({ bvn: z.string().regex(/^\d{11}$/) });
 export const OwnerBvnCode = z.object({ code: z.string().regex(/^\d{4,10}$/) });
 

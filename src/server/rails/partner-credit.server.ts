@@ -14,15 +14,21 @@ export async function creditBalance(sb: any, partnerId: string) {
   return error ? null : publicCredit(data);
 }
 
+/** Takes `usd` dollars from a partner's credit once per `ref`, and says whether this call wrote it, it was already there, or it failed. */
+export async function chargeCreditOnce(sb: any, partnerId: string, kind: CreditKind, usd: string, ref: string, details: Record<string, unknown> = {}): Promise<"charged" | "already" | "nothing" | "failed"> {
+  try {
+    if (toUnits(usd) <= 0n) return "nothing";
+    const { error } = await sb.from("rails_partner_credits").insert({ partner_id: partnerId, amount_usd: `-${usd}`, kind, ref, details });
+    if (!error) return "charged";
+    if (error.code === "23505") return "already";
+    console.error("partner credit charge not saved", kind, error.code ?? "unknown");
+  } catch { console.error("partner credit charge not saved", kind); }
+  return "failed";
+}
+
 /** Takes `usd` dollars from a partner's credit once per `ref`. True when this call wrote the charge. */
 export async function chargeCredit(sb: any, partnerId: string, kind: CreditKind, usd: string, ref: string, details: Record<string, unknown> = {}): Promise<boolean> {
-  try {
-    if (toUnits(usd) <= 0n) return false;
-    const { error } = await sb.from("rails_partner_credits").insert({ partner_id: partnerId, amount_usd: `-${usd}`, kind, ref, details });
-    if (!error) return true;
-    if (error.code !== "23505") console.error("partner credit charge not saved", kind, error.code ?? "unknown");
-  } catch { console.error("partner credit charge not saved", kind); }
-  return false;
+  return (await chargeCreditOnce(sb, partnerId, kind, usd, ref, details)) === "charged";
 }
 
 /** A naira price charged to the dollar credit at the provider's dollar rate (no margin). Not charged when no rate can be read. */

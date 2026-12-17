@@ -60,6 +60,10 @@ export type FeeRule = {
   commission_partner_pct?: number;
   /** Platform rule only: the fee and margin of this operation are never shared, whatever a partner's schedule says. */
   platform_only?: boolean;
+  /** Assistant use: what is added (%) on top of the provider's cost when it is charged to a business's credit. */
+  cost_markup_pct?: number;
+  /** Assistant use: how many covered notices a business gets free each month before it is charged. */
+  free_per_month?: number;
   /** The partner's own price on top of this rule, filled in by `effectiveSchedule` from its saved markups; never stored on a rule. */
   markup_flat?: string;
   markup_percent?: number;
@@ -80,6 +84,8 @@ export const FeeRuleZ = z.object({
   partner_pct: z.number().min(0).max(100).optional(),
   commission_partner_pct: z.number().min(0).max(100).optional(),
   platform_only: z.boolean().optional(),
+  cost_markup_pct: z.number().min(0).max(1000).optional(),
+  free_per_month: z.number().int().min(0).max(100_000).optional(),
 });
 
 /** Agreed NGN bank-transfer bands (30 Nov 2026). */
@@ -126,8 +132,8 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   // Charged to the partner's credit. A BVN/NIN lookup is priced in naira, a document check in dollars.
   kyc_lookup: { flat: "100" },
   kyc_verification: { flat: "0.75" },
-  // Not charged until the assistant provider's real cost per conversation is known (17 Dec 2026).
-  support_resolution: { flat: "0" },
+  // Assistant use is charged at what the provider's reserve covered plus a markup, after a free monthly allowance (17 Dec 2026).
+  support_resolution: { flat: "0", cost_markup_pct: 50, free_per_month: 5 },
   // Free credit, in dollars, every new partner starts with.
   starting_credit: { flat: "2" },
 };

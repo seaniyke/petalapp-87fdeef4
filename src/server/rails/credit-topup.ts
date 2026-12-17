@@ -5,6 +5,7 @@
  */
 import { z } from "zod";
 import { fromUnits, toUnits } from "./economics";
+import { creditsForPurchase } from "@/lib/credit-units";
 import { TOPUP_MAX_USD, TOPUP_MIN_USD } from "@/lib/topup-limits";
 
 /** Smallest and largest single top-up, in dollars of credit (one definition, shared with the page). */
@@ -47,6 +48,8 @@ export function publicTopup(row: any, now: number) {
   return {
     id: String(row.id), state,
     amount_usd: Number(row.amount_usd ?? 0).toFixed(2),
+    /** The credits this payment delivers. */
+    credits: creditsForPurchase(Number(row.amount_usd ?? 0)),
     amount_ngn: fromUnits(toUnits(String(row.amount_ngn ?? "0")), 2),
     account_number: show && typeof row.account_number === "string" ? row.account_number : null,
     account_name: show && typeof row.account_name === "string" && row.account_name ? row.account_name : null,

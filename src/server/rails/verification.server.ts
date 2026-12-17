@@ -202,7 +202,12 @@ export async function handleDiditWebhook(req: Request, raw: string, d: Verificat
   if (payload?.webhook_type !== "status.updated" || typeof sid !== "string" || !sid) return d.json({ ok: true, ignored: true });
   const sb = await d.db();
   const { data: row } = await sb.from("rails_verifications").select("*").eq("provider", "didit").eq("provider_session_id", sid).maybeSingle();
-  if (!row) return d.json({ ok: true, ignored: true }); // a check another product on the same Didit account started
+  if (!row) {
+    // A business owner's own ID check, or a check another product on the same Didit account started.
+    const { ownerCheckAlert } = await import("./owner-check.server");
+    const own = await ownerCheckAlert(sb, sid);
+    return own === "unread" ? d.err(503, "decision_unavailable") : d.json({ ok: true, ignored: own === "none" });
+  }
   const done = await syncVerification(sb, row, d.forward);
   if (!done.read) return d.err(503, "decision_unavailable"); // the provider re-sends
   return done.delivered ? d.json({ ok: true }) : d.err(502, "partner_delivery_failed");

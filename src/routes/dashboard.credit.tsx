@@ -4,10 +4,11 @@ import { useServerFn } from "@tanstack/react-start";
 import { ChevronLeft } from "lucide-react";
 import { quarterCredit } from "@/lib/quarter-console.functions";
 import { AddCredit } from "@/components/quarter/AddCredit";
+import { CREDITS_PER_USD, showCredits } from "@/lib/credit-units";
 import { heading, hint, naira, panel, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 
 const TITLE = "Credit | Quarter";
-const DESCRIPTION = "Your Quarter credit: what you have, what you added and what it was used for.";
+const DESCRIPTION = "Your Quarter credits: what you have, what you added and what they were used for.";
 
 export const Route = createFileRoute("/dashboard/credit")({
   head: () => ({
@@ -41,7 +42,7 @@ function CreditPage() {
   const credit = first?.credit ?? null, summary = first?.summary ?? null;
   const rows = (activity.data?.pages ?? []).flatMap((p) => p.rows);
   const owes = credit ? Number(credit.owed) > 0 : false;
-  const [whole, cents] = (owes ? credit?.owed ?? "0.00" : credit?.balance ?? "0.00").split(".");
+  const [whole, part] = Math.abs(Number(owes ? credit?.credits_owed ?? 0 : credit?.credits ?? 0)).toFixed(2).split(".");
 
   return (
     <div className="space-y-6">
@@ -52,17 +53,17 @@ function CreditPage() {
       <section aria-labelledby="credit-sum-h" className="qd-wallet">
         <div className="qd-wallet-top">
           <h2 id="credit-sum-h">{owes ? "You owe Quarter" : "Your credit"}</h2>
-          <span className="qd-wallet-chip">USD</span>
+          <span className="qd-wallet-chip">Credits</span>
         </div>
         <p className="qd-wallet-sum" data-testid="credit-balance">
-          {activity.isPending ? <span className="qd-wallet-kobo">…</span> : <><span className="qd-wallet-sign">$</span>{whole}<span className="qd-wallet-kobo">.{cents ?? "00"}</span></>}
+          {activity.isPending ? <span className="qd-wallet-kobo">…</span> : <>{showCredits(whole)}<span className="qd-wallet-kobo">.{part ?? "00"}</span></>}
         </p>
         <dl className="qd-wallet-pods">
-          <div><dt>Added</dt><dd>${summary?.added ?? "0.00"}</dd></div>
-          <div><dt>Used this month</dt><dd>${summary?.used_month ?? "0.00"}</dd></div>
-          <div><dt>Used so far</dt><dd>${summary?.used ?? "0.00"}</dd></div>
+          <div><dt>Added</dt><dd>{showCredits(summary?.added)}</dd></div>
+          <div><dt>Used this month</dt><dd>{showCredits(summary?.used_month)}</dd></div>
+          <div><dt>Used so far</dt><dd>{showCredits(summary?.used)}</dd></div>
         </dl>
-        <p className="qd-wallet-note">Credit pays for the identity checks on your customers.</p>
+        <p className="qd-wallet-note">Used for identity checks and your assistant. $1 buys {CREDITS_PER_USD} credits.</p>
       </section>
 
       <AddCredit scope={c.scope} live={partner.status === "active"} resume={first?.open ?? null} />
@@ -84,7 +85,7 @@ function CreditPage() {
                     <p className="font-medium text-foreground">{r.label}</p>
                     <p className="text-muted-foreground">{when(r.at)}{r.naira ? ` · ${naira(r.naira)} paid` : ""}</p>
                   </div>
-                  <p className={`shrink-0 font-semibold tabular-nums ${r.added ? "text-foreground" : "text-muted-foreground"}`}>{r.added ? "+" : "−"}${r.amount}</p>
+                  <p className={`shrink-0 font-semibold tabular-nums ${r.added ? "text-foreground" : "text-muted-foreground"}`}>{r.added ? "+" : "−"}{showCredits(r.amount)}</p>
                 </li>
               ))}
             </ul>

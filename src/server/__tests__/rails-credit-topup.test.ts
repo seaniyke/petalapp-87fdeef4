@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { TOPUP_MAX_USD, TOPUP_MIN_USD, TopupInput, publicTopup, reusable, topupNaira, topupState } from "../rails/credit-topup";
-import { CREDIT_KINDS, creditLine, dollars, publicCreditSummary } from "../rails/partner-credit";
+import { CREDIT_KINDS, creditLine, dollars, insideFreeAllowance, publicCredit, publicCreditSummary, supportCharge } from "../rails/partner-credit";
+import { ownerCheckView, siteHostStep } from "../rails/console";
+import { CREDITS_PER_USD, creditsForPurchase, creditsFromUsd, showCredits } from "@/lib/credit-units";
 import { TOPUP_PRESETS, amountToPaste, timeLeft, topupAmount, topupPollMs } from "@/lib/topup-limits";
 
 const NOW = Date.parse("2026-12-17T12:00:00Z");
@@ -56,20 +58,78 @@ describe("adding credit by bank transfer", () => {
 });
 
 describe("credit history shown to a business", () => {
-  it("names each line and says whether it added or used credit", () => {
+  it("names each line and counts it in credits, ten to the dollar", () => {
     expect(creditLine({ id: "a", kind: "topup", amount_usd: "20.0000", details: { ngn: 30540 }, created_at: "2026-12-17T12:00:00Z" }))
-      .toEqual({ id: "a", added: true, amount: "20.00", label: "Credit added by bank transfer", naira: "30540.00", at: "2026-12-17T12:00:00Z" });
-    expect(creditLine({ id: "b", kind: "kyc_verification", amount_usd: "-0.7500", details: {} })).toMatchObject({ added: false, amount: "0.75", label: "Identity check", naira: null });
-    expect(creditLine({ id: "c", kind: "kyc_lookup", amount_usd: "-0.0655", details: { ngn: "100" } })).toMatchObject({ added: false, amount: "0.0655", label: "BVN or NIN lookup", naira: null });
-    expect(creditLine({ id: "d", kind: "grant", amount_usd: "2" })).toMatchObject({ added: true, amount: "2.00", label: "Starting credit from Quarter" });
+      .toEqual({ id: "a", added: true, amount: "200.00", label: "Credits bought by bank transfer", naira: "30540.00", at: "2026-12-17T12:00:00Z" });
+    expect(creditLine({ id: "b", kind: "kyc_verification", amount_usd: "-0.7500", details: {} })).toMatchObject({ added: false, amount: "7.50", label: "ID and selfie check", naira: null });
+    expect(creditLine({ id: "c", kind: "kyc_lookup", amount_usd: "-0.0655", details: { ngn: "100" } })).toMatchObject({ added: false, amount: "0.66", label: "BVN or NIN lookup", naira: null });
+    expect(creditLine({ id: "d", kind: "grant", amount_usd: "2" })).toMatchObject({ added: true, amount: "20.00", label: "Starting credits from Quarter" });
+    expect(creditLine({ id: "g", kind: "support", amount_usd: "-0.12" })).toMatchObject({ added: false, amount: "1.20", label: "Assistant" });
     expect(creditLine({ id: "e", kind: "adjustment", amount_usd: "-1" }).label).toBe("Taken by Quarter");
     expect(creditLine({ id: "f", kind: "adjustment", amount_usd: "1" }).label).toBe("Added by Quarter");
   });
-  it("shows dollars to the cent, and smaller charges in full", () => {
-    expect(dollars("10")).toBe("10.00");
+  it("totals what was added and used in credits", () => {
     expect(dollars("-0.0655")).toBe("0.0655");
-    expect(dollars("0.0700")).toBe("0.07");
-    expect(publicCreditSummary({ added: "20", used: "0.8155", used_month: "0.0655" })).toEqual({ added: "20.00", used: "0.82", used_month: "0.07" });
+    expect(publicCreditSummary({ added: "20", used: "0.8155", used_month: "0.0655" })).toEqual({ added: "200.00", used: "8.16", used_month: "0.66" });
+  });
+});
+
+describe("credits, the unit a business sees", () => {
+  it("delivers ten credits for every dollar paid", () => {
+    expect(CREDITS_PER_USD).toBe(10);
+    expect(creditsForPurchase(10)).toBe(100);
+    expect(creditsForPurchase(20)).toBe(200);
+    expect(creditsForPurchase(100)).toBe(1000);
+    expect(publicTopup({ id: "t", status: "pending", amount_usd: 20, amount_ngn: "30540", account_number: "0123456789", expires_at: at(30) }, NOW).credits).toBe(200);
+  });
+  it("shows a balance in credits, and what is owed when it is below zero", () => {
+    expect(publicCredit("21.18")).toMatchObject({ balance: "21.18", credits: "211.80", credits_owed: "0.00" });
+    expect(publicCredit("-0.75")).toMatchObject({ owed: "0.75", credits: "-7.50", credits_owed: "7.50" });
+    expect(showCredits("1000.00")).toBe("1,000");
+    expect(showCredits("211.80")).toBe("211.80");
+    expect(showCredits("0.66")).toBe("0.66");
+  });
+});
+
+describe("assistant use charged to a business's credit", () => {
+  const rule = { flat: "0", cost_markup_pct: 50, free_per_month: 5 };
+  it("charges what the reserve covered plus 50%", () => {
+    expect(supportCharge(8, "USD", rule)).toBe("0.1200"); // 8 cents covered -> 12 cents -> 1.20 credits
+    expect(creditsFromUsd(supportCharge(8, "USD", rule))).toBe("1.20");
+    expect(supportCharge(649, "usd", rule)).toBe("9.7350");
+    expect(supportCharge(1, null, rule)).toBe("0.0150");
+  });
+  it("charges the bare cost when no markup is set, and nothing for no cost or another currency", () => {
+    expect(supportCharge(8, "USD", { flat: "0" })).toBe("0.0800");
+    expect(supportCharge(0, "USD", rule)).toBeNull();
+    expect(supportCharge(-5, "USD", rule)).toBeNull();
+    expect(supportCharge(8, "NGN", rule)).toBeNull();
+  });
+  it("lets the first five notices of a month go free, and charges the sixth", () => {
+    const month = ["covered:1", "covered:2", "covered:3", "covered:4", "covered:5"];
+    expect(insideFreeAllowance(month, "covered:5", rule)).toBe(true);
+    expect(insideFreeAllowance(month, "covered:6", rule)).toBe(false);
+    expect(insideFreeAllowance(month, "covered:1", { flat: "0" })).toBe(false);
+  });
+});
+
+describe("the owner confirming their own name for cash-outs", () => {
+  it("shows where an ID check stands, and a confirmed name wins however it was confirmed", () => {
+    expect(ownerCheckView(null, null)).toEqual({ state: "none", name: null });
+    expect(ownerCheckView("pending", null)).toEqual({ state: "waiting", name: null });
+    expect(ownerCheckView("declined", null)).toEqual({ state: "declined", name: null });
+    expect(ownerCheckView("in_review", null).state).toBe("review");
+    expect(ownerCheckView("expired", null).state).toBe("none");
+    expect(ownerCheckView("declined", "Ada Obi")).toEqual({ state: "confirmed", name: "Ada Obi" });
+  });
+});
+
+describe("a business's own web address going live", () => {
+  it("is live only when the record is in place and the certificate is issued", () => {
+    expect(siteHostStep(null)).toBe("record");
+    expect(siteHostStep({ status: "pending", ssl: { status: "pending_validation" } })).toBe("record");
+    expect(siteHostStep({ status: "active", ssl: { status: "pending_issuance" } })).toBe("certificate");
+    expect(siteHostStep({ status: "active", ssl: { status: "active" } })).toBe("live");
   });
 });
 

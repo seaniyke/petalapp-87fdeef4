@@ -87,8 +87,8 @@ describe("business credit", () => {
     expect(ngnToUsd(toUnits("100"), "abc")).toBeNull();
   });
   it("shows the balance to the cent and what is owed when it goes below zero", () => {
-    expect(publicCredit("1.9375")).toEqual({ currency: "usd", balance: "1.94", owed: "0.00" });
-    expect(publicCredit("-0.75")).toEqual({ currency: "usd", balance: "-0.75", owed: "0.75" });
+    expect(publicCredit("1.9375")).toMatchObject({ currency: "usd", balance: "1.94", owed: "0.00" });
+    expect(publicCredit("-0.75")).toMatchObject({ currency: "usd", balance: "-0.75", owed: "0.75" });
     expect(publicCredit(null)).toBeNull();
   });
 });

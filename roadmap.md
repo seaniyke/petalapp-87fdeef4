@@ -379,3 +379,13 @@
 - [x] Weekly notes as a foldable stack: titles only, tap to open, one step each, dismiss one by one (remembered on the device, returns when the numbers change)
 - [x] Balance as a dark wallet card: large amount, three small tiles, payout account and Cash out / Add account on the card
 - [ ] Owner: publish to show it on usequarter.com
+
+## Quarter: credits, owner name fallbacks, assistant charges, own address status (17 Dec, evening)
+- [x] Credit shown as credits everywhere (10 per $1); buying shows credits with the dollar price; narrow "identity checks on your customers" wording removed
+- [x] Assistant use charged to credit: Custard AI's covered cost + 50% after 5 free a month, once per notice
+- [x] Owner's own name for cash-outs: BVN code, then ID and selfie, then Quarter by hand; unfinished ID check shown on return
+- [x] Own web address: live status with "Check now" on Connect (the address field and its record already existed)
+- [ ] vNIN as a third way — blocked on a verifier ID from Safe Haven
+- [ ] Confirm with Custard AI what one "reserve covered" notice stands for — owner to ask; until then "5 free" counts notices
+- [ ] First real ID-and-selfie check by an owner, and first real covered notice from Custard AI — need publishing and real use
+- [ ] Own web address reaching the bank end to end with a real domain — untested

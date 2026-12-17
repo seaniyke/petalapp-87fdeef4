@@ -5582,6 +5582,48 @@ export type Database = {
           },
         ]
       }
+      rails_owner_checks: {
+        Row: {
+          charge_status: string
+          created_at: string
+          decided_at: string | null
+          id: string
+          partner_id: string
+          provider_session_id: string | null
+          provider_url: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          charge_status?: string
+          created_at?: string
+          decided_at?: string | null
+          id?: string
+          partner_id: string
+          provider_session_id?: string | null
+          provider_url?: string | null
+          status?: string
+        }
+        Update: {
+          charge_status?: string
+          created_at?: string
+          decided_at?: string | null
+          id?: string
+          partner_id?: string
+          provider_session_id?: string | null
+          provider_url?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_owner_checks_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_partner_balances: {
         Row: {
           balance: number

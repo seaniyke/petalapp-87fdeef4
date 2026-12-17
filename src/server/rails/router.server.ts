@@ -428,6 +428,8 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     const instant = b.type === "VNIN" || b.type === "BVN_USSD" ? identityResult(r.data, b.type).success : false;
     const { error } = await sb.from("rails_identity_sessions").insert({ identity_id: id, partner_id: p.id, identity_type: b.type, number_hash: await sha256Hex(`${b.type}:${b.number}`), ...(instant ? { verified_at: new Date().toISOString() } : {}) });
     if (error) return err(503, "identity_store_unavailable", "Identity initiation could not be recorded. Do not automatically retry a billable verification.");
+    // A check that needs no code is finished here, so it is charged here.
+    if (instant) await chargeLookup(sb, p, id);
     return json({ identity_id: id, status: r.data?.data?.status ?? null, identity_type: b.type,
       requires_validation: b.type === "BVN" || b.type === "NIN",
       ...(b.type === "VNIN" || b.type === "BVN_USSD" ? identityResult(r.data, b.type) : {}),

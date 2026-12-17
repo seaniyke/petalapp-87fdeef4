@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Check, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { quarterTopupCheck, quarterTopupStart } from "@/lib/quarter-console.functions";
+import { creditsForPurchase, showCredits } from "@/lib/credit-units";
 import { TOPUP_MAX_USD, TOPUP_MIN_USD, TOPUP_PRESETS, amountToPaste, timeLeft, topupAmount, topupPollMs } from "@/lib/topup-limits";
 import type { PublicTopup } from "@/server/rails/credit-topup";
 import { field, heading, naira, panel, primaryBtn, quietBtn } from "./use-console";
@@ -143,8 +144,8 @@ export function AddCredit({ scope, live, resume }: { scope: { partner?: string }
 
   return (
     <section aria-labelledby="credit-h" className={panel}>
-      <h2 id="credit-h" className={heading}>{waiting ? "Pay by bank transfer" : "Add credit"}</h2>
-      {!live ? <p className="mt-3 text-sm text-muted-foreground">You can add credit once Quarter approves this business.</p>
+      <h2 id="credit-h" className={heading}>{waiting ? "Pay by bank transfer" : "Buy credits"}</h2>
+      {!live ? <p className="mt-3 text-sm text-muted-foreground">You can buy credits once Quarter approves this business.</p>
       : waiting && topup?.account_number && sentAt === null ? (
         <div className="qd-pay-in mt-4 space-y-4" data-testid="topup-account">
           <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-muted/60">
@@ -170,7 +171,7 @@ export function AddCredit({ scope, live, resume }: { scope: { partner?: string }
             </div>
           </div>
           <PaySteps done={false} />
-          <p className="text-sm text-muted-foreground">You can leave this screen. ${topup.amount_usd} of credit is added as soon as the bank confirms.</p>
+          <p className="text-sm text-muted-foreground">You can leave this screen. {showCredits(topup.credits)} credits are added as soon as the bank confirms.</p>
           <button type="button" className={quietBtn} onClick={() => sent(false)}>Show the account again</button>
         </div>
       ) : topup?.state === "paid" ? (
@@ -181,7 +182,7 @@ export function AddCredit({ scope, live, resume }: { scope: { partner?: string }
             </span>
             <div className="min-w-0">
               <p role="status" className="font-display text-lg font-bold tracking-[-0.02em] text-foreground">{naira(topup.amount_ngn)} received</p>
-              <p className="text-sm text-muted-foreground">${topup.amount_usd} of credit added.</p>
+              <p className="text-sm text-muted-foreground">{showCredits(topup.credits)} credits added.</p>
             </div>
           </div>
           <PaySteps done />
@@ -195,19 +196,24 @@ export function AddCredit({ scope, live, resume }: { scope: { partner?: string }
       ) : (
         <div className="mt-3 space-y-3">
           {topup ? <p role="status" className="text-sm text-muted-foreground">{topup.state === "expired" ? "That account has closed. Start again to get a new one." : "That account could not be opened. Start again."}</p> : null}
-          <div role="group" aria-label="Amount of credit" className="grid grid-cols-4 gap-2">
+          <div role="group" aria-label="Credits to buy" className="grid grid-cols-4 gap-2">
             {TOPUP_PRESETS.map((a) => (
               <button key={a} type="button" aria-pressed={!own && preset === a} onClick={() => { setPreset(a); setOwn(""); setError(null); }}
-                className={`h-11 rounded-lg border text-sm font-semibold transition-colors ${!own && preset === a ? "border-foreground bg-foreground text-background" : "border-foreground/20 text-foreground hover:border-foreground"}`}>${a}</button>
+                aria-label={`${creditsForPurchase(a)} credits for $${a}`}
+                className={`rounded-lg border px-1 py-2.5 text-center transition-colors ${!own && preset === a ? "border-foreground bg-foreground text-background" : "border-foreground/20 text-foreground hover:border-foreground"}`}>
+                <span className="block text-base font-bold leading-tight tabular-nums">{showCredits(creditsForPurchase(a))}</span>
+                <span className="block text-xs font-medium opacity-70">${a}</span>
+              </button>
             ))}
           </div>
           <label className="block text-sm text-foreground">Or your own amount, in dollars
             <input inputMode="numeric" maxLength={3} placeholder={`${TOPUP_MIN_USD} to ${TOPUP_MAX_USD}`} value={own} aria-invalid={Boolean(own) && usd === null}
               onChange={(e) => { setOwn(e.target.value.replace(/\D/g, "")); setError(null); }} className={`${field} mt-1`} />
           </label>
-          {own && usd === null ? <p role="alert" className="text-sm text-destructive">Enter a whole amount from ${TOPUP_MIN_USD} to ${TOPUP_MAX_USD}.</p> : null}
+          {own && usd === null ? <p role="alert" className="text-sm text-destructive">Enter a whole amount from ${TOPUP_MIN_USD} to ${TOPUP_MAX_USD}.</p>
+          : own && usd !== null ? <p role="status" className="text-sm text-muted-foreground">You get <span className="font-semibold text-foreground">{showCredits(creditsForPurchase(usd))} credits</span>.</p> : null}
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-          <button type="button" className={primaryBtn} disabled={busy || usd === null} onClick={() => { void open(); }}>{busy ? "Opening…" : usd === null ? "Pay by bank transfer" : `Pay $${usd} by bank transfer`}</button>
+          <button type="button" className={primaryBtn} disabled={busy || usd === null} onClick={() => { void open(); }}>{busy ? "Opening…" : usd === null ? "Pay by bank transfer" : `Buy ${showCredits(creditsForPurchase(usd))} credits for $${usd}`}</button>
         </div>
       )}
     </section>

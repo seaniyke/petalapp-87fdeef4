@@ -179,6 +179,42 @@ export const quarterOwnerNameConfirm = createServerFn({ method: "POST" })
     return ownerNameConfirm(sb, partner, access.admin, { code: data.code });
   });
 
+/** The owner's ID-and-selfie check, for when the BVN code cannot be received: opens the provider's page. */
+export const quarterOwnerIdStart = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, access, partner, refusal } = await manage(context.userId, data.partner, true);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { ownerIdStart } = await import("@/server/rails/owner-check.server");
+    const { trustedAppOrigin } = await import("@/server/public-origin");
+    const { getRequest } = await import("@tanstack/react-start/server");
+    const origin = (process.env["QUARTER_DASHBOARD_ORIGIN"] || trustedAppOrigin(getRequest().url)).replace(/\/+$/, "");
+    return ownerIdStart(sb, partner, access.admin, `${origin}/dashboard${data.partner ? `?partner=${data.partner}` : ""}`);
+  });
+
+/** Where the owner's ID check stands; the provider is asked again while it is still waiting. */
+export const quarterOwnerIdState = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner, true);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { ownerIdState } = await import("@/server/rails/owner-check.server");
+    return ownerIdState(sb, partner.id);
+  });
+
+/** Whether the business's own web address is serving yet. */
+export const quarterSiteHostCheck = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { siteHostCheck } = await import("@/server/rails/console.server");
+    return siteHostCheck(sb, partner);
+  });
+
 /** A business's credit: balance, totals, its history a page at a time, and a payment account still waiting. */
 export const quarterCredit = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

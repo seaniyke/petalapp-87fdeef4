@@ -2,7 +2,7 @@ import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type FormEvent } from "react";
-import { quarterCreateKey, quarterInstall, quarterKeys, quarterRevokeKey, quarterSaveSettings } from "@/lib/quarter-console.functions";
+import { quarterCreateKey, quarterInstall, quarterKeys, quarterRevokeKey, quarterSaveSettings, quarterSiteHostCheck } from "@/lib/quarter-console.functions";
 import { toast } from "@/lib/notify";
 import { Code, CopyButton, More } from "@/components/quarter/console-ui";
 import { quarterPrompt, toolList } from "@/components/quarter/prompt";
@@ -12,6 +12,37 @@ export const Route = createFileRoute("/dashboard/install")({ component: ConnectP
 
 type Scope = { partner?: string };
 type Facts = { own_url: string | null; short_url: string | null; point_to: string | null; api_base: string };
+
+const HOST_WATCH_MS = 300_000;
+/**
+ * Whether the business's own address is serving yet. While it waits, the page asks by itself for a few minutes
+ * and on "Check now"; once it is live the dashboard is told and the address is marked live.
+ */
+function HostStatus({ scope, host, saved }: { scope: Scope; host: string; saved: string | null }) {
+  const queryClient = useQueryClient();
+  const check = useServerFn(quarterSiteHostCheck);
+  const [since] = useState(() => Date.now());
+  const waiting = saved !== "active";
+  const status = useQuery({
+    queryKey: ["quarter-site-host", scope.partner ?? null, host], queryFn: () => check({ data: scope }), enabled: waiting, staleTime: 0, retry: false,
+    refetchInterval: (q) => (q.state.data?.ok && q.state.data.step !== "live" && Date.now() - since < HOST_WATCH_MS ? 15_000 : false),
+  });
+  const step = !waiting ? "live" : status.data?.ok ? status.data.step : null;
+  useEffect(() => { if (waiting && step === "live") void queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }, [waiting, step, queryClient]);
+  return (
+    <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-sm" data-testid="host-status">
+      <p role="status" className={step === "live" ? "font-medium text-foreground" : "text-muted-foreground"}>
+        {step === "live" ? "Live. Your bank opens on this address."
+          : step === "certificate" ? "Record found. The secure certificate is being issued, usually within a few minutes."
+          : step === "record" ? "Waiting for the record. It can take up to an hour to show after you add it."
+          : status.data && !status.data.ok ? status.data.message
+          : status.isError ? "We couldn't check your address just now."
+          : "Checking…"}
+      </p>
+      {waiting && step !== "live" ? <button type="button" className={`${quietBtn} shrink-0`} disabled={status.isFetching} onClick={() => { void status.refetch(); }}>{status.isFetching ? "Checking…" : "Check now"}</button> : null}
+    </div>
+  );
+}
 
 /** Everything about putting the bank in front of customers: the prompt first, then other ways, then the technical parts. */
 function ConnectPage() {
@@ -64,13 +95,13 @@ function ConnectPage() {
           </div>
           {partner.site_host ? (
             <div className="mt-4 border-t border-border">
-              <More title="Finish your own address" hint="One record to add where you manage your domain." open={partner.site_host_status === "waiting"}>
+              <More title={partner.site_host_status === "active" ? "Your own address is live" : "Finish your own address"} hint={partner.site_host_status === "active" ? "The record you added, in case you need it again." : "One record to add where you manage your domain."} open={partner.site_host_status === "waiting"}>
                 <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-xl bg-muted p-4 text-sm">
                   <dt className="text-muted-foreground">Type</dt><dd className="font-mono text-foreground">CNAME</dd>
                   <dt className="text-muted-foreground">Name</dt><dd className="break-all font-mono text-foreground">{partner.site_host}</dd>
                   <dt className="text-muted-foreground">Points to</dt><dd className="break-all font-mono text-foreground">{f.point_to ?? "Ask Quarter for this value"}</dd>
                 </dl>
-                <p className="mt-3 text-sm text-muted-foreground">The secure certificate follows by itself.</p>
+                <HostStatus scope={c.scope} host={partner.site_host} saved={partner.site_host_status} />
               </More>
             </div>
           ) : null}

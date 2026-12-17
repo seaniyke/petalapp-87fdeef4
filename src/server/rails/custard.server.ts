@@ -1,12 +1,46 @@
-import { CUSTARD_NOTICE_PATH, chatAllowedOn, readNotice, sha256Hex, verifyCustardSignature } from "./custard";
+import { CUSTARD_NOTICE_PATH, chatAllowedOn, readNotice, sha256Hex, verifyCustardSignature, type CustardNotice } from "./custard";
+import { ruleFor } from "./economics";
+import { insideFreeAllowance, supportCharge } from "./partner-credit";
 
 const json = (body: unknown, status: number) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const MAX_BODY = 64 * 1024;
 
+const COVERED = "custard.reserve.covered";
+
+/**
+ * Takes what the reserve covered for a business from that business's credit: the covered cost plus the markup in
+ * the `support_resolution` fee rule, once per notice, after the month's free notices. False only when it could
+ * not be worked out or written, so the notice is asked for again.
+ */
+async function chargeCovered(sb: any, partnerId: string, notice: CustardNotice): Promise<boolean> {
+  try {
+    const { platformSchedule } = await import("./pricing.server");
+    const rule = ruleFor("support_resolution", await platformSchedule(sb));
+    const usd = supportCharge(notice.covered_cents, notice.currency, rule);
+    if (!usd) return true;
+    // The month is the one the notice first arrived in, so a notice sent again is judged the same way.
+    const { data: kept, error: readError } = await sb.from("quarter_custard_notices").select("received_at").eq("dedupe_key", notice.dedupe_key).maybeSingle();
+    if (readError || !kept?.received_at) return false;
+    const at = new Date(kept.received_at), from = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1)), to = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1));
+    const free = Math.max(0, Math.floor(Number(rule.free_per_month ?? 0)));
+    let first: string[] = [];
+    if (free > 0) {
+      const { data, error } = await sb.from("quarter_custard_notices").select("dedupe_key").eq("partner_id", partnerId).eq("event", COVERED)
+        .gte("received_at", from.toISOString()).lt("received_at", to.toISOString()).order("received_at", { ascending: true }).order("id", { ascending: true }).limit(free);
+      if (error) return false;
+      first = (data ?? []).map((r: any) => String(r.dedupe_key));
+    }
+    if (insideFreeAllowance(first, notice.dedupe_key, rule)) return true;
+    const { chargeCreditOnce } = await import("./partner-credit.server");
+    const done = await chargeCreditOnce(sb, partnerId, "support", usd, `custard-${notice.dedupe_key}`, { covered_cents: notice.covered_cents, markup_pct: Number(rule.cost_markup_pct ?? 0) });
+    return done !== "failed";
+  } catch { return false; }
+}
+
 /**
  * Receives one notice from Custard AI. Nothing is read or stored until the signature over the raw body checks
  * out. A notice about a business's credit is matched to that business by its Custard AI business ID; what the
- * reserve covered is kept so it can be taken from that business's earnings. The answer never carries data.
+ * reserve covered is kept and charged to that business's credit. The answer never carries data.
  */
 export async function handleCustardNotice(request: Request, sb: any): Promise<Response> {
   const secret = process.env["QUARTER_CUSTARD_WEBHOOK_SECRET"];
@@ -30,6 +64,8 @@ export async function handleCustardNotice(request: Request, sb: any): Promise<Re
   }, { onConflict: "dedupe_key", ignoreDuplicates: true });
   // A failed save is answered as a failure so Custard AI sends the notice again.
   if (error) { console.error("custard notice not saved", error.code ?? "unknown"); return json({ error: "not_saved" }, 500); }
+  // A charge that could not be written is answered as a failure too: the same notice sent again charges once.
+  if (notice.event === COVERED && partnerId && !(await chargeCovered(sb, partnerId, notice))) { console.error("custard cover not charged"); return json({ error: "not_charged" }, 500); }
   return json({ ok: true }, 200);
 }
 export { CUSTARD_NOTICE_PATH };
