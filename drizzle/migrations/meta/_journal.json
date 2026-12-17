@@ -337,6 +337,13 @@
       "when": 1797539693022,
       "tag": "0047_rails_credit_topups_dismissed",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797540235076,
+      "tag": "0048_rails_email_log",
+      "breakpoints": true
     }
   ]
 }

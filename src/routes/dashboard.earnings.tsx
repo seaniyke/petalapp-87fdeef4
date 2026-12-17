@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { ChevronLeft, Download } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { quarterActivity, quarterEarnings } from "@/lib/quarter-console.functions";
-import { PERIODS, PERIOD_LABEL, SERVICES, SERVICE_LABEL, activityCsv, inService, isPeriod, isService, kindName, type ActivityRow, type Period, type Service } from "@/lib/quarter-earnings";
+import { PERIODS, PERIOD_LABEL, SERVICES, SERVICE_LABEL, activityCsv, inService, isMonth, isPeriod, isService, isWhen, kindName, whenLabel, type ActivityRow, type Service, type When } from "@/lib/quarter-earnings";
 import { field, heading, hint, naira, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 
 const TITLE = "Earnings | Quarter";
@@ -19,9 +19,9 @@ export const Route = createFileRoute("/dashboard/earnings")({
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
-  validateSearch: (s: Record<string, unknown>): { partner?: string; period?: Period; service?: Service; get?: "csv" } => {
+  validateSearch: (s: Record<string, unknown>): { partner?: string; period?: When; service?: Service; get?: "csv" } => {
     const p = s["partner"], period = s["period"], service = s["service"];
-    return { ...(typeof p === "string" ? { partner: p } : {}), ...(isPeriod(period) ? { period } : {}), ...(isService(service) ? { service } : {}), ...(s["get"] === "csv" ? { get: "csv" as const } : {}) };
+    return { ...(typeof p === "string" ? { partner: p } : {}), ...(isWhen(period) ? { period } : {}), ...(isService(service) ? { service } : {}), ...(s["get"] === "csv" ? { get: "csv" as const } : {}) };
   },
   component: EarningsScreen,
 });
@@ -37,8 +37,8 @@ function EarningsScreen() {
   const navigate = Route.useNavigate();
   const loadEarnings = useServerFn(quarterEarnings), loadActivity = useServerFn(quarterActivity);
   const partner = c.data?.partner;
-  const period: Period = search.period ?? "this_month", service = search.service ?? null;
-  const set = (next: { period?: Period; service?: Service | null }) => {
+  const period: When = search.period ?? "this_month", service = search.service ?? null;
+  const set = (next: { period?: When; service?: Service | null }) => {
     const p = next.period ?? period, sv = next.service === undefined ? service : next.service;
     void navigate({ to: ".", search: { ...c.scope, ...(p === "this_month" ? {} : { period: p }), ...(sv ? { service: sv } : {}) }, resetScroll: false });
   };
@@ -105,7 +105,7 @@ function EarningsScreen() {
       <section aria-labelledby="earned-h" className="qd-wallet">
         <div className="qd-wallet-top">
           <h2 id="earned-h">You earned</h2>
-          <span className="qd-wallet-chip">{PERIOD_LABEL[period]}</span>
+          <span className="qd-wallet-chip">{whenLabel(period)}</span>
         </div>
         <p className="qd-wallet-sum" data-testid="earned-total">
           {!known ? wait : <><span className="qd-wallet-sign">₦</span>{whole}<span className="qd-wallet-kobo">.{kobo ?? "00"}</span></>}
@@ -119,8 +119,10 @@ function EarningsScreen() {
 
       <div className="grid grid-cols-2 gap-2">
         <label className="min-w-0"><span className="sr-only">Period</span>
-          <select aria-label="Period" value={period} onChange={(e) => { if (isPeriod(e.target.value)) set({ period: e.target.value }); }} className={field}>
+          <select aria-label="Period" value={period} onChange={(e) => { if (isWhen(e.target.value)) set({ period: e.target.value }); }} className={field}>
             {PERIODS.map((p) => <option key={p} value={p}>{PERIOD_LABEL[p]}</option>)}
+            {/* A named month the assistant opened stays selectable while it is on screen. */}
+            {isMonth(period) ? <option value={period}>{whenLabel(period)}</option> : null}
           </select>
         </label>
         <label className="min-w-0"><span className="sr-only">Service</span>

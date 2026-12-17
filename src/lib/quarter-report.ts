@@ -5,27 +5,44 @@
  * identity numbers are never part of it.
  */
 import type { Figures } from "./guide-bridge";
-import { PERIOD_LABEL, SERVICE_LABEL, inService, type Period, type Service } from "./quarter-earnings";
+import { SERVICES, SERVICE_LABEL, inService, kindName, whenLabel, type ActivityRow, type Service, type When } from "./quarter-earnings";
 
 type Line = { kind: string; currency: string; count: number; volume: string; commission: string; earned: string };
 const kobo = (v: string) => Math.round(Number(v) * 100);
 const two = (n: number) => (n / 100).toFixed(2);
 
-/** Naira totals for a period, narrowed to one service when asked. */
-export function earningsFigures(lines: readonly Line[], period: Period, service: Service | null): Figures {
-  const ngn = lines.filter((l) => l.currency === "ngn" && inService(l.kind, service));
+/**
+ * Naira totals for a period, narrowed to one service when asked. Every amount is in naira with two decimals, never
+ * kobo. With `byService`, what each service earned rides along (in a breakdown, `cards` is what cards earned).
+ */
+export function earningsFigures(lines: readonly Line[], period: When, service: Service | null, byService = false): Figures {
+  const all = lines.filter((l) => l.currency === "ngn"), ngn = all.filter((l) => inService(l.kind, service));
   const sum = (pick: (l: Line) => string) => two(ngn.reduce((a, l) => a + kobo(pick(l)), 0));
+  const each = (Object.keys(SERVICES) as Service[]).map((s) => [s, all.filter((l) => inService(l.kind, s)).reduce((a, l) => a + kobo(l.earned), 0)] as const);
+  const top = each.reduce<(typeof each)[number] | null>((best, e) => (e[1] > (best?.[1] ?? 0) ? e : best), null);
   return {
-    screen: "earnings", period: PERIOD_LABEL[period], ...(service ? { service: SERVICE_LABEL[service] } : {}), currency: "NGN",
+    screen: "earnings", period: whenLabel(period), ...(service ? { service: SERVICE_LABEL[service] } : {}), currency: "NGN",
     earned: sum((l) => l.earned), commission: sum((l) => l.commission), volume: sum((l) => l.volume), count: ngn.reduce((a, l) => a + l.count, 0),
+    ...(byService && !service ? { breakdown: "service", ...Object.fromEntries(each.map(([s, v]) => [s, two(v)])), ...(top ? { top_service: SERVICE_LABEL[top[0]] } : {}) } : {}),
   };
 }
 
-type Customer = { business?: { company_name?: string | null } | null; first_name?: string | null; last_name?: string | null; email?: string | null; phone?: string | null; level?: number | null; identity?: { status?: string }; created_at?: string; bank_account?: { account_number?: string } | null };
+/** One customer's payments in a period, newest first: how many, how much went through, and how the latest one ended. */
+export function paymentsFigures(name: string, rows: readonly ActivityRow[], more: boolean, period: When): Figures {
+  const done = rows.filter((r) => r.currency === "ngn" && r.status === "successful"), last = rows[0];
+  return {
+    screen: "customers", matches: 1, ...(name ? { customer_name: name } : {}), period: whenLabel(period), currency: "NGN",
+    count: rows.length, volume: two(done.reduce((a, r) => a + kobo(r.amount), 0)), ...(more ? { more: "yes" } : {}),
+    ...(last ? { last_payment: kindName(last.kind), last_status: last.status, last_amount: `${last.amount} ${last.currency.toUpperCase()}`, last_at: `${last.created_at.slice(0, 16).replace("T", " ")} UTC` } : {}),
+  };
+}
+
+export type Customer = { business?: { company_name?: string | null } | null; first_name?: string | null; last_name?: string | null; email?: string | null; phone?: string | null; level?: number | null; identity?: { status?: string }; created_at?: string; bank_account?: { account_number?: string } | null };
 const LEVEL = ["Guest", "Starter", "Verified", "Full"];
+export const customerName = (c: Customer): string => c.business?.company_name || [c.first_name, c.last_name].filter(Boolean).join(" ");
 /** One customer, as their card on the Customers screen shows them. */
 export function customerFigures(c: Customer, detail: { balance: { available: string; currency: string } | null; cards: readonly unknown[] } | null): Figures {
-  const name = c.business?.company_name || [c.first_name, c.last_name].filter(Boolean).join(" ");
+  const name = customerName(c);
   return {
     screen: "customers", matches: 1,
     ...(name ? { customer_name: name } : {}), ...(c.email ? { email: c.email } : {}), ...(c.phone ? { phone: c.phone } : {}),

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { activityCursor, earnedOf, isoDate, statementLine, statementTotals } from "../rails/earnings";
 import { activityCsv, inService, periodRange } from "@/lib/quarter-earnings";
-import { customerFigures, earningsFigures } from "@/lib/quarter-report";
+import { customerFigures, earningsFigures, paymentsFigures } from "@/lib/quarter-report";
+import { mailState, mailTotals, oneMailFigures } from "../rails/email-log";
 import { EmailSenderInput, fromHeader, refusalReason } from "../rails/partner-email";
 import { parseRequest, result } from "@/lib/guide-bridge";
 
@@ -100,5 +101,40 @@ describe("a business's own email sender", () => {
     expect(fromHeader("Monex <evil@x.co>", "hello@monex.ng")).toBe("Monex evilx.co <hello@monex.ng>");
     expect(refusalReason(403, { message: "The monex.ng domain is not verified." })).toContain("not verified that address's domain");
     expect(refusalReason(401, { message: "API key is invalid" })).toContain("did not accept that key");
+  });
+});
+
+describe("what Custard AI asked for on 17 Dec: months, services, one customer's payments, email", () => {
+  const ask = (parameters: unknown) => parseRequest({ type: "quarter:action", tool: "partner_report", request_id: "xa_m3x9k2ab", from: "executive", parameters }, "partner_dashboard");
+  it("reads a named month from its first day to the next month's, Lagos time", () => {
+    expect(periodRange("2026-11")).toEqual({ from: "2026-10-31T23:00:00.000Z", to: "2026-11-30T23:00:00.000Z" });
+    expect(ask({ report: "earnings", month: "2026-11", breakdown: "service" })).toMatchObject({ ok: true, request: { params: { report: "earnings", month: "2026-11", breakdown: "service" } } });
+    expect(ask({ report: "earnings", month: "2026-13" }).ok).toBe(false);
+    expect(ask({ report: "email", query: "joe@example.com" })).toMatchObject({ ok: true });
+  });
+  it("tells what each service earned, in naira, and which earned most", () => {
+    const lines = [
+      { kind: "vas_airtime", currency: "ngn", count: 3, volume: "300.00", commission: "4.50", earned: "4.50" },
+      { kind: "bank_transfer", currency: "ngn", count: 2, volume: "10000.00", commission: "0.00", earned: "40.00" },
+    ];
+    expect(earningsFigures(lines, "2026-11", null, true)).toMatchObject({ period: "November 2026", currency: "NGN", earned: "44.50", breakdown: "service", airtime: "4.50", transfers: "40.00", tv: "0.00", top_service: "Transfers" });
+    expect(earningsFigures(lines, "this_week", null)).not.toHaveProperty("airtime");
+  });
+  it("sums only one customer's payments that went through, and says how the latest ended", () => {
+    const row = (status: string, amount: string, at: string) => ({ id: at, kind: "bank_transfer", currency: "ngn", amount, status, earned: "0.00", created_at: at });
+    expect(paymentsFigures("Chijioke Ugwu", [row("failed", "500.00", "2026-12-17T10:05:00Z"), row("successful", "100.00", "2026-12-04T09:00:00Z")], false, "this_month"))
+      .toEqual({ screen: "customers", matches: 1, customer_name: "Chijioke Ugwu", period: "This month", currency: "NGN", count: 2, volume: "100.00", last_payment: "Transfer", last_status: "failed", last_amount: "500.00 NGN", last_at: "2026-12-17 10:05 UTC" });
+  });
+  it("never calls an email sent when the sender held it back", () => {
+    // 17 Dec 2026: nine codes were queued and then held back because emails were switched off.
+    expect(mailState({ sender: "quarter", accepted: true }, "dlq")).toBe("failed");
+    expect(mailState({ sender: "quarter", accepted: true }, "pending")).toBe("waiting");
+    expect(mailState({ sender: "quarter", accepted: false }, null)).toBe("failed");
+    expect(mailState({ sender: "own", accepted: true }, "delivered")).toBe("delivered");
+    expect(mailTotals(["sent", "delivered", "failed", "bounced"], "This month", "quarter", false)).toMatchObject({ count: 4, sent: 2, failed: 1, bounced: 1, delivery_rate: "50%" });
+    const one = oneMailFigures("joe@example.com", { kind: "sign_in", sender: "quarter", accepted: true, provider_id: "m1", created_at: "2026-12-17T16:58:38.75Z" }, "failed");
+    expect(one).toEqual({ screen: "email", matches: 1, email: "joe@example.com", last_email: "sign-in code", email_status: "failed", sent_at: "2026-12-17 16:58 UTC", sender: "quarter" });
+    // Every field survives the list of figures allowed to leave the page.
+    expect(result("partner_dashboard", { requestId: "ca_m3x9k2ab", tool: "partner_report" }, "shown", {}, one)).toMatchObject({ status: "completed", email_status: "failed", last_email: "sign-in code" });
   });
 });

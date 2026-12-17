@@ -408,3 +408,11 @@
 - [ ] Owner: publish, then tap the mic on usequarter.com — the assistant's sheet should open with its own mic; voice end to end is untested from here (Custard AI's chat refuses to open inside the test preview)
 - [ ] Why the live check answered no is not confirmed (the live server's request to Custard AI is the likely cause); after publishing the server log line "custard chat page not read/reached" names it
 - [ ] Custard AI side: the assistant speaking first on the dashboard (its saved openings are payment_failed, card_empty, upgrade_available — bank ones) and the `partner_report` request
+
+## Quarter: Custard AI's reply on reports and email (17 Dec, night)
+- [x] Custard AI has switched `partner_report` on for Quarter's assistant and each business's cofounder
+- [x] New on Quarter's side: email report (one customer or a period), named months, earnings by service, one customer's payments
+- [x] App emails switched on (owner's answer): nine sign-in codes this week had been held back
+- [x] Owner: a customer's details may stay in Custard AI's saved conversation
+- [ ] Owner: send `Quarter-to-Custard-AI-Reports-Reply.md` to Custard AI so they save `email`, `month` and `breakdown`
+- [ ] Not tried in a browser or from the mic: the four new requests; and no sign-in code has been seen arriving since emails were switched on

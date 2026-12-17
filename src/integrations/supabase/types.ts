@@ -5456,6 +5456,51 @@ export type Database = {
           },
         ]
       }
+      rails_email_log: {
+        Row: {
+          accepted: boolean
+          created_at: string
+          id: string
+          kind: string
+          partner_id: string
+          provider_id: string | null
+          recipient: string
+          reference: string | null
+          sender: string
+        }
+        ComputedFields: never
+        Insert: {
+          accepted: boolean
+          created_at?: string
+          id?: string
+          kind: string
+          partner_id: string
+          provider_id?: string | null
+          recipient: string
+          reference?: string | null
+          sender: string
+        }
+        Update: {
+          accepted?: boolean
+          created_at?: string
+          id?: string
+          kind?: string
+          partner_id?: string
+          provider_id?: string | null
+          recipient?: string
+          reference?: string | null
+          sender?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_email_log_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_fee_defaults: {
         Row: {
           note: string | null

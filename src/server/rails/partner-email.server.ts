@@ -23,15 +23,16 @@ async function post(key: string, from: string, m: Mail): Promise<{ ok: boolean; 
 /** Whether this business has its own sender set up. */
 export const hasOwnSender = (p: OwnSender): boolean => Boolean(p.email_from && p.email_key);
 
-/** Sends one email through the business's own account. False when it has none, or when Resend refused. */
-export async function sendOwn(p: OwnSender, m: Mail): Promise<boolean> {
-  if (!p.email_from || !p.email_key) return false;
+/** Sends one email through the business's own account, and gives Resend's reference for it. Not ok when it has none, or when Resend refused. */
+export async function sendOwn(p: OwnSender, m: Mail): Promise<{ ok: boolean; id: string | null }> {
+  if (!p.email_from || !p.email_key) return { ok: false, id: null };
   const { decryptSecret } = await import("@/server/secrets/crypto.server");
   const key = decryptSecret(p.email_key);
-  if (!key) return false;
+  if (!key) return { ok: false, id: null };
   const r = await post(key, fromHeader(p.sender_name || p.name, p.email_from), m);
   if (!r.ok) console.warn("[partner-email] own sender refused", r.status);
-  return r.ok;
+  const id = (r.body as { id?: unknown } | null)?.id;
+  return { ok: r.ok, id: typeof id === "string" ? id.slice(0, 80) : null };
 }
 
 /**

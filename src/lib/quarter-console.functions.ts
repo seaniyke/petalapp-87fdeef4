@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { When } from "@/lib/quarter-earnings";
 
 /**
  * The Quarter partner dashboard. Every function checks who is signed in and which business they may open
@@ -407,7 +408,8 @@ export const quarterCustomer = createServerFn({ method: "POST" })
   });
 
 const activityRow = (t: any) => ({ id: String(t.id), kind: String(t.kind), currency: String(t.currency ?? "ngn"), amount: String(t.amount ?? "0"), status: String(t.status ?? ""), earned: String(t.earned ?? "0"), created_at: String(t.created_at ?? "") });
-const PeriodZ = z.enum(["today", "this_week", "last_week", "this_month", "last_month", "all"]);
+/** A period, or a named month such as 2026-11. */
+const PeriodZ = z.union([z.enum(["today", "this_week", "last_week", "this_month", "last_month", "all"]), z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)]);
 const ServiceZ = z.enum(["transfers", "deposits", "airtime", "data", "tv", "electricity", "crypto", "cards", "dollars"]);
 
 /** What the business earned in a period, per service, by the same rule as its cash-out balance. */
@@ -419,12 +421,12 @@ export const quarterEarnings = createServerFn({ method: "POST" })
     if (!partner) return NOT_YOURS;
     const { asPartner } = await import("@/server/rails/console.server");
     const { periodRange } = await import("@/lib/quarter-earnings");
-    const range = periodRange(data.period), q = new URLSearchParams(range as Record<string, string>).toString();
+    const range = periodRange(data.period as When), q = new URLSearchParams(range as Record<string, string>).toString();
     const r = await asPartner(partner.id, "GET", `/statement${q ? `?${q}` : ""}`);
     if (r.status !== 200 || !Array.isArray(r.data?.data)) return { ok: false as const, code: "unavailable", message: "Your earnings could not be loaded just now." };
     type Line = { group: string; kind: string; currency: string; count: number; volume: string; partner_share: string; commission: string; earned: string };
     type Total = { currency: string; count: number; volume: string; added: string; commission: string; earned: string };
-    return { ok: true as const, period: data.period, lines: r.data.data as Line[], totals: (Array.isArray(r.data.totals) ? r.data.totals : []) as Total[] };
+    return { ok: true as const, period: data.period as When, lines: r.data.data as Line[], totals: (Array.isArray(r.data.totals) ? r.data.totals : []) as Total[] };
   });
 
 /** The business's payments, newest first, a page at a time; filtered by period, service and status. */
@@ -432,6 +434,7 @@ export const quarterActivity = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => Partner.extend({
     period: PeriodZ.default("this_month"), service: ServiceZ.optional(), status: z.enum(["successful", "pending", "failed"]).optional(),
+    customer_id: z.string().uuid().optional(),
     before: z.string().regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?(Z|[+-]\d\d:\d\d)\|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).optional(),
   }).parse(d))
   .handler(async ({ data, context }) => {
@@ -439,10 +442,23 @@ export const quarterActivity = createServerFn({ method: "POST" })
     if (!partner) return NOT_YOURS;
     const { asPartner } = await import("@/server/rails/console.server");
     const { periodRange, SERVICES } = await import("@/lib/quarter-earnings");
-    const q = new URLSearchParams({ limit: "50", ...(periodRange(data.period) as Record<string, string>), ...(data.service ? { kind: SERVICES[data.service].join(",") } : {}), ...(data.status ? { status: data.status } : {}), ...(data.before ? { before: data.before } : {}) });
+    const q = new URLSearchParams({ limit: "50", ...(periodRange(data.period as When) as Record<string, string>), ...(data.customer_id ? { customer_id: data.customer_id } : {}), ...(data.service ? { kind: SERVICES[data.service].join(",") } : {}), ...(data.status ? { status: data.status } : {}), ...(data.before ? { before: data.before } : {}) });
     const r = await asPartner(partner.id, "GET", `/transactions?${q.toString()}`);
     if (r.status !== 200 || !Array.isArray(r.data?.data)) return { ok: false as const, code: "unavailable", message: "Your payments could not be loaded just now." };
     return { ok: true as const, rows: (r.data.data as any[]).map(activityRow), next: typeof r.data.next === "string" ? (r.data.next as string) : null };
+  });
+
+/** Whether emails to this business's customers went out: the latest to one address, or the totals for a period. Never a code or an email's text. */
+export const quarterEmailReport = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ period: PeriodZ.default("this_month"), query: z.string().trim().min(1).max(120).optional() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner } = await open(context.userId, data.partner);
+    if (!partner) return NOT_YOURS;
+    const { emailReport } = await import("@/server/rails/email-log.server");
+    const { periodRange, whenLabel } = await import("@/lib/quarter-earnings");
+    const r = await emailReport(sb, partner, { ...periodRange(data.period as When), period: whenLabel(data.period as When), query: data.query });
+    return r.ok ? r : { ok: false as const, code: "unavailable", message: "The email record could not be read just now." };
   });
 
 /** The business's own email account for emails to its customers. Saving sends a test to the signed-in owner first. */

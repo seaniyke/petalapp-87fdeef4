@@ -4,9 +4,9 @@ import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
-import { quarterCredit, quarterCustomer, quarterCustomers, quarterEarnings, quarterSignUp } from "@/lib/quarter-console.functions";
-import { isPeriod, isService } from "@/lib/quarter-earnings";
-import { customerFigures, earningsFigures } from "@/lib/quarter-report";
+import { quarterActivity, quarterCredit, quarterCustomer, quarterCustomers, quarterEarnings, quarterEmailReport, quarterSignUp } from "@/lib/quarter-console.functions";
+import { isMonth, isPeriod, isService, type When } from "@/lib/quarter-earnings";
+import { customerFigures, customerName, earningsFigures, paymentsFigures, type Customer } from "@/lib/quarter-report";
 import { AuthFrame, QuarterSignIn } from "@/components/quarter/SignIn";
 import { Copilot } from "@/components/quarter/Ask";
 import { QUARTER_AGENT, toolNames, type Tell } from "@/lib/guide-bridge";
@@ -79,21 +79,42 @@ function DashboardLayout() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const count = useRef(0), asked = useRef<number | null>(null);
-  const readEarnings = useServerFn(quarterEarnings), findCustomers = useServerFn(quarterCustomers), readCustomer = useServerFn(quarterCustomer), readCredit = useServerFn(quarterCredit);
+  const readEarnings = useServerFn(quarterEarnings), findCustomers = useServerFn(quarterCustomers), readCustomer = useServerFn(quarterCustomer), readCredit = useServerFn(quarterCredit), readActivity = useServerFn(quarterActivity), readEmail = useServerFn(quarterEmailReport);
   // A report only reads: the screen opens with the same figures the assistant is told.
   const reportFor = async (p: Record<string, string | number>): Promise<First> => {
     const kind = String(p["report"]);
     const unavailable: First = { stage: "rejected", reason: "unavailable" };
+    // A named month replaces the period; with neither, this month.
+    const period: When = isMonth(p["month"]) ? p["month"] : isPeriod(p["period"]) ? p["period"] : "this_month";
+    const about = typeof p["query"] === "string" ? p["query"] : "";
+    if (kind === "email") {
+      const r = await readEmail({ data: { ...c.scope, period, ...(about ? { query: about } : {}) } });
+      if (!r.ok) return unavailable;
+      if (r.customer_id) await navigate({ to: "/dashboard/customers", search: { ...c.scope, open: r.customer_id } });
+      else await navigate({ to: "/dashboard/settings", search: c.scope, hash: "mail-h" });
+      return { stage: "shown", figures: r.figures };
+    }
+    if (kind === "payments" && about) {
+      // One customer's payments: their card opens, and the assistant hears how many and how the latest ended.
+      const found = await findCustomers({ data: { ...c.scope, q: about, offset: 0 } });
+      if (!found.ok) return unavailable;
+      const only = found.rows.length === 1 ? (found.rows[0] as { id: string } & Customer) : null;
+      if (!only) { await navigate({ to: "/dashboard/customers", search: { ...c.scope, q: about } }); return { stage: "shown", figures: { screen: "customers", matches: found.total ?? found.rows.length } }; }
+      const a = await readActivity({ data: { ...c.scope, period, customer_id: only.id } });
+      if (!a.ok) return unavailable;
+      await navigate({ to: "/dashboard/customers", search: { ...c.scope, q: about, open: only.id } });
+      return { stage: "shown", figures: paymentsFigures(customerName(only), a.rows, Boolean(a.next), period) };
+    }
     if (kind === "earnings" || kind === "payments") {
-      const period = isPeriod(p["period"]) ? p["period"] : "this_month", service = isService(p["service"]) ? p["service"] : null;
+      const service = isService(p["service"]) ? p["service"] : null;
       const r = await readEarnings({ data: { ...c.scope, period } });
       if (!r.ok) return unavailable;
       const file = p["download"] === "yes";
       await navigate({ to: "/dashboard/earnings", search: { ...c.scope, ...(period === "this_month" ? {} : { period }), ...(service ? { service } : {}), ...(file ? { get: "csv" as const } : {}) }, ...(kind === "payments" ? { hash: "pay-h" } : {}) });
-      return { stage: "shown", figures: { ...earningsFigures(r.lines, period, service), ...(file ? { downloaded: "started" } : {}) } };
+      return { stage: "shown", figures: { ...earningsFigures(r.lines, period, service, p["breakdown"] === "service"), ...(file ? { downloaded: "started" } : {}) } };
     }
     if (kind === "customer") {
-      const q = typeof p["query"] === "string" ? p["query"] : "";
+      const q = about;
       const r = await findCustomers({ data: { ...c.scope, q, offset: 0 } });
       if (!r.ok) return unavailable;
       const only = r.rows.length === 1 ? (r.rows[0] as { id: string } & Parameters<typeof customerFigures>[0]) : null;
@@ -109,7 +130,7 @@ function DashboardLayout() {
   };
   const guide = useGuideBridge({
     surface: "partner_dashboard", on: Boolean(business), tools: business ? toolNames("partner_dashboard") : [],
-    state: { partner_id: business?.id, environment: business?.status === "active" ? "live" : "test", screen: SCREEN[path.replace(/\/$/, "")] ?? "overview", available_routes: Object.keys(ASSISTANT_TAB), available_reports: ["earnings", "payments", "customer", "credit"] },
+    state: { partner_id: business?.id, environment: business?.status === "active" ? "live" : "test", screen: SCREEN[path.replace(/\/$/, "")] ?? "overview", available_routes: Object.keys(ASSISTANT_TAB), available_reports: ["earnings", "payments", "customer", "credit", "email"] },
     run: async (req): Promise<First> => {
       const p = req.params;
       const show = async (place: Place | undefined, screen: string): Promise<First> => {

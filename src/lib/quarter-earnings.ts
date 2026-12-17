@@ -7,10 +7,24 @@ export type Period = (typeof PERIODS)[number];
 export const PERIOD_LABEL: Record<Period, string> = { today: "Today", this_week: "This week", last_week: "Last week", this_month: "This month", last_month: "Last month", all: "All time" };
 export const isPeriod = (v: unknown): v is Period => typeof v === "string" && (PERIODS as readonly string[]).includes(v);
 
+/** One named month, such as 2026-11, for a question about a month that is neither this one nor the last. */
+export type Month = `${number}-${number}`;
+const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
+export const isMonth = (v: unknown): v is Month => typeof v === "string" && MONTH.test(v);
+/** A period or a named month. */
+export type When = Period | Month;
+export const isWhen = (v: unknown): v is When => isPeriod(v) || isMonth(v);
+const MONTH_NAME = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+export const whenLabel = (w: When): string => (isPeriod(w) ? PERIOD_LABEL[w] : `${MONTH_NAME[Number(w.slice(5)) - 1] ?? ""} ${w.slice(0, 4)}`);
+
 const LAGOS = 3_600_000, DAY = 86_400_000;
-/** The start (inclusive) and end (exclusive) of a period; weeks start on Monday. `all` has neither. */
-export function periodRange(period: Period, now: number = Date.now()): { from?: string; to?: string } {
+/** The start (inclusive) and end (exclusive) of a period or named month; weeks start on Monday. `all` has neither. */
+export function periodRange(period: When, now: number = Date.now()): { from?: string; to?: string } {
   if (period === "all") return {};
+  if (isMonth(period)) {
+    const y = Number(period.slice(0, 4)), m = Number(period.slice(5)) - 1;
+    return { from: new Date(Date.UTC(y, m, 1) - LAGOS).toISOString(), to: new Date(Date.UTC(y, m + 1, 1) - LAGOS).toISOString() };
+  }
   const local = new Date(now + LAGOS);
   const day = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate());
   const iso = (t: number) => new Date(t - LAGOS).toISOString();

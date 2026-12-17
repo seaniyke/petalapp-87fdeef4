@@ -72,9 +72,13 @@ export function emailOrigin(requestUrl: string): string {
 
 type Sender = { id: string; name: string; sender_name?: string | null; reply_to_email?: string | null; email_from?: string | null; email_key?: string | null };
 /** Emails one code under the business's own name, with replies going to the business. */
-export async function deliver(partner: Sender, to: string, firstName: string | null, code: string, purpose: "sign_in" | "pin" | "sign_up", origin: string, reference: string): Promise<boolean> {
+export async function deliver(partner: Sender, to: string, firstName: string | null, code: string, purpose: "sign_in" | "pin" | "sign_up", origin: string, reference: string, sb?: any): Promise<boolean> {
   const internal = process.env["BUILDER_SHARED_SECRET"];
   if (!internal) return false;
+  // What went out is noted (never the code), so the business can be told whether an email was sent.
+  const note = async (sender: "own" | "quarter", accepted: boolean, providerId: string | null) => {
+    if (sb) await (await import("./email-log.server")).logEmail(sb, { partner_id: partner.id, recipient: to, kind: purpose, sender, accepted, provider_id: providerId, reference });
+  };
   const name = senderName(partner.sender_name, partner.name), reply = replyAddress(partner.reply_to_email);
   const templateData = { businessName: name, code, purpose, minutes: CODE_MINUTES, firstName };
   // A business with its own email account sends from its own address; Quarter's sender is the fallback, so a code always goes out.
@@ -86,7 +90,8 @@ export async function deliver(partner: Sender, to: string, firstName: string | n
       if (t) {
         const el = React.createElement(t.component, templateData);
         const [html, text] = await Promise.all([render(el), render(el, { plainText: true })]);
-        if (await sendOwn(partner, { to, subject: typeof t.subject === "function" ? t.subject(templateData) : t.subject, html, text, replyTo: reply, reference })) return true;
+        const own = await sendOwn(partner, { to, subject: typeof t.subject === "function" ? t.subject(templateData) : t.subject, html, text, replyTo: reply, reference });
+        if (own.ok) { await note("own", true, own.id); return true; }
       }
     } catch (e) { console.warn("[bank] own sender failed, using Quarter's", e instanceof Error ? e.message : ""); }
   }
@@ -94,6 +99,9 @@ export async function deliver(partner: Sender, to: string, firstName: string | n
     method: "POST", headers: { "Content-Type": "application/json", "x-petal-internal-secret": internal },
     body: JSON.stringify({ templateName: "customer-sign-in-code", recipientEmail: to, idempotencyKey: reference, fromName: name, ...(reply ? { replyTo: reply } : {}), templateData }),
   }).catch(() => null);
+  let messageId: string | null = null;
+  if (res?.ok) { try { const b = (await res.json()) as { message_id?: unknown }; if (typeof b.message_id === "string") messageId = b.message_id; } catch { /* no reference */ } }
+  await note("quarter", Boolean(res?.ok), messageId);
   return Boolean(res?.ok);
 }
 
@@ -108,7 +116,7 @@ async function sendCode(sb: any, partner: Sender, c: { id: string; email?: strin
   const code = sixDigits();
   const { data: row, error: e } = await sb.from("rails_login_codes").insert({ partner_id: partner.id, customer_id: c.id, purpose, code_hash: await codeHash(key, c.id, purpose, code), expires_at: new Date(Date.now() + CODE_MINUTES * 60_000).toISOString() }).select("id").single();
   if (e || !row) return "unavailable";
-  if (!(await deliver(partner, c.email, c.first_name ?? null, code, purpose, origin, `qcode-${row.id}`))) {
+  if (!(await deliver(partner, c.email, c.first_name ?? null, code, purpose, origin, `qcode-${row.id}`, sb))) {
     await sb.from("rails_login_codes").update({ used_at: new Date().toISOString() }).eq("id", row.id);
     return "unavailable";
   }

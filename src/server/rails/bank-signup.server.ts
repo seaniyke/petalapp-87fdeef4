@@ -24,7 +24,7 @@ export async function startSignup(sb: any, site: Site, email: string, origin: st
   });
   if (error || typeof id !== "string") return;
   // A code that could not be emailed still counts against the caps; it just can't be used.
-  if (!(await deliver(site, email, null, code, "sign_up", origin, `qsignup-${id}`))) await sb.from("rails_signups").update({ expires_at: iso(now) }).eq("id", id);
+  if (!(await deliver(site, email, null, code, "sign_up", origin, `qsignup-${id}`, sb))) await sb.from("rails_signups").update({ expires_at: iso(now) }).eq("id", id);
 }
 
 /** A right code proves the email and returns the sign-up's own secret, which the next steps must carry. */
