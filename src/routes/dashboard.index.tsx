@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { quarterBanks, quarterCashOut, quarterPayoutAccount } from "@/lib/quarter-console.functions";
 import { toast } from "@/lib/notify";
-import { field, naira, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
+import { field, heading, naira, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 
 export const Route = createFileRoute("/dashboard/")({ component: EarningsPage });
 
@@ -33,7 +33,7 @@ function EarningsPage() {
     <div className="space-y-6">
       {insights.length ? (
         <section aria-labelledby="next-h" className={panel}>
-          <h2 id="next-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">Worth knowing this week</h2>
+          <h2 id="next-h" className={heading}>Worth knowing this week</h2>
           <ul className="mt-3 divide-y divide-border">
             {insights.map((i) => (
               <li key={i.id} className="py-3 first:pt-0 last:pb-0">
@@ -68,7 +68,7 @@ function EarningsPage() {
       )}
 
       <section aria-labelledby="payouts-h" className={panel}>
-        <h2 id="payouts-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">Cash-outs</h2>
+        <h2 id="payouts-h" className={heading}>Cash-outs</h2>
         {payouts.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">No cash-outs yet.</p> : (
           <ul className="mt-3 divide-y divide-border">
             {payouts.map((p) => (
@@ -82,7 +82,7 @@ function EarningsPage() {
       </section>
 
       <section aria-labelledby="by-h" className={panel}>
-        <h2 id="by-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">Where your earnings come from</h2>
+        <h2 id="by-h" className={heading}>Where your earnings come from</h2>
         {earnings.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">Nothing yet. Your share of each fee shows here as customers use your product.</p> : (
           <ul className="mt-3 divide-y divide-border">
             {earnings.map((e) => (
@@ -124,7 +124,7 @@ function PayoutAccount({ settlement, scope, admin, live }: { settlement: Settlem
 
   return (
     <section aria-labelledby="acct-h" className={panel}>
-      <h2 id="acct-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">Where your money is paid</h2>
+      <h2 id="acct-h" className={heading}>Where your money is paid</h2>
       {!live ? <p className="mt-3 text-sm text-muted-foreground">You can add your bank account once Quarter approves this business.</p> : settlement && !editing ? (
         <>
           <p className="mt-3 text-sm font-medium text-foreground">{settlement.account_name ?? "Your account"}</p>
@@ -186,7 +186,7 @@ function CashOut({ available, fee, settlement, live, scope }: { available: strin
 
   return (
     <section aria-labelledby="out-h" className={panel}>
-      <h2 id="out-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">Cash out</h2>
+      <h2 id="out-h" className={heading}>Cash out</h2>
       {blocked ? <p className="mt-3 text-sm text-muted-foreground">{blocked}</p> : (
         <div className="mt-3 space-y-3">
           <label className="block text-sm text-foreground">Amount in naira

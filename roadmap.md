@@ -1,4 +1,8 @@
 # Execution-engine replacement roadmap
+## Quarter: test mode, going live, lighter dashboard (17 Dec)
+- [x] Part 3, dashboard clean-up: four tabs (Overview, Customers, Connect, Settings); Connect leads with a ready prompt for AI coding tools, then the link, other ways to add it, and keys and alerts last; Settings is one short form with one save; old Keys address leads to Connect; one prompt shared with the front page. Tried in a browser as a temporary test business at phone and desktop sizes.
+- [ ] Part 1, test mode with pretend customers and money (a new business can create customers, send, pay bills, get cards and swap without a bank or real money) — not built; test mode today is setup and look-around only. Waits on the owner's go-ahead.
+- [ ] Part 2, asking to go live from the dashboard (a business sends its details, the owner approves in Businesses) — not built; today the owner approves by hand. Waits on the owner's go-ahead.
 ## Quarter: compact glass header, calmer sign-in, lower hero (17 Dec)
 - [x] Smaller logo and header on every Quarter page, header plates in frosted glass, "+" removed from the ask bar, headline moved down with the film zoomed in, sign-in type calmed down. Seen in a browser at phone and desktop sizes (front page, menu, sign-in, create account).
 - [x] Header stays at the top on sign-in, the dashboard and the customer bank. Sign-in seen in a browser; dashboard and bank not opened signed in this time.

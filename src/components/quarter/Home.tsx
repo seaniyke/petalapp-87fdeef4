@@ -1,4 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
+import { AI_TOOLS, quarterPrompt } from "./prompt";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ArrowUpRight, BatteryFull, Bell, Bitcoin, Check, Clock, Copy, CreditCard, Home, Mic, Pause, Play, Plus, Send, Signal, Wifi, X, Zap } from "lucide-react";
 import heroImage from "@/assets/quarter-hero.webp.asset.json";
@@ -13,9 +14,8 @@ export const QUARTER_TITLE = "Quarter | Your brand. Your bank.";
 export const QUARTER_DESCRIPTION = "Launch a bank under your own name, or add banking to the product you already have. Accounts, cards, crypto, bills and a helper that does the work by voice or chat. Ready in under an hour.";
 export { QUARTER_LINKS };
 
-const PROMPT = `Add Quarter banking to my product using the hosted customer experience.\n\nInclude accounts, transfers, naira and dollar cards, crypto buying and sending, bills, dollar accounts and the built-in voice and chat helper. Keep the experience under my brand.\n\nFirst ask me for my Quarter bank address from the business dashboard. Add a Banking entry to my product using that address. For an authenticated embed, follow the session instructions in Quarter's “Add to your app” screen. Create sessions on my server and never expose my partner key in browser code.\n\nPreserve my existing design and sign-in. Do not invent endpoints, credentials or a banking backend.`;
-
-const TOOLS = ["Claude Code", "Cursor", "Lovable", "Bolt", "Windsurf"];
+const PROMPT = quarterPrompt();
+const TOOLS = AI_TOOLS;
 
 // Illustrative moments from a customer's day, shown on the phone: they ask, approve, and it is done.
 const START_BALANCE = "₦229,250.00";

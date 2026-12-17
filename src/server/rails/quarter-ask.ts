@@ -46,7 +46,7 @@ What Quarter is
 - What the business's customers get: a real account number in their own name, transfers to any Nigerian bank, naira cards and dollar cards, dollar accounts, buying, holding and sending crypto (Bitcoin, USDT and Ethereum) right next to their naira, airtime, data, electricity and TV payments, and a built-in helper they talk or type to. The helper does the work and the customer only approves.
 - Customers sign in with a code sent to their email and approve every payment with a PIN they choose. Identity is checked when the account opens, and higher limits open as they complete more checks.
 - When a customer buys crypto, they get the price they were shown at the moment they paid.
-- What the business gets: a dashboard with earnings, cash-out to its own bank account, its customers, page settings (name, colour, its own address), keys, and an "Add to your app" screen with copy-ready steps.
+- What the business gets: a dashboard with earnings, cash-out to its own bank account, its customers, settings (name, colour, its own address), and a Connect screen with one prompt to paste into an AI coding tool, the bank's link and copy-ready steps.
 - How the business earns: it keeps a share of what its customers pay, and on crypto it adds its own exchange fee and keeps all of it.
 - Starting: create a business account and you are in test mode straight away, where you set up your pages and keys. Real customers and real money open once Quarter approves the business.
 - Businesses already building with Quarter: KeshPay, Monex and PayNaija.
@@ -70,9 +70,9 @@ export const DASH_RULES = `You are the guide inside the Quarter business dashboa
 The screens
 - "earnings": what the business has earned and where it came from, cashing out to its bank account, the list of past cash-outs, and setting the bank account its money is paid into.
 - "customers": the business's customers, their level, and making a link that opens one customer's account.
-- "install": the bank's address, using the business's own web address, adding a button to a website, opening the bank inside an app, and skipping the sign-in for customers the business already knows.
-- "settings": the bank's name, logo and colour, whether new customers can open accounts themselves, the name on emails to customers, the business's own exchange fee on crypto, the assistant its customers talk to, customer support details, the websites allowed to show the pages, and alerts sent to the business's server.
-- "keys": creating and removing keys, and how a server opens a customer's account.
+- "install": the Connect screen. One prompt to paste into an AI coding tool that adds the bank to the business's product, the bank's link to share, a button for a website, a screen for a phone app, the record for the business's own web address, skipping the sign-in for customers the business already knows, alerts sent to the business's server and the websites allowed to show the pages in a frame.
+- "settings": the bank's short name and colour, its own web address, whether new customers can open accounts themselves, the assistant its customers talk to, the name on emails to customers, customer support details, the business's own exchange fee on crypto, and changing the password.
+- "keys": creating and switching off keys, in the developer part of the Connect screen.
 - "none": when no screen fits.
 
 How to answer

@@ -1,25 +1,20 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { quarterInstall } from "@/lib/quarter-console.functions";
+import { useState, type FormEvent } from "react";
+import { quarterCreateKey, quarterInstall, quarterKeys, quarterRevokeKey, quarterSaveSettings } from "@/lib/quarter-console.functions";
 import { toast } from "@/lib/notify";
-import { panel, quietBtn, useQuarterConsole } from "@/components/quarter/use-console";
+import { Code, CopyButton, More } from "@/components/quarter/console-ui";
+import { quarterPrompt, toolList } from "@/components/quarter/prompt";
+import { field, heading, hint, label, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 
-export const Route = createFileRoute("/dashboard/install")({ component: InstallPage });
+export const Route = createFileRoute("/dashboard/install")({ component: ConnectPage });
 
-function Code({ label, code }: { label: string; code: string }) {
-  return (
-    <figure className="mt-4 overflow-hidden rounded-xl border border-border bg-muted">
-      <figcaption className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border px-4 py-2">
-        <span className="truncate text-xs font-medium text-muted-foreground">{label}</span>
-        <button type="button" className="shrink-0 text-xs font-semibold text-foreground underline-offset-4 hover:underline" onClick={() => { void navigator.clipboard.writeText(code).then(() => toast.success("Copied")); }}>Copy</button>
-      </figcaption>
-      <pre className="overflow-x-auto p-4 text-xs leading-relaxed text-foreground"><code>{code}</code></pre>
-    </figure>
-  );
-}
+type Scope = { partner?: string };
+type Facts = { own_url: string | null; short_url: string | null; point_to: string | null; api_base: string };
 
-function InstallPage() {
+/** Everything about putting the bank in front of customers: the prompt first, then other ways, then the technical parts. */
+function ConnectPage() {
   const c = useQuarterConsole();
   const load = useServerFn(quarterInstall);
   const partner = c.data?.partner;
@@ -28,106 +23,253 @@ function InstallPage() {
   if (facts.isPending) return <p role="status" className="text-sm text-muted-foreground">Loading…</p>;
   if (facts.isError || !facts.data) return <p role="alert" className="text-sm text-destructive">This page could not be loaded. Refresh to try again.</p>;
 
-  const f = facts.data;
+  const f: Facts = facts.data;
   const bank = f.own_url ?? f.short_url;
-  const color = partner.brand_color ?? "#111111", onColor = partner.on_color ?? "#ffffff";
-  const settings = <Link to="/dashboard/settings" search={c.scope} className="font-medium text-foreground underline underline-offset-4">Page settings</Link>;
+  const live = partner.status === "active";
+  const settings = <Link to="/dashboard/settings" search={c.scope} className="font-medium text-foreground underline underline-offset-4">Settings</Link>;
 
-  const button = `<a href="${bank ?? ""}" target="_blank" rel="noopener"
+  return (
+    <div className="space-y-5">
+      {bank ? <PromptCard prompt={quarterPrompt({ name: partner.name, bank, color: partner.brand_color })} /> : (
+        <section aria-labelledby="name-h" className={`${panel} qd-hero`}>
+          <h2 id="name-h" className="font-display text-2xl font-bold tracking-[-0.03em] text-foreground sm:text-3xl">Name your bank first.</h2>
+          <p className="mt-2 text-sm text-muted-foreground">Give it a short name and your prompt and link appear here, ready to copy.</p>
+          <Link to="/dashboard/settings" search={c.scope} className={`${primaryBtn} mt-5`}>Open Settings</Link>
+        </section>
+      )}
+
+      {bank ? (
+        <section aria-labelledby="link-h" className={panel}>
+          <h2 id="link-h" className={heading}>Or just share your link</h2>
+          <p className={hint}>This is your whole bank. Send it to customers or link to it anywhere.</p>
+          <div className="mt-4 space-y-2">
+            {[f.own_url, f.short_url].filter((u): u is string => Boolean(u)).map((u) => (
+              <div key={u} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2">
+                <p className="truncate rounded-lg bg-muted px-3 py-3 font-mono text-xs text-foreground" data-testid="bank-address">{u}</p>
+                <CopyButton text={u} className={`${quietBtn} shrink-0`} />
+                <a className={`${quietBtn} shrink-0`} href={u} target="_blank" rel="noreferrer">Open</a>
+              </div>
+            ))}
+          </div>
+          {f.own_url && f.short_url ? <p className="mt-3 text-sm text-muted-foreground">Your own address starts working once its record is in place (below).</p> : null}
+        </section>
+      ) : null}
+
+      <section aria-labelledby="more-h" className={panel}>
+        <h2 id="more-h" className={heading}>More ways to add it</h2>
+        <div className="mt-3 divide-y divide-border border-y border-border">
+          {bank ? (
+            <>
+              <More title="A button for your website" hint="Opens your bank in your colour.">
+                <Code label="Paste anywhere on your site" code={websiteButton(bank, partner.name, partner.brand_color ?? "#111111", partner.on_color ?? "#ffffff")} />
+              </More>
+              <More title="A screen in your phone app" hint="Customers sign in once and stay signed in.">
+                <Code label="React Native" code={reactNative(bank)} />
+                <Code label="Flutter" code={flutter(bank)} />
+              </More>
+            </>
+          ) : null}
+          <More title="Your own web address" hint="For example banking.yourbusiness.com. No website needed.">
+            {partner.site_host ? (
+              <>
+                <p className="text-sm text-muted-foreground">Add this one record where you manage your domain. The secure certificate follows by itself.</p>
+                <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-xl bg-muted p-4 text-sm">
+                  <dt className="text-muted-foreground">Type</dt><dd className="font-mono text-foreground">CNAME</dd>
+                  <dt className="text-muted-foreground">Name</dt><dd className="break-all font-mono text-foreground">{partner.site_host}</dd>
+                  <dt className="text-muted-foreground">Points to</dt><dd className="break-all font-mono text-foreground">{f.point_to ?? "Ask Quarter for this value"}</dd>
+                </dl>
+              </>
+            ) : <p className="text-sm text-muted-foreground">{live ? <>Type the address in {settings} and the one record to add shows here.</> : "Opens once Quarter approves your business. Your link above works in the meantime."}</p>}
+          </More>
+          <More title="Skip sign-in for customers you already know" hint="Your server opens each customer's account directly.">
+            <p className="text-sm text-muted-foreground">Uses a key from the developer section below and the ID Quarter gave that customer.{live ? "" : " Opens once Quarter approves your business."}</p>
+            <Code label="On your server" code={serverCode(f.api_base, Boolean(partner.support_agent_id))} />
+            <Code label="Or from a terminal" code={curlCode(f.api_base)} />
+            <Code label="Then show the address you got back" code={frameCode(partner.name)} />
+          </More>
+        </div>
+      </section>
+
+      <section id="developers" aria-labelledby="dev-h" className={`${panel} scroll-mt-24`}>
+        <h2 id="dev-h" className={heading}>For developers</h2>
+        <p className={hint}>Only needed if your own server talks to Quarter.</p>
+        <Keys scope={c.scope} live={live} />
+        <ServerSettings key={partner.id} partner={partner} scope={c.scope} />
+      </section>
+    </div>
+  );
+}
+
+function PromptCard({ prompt }: { prompt: string }) {
+  return (
+    <section aria-labelledby="prompt-h" className={`${panel} qd-hero`}>
+      <h2 id="prompt-h" className="font-display text-2xl font-bold tracking-[-0.03em] text-foreground sm:text-3xl">Paste one prompt. Your bank is in your product.</h2>
+      <p className="mt-2 text-sm text-muted-foreground">Works in {toolList()}. Your bank address is already filled in.</p>
+      <CopyButton text={prompt} label="Copy the prompt" done="Prompt copied" className={`${primaryBtn} mt-5`} />
+      <details className="qd-more qd-more-dark group mt-5">
+        <summary><span className="text-sm font-semibold text-foreground">Read the prompt</span></summary>
+        <pre tabIndex={0} aria-label="Your Quarter prompt" className="max-h-80 overflow-y-auto whitespace-pre-wrap pb-2 font-mono text-xs leading-relaxed text-muted-foreground">{prompt}</pre>
+      </details>
+    </section>
+  );
+}
+
+type KeyRow = { id: string; prefix: string; mode: "test" | "live"; created_at: string; last_used_at: string | null; revoked: boolean };
+
+function Keys({ scope, live }: { scope: Scope; live: boolean }) {
+  const queryClient = useQueryClient();
+  const load = useServerFn(quarterKeys);
+  const create = useServerFn(quarterCreateKey);
+  const revoke = useServerFn(quarterRevokeKey);
+  const [fresh, setFresh] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmOff, setConfirmOff] = useState<string | null>(null);
+  const key = ["quarter-keys", scope.partner ?? null];
+  const keys = useQuery({ queryKey: key, queryFn: () => load({ data: scope }) });
+  const rows: KeyRow[] = keys.data?.keys ?? [];
+
+  async function make(mode: "test" | "live") {
+    setBusy(true); setError(null); setFresh(null);
+    try {
+      const r = await create({ data: { ...scope, mode } });
+      if (r.ok) { setFresh(r.api_key); await queryClient.invalidateQueries({ queryKey: key }); } else setError(r.message);
+    } catch { setError("The key could not be created. Try again."); }
+    setBusy(false);
+  }
+  async function off(id: string) {
+    setBusy(true); setError(null);
+    try {
+      const r = await revoke({ data: { ...scope, id } });
+      if (r.ok) { toast.success("Key switched off"); await queryClient.invalidateQueries({ queryKey: key }); } else setError(r.message);
+    } catch { setError("The key could not be switched off. Try again."); }
+    setConfirmOff(null); setBusy(false);
+  }
+
+  return (
+    <div className="mt-5 border-t border-border pt-5">
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+        <div className="min-w-0">
+          <h3 className="font-semibold text-foreground">Keys</h3>
+          <p className={hint}>Keep them on your server, never in an app or web page.{live ? "" : " Live keys open once Quarter approves you."}</p>
+        </div>
+        <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
+          {live ? <button type="button" className={quietBtn} disabled={busy} onClick={() => { void make("live"); }}>New live key</button> : null}
+          <button type="button" className={quietBtn} disabled={busy} onClick={() => { void make("test"); }}>New test key</button>
+        </div>
+      </div>
+      {error ? <p role="alert" className="mt-3 text-sm text-destructive">{error}</p> : null}
+      {fresh ? (
+        <div role="status" className="mt-4 rounded-xl bg-muted p-4">
+          <p className="text-sm text-foreground">Your new key. Copy it now; it is not shown again.</p>
+          <p className="mt-2 break-all font-mono text-xs text-foreground" data-testid="new-key">{fresh}</p>
+          <CopyButton text={fresh} label="Copy key" done="Key copied" className={`${quietBtn} mt-3`} />
+        </div>
+      ) : null}
+      {keys.isPending ? <p role="status" className="mt-4 text-sm text-muted-foreground">Loading keys…</p> : rows.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No keys yet.</p> : (
+        <ul className="mt-4 divide-y divide-border">
+          {rows.map((k) => (
+            <li key={k.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3 text-sm">
+              <div className="min-w-0">
+                <p className="truncate font-mono text-xs text-foreground">{k.prefix}… <span className="font-sans text-muted-foreground">· {k.mode === "live" ? "Live" : "Test"}{k.revoked ? " · Switched off" : ""}</span></p>
+                <p className="truncate text-xs text-muted-foreground">{k.last_used_at ? `Last used ${when(k.last_used_at)}` : `Made ${when(k.created_at)}, never used`}</p>
+              </div>
+              {k.revoked ? null : confirmOff === k.id ? (
+                <div className="flex shrink-0 gap-2">
+                  <button type="button" className={primaryBtn} disabled={busy} onClick={() => { void off(k.id); }}>Switch off</button>
+                  <button type="button" className={quietBtn} onClick={() => setConfirmOff(null)}>Keep</button>
+                </div>
+              ) : <button type="button" className="shrink-0 text-sm font-semibold text-foreground underline underline-offset-4" onClick={() => setConfirmOff(k.id)}>Switch off</button>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+type P = { brand_color: string | null; support_agent_id: string | null; embed_origins: string[]; webhook_url: string | null };
+
+/** Where alerts go and which websites may frame the pages. The look and support settings are sent back unchanged. */
+function ServerSettings({ partner, scope }: { partner: P; scope: Scope }) {
+  const queryClient = useQueryClient();
+  const save = useServerFn(quarterSaveSettings);
+  const [sites, setSites] = useState(partner.embed_origins.join("\n"));
+  const [webhook, setWebhook] = useState(partner.webhook_url ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [secret, setSecret] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError(null);
+    try {
+      const r = await save({ data: { ...scope, settings: {
+        brand_color: partner.brand_color, support_agent_id: partner.support_agent_id,
+        embed_origins: sites.split(/\s+/).map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean), webhook_url: webhook.trim() || null,
+      } } });
+      if (r.ok) { toast.success("Saved"); setSecret(r.webhook_secret); await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }
+      else setError(r.message);
+    } catch { setError("That could not be saved. Try again."); }
+    setBusy(false);
+  }
+
+  return (
+    <form onSubmit={(e) => { void submit(e); }} className="mt-5 space-y-4 border-t border-border pt-5">
+      <label className={label}>Alert address
+        <input type="url" placeholder="https://api.yourbusiness.com/quarter" value={webhook} onChange={(e) => setWebhook(e.target.value)} className={`${field} mt-1.5`} />
+        <span className="mt-1.5 block text-sm font-normal text-muted-foreground">Signed alerts about deposits, payments, cards and identity checks.</span>
+      </label>
+      {secret ? (
+        <div role="status" className="rounded-xl bg-muted p-4">
+          <p className="text-sm text-foreground">Your signing secret. Copy it now; it is not shown again.</p>
+          <p className="mt-2 break-all font-mono text-xs text-foreground">{secret}</p>
+        </div>
+      ) : null}
+      <label className={label}>Websites that may show your pages in a frame
+        <textarea rows={2} placeholder="https://app.yourbusiness.com" value={sites} onChange={(e) => setSites(e.target.value)} className={`${field} mt-1.5 h-auto py-2.5 font-mono text-xs`} />
+        <span className="mt-1.5 block text-sm font-normal text-muted-foreground">One per line. Leave empty if you only link to your bank or open it in an app.</span>
+      </label>
+      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+      <button type="submit" className={quietBtn} disabled={busy}>{busy ? "Saving…" : "Save"}</button>
+    </form>
+  );
+}
+
+const websiteButton = (bank: string, name: string, color: string, onColor: string) => `<a href="${bank}" target="_blank" rel="noopener"
    style="display:inline-block;padding:14px 22px;border-radius:12px;background:${color};color:${onColor};font:600 15px system-ui,sans-serif;text-decoration:none">
-  Open your ${partner.name} account
+  Open your ${name} account
 </a>`;
-  const reactNative = `// npm install react-native-webview
+const reactNative = (bank: string) => `// npm install react-native-webview
 import { WebView } from "react-native-webview";
 
 export function BankScreen() {
-  return <WebView source={{ uri: "${bank ?? ""}" }} sharedCookiesEnabled domStorageEnabled style={{ flex: 1 }} />;
+  return <WebView source={{ uri: "${bank}" }} sharedCookiesEnabled domStorageEnabled style={{ flex: 1 }} />;
 }`;
-  const flutter = `// flutter pub add webview_flutter
+const flutter = (bank: string) => `// flutter pub add webview_flutter
 import 'package:webview_flutter/webview_flutter.dart';
 
 final bank = WebViewController()
   ..setJavaScriptMode(JavaScriptMode.unrestricted)
-  ..loadRequest(Uri.parse('${bank ?? ""}'));
+  ..loadRequest(Uri.parse('${bank}'));
 
 // In your screen:  WebViewWidget(controller: bank)`;
-  const server = `// On YOUR server. Never put your key in a web page or a phone app.
-const res = await fetch("${f.api_base}/sessions", {
+const serverCode = (api: string, support: boolean) => `// On YOUR server. Never put your key in a web page or a phone app.
+const res = await fetch("${api}/sessions", {
   method: "POST",
   headers: { "Authorization": "Bearer " + process.env.QUARTER_KEY, "Content-Type": "application/json" },
   body: JSON.stringify({
     customer_id: "THE-CUSTOMER'S-QUARTER-ID",
-    capabilities: ["account", "payments", "cards", "identity"],
+    capabilities: ["account", "payments", "cards", "identity"${support ? ', "support"' : ""}],
     return_url: "https://yourbusiness.com/done"
   })
 });
 const { session } = await res.json();
 // Give session.url to that customer's screen. It works for up to two hours.`;
-  const curl = `curl -X POST "${f.api_base}/sessions" \\
+const curlCode = (api: string) => `curl -X POST "${api}/sessions" \\
   -H "Authorization: Bearer $QUARTER_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"customer_id":"THE-CUSTOMER-QUARTER-ID","capabilities":["account","payments","cards","identity"]}'`;
-  const frame = `<iframe src="SESSION_URL_FROM_YOUR_SERVER" title="${partner.name} account"
+const frameCode = (name: string) => `<!-- In a web view in your app, or a frame on a website you listed below -->
+<iframe src="SESSION_URL_FROM_YOUR_SERVER" title="${name} account"
         style="width:100%;height:760px;border:0;border-radius:16px" allow="clipboard-write"></iframe>`;
-
-  return (
-    <div className="space-y-6">
-      <section aria-labelledby="addr-h" className={panel}>
-        <h2 id="addr-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">1. Your bank's address</h2>
-        <p className="mt-1 text-sm text-muted-foreground">This is the whole bank: customers open an account, sign in and move money here. Everything below simply puts this address in front of them.</p>
-        {bank ? (
-          <div className="mt-4 space-y-3">
-            {[f.own_url, f.short_url].filter((u): u is string => Boolean(u)).map((u) => (
-              <div key={u} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2">
-                <p className="truncate rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs text-foreground" data-testid="bank-address">{u}</p>
-                <button type="button" className={`${quietBtn} shrink-0`} onClick={() => { void navigator.clipboard.writeText(u).then(() => toast.success("Copied")); }}>Copy</button>
-                <a className={`${quietBtn} shrink-0`} href={u} target="_blank" rel="noreferrer">Open</a>
-              </div>
-            ))}
-            {f.own_url && f.short_url ? <p className="text-sm text-muted-foreground">Your own address works once its record is in place (step 2). Until then, use the second one.</p> : null}
-          </div>
-        ) : <p className="mt-4 text-sm text-foreground">Your bank has no address yet. Give it a short name in {settings} and come back; the code below fills itself in.</p>}
-      </section>
-
-      <section aria-labelledby="own-h" className={panel}>
-        <h2 id="own-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">2. Use your own web address (no code)</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Have the bank open at an address like banking.yourbusiness.com. You don't need a website for this.</p>
-        {partner.site_host ? (
-          <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-            <dt className="text-muted-foreground">Record type</dt><dd className="font-mono text-foreground">CNAME</dd>
-            <dt className="text-muted-foreground">Name</dt><dd className="break-all font-mono text-foreground">{partner.site_host}</dd>
-            <dt className="text-muted-foreground">Points to</dt><dd className="break-all font-mono text-foreground">{f.point_to ?? "Ask Quarter for this value"}</dd>
-          </dl>
-        ) : <p className="mt-4 text-sm text-foreground">{partner.status === "active" ? <>Type your address in {settings}. You'll then see the one record to add where you manage your domain.</> : "This opens once Quarter approves your business. Your short address works in the meantime."}</p>}
-        {partner.site_host ? <p className="mt-3 text-sm text-muted-foreground">Add that record where you manage your domain. The secure certificate is issued by itself afterwards, usually within an hour.</p> : null}
-      </section>
-
-      {bank ? (
-        <>
-          <section aria-labelledby="btn-h" className={panel}>
-            <h2 id="btn-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">3. Add a button to your website</h2>
-            <p className="mt-1 text-sm text-muted-foreground">Paste this anywhere on your site. It opens your bank in your colour.</p>
-            <Code label="Website button" code={button} />
-          </section>
-
-          <section aria-labelledby="app-h" className={panel}>
-            <h2 id="app-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">4. Open it inside your phone app</h2>
-            <p className="mt-1 text-sm text-muted-foreground">Show the bank as a screen in your own app. Customers sign in once and stay signed in.</p>
-            <Code label="React Native" code={reactNative} />
-            <Code label="Flutter" code={flutter} />
-          </section>
-        </>
-      ) : null}
-
-      <section aria-labelledby="srv-h" className={panel}>
-        <h2 id="srv-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">5. Skip the sign-in for customers your app already knows</h2>
-        <p className="mt-1 text-sm text-muted-foreground">If people are already signed in to your app, your server can open each customer's account page directly. You need a key from <Link to="/dashboard/developers" search={c.scope} className="font-medium text-foreground underline underline-offset-4">Keys</Link> and the ID Quarter gave that customer when your server registered them.</p>
-        <Code label="Your server (JavaScript)" code={server} />
-        <Code label="Or from a terminal" code={curl} />
-        <p className="mt-4 text-sm text-muted-foreground">Then show the address you got back, in a web view in your app or in a frame on your website:</p>
-        <Code label="Website frame" code={frame} />
-        <p className="mt-3 text-sm text-muted-foreground">A frame only loads on websites you list under "Websites that may show your pages" in {settings}.{partner.status === "active" ? "" : " Opening customer pages starts once Quarter approves your business."}</p>
-      </section>
-    </div>
-  );
-}

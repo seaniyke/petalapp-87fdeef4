@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
 import { quarterAddBusiness, quarterBusinesses } from "@/lib/quarter-console.functions";
 import { toast } from "@/lib/notify";
-import { field, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
+import { field, heading, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 
 export const Route = createFileRoute("/dashboard/businesses")({ component: BusinessesPage });
 
@@ -24,7 +24,7 @@ function BusinessesPage() {
     <div className="space-y-6">
       <AddBusiness />
       <section aria-labelledby="all-h" className={panel}>
-        <h2 id="all-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">All businesses</h2>
+        <h2 id="all-h" className={heading}>All businesses</h2>
         {list.isPending ? <p role="status" className="mt-4 text-sm text-muted-foreground">Loading…</p>
           : list.isError || list.data?.ok === false ? <p role="alert" className="mt-4 text-sm text-destructive">The businesses could not be loaded. Refresh to try again.</p>
           : rows.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No businesses yet.</p>
@@ -81,7 +81,7 @@ function AddBusiness() {
 
   return (
     <form onSubmit={(e) => { void submit(e); }} aria-labelledby="add-h" className={panel}>
-      <h2 id="add-h" className="font-display text-2xl font-extrabold tracking-[-0.035em] text-foreground">Add a business</h2>
+      <h2 id="add-h" className={heading}>Add a business</h2>
       <p className="mt-1 text-sm text-muted-foreground">Enter the owner's email and their dashboard is ready for them: it links itself the first time they sign in with that email, even if they have no account yet.</p>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <label className="block text-sm text-foreground">Business name

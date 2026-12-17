@@ -24,7 +24,11 @@ export function useQuarterConsole() {
 
 export const naira = (v: unknown) => `₦${Number(v ?? 0).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const when = (v: unknown) => (typeof v === "string" && v ? new Date(v).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
-export const field = "h-12 w-full rounded-lg border-2 border-input bg-card px-3.5 text-base font-medium text-foreground outline-hidden transition-colors focus-visible:border-foreground";
-export const primaryBtn = "inline-flex h-12 items-center justify-center rounded-lg bg-primary px-5 text-base font-bold text-primary-foreground transition-transform duration-200 hover:-translate-y-0.5 active:scale-[0.98] disabled:translate-y-0 disabled:opacity-50";
-export const quietBtn = "inline-flex h-12 items-center justify-center rounded-lg border-2 border-foreground/25 px-5 text-base font-bold text-foreground transition-colors hover:border-foreground disabled:opacity-50";
-export const panel = "rounded-[14px] bg-card p-6 sm:p-8";
+export const field = "h-11 w-full rounded-lg border border-input bg-card px-3.5 text-base text-foreground outline-hidden transition-colors placeholder:text-muted-foreground/70 focus-visible:border-foreground";
+export const primaryBtn = "inline-flex h-11 items-center justify-center rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground transition-transform duration-200 hover:-translate-y-0.5 active:scale-[0.98] disabled:translate-y-0 disabled:opacity-50";
+export const quietBtn = "inline-flex h-11 items-center justify-center rounded-lg border border-foreground/20 px-4 text-sm font-semibold text-foreground transition-colors hover:border-foreground disabled:opacity-50";
+export const panel = "rounded-2xl bg-card p-5 sm:p-7";
+/** A section heading and the one line under it. */
+export const heading = "font-display text-xl font-bold tracking-[-0.02em] text-foreground";
+export const hint = "mt-1 text-sm text-muted-foreground";
+export const label = "block text-sm font-medium text-foreground";

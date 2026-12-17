@@ -13,7 +13,7 @@ import { Logo, QUARTER_LINKS } from "@/components/quarter/brand";
 import { primaryBtn, useQuarterConsole } from "@/components/quarter/use-console";
 
 const TITLE = "Dashboard | Quarter";
-const DESCRIPTION = "Your Quarter business dashboard: earnings, customers, page settings and keys.";
+const DESCRIPTION = "Your Quarter business dashboard: earnings, customers, connecting your bank and settings.";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const Route = createFileRoute("/dashboard")({
@@ -44,15 +44,14 @@ function Centered({ children }: { children: React.ReactNode }) {
 }
 
 const TABS = [
-  { to: "/dashboard", label: "Earnings", exact: true },
+  { to: "/dashboard", label: "Overview", exact: true },
   { to: "/dashboard/customers", label: "Customers", exact: false },
-  { to: "/dashboard/install", label: "Add to your app", exact: false },
-  { to: "/dashboard/settings", label: "Page settings", exact: false },
-  { to: "/dashboard/developers", label: "Keys", exact: false },
+  { to: "/dashboard/install", label: "Connect", exact: false },
+  { to: "/dashboard/settings", label: "Settings", exact: false },
 ] as const;
-const GUIDE_IDEAS = ["Cash out my earnings", "Put the bank in my app", "Change my colour and logo", "Set my exchange fee"] as const;
+const GUIDE_IDEAS = ["Cash out my earnings", "Put the bank in my app", "Change my colour", "Set my exchange fee"] as const;
 /** Where the guide's answers lead. */
-const GUIDE_TO: Record<string, (typeof TABS)[number]["to"]> = { earnings: "/dashboard", customers: "/dashboard/customers", install: "/dashboard/install", settings: "/dashboard/settings", keys: "/dashboard/developers" };
+const GUIDE_TO: Record<string, (typeof TABS)[number]["to"]> = { earnings: "/dashboard", customers: "/dashboard/customers", install: "/dashboard/install", settings: "/dashboard/settings", keys: "/dashboard/install" };
 /** Shown to the platform owner only. */
 const OWNER_TAB = { to: "/dashboard/businesses", label: "Businesses", exact: false } as const;
 
@@ -125,12 +124,12 @@ function DashboardLayout() {
       </header>
       {!partner ? null : partner.status === "testing" ? (
         <p role="status" className="qd-flag">
-          <strong>Test mode.</strong> You can set up your pages and keys now. Real customers and money open once Quarter approves this business.
+          <strong>Test mode.</strong> Set everything up now. Real customers and money open once Quarter approves you.
         </p>
       ) : partner.status !== "active" ? (
         <p role="status" className="qd-flag">This business is switched off. Contact Quarter to turn it back on.</p>
       ) : null}
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
+      <main className="mx-auto max-w-4xl px-4 pb-28 pt-6 sm:px-6 sm:pt-10">
         {!partner ? <p className="mb-6 text-sm text-muted-foreground">There are no businesses yet. Add the first one in <Link to="/dashboard/businesses" className="font-medium text-foreground underline underline-offset-4">Businesses</Link>.</p> : null}
         <Outlet />
       </main>
