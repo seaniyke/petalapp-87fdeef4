@@ -95,12 +95,14 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab }: { to
   const hasCards = wallet.cards !== undefined && Boolean(pay), hasCrypto = wallet.sections.crypto;
 
   // The business's own assistant may ask this page to show a screen or fill in a form, and hears once what really
-  // happened. It can never approve anything: the customer checks the details and enters their PIN.
+  // happened. It can never approve anything: the customer checks the details and enters their PIN. It is told which
+  // customer this is and their naira balance (owner decision, 17 Dec 2026), so it can answer "how much do I have?".
+  const balance = wallet.account ? Number(wallet.account.balance) : null;
   const guide = useGuideBridge({
     surface: "customer_bank", on: Boolean(agent),
     tools: toolNames("customer_bank").filter((t) => t !== "start_signup" && (t === "open_tab" || t === "start_upgrade" || t === "schedule_payment"
       || ((t === "send_money" || t === "pay_bill" || t === "start_set_pin") && Boolean(pay)) || ((t === "card_action" || t === "quarter_bank_customer_action") && hasCards) || ((t === "crypto_quote" || t === "crypto_swap") && hasCrypto))),
-    state: { partner_id: wallet.partner.id, environment: wallet.partner.live ? "live" : "test", signed_in: true, screen: current, open_form: panelKey, available_routes: tabs.map((t) => t.id), can_pay: Boolean(pay), has_pin: Boolean(pay?.has_pin) },
+    state: { partner_id: wallet.partner.id, customer_id: wallet.customer_id, ...(balance !== null && Number.isFinite(balance) ? { balance, balance_currency: "NGN" } : {}), environment: wallet.partner.live ? "live" : "test", signed_in: true, screen: current, open_form: panelKey, available_routes: tabs.map((t) => t.id), can_pay: Boolean(pay), has_pin: Boolean(pay?.has_pin) },
     run: async (req: GuideRequest): Promise<First> => {
       const p = req.params;
       const word = (k: string) => (p[k] === undefined ? undefined : String(p[k]));

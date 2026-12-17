@@ -5,11 +5,12 @@
 - [x] Monex linked to Tari and PayNaija to Daniel, with their Custard business IDs saved.
 - [x] Custard's chat loads only on addresses Custard allows; elsewhere the built-in helper stays. "Ask Quarter" and "Talk to us" open it.
 - [x] Receiver for Custard's credit notices built (signed, stored once, matched to the business); answers "not set up" until the signing secret is saved.
-- [ ] Owner: save Quarter's Custard API key and webhook signing secret (Custard AI app, Quarter business, Developer screen).
-- [ ] Give Custard our notice address and run its test — needs the key saved and the site published.
+- [x] Quarter's Custard API key and webhook signing secret saved by the owner; the key lists Monex and PayNaija at Custard, and a notice signed with the secret was accepted, stored once and matched to PayNaija on the test site (test row removed).
+- [x] Custard now has our notice address (it held a wrong one before).
+- [ ] Run Custard's test notice against the live address — needs the site published.
 - [ ] Tari and Daniel showing on the banks — Custard allows them on monex.usequarter.com and paynaija.usequarter.com, but the banks are at usequarter.com/bank/monex and /bank/paynaija; waits on Custard adding usequarter.com for both, or on those two addresses being set up.
 - [ ] Custard's chat seen open and talking on an allowed address, and a real request arriving from it — not possible from the test environment (Custard does not allow its address); needs publishing.
-- [ ] Telling the assistant a customer's balance and customer number — owner's decision; not sent today.
+- [x] The bank tells the assistant the signed-in customer's naira balance and customer number (owner decided 17 Dec); it is sent again whenever the balance changes.
 - [ ] Taking what the reserve covered from a business's earnings — recorded per business, not deducted; needs the dollar-to-naira rate to use.
 - [ ] Sending each bank's services, fees and limits to Custard as facts — waits on the key.
 - [ ] Planned payments and a scan code — answered "not offered"; planned payments wait on the owner's decision about standing instructions.
