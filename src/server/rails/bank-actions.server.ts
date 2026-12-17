@@ -212,7 +212,7 @@ async function cryptoHome(c: Ctx) {
   held.sort((a, b) => (COINS.indexOf(a.coin) + 99) % 99 - (COINS.indexOf(b.coin) + 99) % 99);
   const list = open ? await call(c.g.partner.id, c.baseUrl, "GET", `${me(c)}/crypto/orders`) : null;
   const orders = list ? rows(list).filter((o) => o?.status === "processing").slice(0, 10).map((o) => ({ id: String(o.id), coin: String(o.coin), coins: String(o.coins), naira: String(o.naira), at: text(o.created_at, 40) })) : [];
-  return { open, wallets: wallets && wallets.status !== 200 ? null : held, prices, orders, networks: Object.fromEntries(Object.entries(SEND_NETWORKS).map(([k, v]) => [k, v.map((n) => ({ id: n.id, label: n.label }))])), exchange_fee_pct: Number(rates.data?.exchange_fee_pct ?? 0), can_pay: has(c.g.s, "payments"), can_buy: Boolean(c.g.customer.safehaven_account_number) };
+  return { open, wallets: wallets && wallets.status !== 200 ? null : held, prices, orders, networks: Object.fromEntries(Object.entries(SEND_NETWORKS).map(([k, v]) => [k, v.map((n) => ({ id: n.id, label: n.label }))])), exchange_fee_pct: Number(rates.data?.exchange_fee_pct ?? 0), exchange_fee_usdt: Number(rates.data?.exchange_fee_usdt ?? 0) || 0, can_pay: has(c.g.s, "payments"), can_buy: Boolean(c.g.customer.safehaven_account_number) };
 }
 async function cryptoOpen(c: Ctx) {
   const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/crypto/activate`);

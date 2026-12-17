@@ -9,10 +9,10 @@
 import { z } from "zod";
 import { BUY_COINS, BuyInput, BuyQuoteInput, RECHECK_SECONDS, buyAt, buyRate, deliveryAttemptRef, deliveryState, findDelivery, isOverdue, lockedRate, nextStep, ownerOrder, paymentRef, publicOrder, stageOf, type Stage } from "./crypto-orders";
 import { OVERDUE_MINUTES } from "./crypto-orders";
-import { decimalsFor, fromUnits, partnerExchangeBps, ruleFor, toUnits, type FeeSchedule, type Operation } from "./economics";
+import { decimalsFor, fromUnits, partnerExchange, ruleFor, toUnits, type FeeSchedule, type Operation } from "./economics";
 import { quidax } from "./providers.server";
 
-type Partner = { id: string; name: string; fee_schedule: FeeSchedule; platform_schedule?: FeeSchedule; exchange_fee_bps?: number | null };
+type Partner = { id: string; name: string; fee_schedule: FeeSchedule; platform_schedule?: FeeSchedule; exchange_fee_bps?: number | null; exchange_fee_usdt?: number | string | null };
 export type CryptoOrderDeps = {
   json: (data: unknown, status?: number) => Response;
   err: (status: number, code: string, message?: string) => Response;
@@ -37,6 +37,14 @@ async function askPrice(coin: string): Promise<string | null> {
   if (!r.ok) return null;
   const t = r.data?.data?.[pair]?.ticker ?? r.data?.data?.ticker ?? r.data?.ticker ?? {};
   return plain(t.sell ?? t.last);
+}
+
+/** A business's fixed swap fee (set in USDT) in naira at the market's asking price; null when no price is available. */
+async function fixedFeeNaira(usdt: string, coin: string, coinAsk: string): Promise<bigint | null> {
+  const fee = toUnits(usdt);
+  if (fee <= 0n) return 0n;
+  const ask = coin === "usdt" ? coinAsk : await askPrice("usdt");
+  return ask ? (fee * toUnits(ask)) / 10n ** 8n : null;
 }
 
 /** Moves an order from one stage to the next; null when it was no longer in `from` (someone else moved it). */
@@ -136,16 +144,18 @@ export async function handleCryptoOrders(req: Request, m: string, seg: string[],
   }
   if (m !== "POST" || seg[3] !== "buy" || (seg.length !== 4 && !(seg.length === 5 && seg[4] === "quote"))) return d.err(404, "not_found");
   if (!c.quidax_user_id) return d.err(409, "customer_has_no_crypto_account");
-  const spread = ruleFor("conversion", p.fee_schedule).spread_bps ?? 0, own = partnerExchangeBps(p.exchange_fee_bps, p.platform_schedule);
+  const spread = ruleFor("conversion", p.fee_schedule).spread_bps ?? 0, mine = partnerExchange(p.exchange_fee_bps, p.exchange_fee_usdt, p.platform_schedule), own = mine.bps;
 
   if (seg.length === 5) {
     const b = await d.body(req, BuyQuoteInput);
     if (b instanceof Response) return b;
     const ask = await askPrice(b.coin);
     if (!ask) return d.err(503, "fee_rate_unavailable");
-    const rate = buyRate(ask, spread, own), price = buyAt(b.amount, b.coin, rate, ask, own);
+    const fixed = await fixedFeeNaira(mine.usdt, b.coin, ask);
+    if (fixed === null) return d.err(503, "fee_rate_unavailable");
+    const rate = buyRate(ask, spread, own), price = buyAt(b.amount, b.coin, rate, ask, own, fixed);
     if (!price) return d.err(400, "amount_below_fee");
-    return d.json({ coin: b.coin, pay: fromUnits(toUnits(b.amount), 2), rate: fromUnits(rate, 2), get: fromUnits(price.coins, decimalsFor(b.coin)), exchange_fee: { pct: own / 100, amount: fromUnits(price.partnerFee, 2), currency: "ngn" } });
+    return d.json({ coin: b.coin, pay: fromUnits(toUnits(b.amount), 2), rate: fromUnits(rate, 2), get: fromUnits(price.coins, decimalsFor(b.coin)), exchange_fee: { pct: own / 100, usdt: mine.usdt, amount: fromUnits(price.partnerFee, 2), currency: "ngn" } });
   }
 
   const b = await d.body(req, BuyInput);
@@ -160,7 +170,9 @@ export async function handleCryptoOrders(req: Request, m: string, seg: string[],
   if (!ask) return d.err(503, "fee_rate_unavailable");
   const live = buyRate(ask, spread, own), rate = lockedRate(live, b.max_rate);
   if (rate === null) return d.json({ error: "price_moved", message: "The price has moved since it was shown.", rate: fromUnits(live, 2) }, 409);
-  const price = buyAt(b.amount, b.coin, rate, ask, own);
+  const fixed = await fixedFeeNaira(mine.usdt, b.coin, ask);
+  if (fixed === null) return d.err(503, "fee_rate_unavailable");
+  const price = buyAt(b.amount, b.coin, rate, ask, own, fixed);
   if (!price) return d.err(400, "amount_below_fee");
   const naira = toUnits(b.amount);
   if (!(await d.hasFunds(c, naira))) return d.err(402, "insufficient_funds");
@@ -169,7 +181,7 @@ export async function handleCryptoOrders(req: Request, m: string, seg: string[],
   try {
     tx = await d.record(p, {
       kind: "crypto_buy", provider: "quidax", customer_id: c.id, currency: "ngn", amount: fromUnits(naira, 2), fee: price.spread, partner_fee: price.partnerFee, idempotency_key: b.idempotency_key, status: "pending",
-      details: { stage: "opened", coin: b.coin, coins: fromUnits(price.coins, decimalsFor(b.coin)), rate: fromUnits(rate, 2), market_rate: ask, cost_ngn: fromUnits(price.cost, 2), exchange_fee: { bps: own, amount: fromUnits(price.partnerFee, 2) } },
+      details: { stage: "opened", coin: b.coin, coins: fromUnits(price.coins, decimalsFor(b.coin)), rate: fromUnits(rate, 2), market_rate: ask, cost_ngn: fromUnits(price.cost, 2), exchange_fee: { bps: own, usdt: mine.usdt, amount: fromUnits(price.partnerFee, 2) } },
     });
   } catch (e) {
     const again = await d.replay(p, b.idempotency_key);

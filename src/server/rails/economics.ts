@@ -49,6 +49,8 @@ export type FeeRule = {
   usdt_fee?: string;
   /** Conversions, platform rule only: the highest exchange fee (bps) a partner may add on top for itself. */
   partner_max_bps?: number;
+  /** The highest fixed fee, in USDT, a partner may charge per swap instead of a percentage. */
+  partner_max_usdt?: string;
   spread_bps?: number; // conversions only: markup on the provider rate (buys pay rate × (1+bps), sells get rate × (1−bps))
   /** Amount bands: the band with the highest `from` <= amount sets a fixed fee and the platform's fixed part of it. */
   tiers?: { from: string; fee: string; platform: string }[];
@@ -73,6 +75,7 @@ export const FeeRuleZ = z.object({
   usdt_fee: Dec.optional(),
   spread_bps: z.number().int().min(0).max(5000).optional(),
   partner_max_bps: z.number().int().min(0).max(5000).optional(),
+  partner_max_usdt: Dec.optional(),
   tiers: z.array(z.object({ from: Dec, fee: Dec, platform: Dec })).max(20).optional(),
   partner_pct: z.number().min(0).max(100).optional(),
   commission_partner_pct: z.number().min(0).max(100).optional(),
@@ -96,7 +99,7 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   crypto_withdrawal: { flat: "0" },
   crypto_deposit: { flat: "0" },
   // Crypto (16 Dec 2026): the rate margin is the platform's only income, no flat fee; each partner adds its own exchange fee and keeps all of it.
-  conversion: { spread_bps: 200, usdt_fee: "0", partner_max_bps: 500 },
+  conversion: { spread_bps: 200, usdt_fee: "0", partner_max_bps: 500, partner_max_usdt: "5" },
   // Buying crypto with naira: priced by the conversion rule (rate margin + the partner's own exchange fee); no fee of its own.
   crypto_buy: { flat: "0" },
   // Floor prices (17 Dec 2026): the platform's price is all the platform's; each partner adds its own price on top and keeps all of that.
@@ -109,7 +112,7 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   // No fee on loading a naira card: it draws on the customer's own bank account (17 Dec 2026).
   card_topup: { flat: "0" },
   // USD cards (15 Dec 2026): rules are in dollars, charged in naira at the customer rate; fees and exchange margin are 100% platform.
-  usd_card_issuance: { flat: "2.50", partner_pct: 0, platform_only: true }, // provider charges $2 per card (16 Dec 2026)
+  usd_card_issuance: { flat: "3", partner_pct: 0, platform_only: true }, // provider charges $2 per card; owner chose $3 on 17 Dec 2026
   usd_card_topup: { percent: 1.5, min: "0.50", partner_pct: 0, platform_only: true, spread_bps: 300 }, // spread_bps: exchange margin on loads
   usd_card_withdrawal: { flat: "0", partner_pct: 0, platform_only: true },
   // USD accounts: opening is taken once, in dollars, from the first payment received (17 Dec 2026).
@@ -339,18 +342,36 @@ export function partnerExchangeBps(asked: unknown, platform?: FeeSchedule | null
   return Number.isFinite(n) && n > 0 ? Math.min(n, partnerFeeCapBps(platform)) : 0;
 }
 
+/** The highest fixed fee, in USDT, a partner may charge per swap. */
+export const partnerFeeCapUsdt = (platform?: FeeSchedule | null): string => platformRules(platform).conversion?.partner_max_usdt ?? "0";
+/** The partner's fixed swap fee in force, in USDT ("0.00" when none), never above the platform's limit. */
+export function partnerExchangeUsdt(asked: unknown, platform?: FeeSchedule | null): string {
+  const s = typeof asked === "number" && Number.isFinite(asked) && asked >= 0 ? asked.toFixed(2) : String(asked ?? "");
+  if (!/^\d{1,9}(\.\d{1,2})?$/.test(s)) return "0.00";
+  const u = toUnits(s), cap = toUnits(partnerFeeCapUsdt(platform));
+  return fromUnits(u > cap ? cap : u, 2);
+}
+/** A partner's own swap fee: a fixed USDT amount when it set one (owner decision 17 Dec 2026), otherwise its percentage. Never both. */
+export function partnerExchange(bps: unknown, usdt: unknown, platform?: FeeSchedule | null): { bps: number; usdt: string } {
+  const fixed = partnerExchangeUsdt(usdt, platform);
+  return toUnits(fixed) > 0n ? { bps: 0, usdt: fixed } : { bps: partnerExchangeBps(bps, platform), usdt: "0.00" };
+}
+
 /**
  * The one price of a swap, for the quote and for the settled swap alike. From the provider's amount: the platform's
- * rate margin comes off first, then any flat fee, then the partner's own exchange fee as a share of what is left.
- * `belowFee` means the flat fee would swallow the whole amount: a quote refuses, a settled swap drops the flat fee.
+ * rate margin comes off first, then any flat fee, then the partner's own exchange fee: a share of what is left, or
+ * its fixed amount (`partnerFlat`, already in the receiving currency).
+ * `belowFee` means a fixed fee would swallow the whole amount: a quote refuses, a settled swap drops that fixed fee.
  */
-export function priceConversion(receiveAmount: string, fromCurrency: string, rule: FeeRule, flat: bigint, partnerBps: number) {
+export function priceConversion(receiveAmount: string, fromCurrency: string, rule: FeeRule, flat: bigint, partnerBps: number, partnerFlat = 0n) {
   const { customerReceives, spread } = applyConversionMarkup(receiveAmount, fromCurrency, rule.spread_bps ?? 0);
   const belowFee = flat > 0n && flat >= customerReceives;
   const flatFee = belowFee ? 0n : flat;
   const afterFlat = customerReceives - flatFee;
-  const partnerFee = (afterFlat * BigInt(Math.max(0, Math.round(partnerBps)))) / 10_000n;
-  return { net: afterFlat - partnerFee, spread, flatFee, partnerFee, belowFee };
+  const share = (afterFlat * BigInt(Math.max(0, Math.round(partnerBps)))) / 10_000n;
+  const tooBig = partnerFlat > 0n && partnerFlat + share >= afterFlat;
+  const partnerFee = share + (partnerFlat > 0n && !tooBig ? partnerFlat : 0n);
+  return { net: afterFlat - partnerFee, spread, flatFee, partnerFee, belowFee: belowFee || tooBig };
 }
 
 /** A shown buy or sell price with both the platform's margin and the partner's exchange fee in it, so it matches what a swap gives. */

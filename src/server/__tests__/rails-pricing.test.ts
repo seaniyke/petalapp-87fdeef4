@@ -11,8 +11,8 @@ describe("Quarter prices (16 Dec 2026)", () => {
     const fee = computeFee("0", rule);
     expect(splitFee(fee, rule.partner_pct ?? 80)).toEqual({ fee: "500.00", partner_share: "0.00", platform_share: "500.00" });
   });
-  it("a dollar card costs $2.50", () => {
-    expect(naira(computeFee("0", ruleFor("usd_card_issuance", null)))).toBe("2.50");
+  it("a dollar card costs $3", () => {
+    expect(naira(computeFee("0", ruleFor("usd_card_issuance", null)))).toBe("3.00");
   });
   it("a partner cash-out costs 500 naira on top of the amount (17 Dec 2026)", () => {
     const c = payoutCost("5000", null);

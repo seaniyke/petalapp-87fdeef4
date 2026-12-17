@@ -5687,6 +5687,7 @@ export type Database = {
           custard_workspace_id: string | null
           embed_origins: string[]
           exchange_fee_bps: number
+          exchange_fee_usdt: number
           fee_schedule: NonNullable<Json>
           id: string
           level_enforced_from: string | null
@@ -5722,6 +5723,7 @@ export type Database = {
           custard_workspace_id?: string | null
           embed_origins?: string[]
           exchange_fee_bps?: number
+          exchange_fee_usdt?: number
           fee_schedule?: NonNullable<Json>
           id?: string
           level_enforced_from?: string | null
@@ -5756,6 +5758,7 @@ export type Database = {
           custard_workspace_id?: string | null
           embed_origins?: string[]
           exchange_fee_bps?: number
+          exchange_fee_usdt?: number
           fee_schedule?: NonNullable<Json>
           id?: string
           level_enforced_from?: string | null

@@ -1,0 +1,2 @@
+ALTER TABLE public.rails_partners ADD COLUMN IF NOT EXISTS exchange_fee_usdt numeric(12,2) NOT NULL DEFAULT 0 CHECK (exchange_fee_usdt >= 0);
+COMMENT ON COLUMN public.rails_partners.exchange_fee_usdt IS 'The business''s own fixed fee per crypto swap, in USDT; when above 0 it replaces exchange_fee_bps.';

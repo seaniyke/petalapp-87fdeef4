@@ -274,6 +274,13 @@
       "when": 1797524372550,
       "tag": "0038_quarter_partner_prices_and_credit",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797525380347,
+      "tag": "0039_quarter_partner_fixed_swap_fee",
+      "breakpoints": true
     }
   ]
 }

@@ -109,6 +109,8 @@ export const BankSettingsInput = z.object({
   site_slug: z.string().refine((v) => siteSlug(v) !== null, "3 to 40 letters, numbers or dashes").nullable(),
   site_host: z.string().refine((v) => siteHost(v) !== null, 'an address you own, e.g. "banking.yourbusiness.com"').nullable(),
   exchange_fee_pct: z.number().min(0, "The fee can't be below zero").max(100, "Enter the fee as a percentage").refine((v) => Number.isInteger(Math.round(v * 100)) && Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, "at most two decimal places"),
+  /** A fixed fee per swap in USDT, charged instead of the percentage when above zero. */
+  exchange_fee_usdt: z.string().regex(/^\d{1,4}(\.\d{1,2})?$/, "an amount in USDT like 1 or 0.50").default("0"),
   assistant_enabled: z.boolean(),
   /** The business's own prices on top of Quarter's, per service; left out = unchanged. */
   markups: z.record(z.string(), z.object({ flat: z.string().max(12).optional(), percent: z.number().min(0).max(100).optional() })).optional(),
@@ -121,7 +123,7 @@ export const BankSettingsInput = z.object({
 });
 export type BankSettings = z.infer<typeof BankSettingsInput>;
 export function bankPatch(s: BankSettings) {
-  return { site_slug: s.site_slug === null ? null : siteSlug(s.site_slug), site_host: s.site_host === null ? null : siteHost(s.site_host), exchange_fee_bps: Math.round(s.exchange_fee_pct * 100), assistant_enabled: s.assistant_enabled, signup_enabled: s.signup_enabled, sender_name: s.sender_name && s.sender_name.length >= 2 ? s.sender_name : null, reply_to_email: s.reply_to_email || null, ...(s.markups ? { markups: cleanMarkups(s.markups) } : {}) };
+  return { site_slug: s.site_slug === null ? null : siteSlug(s.site_slug), site_host: s.site_host === null ? null : siteHost(s.site_host), exchange_fee_bps: Number(s.exchange_fee_usdt) > 0 ? 0 : Math.round(s.exchange_fee_pct * 100), exchange_fee_usdt: Number(s.exchange_fee_usdt).toFixed(2), assistant_enabled: s.assistant_enabled, signup_enabled: s.signup_enabled, sender_name: s.sender_name && s.sender_name.length >= 2 ? s.sender_name : null, reply_to_email: s.reply_to_email || null, ...(s.markups ? { markups: cleanMarkups(s.markups) } : {}) };
 }
 
 const PRICE_LABELS: Record<MarkupOp, string> = {
@@ -143,7 +145,7 @@ export function priceWords(rule: FeeRule | undefined, currency: "ngn" | "usd"): 
 export function priceList(platform: FeeSchedule) {
   return MARKUP_OPS.map((op) => {
     const lim = MARKUP_LIMITS[op];
-    return { op, label: PRICE_LABELS[op], currency: lim.currency, quarter: priceWords(platform[op], lim.currency), max_flat: lim.max_flat, max_percent: lim.max_percent };
+    return { op, label: PRICE_LABELS[op], currency: lim.currency, quarter: priceWords(platform[op], lim.currency) + (op === "usd_deposit" ? ", plus the sending bank's charge" : ""), max_flat: lim.max_flat, max_percent: lim.max_percent };
   });
 }
 export type PriceRow = ReturnType<typeof priceList>[number];
@@ -157,7 +159,7 @@ export function publicConsolePartner(p: any) {
     webhook_url: typeof p?.webhook_url === "string" ? p.webhook_url : null, level_enforcement: String(p?.level_enforcement ?? "off"),
     has_owner: Boolean(p?.owner_user_id), invited_email: p?.owner_user_id ? null : inviteEmail(p?.owner_email),
     site_slug: siteSlug(p?.site_slug), site_host: siteHost(p?.site_host), site_host_status: typeof p?.site_host_status === "string" ? p.site_host_status : null,
-    exchange_fee_pct: Number(p?.exchange_fee_bps ?? 0) / 100, assistant_enabled: p?.assistant_enabled === true,
+    exchange_fee_pct: Number(p?.exchange_fee_bps ?? 0) / 100, exchange_fee_usdt: Number(p?.exchange_fee_usdt ?? 0) || 0, assistant_enabled: p?.assistant_enabled === true,
     markups: cleanMarkups(p?.markups),
     signup_enabled: p?.signup_enabled !== false, sender_name: typeof p?.sender_name === "string" ? p.sender_name : null, reply_to_email: typeof p?.reply_to_email === "string" ? p.reply_to_email : null,
   };

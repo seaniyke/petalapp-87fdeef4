@@ -29,15 +29,17 @@ export type BuyPrice = { rate: bigint; coins: bigint; partnerFee: bigint; spread
  * What `naira` buys at a customer price (naira per coin). The customer pays exactly `naira`; the business's own
  * exchange fee is its share of that, the rest above the market cost is the platform's rate margin.
  */
-export function buyAt(naira: string, coin: string, rate: bigint, market: string, partnerBps: number): BuyPrice | null {
-  const n = toUnits(naira), m = toUnits(market);
+export function buyAt(naira: string, coin: string, rate: bigint, market: string, partnerBps: number, partnerFlat = 0n): BuyPrice | null {
+  const paid = toUnits(naira), m = toUnits(market), flat = partnerFlat > 0n ? partnerFlat : 0n;
+  // A business's fixed fee (already in naira) comes off first; the rest buys coins at the customer price.
+  const n = paid - flat;
   if (rate <= 0n || m <= 0n || n <= 0n) return null;
   const coins = floorTo((n * ONE) / rate, decimalsFor(coin));
   if (coins <= 0n) return null;
   const f = BigInt(Math.min(9_999, Math.max(0, Math.round(partnerBps))));
-  const partnerFee = (n * f) / 10_000n;
+  const partnerFee = (n * f) / 10_000n + flat;
   const cost = (coins * m) / ONE;
-  const spread = n - partnerFee - cost;
+  const spread = paid - partnerFee - cost;
   return { rate, coins, partnerFee, spread: spread > 0n ? spread : 0n, cost };
 }
 /** The customer price for a buy: the market's asking price with the platform's margin and the business's fee in it. */

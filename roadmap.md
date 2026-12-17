@@ -4,10 +4,10 @@
 - [x] "Your prices" in Settings: a business adds its own price (naira/dollar amount, or a percentage where it makes sense) to eight services and keeps all of it; limits held on the server. Tried in a browser as a temporary test business at phone and desktop sizes.
 - [x] Business credit: every business has $2 (existing ones too), lookups and document checks are taken from it once each, shown on the overview; the owner can add or take credit with the master key.
 - [x] Privacy and Terms pages for HashIT App Limited (doing business as Quarter, Enugu State), linked from the front page footer and sign-in. Opened in a browser at phone and desktop sizes. Drafted by the assistant: needs a lawyer's read.
-- [ ] Dollar card price: owner wrote both $2.50 and $3.00 — asked; $2.50 in use.
-- [ ] Dollars received: Maplerad's uploaded price lists give no fee for it — asked what Quarter adds; 1% (min $1) stays in use, with Maplerad's own charge used when it is larger.
-- [ ] Contact email on Privacy and Terms — asked; hello@usequarter.com is a placeholder.
-- [ ] Fixed (not percentage) exchange fee on crypto swaps — asked which currency; percentage only until answered.
+- [x] Dollar card price: owner answered $3.00; set in the code and the live price list.
+- [x] Dollars received: owner answered Maplerad's charge plus 1% (at least $1); built, with the business's own price on top.
+- [x] Contact email on Privacy and Terms: owner confirmed hello@usequarter.com (whether the mailbox receives mail is unchecked).
+- [x] Fixed exchange fee on crypto swaps: a business picks a percentage or a fixed amount in USDT (up to 5 USDT, the owner can change the limit), taken in what the customer receives; never both. Saving, the limit and switching back tried in a browser as a temporary test business; no real swap run with it.
 - [ ] Custard AI support price — the flat $0.15 is switched off; waits on Custard AI's real cost per conversation (question written in Files: Quarter-Question-to-Custard-AI-Support-Cost.md, for the owner to send).
 - [ ] Credit below zero is shown as owed but not yet taken from a business's earnings, and a business cannot buy more credit itself — needs the owner's go-ahead on how (take from earnings automatically, or pay in).
 - [ ] A business's own dollar earnings (on dollars received and withdrawals) are counted but cannot be cashed out; only naira can.

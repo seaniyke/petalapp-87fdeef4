@@ -5,10 +5,10 @@
  */
 import { AddBusinessInput, ApproveInput, BankSettingsInput, bankPatch, ConsoleSettingsInput, MAX_ACTIVE_KEYS, SignUpInput, claimableEmail, consoleRouteAllowed, inviteEmail, payoutNameMatches, pickPartner, publicConsolePartner, publicKey, publicLookup, settingsPatch, type ConsoleAccess } from "./console";
 import { SettlementInput, publicSettlement } from "./partner-wallet";
-import { partnerFeeCapBps } from "./economics";
+import { partnerFeeCapBps, partnerFeeCapUsdt } from "./economics";
 import { partnerInsights } from "./insights";
 
-const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, assistant_enabled, signup_enabled, sender_name, reply_to_email, owner_email, markups";
+const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, sender_name, reply_to_email, owner_email, markups";
 export type Fail = { ok: false; code: string; message: string };
 const fail = (code: string, message: string): Fail => ({ ok: false, code, message });
 
@@ -99,8 +99,9 @@ export async function saveBank(sb: any, partner: { id: string; status: string; s
   if (!parsed.success) return fail("invalid_settings", parsed.error.issues[0]?.message ?? "Check the values and try again.");
   const patch = bankPatch(parsed.data);
   const { platformSchedule } = await import("./pricing.server");
-  const cap = partnerFeeCapBps(await platformSchedule(sb));
+  const schedule = await platformSchedule(sb), cap = partnerFeeCapBps(schedule), capUsdt = partnerFeeCapUsdt(schedule);
   if (patch.exchange_fee_bps > cap) return fail("fee_too_high", `Your exchange fee can be up to ${cap / 100}%.`);
+  if (Number(patch.exchange_fee_usdt) > Number(capUsdt)) return fail("fee_too_high", `Your fixed exchange fee can be up to ${Number(capUsdt)} USDT.`);
   // Left alone when the address did not change.
   let hostStatus: string | null | undefined = patch.site_host ? undefined : null;
   if (patch.site_host && patch.site_host !== partner.site_host) {
@@ -120,7 +121,7 @@ export async function saveBank(sb: any, partner: { id: string; status: string; s
 }
 
 /** What this business should know this week, from its own numbers. */
-export async function insightsFor(sb: any, partner: { id: string; exchange_fee_pct: number; site_slug: string | null; site_host: string | null }, wallet: any) {
+export async function insightsFor(sb: any, partner: { id: string; exchange_fee_pct: number; exchange_fee_usdt?: number; site_slug: string | null; site_host: string | null }, wallet: any) {
   try {
     const count = (level: number) => sb.from("rails_customers").select("id", { count: "exact", head: true }).eq("partner_id", partner.id).eq("kyc_level", level).neq("account_type", "business").then((r: any) => r.count ?? 0);
     const { platformSchedule } = await import("./pricing.server");
@@ -132,7 +133,7 @@ export async function insightsFor(sb: any, partner: { id: string; exchange_fee_p
     const ngn = (Array.isArray(wallet?.cash) ? wallet.cash : []).find((c: any) => c?.currency === "ngn");
     return partnerInsights({
       levels: { 0: l0, 1: l1, 2: l2, 3: l3 }, week: rows.filter((r: any) => r.week === 0), lastWeek: rows.filter((r: any) => r.week === 1), pendingChecks: pending.count ?? 0,
-      exchangeFeeBps: Math.round(partner.exchange_fee_pct * 100), exchangeFeeCapBps: partnerFeeCapBps(schedule), hasSite: Boolean(partner.site_slug || partner.site_host),
+      exchangeFeeBps: Math.round(partner.exchange_fee_pct * 100) || ((partner.exchange_fee_usdt ?? 0) > 0 ? 1 : 0), exchangeFeeCapBps: partnerFeeCapBps(schedule), hasSite: Boolean(partner.site_slug || partner.site_host),
       hasPayoutAccount: Boolean(wallet?.settlement_account), availableNgn: /^\d+(\.\d+)?$/.test(String(ngn?.available ?? "")) ? String(ngn.available) : "0",
     });
   } catch { return []; }

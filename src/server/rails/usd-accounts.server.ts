@@ -352,7 +352,7 @@ export async function handleUsdAccountEvent(ev: UsdAccountEvent, eventId: string
     if (stop) return stop;
     const key = `usd-deposit-${await opaque(ev.transactionId)}`;
     const rule = ruleFor("usd_deposit", partner.fee_schedule), ownIn = markupOf(dep.amount, rule);
-    // The platform's part is its own rule or the provider's charge, whichever is larger; the partner's price goes on top of that, within the payment.
+    // The platform's part is the provider's charge plus its own rule; the partner's price goes on top of that, within the payment.
     const platformPart = depositFee(dep.amount, computeFee(dep.amount, rule) - ownIn, dep.providerFee), left = toUnits(dep.amount) - platformPart;
     const ownPart = ownIn < left ? ownIn : left, received = platformPart + ownPart;
     // The account's opening price is taken once, from the first payment that arrives, and never more than is left of it.

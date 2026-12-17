@@ -11,8 +11,8 @@ describe("USD account rules", () => {
     expect(ruleFor("usd_deposit", null).partner_pct).toBe(0);
   });
   it("never credits more than arrived: the provider's own charge replaces a smaller fee, and the fee never exceeds the payment", () => {
-    expect(fromUnits(depositFee("100.00", toUnits("1"), "0.50"), 2)).toBe("1.00");
-    expect(fromUnits(depositFee("100.00", toUnits("1"), "2.50"), 2)).toBe("2.50");
+    expect(fromUnits(depositFee("100.00", toUnits("1"), "0.50"), 2)).toBe("1.50");
+    expect(fromUnits(depositFee("100.00", toUnits("1"), "2.50"), 2)).toBe("3.50");
     expect(fromUnits(depositFee("0.60", toUnits("1"), "0.00"), 2)).toBe("0.60");
   });
   it("registers the person with the provider from the Rails customer and the application, date as DD-MM-YYYY", () => {
@@ -259,13 +259,13 @@ describe("dollars received", () => {
     expect(state.tables["rails_transactions"]).toHaveLength(1);
     expect((await (await get()).json()).usd_account.balance).toEqual({ currency: "usd", available: "2475.00" });
   });
-  it("adds the business's own price on top of the provider's charge when that charge is the larger", async () => {
+  it("charges the provider's charge, Quarter's 1% and the business's own price together", async () => {
     state.tables["rails_usd_accounts"] = [{ ...openAccount, opening_fee_charged_at: "2026-12-01T00:00:00Z" }];
-    // $100 arrives, the provider took $5 (more than Quarter's $1 minimum) and the business adds $2: the customer pays $7, the business gets $2.
+    // $100 arrives, the provider took $5, Quarter adds $1 and the business $2: the customer pays $8, the business gets $2.
     state.maplerad = vi.fn(async () => verified({ amount: 10000, fee: 500 }));
     state.tables["rails_partners"] = [{ id: "p1", revenue_share_pct: 80, fee_schedule: {}, markups: { usd_deposit: { flat: "2" } } }];
     await deposit();
-    expect(state.tables["rails_transactions"]?.[0]).toMatchObject({ amount: "100.00", fee: "7.00", partner_share: "2.00" });
+    expect(state.tables["rails_transactions"]?.[0]).toMatchObject({ amount: "100.00", fee: "8.00", partner_share: "2.00" });
   });
   it("keeps the alert open for a re-send when the partner did not accept it, without crediting twice", async () => {
     state.tables["rails_usd_accounts"] = [{ ...openAccount }];

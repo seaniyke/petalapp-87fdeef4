@@ -12,7 +12,7 @@ import { CustomerInput, customerIdentity, registrationDigits, identityResult, pr
 import { json as apiJson, verifyServiceKey } from "@/server/service-api.server";
 import {
   OPERATIONS, computeFee, decimalsFor, fromUnits, ruleFor, splitFee, tierSplit, toUnits,
-  type FeeSchedule, type Operation, markupRate, conversionSplit, usdtFeeIn, priceConversion, customerRate, partnerExchangeBps,
+  type FeeSchedule, type Operation, markupRate, conversionSplit, usdtFeeIn, priceConversion, customerRate, partnerExchange,
   customerStatus,
   vasCommissionSplit, vasDiscount, usdSpreadBps, isPlatformOnly, FeeRuleZ, addMarkup, markupOf,
 } from "./economics";
@@ -35,7 +35,7 @@ import type { UsdCardDeps } from "./usd-cards.server";
 import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenConfigured, sha256Hex, sudo, sudoConfigured } from "./providers.server";
 
 /** `fee_schedule` is what the partner is charged (its own rules over the platform's); `platform_schedule` is the platform rules in force. */
-type Partner = { id: string; name: string; status: string; revenue_share_pct: number; fee_schedule: FeeSchedule; platform_schedule?: FeeSchedule; webhook_url: string | null; level_enforcement?: string; level_enforced_from?: string | null; exchange_fee_bps?: number | null };
+type Partner = { id: string; name: string; status: string; revenue_share_pct: number; fee_schedule: FeeSchedule; platform_schedule?: FeeSchedule; webhook_url: string | null; level_enforcement?: string; level_enforced_from?: string | null; exchange_fee_bps?: number | null; exchange_fee_usdt?: number | string | null };
 
 function json(data: unknown, status = 200): Response {
   const response = apiJson(data, status);
@@ -64,7 +64,7 @@ async function partnerFromKey(req: Request): Promise<Partner | Response> {
   const sb = await db();
   const { data: k } = await sb.from("rails_partner_keys").select("id, partner_id, revoked_at").eq("key_hash", await sha256Hex(key)).maybeSingle();
   if (!k || k.revoked_at) return err(401, "unauthorized");
-  const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, markups, webhook_url, level_enforcement, level_enforced_from, exchange_fee_bps").eq("id", k.partner_id).maybeSingle();
+  const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, markups, webhook_url, level_enforcement, level_enforced_from, exchange_fee_bps, exchange_fee_usdt").eq("id", k.partner_id).maybeSingle();
   if (!p || !mayCall(p.status)) return err(403, "partner_inactive");
   void sb.from("rails_partner_keys").update({ last_used_at: new Date().toISOString() }).eq("id", k.id).then(() => undefined, () => undefined);
   return withPricing(sb, p);
@@ -177,7 +177,7 @@ export const handleRails = (req: Request, path: string): Promise<Response> => ro
  */
 export async function handleRailsAsPartner(partnerId: string, req: Request, path: string): Promise<Response> {
   const sb = await db();
-  const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, markups, webhook_url, level_enforcement, level_enforced_from, exchange_fee_bps").eq("id", partnerId).maybeSingle();
+  const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, markups, webhook_url, level_enforcement, level_enforced_from, exchange_fee_bps, exchange_fee_usdt").eq("id", partnerId).maybeSingle();
   if (!p) return err(404, "not_found");
   if (!mayCall(p.status)) return err(403, "partner_inactive");
   return route(req, path, await withPricing(sb, p));
@@ -678,7 +678,7 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     const pairs = [...new Set(raw.toLowerCase().split(",").map((x) => x.trim()).filter((x) => /^[a-z0-9]{4,16}$/.test(x)))].slice(0, 10);
     if (!pairs.length) return err(400, "invalid_pairs");
     const bps = ruleFor("conversion", p.fee_schedule).spread_bps ?? 0;
-    const own = partnerExchangeBps(p.exchange_fee_bps, p.platform_schedule);
+    const mine = partnerExchange(p.exchange_fee_bps, p.exchange_fee_usdt, p.platform_schedule), own = mine.bps;
     const rates: Record<string, unknown> = {};
     for (const pair of pairs) {
       const r = await quidax("GET", `/markets/tickers/${pair}`);
@@ -695,7 +695,7 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
         at: (() => { const a = Number(r.data?.data?.[pair]?.at ?? r.data?.data?.at ?? r.data?.at ?? 0); return new Date(a > 0 ? (a < 1e12 ? a * 1000 : a) : Date.now()).toISOString(); })(),
       };
     }
-    return json({ rates, markup_pct: bps / 100, exchange_fee_pct: own / 100, transaction_fee_usdt: ruleFor("conversion", p.fee_schedule).usdt_fee ?? "0", indicative: true });
+    return json({ rates, markup_pct: bps / 100, exchange_fee_pct: own / 100, exchange_fee_usdt: mine.usdt, transaction_fee_usdt: ruleFor("conversion", p.fee_schedule).usdt_fee ?? "0", indicative: true });
   }
 
   if (m === "GET" && at("banks")) {
@@ -861,16 +861,18 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     const to = b.to_currency.toLowerCase();
     const rule = ruleFor("conversion", p.fee_schedule);
     const flat = await conversionFlatFee(to, rule.usdt_fee);
-    if (flat === null) return err(503, "fee_rate_unavailable");
+    const mine = partnerExchange(p.exchange_fee_bps, p.exchange_fee_usdt, p.platform_schedule), own = mine.bps;
+    // A business's fixed fee is set in USDT and taken in what the customer receives.
+    const ownFlat = await conversionFlatFee(to, mine.usdt);
+    if (flat === null || ownFlat === null) return err(503, "fee_rate_unavailable");
     const dec = decimalsFor(to);
-    const own = partnerExchangeBps(p.exchange_fee_bps, p.platform_schedule);
-    const price = priceConversion(String(q.to_amount ?? "0"), b.from_currency, rule, flat, own);
+    const price = priceConversion(String(q.to_amount ?? "0"), b.from_currency, rule, flat, own, ownFlat);
     if (price.belowFee || price.net <= 0n) return err(400, "amount_below_fee");
     return json({
       quote_id: q.id, from_currency: b.from_currency.toLowerCase(), from_amount: b.from_amount, to_currency: to, to_amount: fromUnits(price.net, dec),
       fee: fromUnits(price.spread + price.flatFee + price.partnerFee, dec), transaction_fee: { usdt: rule.usdt_fee ?? "0", amount: fromUnits(price.flatFee, dec), currency: to },
       // The partner's own exchange fee: all of it is the partner's.
-      exchange_fee: { pct: own / 100, amount: fromUnits(price.partnerFee, dec), currency: to }, expires_at: q.expires_at ?? null,
+      exchange_fee: { pct: own / 100, usdt: mine.usdt, amount: fromUnits(price.partnerFee, dec), currency: to }, expires_at: q.expires_at ?? null,
     });
   }
 
@@ -888,11 +890,11 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     const rule = ruleFor("conversion", p.fee_schedule);
     // The swap already happened at Quidax, so a missing USDT price never blocks it; the flat fee is then recorded as 0.
     const flat = (await conversionFlatFee(to, rule.usdt_fee)) ?? 0n;
-    const own = partnerExchangeBps(p.exchange_fee_bps, p.platform_schedule);
-    const price = priceConversion(String(s.received_amount ?? s.to_amount ?? "0"), String(s.from_currency ?? "usdt"), rule, flat, own);
+    const mine = partnerExchange(p.exchange_fee_bps, p.exchange_fee_usdt, p.platform_schedule), own = mine.bps;
+    const price = priceConversion(String(s.received_amount ?? s.to_amount ?? "0"), String(s.from_currency ?? "usdt"), rule, flat, own, (await conversionFlatFee(to, mine.usdt)) ?? 0n);
     const feeCollection = await collectCryptoFee(c.quidax_user_id, to, price.spread + price.flatFee + price.partnerFee, `${b.idempotency_key}-fee`);
     const dec = decimalsFor(to);
-    const tx = await record(p, { kind: "conversion", provider: "quidax", customer_id: c.id, currency: to, amount: fromUnits(price.net, dec), fee: price.spread, flat_fee: price.flatFee, partner_fee: price.partnerFee, idempotency_key: b.idempotency_key, provider_ref: s.id ?? seg[1]!, status: mapStatus(s.status), details: { from_currency: s.from_currency, from_amount: s.from_amount, fee_collection: feeCollection, exchange_fee: { bps: own, amount: fromUnits(price.partnerFee, dec) } } });
+    const tx = await record(p, { kind: "conversion", provider: "quidax", customer_id: c.id, currency: to, amount: fromUnits(price.net, dec), fee: price.spread, flat_fee: price.flatFee, partner_fee: price.partnerFee, idempotency_key: b.idempotency_key, provider_ref: s.id ?? seg[1]!, status: mapStatus(s.status), details: { from_currency: s.from_currency, from_amount: s.from_amount, fee_collection: feeCollection, exchange_fee: { bps: own, usdt: mine.usdt, amount: fromUnits(price.partnerFee, dec) } } });
     return json({ transaction: tx }, 201);
   }
 

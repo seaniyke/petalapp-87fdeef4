@@ -64,7 +64,7 @@ function PasswordSettings() {
 }
 
 type B = {
-  id: string; name: string; status: string; site_slug: string | null; site_host: string | null; exchange_fee_pct: number; assistant_enabled: boolean; signup_enabled: boolean;
+  id: string; name: string; status: string; site_slug: string | null; site_host: string | null; exchange_fee_pct: number; exchange_fee_usdt: number; assistant_enabled: boolean; signup_enabled: boolean;
   sender_name: string | null; reply_to_email: string | null; brand_color: string | null; logo_url: string | null; support_agent_id: string | null; embed_origins: string[]; webhook_url: string | null;
   markups: Record<string, { flat?: string; percent?: number }>;
 };
@@ -92,7 +92,8 @@ function BankSettings({ partner, scope, prices }: { partner: B; scope: { partner
   const saveLook = useServerFn(quarterSaveSettings);
   const [slug, setSlug] = useState(partner.site_slug ?? "");
   const [host, setHost] = useState(partner.site_host ?? "");
-  const [fee, setFee] = useState(String(partner.exchange_fee_pct));
+  const [feeUnit, setFeeUnit] = useState<"percent" | "usdt">(partner.exchange_fee_usdt > 0 ? "usdt" : "percent");
+  const [fee, setFee] = useState(String(partner.exchange_fee_usdt > 0 ? partner.exchange_fee_usdt : partner.exchange_fee_pct));
   const [assistant, setAssistant] = useState(partner.assistant_enabled);
   const [signup, setSignup] = useState(partner.signup_enabled);
   const [sender, setSender] = useState(partner.sender_name ?? "");
@@ -105,14 +106,14 @@ function BankSettings({ partner, scope, prices }: { partner: B; scope: { partner
   const live = partner.status === "active";
   // The assistant may fill in a new exchange fee or colour; the owner still presses Save changes.
   const tell = useProposal(["update_fee", "update_brand_color"], (p) => {
-    if (p.change === "update_fee" && p.fee_percent !== undefined) setFee(String(p.fee_percent));
+    if (p.change === "update_fee" && p.fee_percent !== undefined) { setFeeUnit("percent"); setFee(String(p.fee_percent)); }
     if (p.change === "update_brand_color" && p.value && /^#[0-9a-fA-F]{6}$/.test(p.value.trim())) setColor(p.value.trim());
   });
 
   const markups = markupsOf(prices, own);
-  const bank = { site_slug: slug.trim().toLowerCase() || null, site_host: host.trim().toLowerCase() || null, exchange_fee_pct: Number(fee) || 0, assistant_enabled: assistant, signup_enabled: signup, sender_name: sender.trim() || null, reply_to_email: reply.trim().toLowerCase() || null, markups };
+  const bank = { site_slug: slug.trim().toLowerCase() || null, site_host: host.trim().toLowerCase() || null, exchange_fee_pct: feeUnit === "percent" ? Number(fee) || 0 : 0, exchange_fee_usdt: feeUnit === "usdt" ? (Number(fee) || 0).toFixed(2) : "0", assistant_enabled: assistant, signup_enabled: signup, sender_name: sender.trim() || null, reply_to_email: reply.trim().toLowerCase() || null, markups };
   const look = { brand_color: color.trim() || null, support_agent_id: agent.trim() || null };
-  const bankChanged = bank.site_slug !== partner.site_slug || bank.site_host !== partner.site_host || bank.exchange_fee_pct !== partner.exchange_fee_pct || assistant !== partner.assistant_enabled
+  const bankChanged = bank.site_slug !== partner.site_slug || bank.site_host !== partner.site_host || bank.exchange_fee_pct !== partner.exchange_fee_pct || Number(bank.exchange_fee_usdt) !== partner.exchange_fee_usdt || assistant !== partner.assistant_enabled
     || signup !== partner.signup_enabled || bank.sender_name !== partner.sender_name || bank.reply_to_email !== partner.reply_to_email || !sameMarkups(markups, partner.markups);
   const lookChanged = (look.brand_color ?? "").toLowerCase() !== (partner.brand_color ?? "").toLowerCase() || look.support_agent_id !== partner.support_agent_id;
 
@@ -189,10 +190,13 @@ function BankSettings({ partner, scope, prices }: { partner: B; scope: { partner
               <p className="text-[15px] font-medium text-foreground">Crypto swap</p>
               <p className="text-sm text-muted-foreground">Quarter earns on the rate only</p>
             </div>
-            <label className="relative block w-[5.5rem] shrink-0"><span className="sr-only">Your exchange fee in percent</span>
-              <input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value.replace(/[^\d.]/g, "").slice(0, 5))} className={`${field} pr-8`} />
-              <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">%</span>
-            </label>
+            <div className="grid shrink-0 grid-cols-[5.25rem_4.25rem] items-center gap-2">
+              <select aria-label="Crypto swap: how you add your fee" value={feeUnit} onChange={(e) => { setFeeUnit(e.target.value === "usdt" ? "usdt" : "percent"); setFee(""); }} className={`${field} px-2`}>
+                <option value="percent">%</option>
+                <option value="usdt">USDT</option>
+              </select>
+              <input aria-label={feeUnit === "usdt" ? "Your exchange fee per swap in USDT" : "Your exchange fee in percent"} inputMode="decimal" placeholder="0" value={fee} onChange={(e) => setFee(e.target.value.replace(/[^\d.]/g, "").slice(0, 5))} className={field} />
+            </div>
           </li>
           {prices.map((p) => {
             const o = own[p.op] ?? { unit: "flat" as const, value: "" }, sign = p.currency === "ngn" ? "₦" : "$";

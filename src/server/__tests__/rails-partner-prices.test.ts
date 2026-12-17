@@ -72,7 +72,7 @@ describe("what a business may not add", () => {
 describe("prices shown in the dashboard", () => {
   it("says each of Quarter's prices in plain words", () => {
     const rows = Object.fromEntries(priceList(effectiveSchedule(null, null)).map((r) => [r.op, r.quarter]));
-    expect(rows).toMatchObject({ vas_cable_tv: "₦50", card_issuance: "₦500", usd_account_opening: "$3.00", usd_conversion: "$1.00", usd_card_topup: "1.5%, at least $0.50", usd_deposit: "1%, at least $1.00" });
+    expect(rows).toMatchObject({ vas_cable_tv: "₦50", card_issuance: "₦500", usd_account_opening: "$3.00", usd_conversion: "$1.00", usd_card_topup: "1.5%, at least $0.50", usd_card_issuance: "$3.00", usd_deposit: "1%, at least $1.00, plus the sending bank's charge" });
     expect(priceWords({ flat: "0" }, "ngn")).toBe("Free");
   });
 });
@@ -90,5 +90,37 @@ describe("business credit", () => {
     expect(publicCredit("1.9375")).toEqual({ currency: "usd", balance: "1.94", owed: "0.00" });
     expect(publicCredit("-0.75")).toEqual({ currency: "usd", balance: "-0.75", owed: "0.75" });
     expect(publicCredit(null)).toBeNull();
+  });
+});
+
+describe("a business's fixed fee on a crypto swap (17 Dec 2026)", () => {
+  it("is set in USDT, replaces the percentage, and is held to the platform's limit", async () => {
+    const { partnerExchange } = await import("../rails/economics");
+    expect(partnerExchange(100, 0, null)).toEqual({ bps: 100, usdt: "0.00" });
+    expect(partnerExchange(100, "1.00", null)).toEqual({ bps: 0, usdt: "1.00" });
+    expect(partnerExchange(0, 9, null)).toEqual({ bps: 0, usdt: "5.00" });
+    expect(partnerExchange(0, "abc", null)).toEqual({ bps: 0, usdt: "0.00" });
+  });
+  it("comes off what the customer receives, after Quarter's rate margin, and is all the business's", async () => {
+    const { priceConversion, conversionSplit, toUnits, fromUnits } = await import("../rails/economics");
+    // 100 USDT sold for ₦150,000 at the provider; Quarter's 2% margin leaves ₦147,000; 1 USDT at ₦1,500 is ₦1,500 for the business.
+    const p = priceConversion("150000", "usdt", { spread_bps: 200, usdt_fee: "0" }, 0n, 0, toUnits("1500"));
+    expect(fromUnits(p.net, 2)).toBe("145500.00");
+    expect(fromUnits(p.partnerFee, 2)).toBe("1500.00");
+    expect(conversionSplit(p.spread, p.flatFee, 0, 2, p.partnerFee)).toMatchObject({ partner_share: "1500.00", platform_share: "3000.00" });
+  });
+  it("refuses a quote the fixed fee would swallow", async () => {
+    const { priceConversion, toUnits } = await import("../rails/economics");
+    expect(priceConversion("1000", "usdt", { spread_bps: 200 }, 0n, 0, toUnits("1500")).belowFee).toBe(true);
+  });
+  it("comes off the naira first when a customer buys coins", async () => {
+    const { buyAt, buyRate } = await import("../rails/crypto-orders");
+    const { toUnits, fromUnits } = await import("../rails/economics");
+    // ₦100,000 with a ₦1,600 fixed fee: ₦98,400 buys coins at the customer price.
+    const rate = buyRate("1600", 200, 0), plain = buyAt("98400", "usdt", rate, "1600", 0)!, withFee = buyAt("100000", "usdt", rate, "1600", 0, toUnits("1600"))!;
+    expect(withFee.coins).toBe(plain.coins);
+    expect(fromUnits(withFee.partnerFee, 2)).toBe("1600.00");
+    expect(withFee.spread).toBe(plain.spread);
+    expect(buyAt("1000", "usdt", rate, "1600", 0, toUnits("1600"))).toBeNull();
   });
 });

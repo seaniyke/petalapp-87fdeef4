@@ -232,12 +232,12 @@ export function usdDeposit(t: any) {
 }
 
 /**
- * The fee kept from a payment received: the fee rule, or the provider's own charge when that is larger, and never
- * more than the payment. The customer is credited amount − fee, so the balance never exceeds what actually arrived.
+ * The fee kept from a payment received: the provider's own charge on that payment plus the fee rule (owner decision
+ * 17 Dec 2026), and never more than the payment. The customer is credited amount − fee.
  */
 export function depositFee(amount: string, ruleFee: bigint, providerFee: string): bigint {
   const a = toUnits(amount), p = toUnits(providerFee);
-  const fee = ruleFee > p ? ruleFee : p;
+  const fee = ruleFee + (p > 0n ? p : 0n);
   return fee > a ? a : fee;
 }
 

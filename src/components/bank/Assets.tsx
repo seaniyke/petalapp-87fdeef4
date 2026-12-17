@@ -7,7 +7,7 @@ import { Btn, CopyButton, Empty, Field, Group, Notice, Pick, Row, Sheet, Skeleto
 // ───── Crypto ─────
 type Networks = Record<string, { id: string; label: string }[]>;
 type Order = { id: string; coin: string; coins: string; naira: string; at: string | null };
-type CryptoHome = { open: boolean; wallets: { coin: string; balance: string }[] | null; prices: { coin: string; buy: string; sell: string; market: string }[]; orders: Order[]; networks: Networks; exchange_fee_pct: number; can_pay: boolean; can_buy: boolean };
+type CryptoHome = { open: boolean; wallets: { coin: string; balance: string }[] | null; prices: { coin: string; buy: string; sell: string; market: string }[]; orders: Order[]; networks: Networks; exchange_fee_pct: number; exchange_fee_usdt?: number; can_pay: boolean; can_buy: boolean };
 const COIN: Record<string, string> = { usdt: "Tether", btc: "Bitcoin", eth: "Ethereum", ngn: "Naira" };
 const Coin = ({ c }: { c: string }) => <span className="text-[12px] font-bold uppercase">{c.slice(0, 4)}</span>;
 
@@ -86,6 +86,7 @@ export function CryptoTab() {
       </Group>
       {prices}
       {data.exchange_fee_pct > 0 ? <p className="px-1 text-[13px] text-muted-foreground">Prices include a {data.exchange_fee_pct}% exchange fee.</p> : null}
+      {(data.exchange_fee_usdt ?? 0) > 0 ? <p className="px-1 text-[13px] text-muted-foreground">Each swap has a {data.exchange_fee_usdt} USDT exchange fee.</p> : null}
       <Sheet open={panel === "buy"} onClose={shut} title="Buy crypto">{panel === "buy" ? <Buy onDone={() => { shut(); reload(); }} tell={tell} fill={guided.current !== null ? fill : {}} /> : null}</Sheet>
       <Sheet open={panel === "send"} onClose={() => setPanel(null)} title="Send crypto">{panel === "send" ? <Send wallets={data.wallets ?? []} networks={data.networks ?? {}} onDone={() => { setPanel(null); reload(); }} /> : null}</Sheet>
       <Sheet open={panel === "swap"} onClose={shut} title="Swap">{panel === "swap" ? <Swap wallets={data.wallets ?? []} onDone={() => { shut(); reload(); }} tell={tell} fill={guided.current !== null ? fill : {}} /> : null}</Sheet>
