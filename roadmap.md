@@ -276,3 +276,7 @@
 - [ ] Owner: ask Maplerad (a) what it charges on USD account payments, (b) whether a purchase attempt on a frozen card still costs the $0.50 decline fee, (c) that USD accounts are switched on for the business
 - [ ] Owner: publish; then first live application and first real dollar payment — the payment alert shape (`collection.successful` + verify) is from the docs and unproven live
 - [ ] Not built: retry for an application whose registration timed out at Maplerad (a repeat may be refused as "already exists"); automatic follow-up of naira payouts the bank did not confirm; sending dollars to a US bank account
+
+## Quarter landing page refinements (17 Dec)
+- [x] KeshPay first and quieter partner names; moving cards with the Qtr mark pressed into the metal; busy iOS-style phone with the floating voice helper (ask, approve, done); help as a core feature
+- [ ] Owner: publish to show it on usequarter.com

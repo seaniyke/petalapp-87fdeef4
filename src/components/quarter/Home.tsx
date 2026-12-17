@@ -1,32 +1,42 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ArrowUpRight, Bitcoin, Check, Copy, CreditCard, Pause, Play, Plus, Send, Zap } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BatteryFull, Bell, Bitcoin, Check, Clock, Copy, CreditCard, Home, Mic, Pause, Play, Plus, Send, Signal, Wifi, X, Zap } from "lucide-react";
 import heroImage from "@/assets/quarter-hero.webp.asset.json";
 import heroVideo from "@/assets/quarter-hero.mp4.asset.json";
-import cardsImage from "@/assets/quarter-cards.webp.asset.json";
 import coinsImage from "@/assets/quarter-coins.webp.asset.json";
 
 export const QUARTER_TITLE = "Quarter | Your brand. Your bank.";
-export const QUARTER_DESCRIPTION = "Launch a bank under your own name, or add banking to the product you already have. Accounts, cards, crypto and bills, ready in under an hour.";
+export const QUARTER_DESCRIPTION = "Launch a bank under your own name, or add banking to the product you already have. Accounts, cards, crypto, bills and a helper that does the work by voice or chat. Ready in under an hour.";
 export const QUARTER_LINKS = [
   { rel: "icon", type: "image/svg+xml", href: "/quarter-icon.svg" },
   { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" as const },
   { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..900&display=swap" },
 ];
 
-const PROMPT = `Add Quarter banking to my product using the hosted customer experience.\n\nInclude accounts, transfers, naira and dollar cards, crypto buying and sending, bills and dollar accounts. Keep the experience under my brand.\n\nFirst ask me for my Quarter bank address from the business dashboard. Add a Banking entry to my product using that address. For an authenticated embed, follow the session instructions in Quarter's “Add to your app” screen. Create sessions on my server and never expose my partner key in browser code.\n\nPreserve my existing design and sign-in. Do not invent endpoints, credentials or a banking backend.`;
+const PROMPT = `Add Quarter banking to my product using the hosted customer experience.\n\nInclude accounts, transfers, naira and dollar cards, crypto buying and sending, bills, dollar accounts and the built-in voice and chat helper. Keep the experience under my brand.\n\nFirst ask me for my Quarter bank address from the business dashboard. Add a Banking entry to my product using that address. For an authenticated embed, follow the session instructions in Quarter's “Add to your app” screen. Create sessions on my server and never expose my partner key in browser code.\n\nPreserve my existing design and sign-in. Do not invent endpoints, credentials or a banking backend.`;
 
 const TOOLS = ["Claude Code", "Cursor", "Lovable", "Bolt", "Windsurf"];
 
-// Illustrative moments from a customer's day, shown on the phone.
+// Illustrative moments from a customer's day, shown on the phone: they ask, approve, and it is done.
+const START_BALANCE = "₦229,250.00";
 const SCENES = [
-  { tab: "Get paid", line: "Money lands in seconds.", label: "Naira balance", balance: "₦229,250.00", kicker: "Money received", amount: "+ ₦45,000", note: "Bank transfer", positive: true },
-  { tab: "Buy crypto", line: "Straight from the naira balance.", label: "Naira balance", balance: "₦179,250.00", kicker: "USDT bought", amount: "+ 30.00 USDT", note: "Paid from naira", positive: true },
-  { tab: "Pay bills", line: "Lights on. Token delivered.", label: "Naira balance", balance: "₦174,250.00", kicker: "Electricity paid", amount: "− ₦5,000", note: "Token sent to you", positive: false },
-  { tab: "Spend anywhere", line: "A dollar card for the rest of the world.", label: "Dollar card", balance: "$88.00", kicker: "Card payment", amount: "− $12.00", note: "Online purchase", positive: false },
+  { tab: "Send money", line: "Say who and how much.", said: "Send 20,000 to Chidi.", title: "Send ₦20,000", detail: "Chidi Okafor", done: "Sent. Chidi has it.", balance: "₦209,250.00", row: { name: "Chidi Okafor", note: "Transfer", amount: "− ₦20,000", plus: false } },
+  { tab: "Buy crypto", line: "Straight from the naira balance.", said: "Buy 30 dollars of USDT.", title: "Buy 30.00 USDT", detail: "Paid from naira", done: "Bought. It’s in your wallet.", balance: "₦162,750.00", row: { name: "USDT bought", note: "Crypto", amount: "+ 30.00 USDT", plus: true } },
+  { tab: "Pay a bill", line: "Lights on. Token delivered.", said: "Top up my light, 5,000.", title: "Electricity ₦5,000", detail: "Home meter", done: "Paid. Token sent to you.", balance: "₦157,750.00", row: { name: "Electricity", note: "Bill", amount: "− ₦5,000", plus: false } },
+  { tab: "Get help", line: "It finds the problem and fixes it.", said: "Why did my card decline?", title: "Add $20 to your card", detail: "It was empty. Paid from naira.", done: "Loaded. Try it again.", balance: "₦126,750.00", row: { name: "Dollar card", note: "Top up", amount: "+ $20.00", plus: true } },
 ] as const;
-const SCENE_MS = 3600;
+const FEED = [
+  { name: "Tunde & Co", note: "Salary", amount: "+ ₦185,000", plus: true },
+  { name: "Amaka Eze", note: "Transfer", amount: "+ ₦12,500", plus: true },
+  { name: "Airtime", note: "Bill", amount: "− ₦2,000", plus: false },
+  { name: "Streaming", note: "Dollar card", amount: "− $7.99", plus: false },
+] as const;
+// Home, listening, ready to approve, approved, back home with the result.
+const PHASE_MS = [1200, 2100, 2000, 1400, 1900] as const;
+const SCENE_MS = PHASE_MS.reduce((a, b) => a + b, 0);
 const ACTIONS = [["Send", Send], ["Add", Plus], ["Cards", CreditCard], ["Crypto", Bitcoin], ["Bills", Zap]] as const;
+const TABS = [["Home", Home], ["Cards", CreditCard], ["Crypto", Bitcoin], ["Activity", Clock]] as const;
+const FINISHES = ["silver", "black", "sand", "green"] as const;
 
 const CARD_COPY = {
   Naira: "For every day at home. Shops, online checkouts and everything in between.",
@@ -35,12 +45,12 @@ const CARD_COPY = {
 type CardKind = keyof typeof CARD_COPY;
 
 const EVERYDAY = [
+  ["Help that acts", "Customers ask by voice or chat. It does the work. They only approve."],
   ["Accounts", "A real account number in each customer’s name."],
   ["Transfers", "Send to any bank and get paid in seconds."],
   ["Dollars", "Hold dollars and spend them anywhere."],
   ["Bills", "Airtime, data, electricity and TV in a few taps."],
-  ["Built-in help", "An assistant that answers questions and gets things done."],
-] as const;
+  ] as const;
 
 function reducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -116,10 +126,11 @@ function Hero() {
 function Demo() {
   const stage = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
+  const [phase, setPhase] = useState(3);
   const [playing, setPlaying] = useState(false);
   const [visible, setVisible] = useState(false);
   // Decided after mount: the server cannot read the visitor's motion setting.
-  useEffect(() => { setPlaying(!reducedMotion()); }, []);
+  useEffect(() => { if (!reducedMotion()) { setPlaying(true); setPhase(0); } }, []);
   useEffect(() => {
     const el = stage.current;
     if (!el) return;
@@ -130,36 +141,71 @@ function Demo() {
   const running = playing && visible;
   useEffect(() => {
     if (!running) return;
-    const id = setInterval(() => setIndex(i => (i + 1) % SCENES.length), SCENE_MS);
-    return () => clearInterval(id);
-  }, [running]);
+    const id = setTimeout(() => {
+      if (phase < PHASE_MS.length - 1) setPhase(phase + 1);
+      else { setPhase(0); setIndex((index + 1) % SCENES.length); }
+    }, PHASE_MS[phase] ?? 1500);
+    return () => clearTimeout(id);
+  }, [running, phase, index]);
   const scene = SCENES[index] ?? SCENES[0];
+  const done = index + (phase >= 4 ? 1 : 0);
+  const balance = SCENES[done - 1]?.balance ?? START_BALANCE;
+  const rows = [...SCENES.slice(0, done).map(x => x.row).reverse(), ...FEED].slice(0, 4);
+  const open = phase >= 1 && phase <= 3;
   return <div className="q-demo" ref={stage}>
     <div className="q-demo-list">
-      {SCENES.map((x, i) => <button key={x.tab} type="button" className="q-demo-step" aria-pressed={i === index} onClick={() => { setIndex(i); setPlaying(false); }}>
+      {SCENES.map((x, i) => <button key={x.tab} type="button" className="q-demo-step" aria-pressed={i === index} onClick={() => { setIndex(i); setPhase(playing ? 0 : 3); }}>
         <strong>{x.tab}</strong><span>{x.line}</span>
         <i className="q-demo-bar" aria-hidden="true">{i === index && <b key={`${index}-${running}`} data-running={running} style={{ animationDuration: `${SCENE_MS}ms` }}/>}</i>
       </button>)}
       <button type="button" className="q-demo-toggle" onClick={() => setPlaying(p => !p)}>{playing ? <Pause size={16}/> : <Play size={16}/>} {playing ? "Pause the tour" : "Play the tour"}</button>
     </div>
-    <div className="q-phone" aria-live="off">
-      <div className="q-phone-screen">
-        <div className="q-phone-top"><span className="q-phone-brand"><b>YB</b> Your Brand</span><span>09:41</span></div>
-        <div className="q-phone-balance" key={`b${index}`}><span>{scene.label}</span><strong>{scene.balance}</strong></div>
-        <div className="q-receipt" key={`r${index}`}>
-          <span className="q-receipt-tick"><Check size={22} strokeWidth={3}/></span>
-          <span className="q-receipt-kicker">{scene.kicker}</span>
-          <strong className={scene.positive ? "q-plus" : ""}>{scene.amount}</strong>
-          <span className="q-receipt-note">{scene.note}</span>
+    <div className="q-phone" role="img" aria-label={`${scene.tab}. The customer says “${scene.said}”, approves, and it is done.`}>
+      <div className="q-phone-screen" aria-hidden="true">
+        <div className="q-ios-status"><span>9:41</span><i className="q-ios-island"/><span className="q-ios-icons"><Signal size={14} strokeWidth={3}/><Wifi size={14} strokeWidth={3}/><BatteryFull size={18} strokeWidth={2.4}/></span></div>
+        <div className="q-app-head"><span className="q-phone-brand"><b>YB</b><span><small>Good morning</small>Ada</span></span><span className="q-app-bell"><Bell size={16}/></span></div>
+        <div className="q-app-balance">
+          <span>Naira balance</span><strong key={balance}>{balance}</strong>
+          <div className="q-app-pockets"><span><small>Dollar card</small>{done > 3 ? "$88.00" : "$68.00"}</span><span><small>USDT</small>{done > 1 ? "30.00" : "0.00"}</span></div>
         </div>
-        <div className="q-phone-actions" aria-hidden="true">{ACTIONS.map(([label, Icon]) => <span key={label}><i><Icon size={18}/></i>{label}</span>)}</div>
+        <div className="q-phone-actions">{ACTIONS.map(([label, Icon]) => <span key={label}><i><Icon size={17}/></i>{label}</span>)}</div>
+        <div className="q-app-feed">
+          <h4>Today</h4>
+          {rows.map(r => <div className="q-app-row" key={r.name}><i>{r.name.slice(0, 1)}</i><span><b>{r.name}</b><small>{r.note}</small></span><em className={r.plus ? "q-plus-ink" : ""}>{r.amount}</em></div>)}
+        </div>
+        <div className="q-app-tabs">{TABS.map(([label, Icon], i) => <span key={label} data-on={i === 0}><Icon size={19}/>{label}</span>)}</div>
+        <div className="q-talk" data-show={!open}><Mic size={15}/> Talk to us</div>
+        <div className="q-helper" data-open={open}>
+          <div className="q-helper-top"><span className="q-helper-who"><b>Z</b>Zuri</span><i><X size={14}/></i></div>
+          <div className="q-helper-orb" data-small={phase >= 2}>{phase <= 1 ? <span className="q-voice"><i/><i/><i/><i/><i/></span> : phase >= 3 ? <Check size={22} strokeWidth={3}/> : <Mic size={20}/>}</div>
+          <p className="q-helper-said" key={`s${index}`}>“{scene.said}”</p>
+          {phase >= 2 && <div className="q-helper-card">
+            <small>{phase >= 3 ? scene.done : "Ready when you are"}</small><strong>{scene.title}</strong><span>{scene.detail}</span>
+            <b className="q-helper-approve" data-done={phase >= 3}>{phase >= 3 ? <><Check size={15} strokeWidth={3}/> Approved</> : "Approve"}</b>
+          </div>}
+        </div>
       </div>
     </div>
   </div>;
 }
 
 function Cards() {
+  const stage = useRef<HTMLDivElement>(null);
   const [kind, setKind] = useState<CardKind>("Naira");
+  const [turn, setTurn] = useState(0);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const el = stage.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(Boolean(entry?.isIntersecting)), { threshold: .25 });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!visible || reducedMotion()) return;
+    const id = setInterval(() => setTurn(t => t + 1), 3400);
+    return () => clearInterval(id);
+  }, [visible]);
   return <section className="q-band q-dark q-cards">
     <div className="q-wrap">
       <Reveal><h2>Cards that carry<br/>your name.</h2></Reveal>
@@ -168,7 +214,18 @@ function Cards() {
         <div className="q-segment" aria-label="Card type">{(Object.keys(CARD_COPY) as CardKind[]).map(x => <button key={x} type="button" aria-pressed={kind === x} onClick={() => setKind(x)}>{x} card</button>)}</div>
       </Reveal>
     </div>
-    <Reveal className="q-wide"><Tilt><img src={cardsImage.url} alt="Four metal cards in silver, black, sand and green standing in a brushed aluminium tray" width={1600} height={1200} loading="lazy"/></Tilt></Reveal>
+    <Reveal className="q-deck"><div ref={stage}><Tilt><div className="q-deck-stack">
+      {FINISHES.map((finish, i) => {
+        const slot = (((i - turn) % FINISHES.length) + FINISHES.length) % FINISHES.length;
+        return <button key={finish} type="button" className={`q-card q-card-${finish}`} data-slot={slot} data-moved={turn > 0 && slot === FINISHES.length - 1} onClick={() => setTurn(t => t + slot)} aria-label={`Bring the ${finish} card forward`}>
+          <span className="q-card-mark">Qtr</span>
+          <span className="q-card-kind" key={kind}>{kind}</span>
+          <i className="q-card-chip"/>
+          <span className="q-card-name">Ada Okonkwo</span>
+          <span className="q-card-digits">•••• 4471</span>
+        </button>;
+      })}
+    </div></Tilt></div></Reveal>
   </section>;
 }
 
@@ -201,7 +258,7 @@ export function QuarterHome() {
     <header className="q-header">
       <Link to="/quarter" className="q-plate q-plate-logo" aria-label="Quarter home"><Logo tone="ink"/></Link>
       <div className="q-plate q-plate-actions">
-        <nav className="q-nav" aria-label="Main"><a href="#tour">The bank</a><a href="#cards">Cards</a><a href="#crypto">Crypto</a><a href="#prompt">Copy a prompt</a></nav>
+        <nav className="q-nav" aria-label="Main"><a href="#tour">The helper</a><a href="#cards">Cards</a><a href="#crypto">Crypto</a><a href="#prompt">Copy a prompt</a></nav>
         <Link to="/dashboard" className="q-signin">Sign in</Link>
         <Link to="/dashboard" className="q-button q-button-ink q-header-launch">Get started</Link>
         <button type="button" className="q-menu" aria-label={menu ? "Close menu" : "Open menu"} aria-expanded={menu} onClick={() => setMenu(!menu)}><i/><i/></button>
@@ -211,7 +268,7 @@ export function QuarterHome() {
     <main id="main">
       <Hero/>
 
-      <section className="q-partners q-dark" aria-label="Businesses using Quarter"><div className="q-wrap"><p>Already building with Quarter</p><div className="q-partner-marks"><span className="q-monex">monex</span><span className="q-paynaija">PayNaija</span><span className="q-keshpay">KeshPay</span></div></div></section>
+      <section className="q-partners q-dark" aria-label="Businesses using Quarter"><div className="q-wrap"><p>Already building with Quarter</p><div className="q-partner-marks"><span className="q-keshpay">KeshPay</span><span className="q-monex">monex</span><span className="q-paynaija">PayNaija</span></div></div></section>
 
       <section className="q-band q-paper" id="your-way"><div className="q-wrap">
         <Reveal><h2>You bring the name.<br/>We bring the bank.</h2></Reveal>
@@ -222,9 +279,14 @@ export function QuarterHome() {
       </div></section>
 
       <section className="q-band q-dark" id="tour"><div className="q-wrap">
-        <Reveal><h2>This is what your<br/>customers get.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">One home for their money. Naira, dollars and crypto, side by side.</p></Reveal>
+        <Reveal><h2>They ask.<br/>They approve.<br/>It’s done.</h2></Reveal>
+        <Reveal delay={90}><p className="q-lead">A bank that does the work. Your customers say what they want, by voice or by chat. All they ever do is approve.</p></Reveal>
         <Reveal delay={140}><Demo/></Reveal>
+        <div className="q-trio q-trio-flat">
+          <Reveal><article><h3>By voice</h3><p>They talk the way they talk to a person. It listens, understands and gets it ready.</p></article></Reveal>
+          <Reveal delay={90}><article><h3>By chat</h3><p>A quick message works just as well, from any screen, without hunting through menus.</p></article></Reveal>
+          <Reveal delay={180}><article><h3>Always their call</h3><p>Nothing moves until they approve it. Help that sorts the problem out, not a queue.</p></article></Reveal>
+        </div>
       </div></section>
 
       <div id="cards"><Cards/></div>
