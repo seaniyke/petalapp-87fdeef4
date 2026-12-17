@@ -1,7 +1,7 @@
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { ArrowUp, Mic, Plus, X } from "lucide-react";
+import { ArrowUp, Mic, X } from "lucide-react";
 import { askQuarterQuestion } from "@/lib/quarter-ask.functions";
 import { heardText, speechListener, type Listener } from "@/lib/speech";
 
@@ -139,7 +139,6 @@ export function Copilot({ surface, inline = false, ideas, hint, placeholder, min
       <label className="q-co-sr" htmlFor={id}>{placeholder}</label>
       <input id={id} ref={docked ? dockInput : undefined} value={text} maxLength={600} autoComplete="off" enterKeyHint="send" placeholder={listening ? "Listening…" : placeholder} onChange={(e) => setText(e.target.value)}/>
       <div className="q-co-row">
-        <button type="button" className="q-co-round" onClick={() => { if (docked) { round.current += 1; setBusy(false); setTurns([]); } else toDock(true); }} aria-label={docked ? "Start again" : "Things you can ask"} disabled={docked && turns.length === 0 && !busy}><Plus size={20}/></button>
         <span className="q-co-pair">
           {canListen ? <button type="button" className="q-co-round q-co-mic" onClick={listen} aria-pressed={listening} aria-label={listening ? "Stop listening" : "Ask by voice"}>
             {listening ? <span className="q-co-bars" aria-hidden="true"><i/><i/><i/><i/><i/></span> : <Mic size={19}/>}

@@ -87,11 +87,13 @@ function DashboardLayout() {
 
   return (
     <div className="qd min-h-[100dvh] bg-background">
-      <header className="qd-top">
+      <div className="qd-stick">
         <div className="qd-bar">
           <Link to="/" aria-label="Quarter home"><Logo tone="white" /></Link>
           <button type="button" className="qd-out" onClick={() => { void signOut(); }}>Sign out</button>
         </div>
+      </div>
+      <header className="qd-top">
         <div className="qd-name">
           {!partner ? <h1>No business yet</h1> : access.partners.length > 1 ? (
             <label>

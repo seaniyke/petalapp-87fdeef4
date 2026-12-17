@@ -257,11 +257,11 @@ export function QuarterHome() {
   return <div className="q-site" ref={root}>
     <a className="q-skip" href="#main">Skip to content</a>
     <header className="q-header">
-      <Link to="/quarter" className="q-plate q-plate-logo" aria-label="Quarter home"><Logo tone="ink"/></Link>
+      <Link to="/quarter" className="q-plate q-plate-logo" aria-label="Quarter home"><Logo tone="white"/></Link>
       <div className="q-plate q-plate-actions">
         <nav className="q-nav" aria-label="Main"><a href="#tour">The helper</a><a href="#cards">Cards</a><a href="#crypto">Crypto</a><a href="#prompt">Copy a prompt</a></nav>
         <Link to="/dashboard" className="q-signin">Sign in</Link>
-        <Link to="/dashboard" className="q-button q-button-ink q-header-launch">Get started</Link>
+        <Link to="/dashboard" className="q-button q-button-white q-header-launch">Get started</Link>
         <button type="button" className="q-menu" aria-label={menu ? "Close menu" : "Open menu"} aria-expanded={menu} onClick={() => setMenu(!menu)}><i/><i/></button>
       </div>
       {menu && <nav className="q-drawer" aria-label="Menu"><a href="#tour" onClick={close}>The bank</a><a href="#cards" onClick={close}>Cards</a><a href="#crypto" onClick={close}>Crypto</a><a href="#prompt" onClick={close}>Copy a prompt</a><Link to="/dashboard" onClick={close}>Sign in</Link></nav>}

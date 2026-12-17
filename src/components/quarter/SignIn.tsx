@@ -11,7 +11,7 @@ import { Logo } from "./brand";
 export function AuthFrame({ title, sub, children, foot }: { title: string; sub: string; children: ReactNode; foot?: ReactNode }) {
   return (
     <main className="q-site q-auth">
-      <header className="q-auth-top"><Link to="/" className="q-plate q-plate-logo" aria-label="Quarter home"><Logo tone="ink"/></Link></header>
+      <header className="q-auth-top"><Link to="/" className="q-plate q-plate-logo" aria-label="Quarter home"><Logo tone="white"/></Link></header>
       <div className="q-auth-grid">
         <section className="q-auth-form">
           <h1 key={title}>{title}</h1>

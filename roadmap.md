@@ -1,4 +1,8 @@
 # Execution-engine replacement roadmap
+## Quarter: compact glass header, calmer sign-in, lower hero (17 Dec)
+- [x] Smaller logo and header on every Quarter page, header plates in frosted glass, "+" removed from the ask bar, headline moved down with the film zoomed in, sign-in type calmed down. Seen in a browser at phone and desktop sizes (front page, menu, sign-in, create account).
+- [x] Header stays at the top on sign-in, the dashboard and the customer bank. Sign-in seen in a browser; dashboard and bank not opened signed in this time.
+- [ ] Wide desktop layout for the customer bank (today it is one phone-width column in the middle of a big screen) — waits on the owner's answer.
 ## Quarter: one guide everywhere (17 Dec)
 - [x] Front page: new bar (text on top, round +, mic and send together), sparser hero; asking moves the bar to the bottom of the screen and brings the right part of the page into view. Tried in a browser at phone and desktop sizes with a real question.
 - [x] Dashboard: the same guide as a small button that opens at the bottom and takes a business to the right screen. Rules tested; not yet tried in a browser as a signed-in business.
