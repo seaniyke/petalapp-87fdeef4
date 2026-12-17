@@ -48,29 +48,61 @@ export const getBank = createServerFn({ method: "POST" })
     return { site: publicSite(site), wallet: page.kind === "wallet" ? page.wallet : null };
   });
 
+// An email address or a username; which one, and whether it is well formed, is decided on the server (signInId).
+const Who = z.string().trim().min(3).max(200);
+
 export const bankRequestCode = createServerFn({ method: "POST" })
-  .inputValidator((d) => Slug.extend({ email: Email }).parse(d))
+  .inputValidator((d) => Slug.extend({ id: Who }).parse(d))
   .handler(async ({ data }) => {
     const { sb, host, url } = await open();
     const { siteFor, requestSignIn, emailOrigin } = await import("@/server/rails/bank.server");
+    const { signInId } = await import("@/server/rails/bank");
     const site = await siteFor(sb, data.slug ? { slug: data.slug } : { host });
+    const id = signInId(data.id);
+    if (!id) return { ok: false, shape: true };
     if (!site) return { ok: false };
-    return requestSignIn(sb, site, data.email, emailOrigin(url));
+    return requestSignIn(sb, site, id, emailOrigin(url));
   });
 
 export const bankVerifyCode = createServerFn({ method: "POST" })
-  .inputValidator((d) => Slug.extend({ email: Email, code: Code }).parse(d))
+  .inputValidator((d) => Slug.extend({ id: Who, code: Code }).parse(d))
   .handler(async ({ data }) => {
     const { sb, host } = await open();
     const { siteFor, verifySignIn } = await import("@/server/rails/bank.server");
+    const { signInId } = await import("@/server/rails/bank");
     const site = await siteFor(sb, data.slug ? { slug: data.slug } : { host });
-    const made = site ? await verifySignIn(sb, site, data.email, data.code) : null;
+    const id = signInId(data.id);
+    const made = site && id ? await verifySignIn(sb, site, id, data.code) : null;
     if (!made) return { ok: false as const };
     // No account with this email yet: the confirmed email carries on into opening one.
     if ("signup" in made) return { ok: true as const, signup: made.signup };
     const { SESSION_COOKIE } = await import("@/server/rails/bank");
     setCookie(SESSION_COOKIE, made.token, cookieOptions(host, made.maxAge));
     return { ok: true as const, signup: null };
+  });
+
+/** Signing in with Google on Quarter's own address: the page hands over the Google sign-in it just completed, and the server checks it. */
+export const bankGoogle = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ slug: z.string().min(1).max(60), access_token: z.string().min(20).max(6000) }).parse(d))
+  .handler(async ({ data }) => {
+    const { sb, host } = await open();
+    const { siteFor, googleSignIn } = await import("@/server/rails/bank.server");
+    const site = await siteFor(sb, { slug: data.slug });
+    const made = site ? await googleSignIn(sb, site, data.access_token) : null;
+    if (!made) return { ok: false as const };
+    if ("signup" in made) return { ok: true as const, signup: made.signup, first: made.first, last: made.last };
+    const { SESSION_COOKIE } = await import("@/server/rails/bank");
+    setCookie(SESSION_COOKIE, made.token, cookieOptions(host, made.maxAge));
+    return { ok: true as const, signup: null, first: "", last: "" };
+  });
+
+/** The signed-in customer chooses or changes their username. */
+export const bankSetUsername = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ username: z.string().trim().min(1).max(30) }).parse(d))
+  .handler(async ({ data }) => {
+    const { sb } = await open();
+    const { setUsername } = await import("@/server/rails/bank.server");
+    return setUsername(sb, await tokenOf(undefined), data.username);
   });
 
 const Signup = Slug.extend({ signup: z.string().regex(/^qn_[A-Za-z0-9]{40}$/), details: z.record(z.string(), z.unknown()) });

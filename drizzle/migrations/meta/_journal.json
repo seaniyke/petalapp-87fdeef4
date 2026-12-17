@@ -281,6 +281,13 @@
       "when": 1797525380347,
       "tag": "0039_quarter_partner_fixed_swap_fee",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797526283978,
+      "tag": "0040_quarter_customer_username",
+      "breakpoints": true
     }
   ]
 }

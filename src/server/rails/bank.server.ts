@@ -4,7 +4,7 @@
  * (`handleRailsAsPartner`), so fees, levels, daily limits, the ledger and repeat protection are the same ones the
  * API uses; this file only decides WHO may ask.
  */
-import { AirtimeInput, FIRST_PIN_MINUTES, replyAddress, senderName, CODES_PER_HOUR, CODE_MAX_ATTEMPTS, CODE_MINUTES, CUSTOMER_SESSION_MINUTES, PIN_LOCK_MINUTES, PIN_MAX_ATTEMPTS, TransferInput, TransferPreviewInput, customerCapabilities, emailHint, hostOf, paymentKey, pinLock, pinProblem, siteSlug } from "./bank";
+import { AirtimeInput, FIRST_PIN_MINUTES, replyAddress, senderName, CODES_PER_HOUR, CODE_MAX_ATTEMPTS, CODE_MINUTES, CUSTOMER_SESSION_MINUTES, PIN_LOCK_MINUTES, PIN_MAX_ATTEMPTS, TransferInput, TransferPreviewInput, customerCapabilities, emailHint, googleProof, hostOf, paymentKey, pinLock, pinProblem, siteSlug, usernameOf, type SignInId } from "./bank";
 import { publicBalance } from "./banking";
 import { computeFee, fromUnits, toUnits, type FeeRule } from "./economics";
 import { brandColor, brandLogo, onColor, supportAgent } from "./hosted";
@@ -121,26 +121,64 @@ export async function customerByEmail(sb: any, partnerId: string, email: string)
   return rows.length === 1 ? rows[0] : null;
 }
 
-/** Sends a sign-in code when the email belongs to one customer of this business. The answer never says whether it did. */
-export async function requestSignIn(sb: any, site: Site, email: string, origin: string): Promise<{ ok: boolean }> {
+/** The one individual customer of this business holding this username. */
+export async function customerByUsername(sb: any, partnerId: string, username: string) {
+  const { data } = await sb.from("rails_customers").select("id, email, first_name, account_type, pooled").eq("partner_id", partnerId).eq("username", username).limit(2);
+  const rows = (data ?? []).filter((c: any) => hasLevels(c));
+  return rows.length === 1 ? rows[0] : null;
+}
+const customerFor = (sb: any, partnerId: string, id: SignInId) => (id.kind === "email" ? customerByEmail(sb, partnerId, id.email) : customerByUsername(sb, partnerId, id.username));
+
+/** Sends a sign-in code when the email or username belongs to one customer of this business. The answer never says whether it did. */
+export async function requestSignIn(sb: any, site: Site, id: SignInId, origin: string): Promise<{ ok: boolean }> {
   if (!secret()) return { ok: false };
-  const c = await customerByEmail(sb, site.id, email);
+  const c = await customerFor(sb, site.id, id);
+  // A username's code goes to the email on that account, which the page is never told.
   if (c) await sendCode(sb, site, c, "sign_in", origin);
-  // Nobody here with this email yet: the same code box opens a new account instead.
-  else if (maySignUp(site)) await (await import("./bank-signup.server")).startSignup(sb, site, email, origin);
+  // Nobody here with this email yet: the same code box opens a new account instead. A username alone cannot open one.
+  else if (id.kind === "email" && maySignUp(site)) await (await import("./bank-signup.server")).startSignup(sb, site, id.email, origin);
   return { ok: true };
 }
 
 /** A right code signs the customer in: a fresh session of their own, returned once as the token for their cookie. */
-export async function verifySignIn(sb: any, site: Site, email: string, code: string): Promise<{ token: string; maxAge: number } | { signup: string } | null> {
-  const c = await customerByEmail(sb, site.id, email);
+export async function verifySignIn(sb: any, site: Site, id: SignInId, code: string): Promise<{ token: string; maxAge: number } | { signup: string } | null> {
+  const c = await customerFor(sb, site.id, id);
   if (!c) {
-    if (!maySignUp(site)) return null;
-    const signup = await (await import("./bank-signup.server")).verifySignupCode(sb, site, email, code);
+    if (id.kind !== "email" || !maySignUp(site)) return null;
+    const signup = await (await import("./bank-signup.server")).verifySignupCode(sb, site, id.email, code);
     return signup ? { signup } : null;
   }
   return (await redeemCode(sb, c.id, "sign_in", code)) ? openCustomerSession(sb, site, c.id) : null;
 }
+
+export type GoogleEntry = { token: string; maxAge: number } | { signup: string; first: string; last: string } | null;
+/**
+ * Signing in with Google: Google's fresh word for the email stands in for the emailed code, and nothing more.
+ * An existing customer gets a session; a new address carries on into opening an account, where the bank still checks who they are.
+ */
+export async function googleSignIn(sb: any, site: Site, accessToken: string): Promise<GoogleEntry> {
+  const { data, error } = await sb.auth.getUser(accessToken);
+  const proof = error ? null : googleProof(data?.user, Date.now());
+  if (!proof) return null;
+  const c = await customerByEmail(sb, site.id, proof.email);
+  if (c) return openCustomerSession(sb, site, c.id);
+  if (!maySignUp(site)) return null;
+  const signup = await (await import("./bank-signup.server")).confirmedSignup(sb, site, proof.email);
+  return signup ? { signup, first: proof.first, last: proof.last } : null;
+}
+
+/** Sets or changes the signed-in customer's own username. */
+export async function setUsername(sb: any, token: string, wanted: unknown): Promise<{ ok: true; username: string } | { ok: false; message: string }> {
+  const g = await gate(sb, token, "account");
+  if (!g || g.s.opened_by !== "customer") return { ok: false, message: "This page has expired. Open it again." };
+  const username = usernameOf(wanted);
+  if (!username) return { ok: false, message: "Use 3 to 20 letters, numbers or underscores, starting with a letter." };
+  if (g.customer.username === username) return { ok: true, username };
+  const { error } = await sb.from("rails_customers").update({ username }).eq("id", g.customer.id).eq("partner_id", g.s.partner_id);
+  if (error) return { ok: false, message: String(error.code) === "23505" ? "That username is taken. Try another." : "Your username could not be saved. Try again." };
+  return { ok: true, username };
+}
+
 /** A fresh session of the customer's own, returned once as the token for their cookie. */
 export async function openCustomerSession(sb: any, site: Site, customerId: string): Promise<{ token: string; maxAge: number } | null> {
   const token = randomToken("qs_", 40);

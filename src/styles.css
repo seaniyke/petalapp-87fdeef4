@@ -588,6 +588,18 @@ button:not([role="switch"]), a[role="button"] {
     linear-gradient(118deg, oklch(0.3 0.006 265), oklch(0.2 0.006 265) 40%, oklch(0.13 0.006 265) 70%, oklch(0.22 0.006 265));
   color: #ffffff;
 }
+/* The bank's sign-in: its own card, floating above the form. Sized by the screen's height so the form always fits under it. */
+.qb-stage { position: relative; flex: 1 1 auto; min-height: 150px; display: grid; place-items: center; padding-block: 18px 22px; perspective: 900px; }
+.qb-stage-card { grid-area: 1 / 1; width: min(72%, 290px, calc((100svh - 500px) * 1.586)); min-width: 190px; aspect-ratio: 1.586; border-radius: 16px; box-shadow: 0 1px 0 oklch(1 0 0 / .28) inset, 0 -1px 0 oklch(0 0 0 / .22) inset, 0 26px 44px -22px oklch(0 0 0 / .5), 0 6px 14px -8px oklch(0 0 0 / .3); }
+.qb-stage-back { transform: translate(7%, -9%) rotate(7deg); opacity: .92; animation: qb-stage-back 7s cubic-bezier(.45, 0, .25, 1) infinite alternate; }
+.qb-stage-front { position: relative; display: flex; flex-direction: column; justify-content: space-between; padding: 7% 7.5%; overflow: hidden; transform: rotate(-5deg); animation: qb-stage-front 7s cubic-bezier(.45, 0, .25, 1) infinite alternate; }
+.qb-stage-front::after { content: ""; position: absolute; inset: 0; background: linear-gradient(112deg, transparent 32%, oklch(1 0 0 / .2) 47%, transparent 60%); background-size: 260% 100%; animation: qb-stage-sheen 7s ease-in-out infinite; pointer-events: none; }
+.qb-stage-chip { width: 15%; aspect-ratio: 1.3; border-radius: 5px; background: linear-gradient(135deg, oklch(.9 .07 90), oklch(.72 .1 80) 55%, oklch(.86 .08 90)); box-shadow: 0 0 0 1px oklch(0 0 0 / .14) inset; }
+/* On a big screen the sign-in sits in the middle of the page instead of being pinned to the bottom edge. */
+@media (min-width: 640px) { .qb-stage { flex: none; height: 300px; } }
+@keyframes qb-stage-front { from { transform: rotate(-5deg) translateY(0); } to { transform: rotate(-2.5deg) translateY(-7px); } }
+@keyframes qb-stage-back { from { transform: translate(7%, -9%) rotate(7deg); } to { transform: translate(8.5%, -12%) rotate(10deg); } }
+@keyframes qb-stage-sheen { 0%, 35% { background-position: 130% 0; } 75%, 100% { background-position: -40% 0; } }
 @media (prefers-reduced-motion: reduce) {
   .qb *, .qb *::before, .qb *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; }
 }

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowUp, ArrowUpRight, Bitcoin, CreditCard, DollarSign, House, KeyRound, Lightbulb, LogOut, Mic, Plus, ShieldCheck, Smartphone, Tv, UserRound, Wifi, X, Zap } from "lucide-react";
+import { ArrowUp, ArrowUpRight, AtSign, Bitcoin, CreditCard, DollarSign, House, KeyRound, Lightbulb, LogOut, Mic, Plus, ShieldCheck, Smartphone, Tv, UserRound, Wifi, X, Zap } from "lucide-react";
 import { startHostedUpgrade } from "@/lib/embed-session.functions";
-import { bankAct, bankSignOut, bankStartUpgrade, hostedAsk } from "@/lib/bank.functions";
+import { bankAct, bankSetUsername, bankSignOut, bankStartUpgrade, hostedAsk } from "@/lib/bank.functions";
+import { usernameOf, usernameTyped } from "@/lib/bank-sign-in";
 import type { HostedWallet as Wallet } from "@/server/rails/hosted.server";
 import { CryptoTab, DollarsTab } from "@/components/bank/Assets";
 import { CardsTab } from "@/components/bank/Cards";
@@ -12,7 +13,7 @@ import { heardText, speechListener, type Listener } from "@/lib/speech";
 import { toolNames, type GuideRequest } from "@/lib/guide-bridge";
 import { useGuideBridge, type First } from "@/lib/use-guide-bridge";
 import { useAssistant } from "@/lib/custard-widget";
-import { BankProvider, Btn, CopyButton, CountUp, Group, Row, Sheet, brandStyle, cx, day, naira, type TabAsk, type Tell } from "@/components/bank/kit";
+import { BankProvider, Btn, CopyButton, CountUp, Field, Group, Row, Sheet, brandStyle, cx, day, naira, type TabAsk, type Tell } from "@/components/bank/kit";
 
 export type BankTab = "home" | "cards" | "crypto" | "dollars" | "me";
 const UNLOCKS: Record<string, string> = { bank_account: "Bank account", bill_payments: "Bills and airtime", bank_transfer: "Transfers", ngn_card: "Naira card", crypto: "Crypto", usd_account: "Dollar account", usd_card: "Dollar card" };
@@ -331,6 +332,34 @@ function Home({ wallet, onOpen, onAct }: { wallet: Wallet; onOpen: (p: Panel, fi
     </>
   );
 }
+/** The customer's own username: chosen once here, then usable to sign in instead of their email. */
+function UsernameRow({ username }: { username: string | null }) {
+  const router = useRouter();
+  const save = useServerFn(bankSetUsername);
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState(username ?? "");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const ok = usernameOf(value) !== null;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!ok || busy) return;
+    setBusy(true); setProblem(null);
+    void save({ data: { username: value } }).then(async (r) => { if (r.ok) { await router.invalidate(); setOpen(false); } else setProblem(r.message); }, () => setProblem("Your username could not be saved. Check your connection and try again.")).finally(() => setBusy(false));
+  };
+  return (
+    <>
+      <Row icon={<AtSign className="h-5 w-5" />} title={username ? `@${username}` : "Choose a username"} sub={username ? "Your username for signing in" : "Sign in with it instead of your email"} chevron onClick={() => { setValue(username ?? ""); setProblem(null); setOpen(true); }} />
+      <Sheet open={open} onClose={() => setOpen(false)} title="Username">
+        <form onSubmit={submit} className="flex flex-col gap-3 pb-2">
+          <Field label="Username" lead="@" autoFocus autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={20} placeholder="yourname" value={value} onChange={(e) => setValue(usernameTyped(e.target.value))} hint="3 to 20 letters, numbers or underscores, starting with a letter." />
+          {problem ? <p role="alert" className="rounded-2xl bg-destructive/8 p-4 text-[14px] font-medium text-foreground">{problem}</p> : null}
+          <Btn type="submit" busy={busy} disabled={!ok || value === username}>Save username</Btn>
+        </form>
+      </Sheet>
+    </>
+  );
+}
 function CopyNumber({ text }: { text: string }) {
   const [done, setDone] = useState(false);
   return <button type="button" onClick={() => { void navigator.clipboard.writeText(text).then(() => { setDone(true); window.setTimeout(() => setDone(false), 1800); }, () => undefined); }} className="qb-press shrink-0 rounded-xl bg-white/20 px-3.5 py-2 text-[13px] font-bold">{done ? "Copied" : "Copy"}</button>;
@@ -376,6 +405,7 @@ function Me({ wallet, waiting, busy, problem, onUpgrade, onPin, onSignOut }: { w
         <div className="qb-rise" style={{ animationDelay: "80ms" }}>
           <Group title="Security">
             {pay ? <Row icon={<KeyRound className="h-5 w-5" />} title={pay.has_pin ? "Change or reset my PIN" : "Set my PIN"} sub={pay.locked_minutes > 0 ? `Locked for ${pay.locked_minutes} more minute${pay.locked_minutes === 1 ? "" : "s"}` : pay.has_pin ? "Approves every payment" : "Needed before you can pay"} chevron onClick={onPin} /> : null}
+            {onSignOut ? <UsernameRow username={wallet.username} /> : null}
             {onSignOut ? <Row icon={<LogOut className="h-5 w-5" />} title="Sign out" chevron onClick={onSignOut} /> : null}
           </Group>
         </div>

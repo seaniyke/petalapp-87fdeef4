@@ -1,4 +1,11 @@
 # Execution-engine replacement roadmap
+## Quarter: new sign-in for a business's bank (17 Dec)
+- [x] Sign-in screen rebuilt: the bank's own card in its colour, Continue with Google (Google's coloured logo), one box for email or username, the code as six boxes that submit themselves, fields with the label inside. Bullet list removed. Tried in a browser on a temporary test bank at phone and desktop sizes (welcome, wrong code, right code, details, username rule).
+- [x] Username: chosen while opening an account (optional) or later under Account; signs in with a code sent to the account's email. 10 rule checks pass.
+- [ ] Google sign-in on a bank — built and its rules tested, but never run against Google itself: needs publishing and one real try on usequarter.com/bank/<name>. Not offered on a business's own web address.
+- [ ] Signing in by username end to end, and choosing a username under Account — not tried in a browser (needs a customer with a real account).
+- [ ] Carrying the look through the rest of the customer's bank — the fields and code boxes are shared already; home, cards, crypto and dollars screens have not been restyled.
+
 ## Quarter: floor prices, business prices, credit, Privacy and Terms (17 Dec)
 - [x] Quarter's prices changed to the owner's list: TV and electricity ₦50, naira card ₦500, naira card loads free, money arriving free, cash-out ₦500, dollar withdrawal $1 before the exchange (rate untouched), dollar account $3 taken once from the first payment, BVN/NIN lookup ₦100 in credit, airtime and data no fee with the commission shared 50/50. 626 checks pass.
 - [x] "Your prices" in Settings: a business adds its own price (naira/dollar amount, or a percentage where it makes sense) to eight services and keeps all of it; limits held on the server. Tried in a browser as a temporary test business at phone and desktop sizes.

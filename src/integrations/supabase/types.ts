@@ -5315,6 +5315,7 @@ export type Database = {
           safehaven_account_number: string | null
           status: string
           sudo_customer_id: string | null
+          username: string | null
         }
         ComputedFields: never
         Insert: {
@@ -5343,6 +5344,7 @@ export type Database = {
           safehaven_account_number?: string | null
           status?: string
           sudo_customer_id?: string | null
+          username?: string | null
         }
         Update: {
           account_type?: string
@@ -5370,6 +5372,7 @@ export type Database = {
           safehaven_account_number?: string | null
           status?: string
           sudo_customer_id?: string | null
+          username?: string | null
         }
         Relationships: [
           {
@@ -5869,6 +5872,7 @@ export type Database = {
           phone: string | null
           token_expires_at: string | null
           token_hash: string | null
+          username: string | null
         }
         ComputedFields: never
         Insert: {
@@ -5891,6 +5895,7 @@ export type Database = {
           phone?: string | null
           token_expires_at?: string | null
           token_hash?: string | null
+          username?: string | null
         }
         Update: {
           attempts?: number
@@ -5912,6 +5917,7 @@ export type Database = {
           phone?: string | null
           token_expires_at?: string | null
           token_hash?: string | null
+          username?: string | null
         }
         Relationships: [
           {

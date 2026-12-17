@@ -18,6 +18,8 @@ export type HostedWallet = {
   /** `id` and `live` tell the assistant which business this is and whether real money moves here. */
   partner: { id: string; live: boolean; name: string | null; color: string | null; on_color: string | null; logo: string | null };
   first_name: string | null;
+  /** The name the customer signs in with, when they have chosen one. */
+  username: string | null;
   /** Quarter's own number for this customer, told to the business's assistant so it knows who it is talking to. */
   customer_id: string;
   return_url: string | null;
@@ -61,7 +63,7 @@ export async function hostedPage(token: string, sb: any, forward: Forward): Prom
   const state = upgradeState(nextStep(c, ev), open, v?.status === "declined", has(s, "identity"));
   const wallet: HostedWallet = {
     partner: { id: String(s.partner_id), live: partner?.status === "active", name: partner?.name ?? null, color: brandColor(partner?.brand_color), on_color: brandColor(partner?.brand_color) ? onColor(brandColor(partner?.brand_color)!) : null, logo: brandLogo(partner?.logo_url) },
-    first_name: c.first_name ?? null, customer_id: String(s.customer_id), return_url: s.return_url ?? null, has_bank: Boolean(c.safehaven_account_id),
+    first_name: c.first_name ?? null, username: typeof c.username === "string" ? c.username : null, customer_id: String(s.customer_id), return_url: s.return_url ?? null, has_bank: Boolean(c.safehaven_account_id),
     level: held ? publicLevel(c, ev, await levelRules(sb)) : null,
     upgrade: { state, verify_url: state === "in_progress" && typeof open?.provider_url === "string" && open.provider_url.startsWith("https://") ? open.provider_url : null },
     support: has(s, "support") && supportAgent(partner?.support_agent_id) ? { agent: supportAgent(partner?.support_agent_id)! } : null,

@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { GoogleLogo } from "@/components/bank/kit";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -32,10 +33,6 @@ export function AuthFrame({ title, sub, children, foot }: { title: string; sub: 
       </div>
     </main>
   );
-}
-
-function GoogleMark() {
-  return <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M21.6 12.23c0-.68-.06-1.36-.19-2.02H12v3.83h5.38a4.6 4.6 0 0 1-2 3.02v2.5h3.23c1.9-1.74 2.99-4.31 2.99-7.33Z"/><path fill="currentColor" opacity=".8" d="M12 22c2.7 0 4.97-.9 6.62-2.44l-3.23-2.5c-.9.6-2.05.96-3.39.96-2.6 0-4.81-1.76-5.6-4.12H3.06v2.58A10 10 0 0 0 12 22Z"/><path fill="currentColor" opacity=".6" d="M6.4 13.9a6 6 0 0 1 0-3.8V7.52H3.06a10 10 0 0 0 0 8.96L6.4 13.9Z"/><path fill="currentColor" opacity=".9" d="M12 5.98c1.47 0 2.79.5 3.83 1.5l2.86-2.86A9.97 9.97 0 0 0 12 2a10 10 0 0 0-8.94 5.52L6.4 10.1C7.19 7.74 9.4 5.98 12 5.98Z"/></svg>;
 }
 
 /** Sign-in and account creation for the Quarter dashboard, shown in place of the dashboard while signed out. */
@@ -79,7 +76,7 @@ export function QuarterSignIn() {
         <p role="status" className="q-auth-note">Check your email for a link to confirm your account, then come back here to sign in.</p>
       ) : (
         <>
-          <button type="button" className="q-button q-button-line q-auth-wide" disabled={busy} onClick={() => { void google(); }}><GoogleMark/> Continue with Google</button>
+          <button type="button" className="q-button q-button-line q-auth-wide" disabled={busy} onClick={() => { void google(); }}><GoogleLogo/> Continue with Google</button>
           <p className="q-auth-or"><span>or use your email</span></p>
           <form onSubmit={(e) => { void submit(e); }} className="q-auth-fields">
             <label>Email

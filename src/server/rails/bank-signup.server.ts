@@ -4,7 +4,7 @@
  * Only then is the customer created, through the partner's own customer route, and only if the bank account opens.
  * Nothing here stores a BVN, NIN or bank code.
  */
-import { CODES_PER_HOUR, CODE_MAX_ATTEMPTS, CODE_MINUTES, SIGNUPS_PER_EMAIL_PER_DAY, SIGNUP_CODES_PER_PARTNER_HOUR, SIGNUP_IDENTITY_CHECKS, SIGNUP_MINUTES, SIGNUP_OTP_ATTEMPTS, SignupDetails, SignupFinish, intlPhone } from "./bank";
+import { CODES_PER_HOUR, CODE_MAX_ATTEMPTS, CODE_MINUTES, SIGNUPS_PER_EMAIL_PER_DAY, SIGNUP_CODES_PER_PARTNER_HOUR, SIGNUP_IDENTITY_CHECKS, SIGNUP_MINUTES, SIGNUP_OTP_ATTEMPTS, SignupDetails, SignupFinish, intlPhone, usernameOf } from "./bank";
 import { call, deliver, maySignUp, openCustomerSession, secret, sixDigits, type Site } from "./bank.server";
 import { hmacHex, randomToken, safeEqual, sha256Hex } from "./providers.server";
 
@@ -40,6 +40,22 @@ export async function verifySignupCode(sb: any, site: Site, email: string, code:
   return won ? token : null;
 }
 
+/** A sign-up whose email Google has already vouched for: the same caps as an emailed code, no code to type. */
+export async function confirmedSignup(sb: any, site: Site, email: string): Promise<string | null> {
+  const key = secret();
+  if (!key || !maySignUp(site)) return null;
+  const now = Date.now();
+  const { data: id, error } = await sb.rpc("rails_signup_reserve", {
+    // A code nobody was sent, so this row can only be carried on by the secret below.
+    p_partner: site.id, p_email: email, p_code_hash: await codeHash(key, site.id, email, randomToken("", 40)), p_expires: iso(now),
+    p_hour_cap: CODES_PER_HOUR, p_day_cap: SIGNUPS_PER_EMAIL_PER_DAY, p_partner_cap: SIGNUP_CODES_PER_PARTNER_HOUR,
+  });
+  if (error || typeof id !== "string") return null;
+  const token = randomToken("qn_", 40);
+  const { data: won } = await sb.from("rails_signups").update({ email_verified_at: iso(now), token_hash: await sha256Hex(token), token_expires_at: iso(now + SIGNUP_MINUTES * 60_000) }).eq("id", id).is("email_verified_at", null).select("id").maybeSingle();
+  return won ? token : null;
+}
+
 async function live(sb: any, site: Site, token: string) {
   if (!/^qn_[A-Za-z0-9]{40}$/.test(token) || !maySignUp(site)) return null;
   const { data } = await sb.from("rails_signups").select("*").eq("token_hash", await sha256Hex(token)).eq("partner_id", site.id).is("completed_at", null).gt("token_expires_at", iso(Date.now())).maybeSingle();
@@ -60,6 +76,13 @@ export async function signupIdentity(sb: any, site: Site, token: string, input: 
   const b = SignupDetails.safeParse(input);
   if (!b.success) { const i = b.error.issues[0]; return { ok: false, message: `Check your ${String(i?.path[0] ?? "details").replace(/_/g, " ")}: ${i?.message ?? "something is missing"}.` }; }
   if (await taken(sb, site.id, row.email)) return { ok: false, message: "There's already an account with this email. Sign in instead.", restart: true };
+  // The username is settled before the number is checked, so a taken name never costs a check.
+  const wanted = (b.data.username ?? "").trim(), username = wanted ? usernameOf(wanted) : null;
+  if (wanted && !username) return { ok: false, message: "Check your username: use 3 to 20 letters, numbers or underscores, starting with a letter." };
+  if (username) {
+    const { data: held } = await sb.from("rails_customers").select("id").eq("partner_id", site.id).eq("username", username).limit(1);
+    if (held?.length) return { ok: false, message: "That username is taken. Try another." };
+  }
   const { data: may } = await sb.rpc("rails_signup_bump", { p_id: row.id, p_field: "identity_checks", p_max: SIGNUP_IDENTITY_CHECKS });
   if (may !== true) return { ok: false, message: "You've tried a few numbers already. Please start again later, or ask the business for help.", restart: true };
   const r = await call(site.id, baseUrl, "POST", "/identity/verify", { type: b.data.id_type, number: b.data.number });
@@ -68,7 +91,7 @@ export async function signupIdentity(sb: any, site: Site, token: string, input: 
     if (r.status === 503 || r.status >= 500) return { ok: false, message: "The bank isn't answering right now. Please try again in a moment." };
     return { ok: false, message: `The bank couldn't find that ${b.data.id_type}. Check the 11 digits and try again.` };
   }
-  const { error } = await sb.from("rails_signups").update({ first_name: b.data.first_name, last_name: b.data.last_name, phone: intlPhone(b.data.phone), identity_type: b.data.id_type, identity_id: id, otp_attempts: 0 }).eq("id", row.id);
+  const { error } = await sb.from("rails_signups").update({ first_name: b.data.first_name, last_name: b.data.last_name, phone: intlPhone(b.data.phone), identity_type: b.data.id_type, identity_id: id, otp_attempts: 0, username }).eq("id", row.id);
   return error ? { ok: false, message: "We couldn't save that. Please try again." } : { ok: true };
 }
 
@@ -93,6 +116,9 @@ export async function signupFinish(sb: any, site: Site, token: string, input: un
     return { ok: false, message: "We couldn't open your account just now. Please try again in a moment." };
   }
   await sb.from("rails_signups").update({ completed_at: iso(Date.now()), customer_id: customer.id, token_hash: null }).eq("id", row.id);
+  // Somebody may have taken the name in the last minute: the account still opens, and the name can be chosen again inside.
+  const username = usernameOf(row.username);
+  if (username) await sb.from("rails_customers").update({ username }).eq("id", customer.id).eq("partner_id", site.id).then(() => undefined, () => undefined);
   const session = await openCustomerSession(sb, site, String(customer.id));
   return session ? { ok: true, ...session } : { ok: false, message: "Your account is open. Sign in with your email to carry on.", restart: true };
 }

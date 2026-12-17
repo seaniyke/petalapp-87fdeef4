@@ -7,6 +7,7 @@
  * can send money.
  */
 import { z } from "zod";
+import { signInId as typed, type SignInId } from "@/lib/bank-sign-in";
 
 export const SESSION_COOKIE = "qb_s";
 /** How long a customer stays signed in on a business's banking address. */
@@ -23,6 +24,36 @@ export const ASSISTANT_QUESTIONS_PER_SESSION = 30;
 
 export const Email = z.string().trim().toLowerCase().email().max(200);
 export const Code = z.string().regex(/^\d{6}$/, "the 6-digit code");
+
+export { usernameOf, type SignInId } from "@/lib/bank-sign-in";
+/** What a customer typed to sign in, with the email held to the same rule as everywhere else here. */
+export function signInId(v: unknown): SignInId | null {
+  const id = typed(v);
+  if (id?.kind !== "email") return id;
+  const e = Email.safeParse(id.email);
+  return e.success ? { kind: "email", email: e.data } : null;
+}
+
+/** How recently Google must have signed the person in for it to open their bank. */
+export const GOOGLE_FRESH_MINUTES = 10;
+const words = (v: unknown, max: number) => (typeof v === "string" && /^\p{L}[\p{L}' .-]*$/u.test(v.trim()) ? v.trim().slice(0, max) : "");
+/**
+ * The email Google has just vouched for, from the signed-in account the page presented. It counts only when the
+ * account holds a Google sign-in for that same address, Google has not marked the address unverified, and the
+ * sign-in happened minutes ago. Anything else (a password account, an old session, another address) proves nothing here.
+ */
+export function googleProof(user: unknown, nowMs: number): { email: string; first: string; last: string } | null {
+  const u = user && typeof user === "object" ? (user as Record<string, any>) : null;
+  const email = Email.safeParse(u?.["email"]);
+  if (!u || !email.success || !u["email_confirmed_at"]) return null;
+  const ids: any[] = Array.isArray(u["identities"]) ? u["identities"] : [];
+  const g = ids.find((i) => i?.provider === "google" && typeof i?.identity_data?.email === "string" && i.identity_data.email.trim().toLowerCase() === email.data && i.identity_data.email_verified !== false);
+  if (!g) return null;
+  const at = Math.max(Date.parse(String(g.last_sign_in_at ?? "")) || 0, Date.parse(String(u["last_sign_in_at"] ?? "")) || 0);
+  if (!at || nowMs - at > GOOGLE_FRESH_MINUTES * 60_000 || at - nowMs > 60_000) return null;
+  const d = g.identity_data ?? {}, full = typeof d.full_name === "string" ? d.full_name.trim().split(/\s+/) : [];
+  return { email: email.data, first: words(d.given_name, 60) || words(full[0], 60), last: words(d.family_name, 60) || words(full.slice(1).join(" "), 60) };
+}
 const EASY = new Set(["0123", "1234", "2345", "3456", "4567", "5678", "6789", "9876", "8765", "7654", "6543", "5432", "4321", "3210"]);
 /** A PIN nobody would guess first: four digits, not all the same and not a straight run. */
 export function pinProblem(pin: unknown): string | null {
@@ -104,7 +135,7 @@ const Name = z.string().trim().min(2, "at least two letters").max(60).regex(/^\p
 export const NgPhone = z.string().regex(/^0[7-9]\d{9}$/, "an 11-digit phone number like 08031234567");
 export const intlPhone = (local: string): string => `+234${local.slice(1)}`;
 const Eleven = z.string().regex(/^\d{11}$/, "11 digits");
-export const SignupDetails = z.object({ first_name: Name, last_name: Name, phone: NgPhone, id_type: z.enum(["BVN", "NIN"]), number: Eleven });
+export const SignupDetails = z.object({ first_name: Name, last_name: Name, phone: NgPhone, id_type: z.enum(["BVN", "NIN"]), number: Eleven, username: z.string().trim().max(30).optional() });
 export const SignupFinish = z.object({ number: Eleven, otp: z.string().regex(/^\d{4,10}$/, "the code from your bank") });
 
 /** The sender name on a business's emails to its customers: its own choice, else its name. Never an address or markup. */
