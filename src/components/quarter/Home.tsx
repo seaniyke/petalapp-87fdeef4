@@ -1,8 +1,10 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ArrowUpRight, BatteryFull, Bell, Bitcoin, Check, Clock, Copy, CreditCard, Home, Mic, Pause, Play, Plus, Send, Signal, Wifi, X, Zap } from "lucide-react";
 import heroImage from "@/assets/quarter-hero.webp.asset.json";
 import heroVideo from "@/assets/quarter-hero.mp4.asset.json";
+import { actionNames } from "@/lib/guide-bridge";
+import { useGuideBridge } from "@/lib/use-guide-bridge";
 import { Copilot } from "./Ask";
 import { Logo, QUARTER_LINKS } from "./brand";
 import { CryptoStage } from "./Crypto";
@@ -89,9 +91,10 @@ function Tilt({ children, className = "" }: { children: React.ReactNode; classNa
 const ASK_IDEAS = ["What is Quarter?", "How do I add it to my app?", "How does crypto work?", "How do I earn?"] as const;
 const PARTS: Record<string, string> = { ways: "your-way", tour: "tour", cards: "cards", crypto: "crypto", prompt: "prompt" };
 /** Brings the part of the page an answer is about into view. */
-function showPart(go: string) {
-  const id = PARTS[go];
-  if (id) document.getElementById(id)?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+function showPart(go: string): boolean {
+  const el = document.getElementById(PARTS[go] ?? "");
+  el?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+  return el !== null;
 }
 
 function Hero() {
@@ -235,6 +238,15 @@ export function QuarterHome() {
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
   const [menu, setMenu] = useState(false);
+  const navigate = useNavigate();
+  // A guide may bring a part of this page into view or open sign-up, and hears whether it happened.
+  useGuideBridge({
+    surface: "landing", on: true, actions: actionNames("landing"), state: { parts: Object.keys(PARTS) },
+    run: async (req) => {
+      if (req.action === "open_signup") { await navigate({ to: "/dashboard" }); return { status: "shown" }; }
+      return showPart(req.params["part"] ?? "") ? { status: "shown" } : { status: "rejected", reason: "unavailable" };
+    },
+  });
   useEffect(() => {
     const el = root.current;
     if (!el) return;

@@ -2,7 +2,18 @@
 ## Quarter: compact glass header, calmer sign-in, lower hero (17 Dec)
 - [x] Smaller logo and header on every Quarter page, header plates in frosted glass, "+" removed from the ask bar, headline moved down with the film zoomed in, sign-in type calmed down. Seen in a browser at phone and desktop sizes (front page, menu, sign-in, create account).
 - [x] Header stays at the top on sign-in, the dashboard and the customer bank. Sign-in seen in a browser; dashboard and bank not opened signed in this time.
-- [ ] Wide desktop layout for the customer bank (today it is one phone-width column in the middle of a big screen) — waits on the owner's answer.
+- [x] Customer bank on a big screen: owner chose to keep the centred phone column; nothing to change.
+## Quarter and Custard AI: requests, truthful answers, proactive brief (17 Dec)
+- [x] A guide can ask the front page, the dashboard and the customer bank to show a screen or fill in a form, and hears what really happened (shown, prepared, awaiting approval, completed, cancelled, failed); repeats are never done twice; nothing about who the customer is leaves the page. Tried in a browser as a pretend customer and a signed-in test business, phone and desktop; review findings fixed.
+- [x] Dashboard and customer bank opened signed in: header stays at the top, nothing stretches, "Ask Quarter" and "Talk to us" open at the bottom.
+- [x] Follow-up note for Custard (Files: Quarter-Custard-AI-Follow-up-Corrections-and-Proactive-Delegation.md): corrections to the first reply, the real request/answer contract, proactive delegation asks, credits.
+- [ ] Owner: send the follow-up note to Custard — the first reply contained points that are not true of the product.
+- [ ] A real payment reported through this path (awaiting approval to completed) — needs a customer with a real account and Custard's widget on the other end.
+- [ ] Linking Monex's and PayNaija's existing Custard accounts with no step for them, and syncing their details — waits on Custard offering a platform-to-platform link; today the agent ID is one field in a business's settings and neither has one saved.
+- [ ] A Custard customer record for every person who opens an account, and signed events to Custard (money arrived, payment failed, card paused) — waits on Custard's address, signing method and answers.
+- [ ] Credits: Quarter covers a business's helper when its Custard credits run out and deducts it from earnings (owner decided 17 Dec) — waits on Custard's per-business usage figures and low-balance notice.
+- [ ] Standing instructions (pay this every month within a limit approved once) — needs the owner's decision, since today every payment needs the PIN.
+- [ ] Card requests by conversation (freeze, load) and dashboard changes by conversation — not built; the guide opens the screen only.
 ## Quarter: one guide everywhere (17 Dec)
 - [x] Front page: new bar (text on top, round +, mic and send together), sparser hero; asking moves the bar to the bottom of the screen and brings the right part of the page into view. Tried in a browser at phone and desktop sizes with a real question.
 - [x] Dashboard: the same guide as a small button that opens at the bottom and takes a business to the right screen. Rules tested; not yet tried in a browser as a signed-in business.

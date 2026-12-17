@@ -9,6 +9,8 @@ import { CryptoTab, DollarsTab } from "@/components/bank/Assets";
 import { CardsTab } from "@/components/bank/Cards";
 import { BillSheet, PinSheet, SendSheet, type BillKind, type Prefill } from "@/components/bank/Pay";
 import { heardText, speechListener, type Listener } from "@/lib/speech";
+import { actionNames, type Detail, type GuideRequest, type Status } from "@/lib/guide-bridge";
+import { useGuideBridge } from "@/lib/use-guide-bridge";
 import { BankProvider, Btn, CopyButton, CountUp, Group, Row, Sheet, brandStyle, cx, day, naira } from "@/components/bank/kit";
 
 export type BankTab = "home" | "cards" | "crypto" | "dollars" | "me";
@@ -86,13 +88,54 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab }: { to
   }, [busy, token, slug, start, startOwn, router]);
 
   const style = brandStyle(wallet.partner.color, wallet.partner.on_color);
-  const open = (p: Panel, fill: Prefill = {}) => { setPrefill(fill); setPanel(p); };
+  const [seq, setSeq] = useState(0);
+  const open = (p: Panel, fill: Prefill = {}) => { setPrefill(fill); setSeq((n) => n + 1); setPanel(p); };
+  const panelKey = panel === null ? null : panel.kind === "bill" ? `bill:${panel.bill}` : panel.kind;
+  /** The form a guide asked for. News from any other form is not about its request. */
+  const asked = useRef<string | null>(null);
+
+  // The business's own Custard AI agent may ask this page to show a screen or fill in a form. It hears back what
+  // really happened; it is never told who the customer is or what they hold, and it can never approve anything.
+  const guide = useGuideBridge({
+    surface: "bank", on: Boolean(agent),
+    actions: actionNames("bank").filter((a) => a === "open_tab" || a === "start_upgrade" || Boolean(pay)),
+    state: { tab: current, open: panel?.kind ?? null, tabs: tabs.map((t) => t.id), can_pay: Boolean(pay), has_pin: Boolean(pay?.has_pin), for_you: wallet.insights.map((i) => ({ id: i.id, tone: i.tone, action: i.action })) },
+    run: (req: GuideRequest) => {
+      const p = req.params;
+      if (req.action === "open_tab") {
+        const to = tabs.find((t) => t.id === p["tab"]);
+        if (!to) return { status: "rejected", reason: "unavailable" };
+        setPanel(null); go(to.id);
+        return { status: "shown" };
+      }
+      // Shows where the check starts; only the customer's own tap starts one.
+      if (req.action === "start_upgrade") { setPanel(null); go("me"); return { status: "shown" }; }
+      if (req.action === "start_set_pin") { asked.current = "pin"; open({ kind: "pin" }); return { status: "prepared" }; }
+      if (req.action === "prepare_transfer") {
+        asked.current = "send";
+        open({ kind: "send" }, { ...(p["amount"] ? { amount: p["amount"] } : {}), ...(p["account_number"] ? { account_number: p["account_number"] } : {}), ...(p["bank_name"] ? { bank_name: p["bank_name"] } : {}) });
+        return { status: "prepared" };
+      }
+      if (req.action === "prepare_bill") {
+        asked.current = `bill:${p["kind"]}`;
+        open({ kind: "bill", bill: p["kind"] as BillKind }, { ...(p["amount"] ? { amount: p["amount"] } : {}), ...(p["phone"] ? { phone: p["phone"] } : {}), ...(p["network"] ? { network: p["network"] } : {}) });
+        return { status: "prepared" };
+      }
+      return { status: "rejected", reason: "unknown_action" };
+    },
+  });
+  // A form that closes, or gives way to another, ends whatever the guide had asked for.
+  const { closed } = guide;
+  const panelNow = useRef(panelKey); panelNow.current = panelKey;
+  useEffect(() => { if (panelKey !== asked.current) { asked.current = null; closed(); } }, [panelKey, closed]);
+  const tellGuide = guide.report;
+  const report = useCallback((status: Status, detail?: Detail) => { if (asked.current !== null && panelNow.current === asked.current) tellGuide(status, detail); }, [tellGuide]);
   const bank = useMemo(() => ({
     style, scope: { ...(token ? { token } : {}), ...(slug ? { slug } : {}) }, canPay: Boolean(pay), hasPin: Boolean(pay?.has_pin),
-    onUpgrade: () => { setPanel(null); setLocal("me"); onTab?.("me"); void upgrade(); }, onPin: () => setPanel({ kind: "pin" }), refresh: () => router.invalidate(),
+    onUpgrade: () => { setPanel(null); setLocal("me"); onTab?.("me"); void upgrade(); }, onPin: () => setPanel({ kind: "pin" }), refresh: () => router.invalidate(), report,
     // The brand colours only change with the business.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [wallet.partner.color, wallet.partner.on_color, token, slug, pay?.has_pin, Boolean(pay), upgrade, router]);
+  }), [wallet.partner.color, wallet.partner.on_color, token, slug, pay?.has_pin, Boolean(pay), upgrade, router, report]);
 
   const act = (action: string) => {
     if (action === "upgrade") { go("me"); void upgrade(); }
@@ -147,8 +190,8 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab }: { to
           </div>
         ) : null}
 
-        <SendSheet open={panel?.kind === "send"} onClose={() => setPanel(null)} prefill={prefill} />
-        <BillSheet kind={panel?.kind === "bill" ? panel.bill : null} onClose={() => setPanel(null)} prefill={prefill} />
+        <SendSheet open={panel?.kind === "send"} onClose={() => setPanel(null)} prefill={prefill} seq={seq} />
+        <BillSheet kind={panel?.kind === "bill" ? panel.bill : null} onClose={() => setPanel(null)} prefill={prefill} seq={seq} />
         <PinSheet open={panel?.kind === "pin"} onClose={() => setPanel(null)} firstPin={firstPin} hint={pay?.email_hint ?? null} />
         <Sheet open={panel?.kind === "add"} onClose={() => setPanel(null)} title="Add money">
           {wallet.account?.account_number ? (

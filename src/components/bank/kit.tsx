@@ -4,12 +4,16 @@ import { Drawer } from "vaul";
 import { Check, ChevronRight, Copy, X } from "lucide-react";
 import { bankAct } from "@/lib/bank.functions";
 import type { Explained } from "@/server/rails/insights";
+import type { Detail, Status } from "@/lib/guide-bridge";
 
 /** Which customer the page acts for: the link's secret on a hosted page, or nothing when they signed in themselves. */
 export type Scope = { token?: string; slug?: string };
-/** `canPay`: this page may move money at all. `hasPin`: the customer has chosen the PIN that approves it. `refresh` re-reads the account. */
-type Brand = { style: CSSProperties; scope: Scope; canPay: boolean; hasPin: boolean; onUpgrade: () => void; onPin: () => void; refresh: () => Promise<void> };
-const Ctx = createContext<Brand>({ style: {}, scope: {}, canPay: false, hasPin: false, onUpgrade: () => undefined, onPin: () => undefined, refresh: async () => undefined });
+/**
+ * `canPay`: this page may move money at all. `hasPin`: the customer has chosen the PIN that approves it. `refresh` re-reads the account.
+ * `report` tells a guide that asked for a form how far the customer got with it; it does nothing when no guide asked.
+ */
+type Brand = { style: CSSProperties; scope: Scope; canPay: boolean; hasPin: boolean; onUpgrade: () => void; onPin: () => void; refresh: () => Promise<void>; report: (status: Status, detail?: Detail) => void };
+const Ctx = createContext<Brand>({ style: {}, scope: {}, canPay: false, hasPin: false, onUpgrade: () => undefined, onPin: () => undefined, refresh: async () => undefined, report: () => undefined });
 export const BankProvider = Ctx.Provider;
 export const useBank = () => useContext(Ctx);
 

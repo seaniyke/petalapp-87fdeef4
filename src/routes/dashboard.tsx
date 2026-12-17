@@ -7,6 +7,8 @@ import { useAuth } from "@/lib/auth";
 import { quarterSignUp } from "@/lib/quarter-console.functions";
 import { AuthFrame, QuarterSignIn } from "@/components/quarter/SignIn";
 import { Copilot } from "@/components/quarter/Ask";
+import { actionNames } from "@/lib/guide-bridge";
+import { useGuideBridge } from "@/lib/use-guide-bridge";
 import { Logo, QUARTER_LINKS } from "@/components/quarter/brand";
 import { primaryBtn, useQuarterConsole } from "@/components/quarter/use-console";
 
@@ -59,6 +61,17 @@ function DashboardLayout() {
   const queryClient = useQueryClient();
   const navigate = Route.useNavigate();
   const c = useQuarterConsole();
+  // A guide may open one of this business's screens, and hears whether it is really on screen.
+  const hasBusiness = Boolean(c.data?.partner);
+  useGuideBridge({
+    surface: "dashboard", on: hasBusiness, actions: hasBusiness ? actionNames("dashboard") : [], state: { screens: Object.keys(GUIDE_TO) },
+    run: async (req) => {
+      const to = GUIDE_TO[req.params["screen"] ?? ""];
+      if (!to) return { status: "rejected", reason: "unavailable" };
+      await navigate({ to, search: c.scope });
+      return window.location.pathname === to ? { status: "shown" } : { status: "rejected", reason: "unavailable" };
+    },
+  });
 
   async function signOut() {
     await queryClient.cancelQueries();

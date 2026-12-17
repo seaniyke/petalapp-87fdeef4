@@ -30,11 +30,12 @@ export function Confirm({ rows, cta, busy, refusal, onPay, onBack, onAmount, chi
   );
 }
 
-export function SendSheet({ open, onClose, prefill }: { open: boolean; onClose: () => void; prefill: Prefill }) {
-  return <Sheet open={open} onClose={onClose} title="Send money">{open ? <Send prefill={prefill} onClose={onClose} /> : null}</Sheet>;
+/** `seq` goes up each time the form is asked for, so a form asked for again starts fresh with the new details. */
+export function SendSheet({ open, onClose, prefill, seq = 0 }: { open: boolean; onClose: () => void; prefill: Prefill; seq?: number }) {
+  return <Sheet open={open} onClose={onClose} title="Send money">{open ? <Send key={seq} prefill={prefill} onClose={onClose} /> : null}</Sheet>;
 }
 function Send({ prefill, onClose }: { prefill: Prefill; onClose: () => void }) {
-  const { scope, refresh } = useBank();
+  const { scope, refresh, report } = useBank();
   const tok = scope.token ? { token: scope.token } : {};
   const loadBanks = useServerFn(hostedBanks), preview = useServerFn(hostedPreviewTransfer), send = useServerFn(hostedSendMoney);
   const [banks, setBanks] = useState<{ code: string; name: string }[] | null>(null);
@@ -67,7 +68,7 @@ function Send({ prefill, onClose }: { prefill: Prefill; onClose: () => void }) {
     setBusy(true); setRefusal(null);
     try {
       const r = await preview({ data: { ...tok, payment: { bank_code: bank, account_number: account, amount } } });
-      if (r.ok) setConfirm({ ...r, key: newKey() }); else setRefusal(r.explained);
+      if (r.ok) { setConfirm({ ...r, key: newKey() }); report("awaiting_approval"); } else setRefusal(r.explained);
     } catch { setRefusal({ title: "We couldn't check that", body: "Check your connection and try again. Nothing was sent.", nothingMoved: true, actions: [] }); }
     setBusy(false);
   }
@@ -76,16 +77,16 @@ function Send({ prefill, onClose }: { prefill: Prefill; onClose: () => void }) {
     setBusy(true); setRefusal(null);
     try {
       const r = await send({ data: { ...tok, payment: { bank_code: bank, account_number: account, amount, session_id: confirm.session_id, narration: note, pin, key: confirm.key } } });
-      if (r.ok) { void refresh(); setSent(r.status === "successful" ? `${naira(amount)} sent to ${confirm.account_name}.` : `${naira(amount)} to ${confirm.account_name} is on its way. It will show in your activity.`); }
-      else setRefusal(r.explained);
-    } catch { setRefusal(lost); }
+      if (r.ok) { void refresh(); report("completed", { outcome: r.status === "successful" ? "successful" : "pending" }); setSent(r.status === "successful" ? `${naira(amount)} sent to ${confirm.account_name}.` : `${naira(amount)} to ${confirm.account_name} is on its way. It will show in your activity.`); }
+      else { setRefusal(r.explained); report("failed", { reason: "refused", nothingMoved: r.explained.nothingMoved }); }
+    } catch { setRefusal(lost); report("failed", { nothingMoved: false }); }
     setBusy(false);
   }
-  const again = (a: string) => { setAmount(a); setConfirm(null); setRefusal(null); };
+  const again = (a: string) => { setAmount(a); setConfirm(null); setRefusal(null); report("prepared"); };
 
   if (sent) return <Success title="Money sent" body={sent} onDone={onClose} />;
   if (confirm) {
-    return <Confirm busy={busy} refusal={refusal} cta={`Send ${naira(amount)}`} onPay={(pin) => { void go(pin); }} onBack={() => { setConfirm(null); setRefusal(null); }} onAmount={again}
+    return <Confirm busy={busy} refusal={refusal} cta={`Send ${naira(amount)}`} onPay={(pin) => { void go(pin); }} onBack={() => { setConfirm(null); setRefusal(null); report("prepared"); }} onAmount={again}
       rows={[["To", confirm.account_name], ["Account", account], ["Amount", naira(amount)], ["Fee", naira(confirm.fee)], ["Total", naira(confirm.total), true]]} />;
   }
   return (
@@ -112,11 +113,11 @@ const BILL: Record<BillKind, { title: string; who: string; number?: string; done
 type Option = { id: string; name: string; logo: string | null };
 type Plan = { code: string; name: string; amount: string };
 
-export function BillSheet({ kind, onClose, prefill }: { kind: BillKind | null; onClose: () => void; prefill: Prefill }) {
-  return <Sheet open={kind !== null} onClose={onClose} title={kind ? BILL[kind].title : ""}>{kind ? <Bill key={kind} kind={kind} prefill={prefill} onClose={onClose} /> : null}</Sheet>;
+export function BillSheet({ kind, onClose, prefill, seq = 0 }: { kind: BillKind | null; onClose: () => void; prefill: Prefill; seq?: number }) {
+  return <Sheet open={kind !== null} onClose={onClose} title={kind ? BILL[kind].title : ""}>{kind ? <Bill key={`${kind}-${seq}`} kind={kind} prefill={prefill} onClose={onClose} /> : null}</Sheet>;
 }
 function Bill({ kind, prefill, onClose }: { kind: BillKind; prefill: Prefill; onClose: () => void }) {
-  const act = useAct(), { refresh } = useBank(), meta = BILL[kind];
+  const act = useAct(), { refresh, report } = useBank(), meta = BILL[kind];
   const [options, setOptions] = useState<Option[] | null>(null);
   const [who, setWho] = useState("");
   const [plans, setPlans] = useState<Plan[] | null>(null);
@@ -162,11 +163,11 @@ function Bill({ kind, prefill, onClose }: { kind: BillKind; prefill: Prefill; on
     e.preventDefault();
     if (busy || !ready) return;
     setRefusal(null);
-    if (needsPhone) { setConfirm({ key: newKey(), name: null }); return; }
+    if (needsPhone) { setConfirm({ key: newKey(), name: null }); report("awaiting_approval"); return; }
     setBusy(true);
     try {
       const r = await act("bills.check", { category_id: who, number });
-      if (r?.ok) setConfirm({ key: newKey(), name: r.name ?? null }); else setRefusal(r?.explained ?? lost);
+      if (r?.ok) { setConfirm({ key: newKey(), name: r.name ?? null }); report("awaiting_approval"); } else setRefusal(r?.explained ?? lost);
     } catch { setRefusal({ title: "We couldn't check that number", body: "Check your connection and try again. Nothing was charged.", nothingMoved: true, actions: [] }); }
     setBusy(false);
   }
@@ -177,19 +178,21 @@ function Bill({ kind, prefill, onClose }: { kind: BillKind; prefill: Prefill; on
       const r = await act("bills.pay", { kind, category_id: who, amount: total, ...(needsPhone ? { phone } : { number }), ...(chosen ? { bundle_code: chosen.code } : {}), ...(kind === "power" ? { vend_type: vend } : {}), pin, key: confirm.key });
       if (r?.ok) {
         void refresh();
+        report("completed", { outcome: r.status === "successful" ? "successful" : "pending" });
         setPaid({ body: `${naira(total)} ${kind === "airtime" ? "airtime" : kind === "data" ? "of data" : kind === "tv" ? "TV subscription" : "of electricity"} for ${target}${r.status === "successful" ? "." : " is on its way."}`, ...(r.token ? { token: r.token } : {}) });
       } else {
         // A definite refusal can be tried again as a new payment; an unclear one keeps its reference so it can't go twice.
         if (r?.explained?.nothingMoved) setConfirm({ ...confirm, key: newKey() });
         setRefusal(r?.explained ?? lost);
+        report("failed", { reason: "refused", nothingMoved: r?.explained?.nothingMoved === true });
       }
-    } catch { setRefusal(lost); }
+    } catch { setRefusal(lost); report("failed", { nothingMoved: false }); }
     setBusy(false);
   }
 
   if (paid) return <Success title={meta.done} body={paid.body} keep={paid.token ? { label: "Your meter token", value: paid.token } : undefined} onDone={onClose} />;
   if (confirm) {
-    return <Confirm busy={busy} refusal={refusal} cta={`Pay ${naira(total)}`} onPay={(pin) => { void pay(pin); }} onBack={() => { setConfirm(null); setRefusal(null); }}
+    return <Confirm busy={busy} refusal={refusal} cta={`Pay ${naira(total)}`} onPay={(pin) => { void pay(pin); }} onBack={() => { setConfirm(null); setRefusal(null); report("prepared"); }}
       rows={[[meta.who, whoName], ...(confirm.name ? [["Name", confirm.name] as [string, ReactNode]] : []), [needsPhone ? "Phone" : meta.number ?? "Number", target], ...(chosen ? [["Plan", chosen.name] as [string, ReactNode]] : []), ["Total", naira(total), true]]} />;
   }
   return (
@@ -249,7 +252,7 @@ export function PinSheet({ open, onClose, firstPin, hint }: { open: boolean; onC
   return <Sheet open={open} onClose={onClose} title="Your PIN">{open ? <PinSetup firstPin={firstPin} hint={hint} onClose={onClose} /> : null}</Sheet>;
 }
 function PinSetup({ firstPin, hint, onClose }: { firstPin: boolean; hint: string | null; onClose: () => void }) {
-  const { scope, refresh } = useBank();
+  const { scope, refresh, report } = useBank();
   const tok = scope.token ? { token: scope.token } : {};
   const sendCode = useServerFn(hostedSendPinCode), save = useServerFn(hostedSetPin), saveFirst = useServerFn(bankSetFirstPin);
   const [sent, setSent] = useState(firstPin);
@@ -274,7 +277,7 @@ function PinSetup({ firstPin, hint, onClose }: { firstPin: boolean; hint: string
     setBusy(true); setProblem(null);
     try {
       const r = needCode ? await save({ data: { ...tok, code, pin } }) : await saveFirst({ data: { pin } });
-      if (r.ok) { await refresh(); setDone(true); }
+      if (r.ok) { await refresh(); setDone(true); report("completed", { outcome: "successful" }); }
       else if (!needCode && /emailed code/.test(r.message)) { setNeedCode(true); setSent(false); setProblem(null); }
       else setProblem(r.message);
     } catch { setProblem("Your PIN could not be saved. Try again."); }
