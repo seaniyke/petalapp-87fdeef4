@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { kindName } from "@/lib/quarter-earnings";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
@@ -15,10 +16,10 @@ export const Route = createFileRoute("/dashboard/")({ component: EarningsPage })
 type Cash = { currency: string; earned: string; paid_out: string; pending: string; available: string; withdrawable: boolean };
 type Settlement = { bank_code: string | null; bank_name: string | null; account_number: string | null; account_name: string | null } | null;
 type Payout = { id: string; amount: string; fee: string; status: string; account_number: string | null; created_at: string };
-type Earning = { group: string; currency: string; count: number; partner_share: string };
+type Earning = { group: string; currency: string; count: number; earned: string };
 
 const money = (currency: string, v: string) => (currency === "ngn" ? naira(v) : `${v} ${currency.toUpperCase()}`);
-const product = (group: string) => (group.split(":")[0] ?? group).replace(/_/g, " ");
+const product = (group: string) => kindName(group.split(":")[0] ?? group);
 const STATUS: Record<string, string> = { successful: "Paid", pending: "Waiting for the bank", failed: "Not sent" };
 
 function EarningsPage() {
@@ -101,13 +102,14 @@ function EarningsPage() {
           <ul className="mt-3 divide-y divide-border">
             {earnings.map((e) => (
               <li key={e.group} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-3 text-sm">
-                <p className="min-w-0 truncate capitalize text-foreground">{product(e.group)} <span className="normal-case text-muted-foreground">· {e.count} {e.count === 1 ? "payment" : "payments"}</span></p>
-                <p className="shrink-0 font-medium text-foreground">{money(e.currency, e.partner_share)}</p>
+                <p className="min-w-0 truncate text-foreground">{product(e.group)} <span className="text-muted-foreground">· {e.count} {e.count === 1 ? "payment" : "payments"}</span></p>
+                <p className="shrink-0 font-medium text-foreground">{money(e.currency, e.earned)}</p>
               </li>
             ))}
           </ul>
         )}
-        <p className="mt-4 text-sm text-muted-foreground">You keep everything you add on top of Quarter's prices. <Link to="/dashboard/settings" search={c.scope} hash="fee-h" className="font-medium text-foreground underline underline-offset-4">Set your prices</Link></p>
+        <p className="mt-4 text-sm"><Link to="/dashboard/earnings" search={c.scope} className="font-medium text-foreground underline underline-offset-4">See every payment and download a statement</Link></p>
+        <p className="mt-2 text-sm text-muted-foreground">You keep everything you add on top of Quarter's prices. <Link to="/dashboard/settings" search={c.scope} hash="fee-h" className="font-medium text-foreground underline underline-offset-4">Set your prices</Link></p>
       </section>
     </div>
   );

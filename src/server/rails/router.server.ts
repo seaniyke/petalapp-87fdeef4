@@ -24,6 +24,7 @@ import { handleLevelAdmin, handleLevels, levelRefusal, releaseTransferHold, sign
 import { hasLevels } from "./levels";
 import { embedOrigin as embedSite, supportAgent } from "./hosted";
 import { customerSearchTerm, mayCall, testRouteAllowed } from "./console";
+import { activityCursor, earnedOf, isoDate, statementLine, statementTotals } from "./earnings";
 import { trustedAppOrigin } from "@/server/public-origin";
 import { publicBalance, publicStatementEntry } from "./banking";
 import { isPooled, pooledRouteAllowed, publicPooledBalance } from "./pooled";
@@ -317,20 +318,41 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
 
   if (m === "GET" && at("statement")) {
     const u = new URL(req.url);
-    let q = sb.from("rails_transactions").select("kind, currency, fee, partner_share, platform_share").eq("partner_id", p.id).eq("status", "successful");
-    if (u.searchParams.get("from")) q = q.gte("created_at", u.searchParams.get("from"));
-    if (u.searchParams.get("to")) q = q.lt("created_at", u.searchParams.get("to"));
-    const { data } = await q.limit(10000);
-    return json({ revenue_share_pct: p.revenue_share_pct, data: summarize(data ?? [], (r) => `${r.kind}:${r.currency}`).map(({ platform_share: _x, ...rest }) => rest) });
+    const from = u.searchParams.get("from"), to = u.searchParams.get("to");
+    if ((from && !isoDate(from)) || (to && !isoDate(to))) return err(422, "invalid_date", "from and to are dates, e.g. 2026-12-01T00:00:00Z.");
+    // Summed in the database by the same rule as the cash-out balance, so the two always agree.
+    const { data, error } = await sb.rpc("rails_partner_earnings", { p_partner: p.id, p_from: isoDate(from), p_to: isoDate(to) });
+    if (error) return err(503, "statement_unavailable");
+    const lines = (Array.isArray(data) ? data : []).map(statementLine);
+    return json({ revenue_share_pct: p.revenue_share_pct, data: lines, totals: statementTotals(lines) });
   }
 
   if (m === "GET" && at("transactions")) {
     const u = new URL(req.url);
     const limit = Math.min(100, Math.max(1, Number(u.searchParams.get("limit") ?? 50) || 50));
-    let q = sb.from("rails_transactions").select("id, customer_id, kind, provider, currency, amount, fee, partner_share, status, provider_ref, created_at").eq("partner_id", p.id).order("created_at", { ascending: false }).limit(limit);
-    if (u.searchParams.get("customer_id")) q = q.eq("customer_id", u.searchParams.get("customer_id"));
-    const { data } = await q;
-    return json({ data });
+    let q = sb.from("rails_transactions").select("id, customer_id, kind, provider, currency, amount, fee, partner_share, status, provider_ref, created_at, details").eq("partner_id", p.id).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(limit);
+    const customer = u.searchParams.get("customer_id");
+    if (customer) { if (!UUID.test(customer)) return err(422, "invalid_customer"); q = q.eq("customer_id", customer); }
+    // Optional filters: one or more kinds (comma-separated), a status, dates, and where the last page ended.
+    const kinds = (u.searchParams.get("kind") ?? "").split(",").filter((k) => (OPERATIONS as readonly string[]).includes(k));
+    if (u.searchParams.get("kind") && kinds.length === 0) return err(422, "invalid_kind");
+    if (kinds.length) q = q.in("kind", kinds);
+    const status = u.searchParams.get("status");
+    if (status) { if (!["successful", "pending", "failed"].includes(status)) return err(422, "invalid_status"); q = q.eq("status", status); }
+    const from = u.searchParams.get("from"), to = u.searchParams.get("to"), before = u.searchParams.get("before");
+    if ((from && !isoDate(from)) || (to && !isoDate(to))) return err(422, "invalid_date", "from and to are dates, e.g. 2026-12-01T00:00:00Z.");
+    if (from) q = q.gte("created_at", isoDate(from));
+    if (to) q = q.lt("created_at", isoDate(to));
+    if (before) {
+      const cur = activityCursor(before);
+      if (!cur) return err(422, "invalid_cursor");
+      q = q.or(`created_at.lt."${cur.at}",and(created_at.eq."${cur.at}",id.lt.${cur.id})`);
+    }
+    const { data, error } = await q;
+    if (error) return err(503, "transactions_unavailable");
+    const rows = (data ?? []).map(({ details, ...t }: any) => ({ ...t, ...earnedOf({ ...t, details }) }));
+    const last = rows.length === limit ? rows[rows.length - 1] : null;
+    return json({ data: rows, next: last ? `${last.created_at}|${last.id}` : null });
   }
 
   // The partner's own customers, newest first, a page at a time; `q` searches names, email, phone and company.

@@ -15,7 +15,7 @@ import { hmacHex, randomToken, safeEqual, safeHaven, sha256Hex } from "./provide
 import { liveSession } from "./verification.server";
 import { DEFAULT_PUBLIC_ORIGIN, isPrivateHost } from "@/server/public-origin";
 
-const SITE = "id, name, status, brand_color, logo_url, site_slug, site_host, support_agent_id, assistant_enabled, signup_enabled, sender_name, reply_to_email";
+const SITE = "id, name, status, brand_color, logo_url, site_slug, site_host, support_agent_id, assistant_enabled, signup_enabled, sender_name, reply_to_email, email_from, email_key";
 export type Site = { id: string; name: string; status: string; brand_color: string | null; logo_url?: string | null; site_slug: string | null; site_host: string | null; support_agent_id: string | null; assistant_enabled: boolean; signup_enabled: boolean; sender_name: string | null; reply_to_email: string | null };
 /** `agent` is the business's own Custard AI assistant, when it has one. */
 export type PublicSite = { id: string; live: boolean; name: string; color: string | null; on_color: string | null; logo: string | null; signup: boolean; agent: string | null };
@@ -70,15 +70,29 @@ export function emailOrigin(requestUrl: string): string {
   return (process.env["PETAL_PUBLIC_ORIGIN"] || DEFAULT_PUBLIC_ORIGIN).replace(/\/+$/, "");
 }
 
-type Sender = { id: string; name: string; sender_name?: string | null; reply_to_email?: string | null };
+type Sender = { id: string; name: string; sender_name?: string | null; reply_to_email?: string | null; email_from?: string | null; email_key?: string | null };
 /** Emails one code under the business's own name, with replies going to the business. */
 export async function deliver(partner: Sender, to: string, firstName: string | null, code: string, purpose: "sign_in" | "pin" | "sign_up", origin: string, reference: string): Promise<boolean> {
   const internal = process.env["BUILDER_SHARED_SECRET"];
   if (!internal) return false;
   const name = senderName(partner.sender_name, partner.name), reply = replyAddress(partner.reply_to_email);
+  const templateData = { businessName: name, code, purpose, minutes: CODE_MINUTES, firstName };
+  // A business with its own email account sends from its own address; Quarter's sender is the fallback, so a code always goes out.
+  const { hasOwnSender, sendOwn } = await import("./partner-email.server");
+  if (hasOwnSender(partner)) {
+    try {
+      const [{ render }, { TEMPLATES }, React] = await Promise.all([import("@react-email/components"), import("@/lib/email-templates/registry"), import("react")]);
+      const t = TEMPLATES["customer-sign-in-code"];
+      if (t) {
+        const el = React.createElement(t.component, templateData);
+        const [html, text] = await Promise.all([render(el), render(el, { plainText: true })]);
+        if (await sendOwn(partner, { to, subject: typeof t.subject === "function" ? t.subject(templateData) : t.subject, html, text, replyTo: reply, reference })) return true;
+      }
+    } catch (e) { console.warn("[bank] own sender failed, using Quarter's", e instanceof Error ? e.message : ""); }
+  }
   const res = await fetch(`${origin}/lovable/email/transactional/send`, {
     method: "POST", headers: { "Content-Type": "application/json", "x-petal-internal-secret": internal },
-    body: JSON.stringify({ templateName: "customer-sign-in-code", recipientEmail: to, idempotencyKey: reference, fromName: name, ...(reply ? { replyTo: reply } : {}), templateData: { businessName: name, code, purpose, minutes: CODE_MINUTES, firstName } }),
+    body: JSON.stringify({ templateName: "customer-sign-in-code", recipientEmail: to, idempotencyKey: reference, fromName: name, ...(reply ? { replyTo: reply } : {}), templateData }),
   }).catch(() => null);
   return Boolean(res?.ok);
 }
@@ -208,7 +222,7 @@ export async function gate(sb: any, token: string, cap = "payments"): Promise<Ga
   if (!s || !has(s, cap)) return null;
   const [{ data: customer }, { data: partner }] = await Promise.all([
     sb.from("rails_customers").select("*").eq("id", s.customer_id).eq("partner_id", s.partner_id).maybeSingle(),
-    sb.from("rails_partners").select("id, name, sender_name, reply_to_email").eq("id", s.partner_id).maybeSingle(),
+    sb.from("rails_partners").select("id, name, sender_name, reply_to_email, email_from, email_key").eq("id", s.partner_id).maybeSingle(),
   ]);
   return customer && partner && hasLevels(customer) ? { s, customer, partner } : null;
 }

@@ -389,3 +389,13 @@
 - [ ] Confirm with Custard AI what one "reserve covered" notice stands for — owner to ask; until then "5 free" counts notices
 - [ ] First real ID-and-selfie check by an owner, and first real covered notice from Custard AI — need publishing and real use
 - [ ] Own web address reaching the bank end to end with a real domain — untested
+
+## Quarter: customer view, earnings, assistant reports, own email (17 Dec, night)
+- [x] Customers: "View" opens one customer (balance, account number, phone, cards, recent activity); the private link is a quiet row below
+- [x] Earnings screen: by period and service, every payment, statement download; statement and balance now follow one rule
+- [x] Assistant can be asked for earnings, payments, a customer or credit (read-only); it hears everything on the customer's card (owner's answer)
+- [x] A business can connect its own Resend account in Settings (test email to the owner before saving; Quarter's sender is the fallback)
+- [ ] Custard AI must add the `partner_report` request to Quarter's assistant — owner to send `Quarter-to-Custard-AI-Reports-and-Email.md`
+- [ ] First real customer balance and cards on a live business, and first real Resend connection — need publishing and a real account
+- [ ] Quarter's own welcome/onboarding emails to new businesses — not built; today only customer codes and owner alerts are sent
+- [ ] Admin (all-businesses) statement still sums by the old rule — not changed

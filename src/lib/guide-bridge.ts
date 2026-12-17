@@ -42,6 +42,16 @@ export const TOOLS = {
       fee_type: oneOf(["crypto_exchange", "transfer", "card", "bills"]), fee_percent: z.preprocess((v) => (typeof v === "string" && /^\d{1,2}(\.\d{1,2})?$/.test(v.trim()) ? Number(v.trim()) : blank(v)), z.number().min(0).max(100).optional()),
       amount_kobo: whole, value: text(120),
     }),
+    // Reads, never changes: the page shows the report and tells the assistant its figures.
+    partner_report: z.object({
+      report: need(oneOf(["earnings", "payments", "customer", "credit"])),
+      period: oneOf(["today", "this_week", "last_week", "this_month", "last_month", "all"]),
+      service: oneOf(["transfers", "deposits", "airtime", "data", "tv", "electricity", "crypto", "cards", "dollars"]),
+      /** A customer's name, email or phone, for `customer`. */
+      query: text(80),
+      /** "yes" also starts the statement download, for `earnings` and `payments`. */
+      download: z.preprocess((v) => (v === true || v === "true" || v === "yes" ? "yes" : undefined), z.enum(["yes"]).optional()),
+    }),
   },
   customer_bank: {
     start_signup: z.object({ full_name: text(120), email: text(120), phone: text(20) }),
@@ -85,7 +95,9 @@ export type Detail = {
 /** How a form tells the assistant what its request came to. */
 export type Tell = (stage: Stage, detail?: Detail, figures?: Figures) => void;
 /** Confirmed figures that may ride along with an answer. Nothing outside this list leaves the page. */
-export const FIGURES = ["reference", "amount", "fee", "total", "currency", "asset", "side", "rate", "pay", "receive", "quote_id", "screen", "tab", "fee_percent", "value", "card_currency", "note"] as const;
+export const FIGURES = ["reference", "amount", "fee", "total", "currency", "asset", "side", "rate", "pay", "receive", "quote_id", "screen", "tab", "fee_percent", "value", "card_currency", "note",
+  // Reports on the partner dashboard. A customer's details are the business's own data (owner decision, 17 Dec 2026).
+  "period", "service", "earned", "commission", "count", "volume", "credits", "credits_used_month", "matches", "customer_name", "email", "phone", "level", "identity", "joined", "account_number", "balance", "cards", "downloaded"] as const;
 export type Figures = Partial<Record<(typeof FIGURES)[number], string | number>>;
 export type GuideResult = {
   type: typeof BRIDGE.result; surface: Surface; tool: string; request_id: string; status: Status;

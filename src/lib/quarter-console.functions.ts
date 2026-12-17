@@ -352,3 +352,91 @@ export const quarterFrontDoor = createServerFn({ method: "GET" }).handler(async 
   const { isQuarterHost } = await import("@/server/rails/console");
   return { quarter: isQuarterHost(new URL(getRequest().url).host) };
 });
+
+/** One customer as the business sees them: who they are, their live balance, their cards and recent activity. */
+export const quarterCustomer = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ customer_id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { partner } = await open(context.userId, data.partner);
+    if (!partner) return NOT_YOURS;
+    const { asPartner } = await import("@/server/rails/console.server");
+    const id = data.customer_id, live = partner.status === "active";
+    const none = { status: 0, data: null as any };
+    // A business in test mode has no real accounts, so the bank is only asked for a working business.
+    const [who, balance, cards, activity] = await Promise.all([
+      asPartner(partner.id, "GET", `/customers/${id}`), live ? asPartner(partner.id, "GET", `/customers/${id}/balance`) : none,
+      live ? asPartner(partner.id, "GET", `/customers/${id}/cards`) : none, asPartner(partner.id, "GET", `/transactions?customer_id=${id}&limit=10`),
+    ]);
+    if (who.status !== 200 || !who.data?.customer) return { ok: false as const, code: "not_found", message: "That customer could not be loaded." };
+    const b = balance.status === 200 ? balance.data?.balance : null;
+    return {
+      ok: true as const,
+      balance: b && typeof b.available_balance !== "undefined" ? { available: String(b.available_balance), currency: String(b.currency ?? "ngn") } : null,
+      // "none": no bank account yet; "unavailable": the bank did not answer.
+      balance_state: b ? ("ok" as const) : balance.status === 409 || !live ? ("none" as const) : ("unavailable" as const),
+      cards: ((cards.status === 200 && Array.isArray(cards.data?.data) ? cards.data.data : []) as any[]).map((k) => ({ id: String(k.id), name: typeof k.name === "string" ? k.name : null, brand: String(k.brand ?? ""), masked: String(k.masked_pan ?? ""), status: String(k.status ?? ""), currency: String(k.currency ?? "NGN") })),
+      activity: ((activity.status === 200 && Array.isArray(activity.data?.data) ? activity.data.data : []) as any[]).map(activityRow),
+    };
+  });
+
+const activityRow = (t: any) => ({ id: String(t.id), kind: String(t.kind), currency: String(t.currency ?? "ngn"), amount: String(t.amount ?? "0"), status: String(t.status ?? ""), earned: String(t.earned ?? "0"), created_at: String(t.created_at ?? "") });
+const PeriodZ = z.enum(["today", "this_week", "last_week", "this_month", "last_month", "all"]);
+const ServiceZ = z.enum(["transfers", "deposits", "airtime", "data", "tv", "electricity", "crypto", "cards", "dollars"]);
+
+/** What the business earned in a period, per service, by the same rule as its cash-out balance. */
+export const quarterEarnings = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ period: PeriodZ.default("this_month") }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { partner } = await open(context.userId, data.partner);
+    if (!partner) return NOT_YOURS;
+    const { asPartner } = await import("@/server/rails/console.server");
+    const { periodRange } = await import("@/lib/quarter-earnings");
+    const range = periodRange(data.period), q = new URLSearchParams(range as Record<string, string>).toString();
+    const r = await asPartner(partner.id, "GET", `/statement${q ? `?${q}` : ""}`);
+    if (r.status !== 200 || !Array.isArray(r.data?.data)) return { ok: false as const, code: "unavailable", message: "Your earnings could not be loaded just now." };
+    type Line = { group: string; kind: string; currency: string; count: number; volume: string; partner_share: string; commission: string; earned: string };
+    type Total = { currency: string; count: number; volume: string; added: string; commission: string; earned: string };
+    return { ok: true as const, period: data.period, lines: r.data.data as Line[], totals: (Array.isArray(r.data.totals) ? r.data.totals : []) as Total[] };
+  });
+
+/** The business's payments, newest first, a page at a time; filtered by period, service and status. */
+export const quarterActivity = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({
+    period: PeriodZ.default("this_month"), service: ServiceZ.optional(), status: z.enum(["successful", "pending", "failed"]).optional(),
+    before: z.string().regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?(Z|[+-]\d\d:\d\d)\|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).optional(),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { partner } = await open(context.userId, data.partner);
+    if (!partner) return NOT_YOURS;
+    const { asPartner } = await import("@/server/rails/console.server");
+    const { periodRange, SERVICES } = await import("@/lib/quarter-earnings");
+    const q = new URLSearchParams({ limit: "50", ...(periodRange(data.period) as Record<string, string>), ...(data.service ? { kind: SERVICES[data.service].join(",") } : {}), ...(data.status ? { status: data.status } : {}), ...(data.before ? { before: data.before } : {}) });
+    const r = await asPartner(partner.id, "GET", `/transactions?${q.toString()}`);
+    if (r.status !== 200 || !Array.isArray(r.data?.data)) return { ok: false as const, code: "unavailable", message: "Your payments could not be loaded just now." };
+    return { ok: true as const, rows: (r.data.data as any[]).map(activityRow), next: typeof r.data.next === "string" ? (r.data.next as string) : null };
+  });
+
+/** The business's own email account for emails to its customers. Saving sends a test to the signed-in owner first. */
+export const quarterSaveSender = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ from: z.string().max(200), key: z.string().max(140).optional() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { saveSender } = await import("@/server/rails/partner-email.server");
+    const { data: me } = await sb.auth.admin.getUserById(context.userId);
+    return saveSender(sb, partner, typeof me?.user?.email === "string" ? me.user.email : null, { from: data.from, ...(data.key ? { key: data.key } : {}) });
+  });
+
+export const quarterRemoveSender = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { removeSender } = await import("@/server/rails/partner-email.server");
+    return removeSender(sb, partner.id);
+  });

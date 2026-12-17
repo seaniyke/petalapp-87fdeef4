@@ -5799,6 +5799,8 @@ export type Database = {
           card_details_access: boolean
           created_at: string
           custard_workspace_id: string | null
+          email_from: string | null
+          email_key: string | null
           embed_origins: string[]
           exchange_fee_bps: number
           exchange_fee_usdt: number
@@ -5838,6 +5840,8 @@ export type Database = {
           card_details_access?: boolean
           created_at?: string
           custard_workspace_id?: string | null
+          email_from?: string | null
+          email_key?: string | null
           embed_origins?: string[]
           exchange_fee_bps?: number
           exchange_fee_usdt?: number
@@ -5876,6 +5880,8 @@ export type Database = {
           card_details_access?: boolean
           created_at?: string
           custard_workspace_id?: string | null
+          email_from?: string | null
+          email_key?: string | null
           embed_origins?: string[]
           exchange_fee_bps?: number
           exchange_fee_usdt?: number
@@ -8174,6 +8180,17 @@ export type Database = {
           balance: number
           used: number
           used_month: number
+        }[]
+      }
+      rails_partner_earnings: {
+        Args: { p_from?: string; p_partner: string; p_to?: string }
+        Returns: {
+          commission_share: number
+          currency: string
+          fee_share: number
+          kind: string
+          tx_count: number
+          volume: number
         }[]
       }
       rails_partner_wallet: {

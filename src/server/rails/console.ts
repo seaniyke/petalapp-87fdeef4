@@ -16,6 +16,8 @@ const CONSOLE_ROUTES: readonly [string, readonly string[]][] = [
   ["GET", ["wallet"]], ["GET", ["payouts"]], ["POST", ["payouts"]], ["GET", ["statement"]], ["GET", ["transactions"]],
   ["GET", ["fees"]], ["GET", ["levels"]], ["GET", ["customers"]], ["GET", ["customers", "*"]], ["GET", ["customers", "*", "level"]],
   ["GET", ["customers", "*", "verification"]], ["POST", ["sessions"]],
+  // One customer as the business sees them: live balance and cards (never a card's full number).
+  ["GET", ["customers", "*", "balance"]], ["GET", ["customers", "*", "cards"]],
   // The owner's own BVN check, to confirm the name a personal payout account must carry.
   ["POST", ["identity", "verify"]], ["POST", ["identity", "validate"]],
 ];
@@ -165,6 +167,8 @@ export function publicConsolePartner(p: any) {
     markups: cleanMarkups(p?.markups),
     owner_name: typeof p?.owner_verified_name === "string" && p.owner_verified_name.trim() ? p.owner_verified_name.trim() : null,
     signup_enabled: p?.signup_enabled !== false, sender_name: typeof p?.sender_name === "string" ? p.sender_name : null, reply_to_email: typeof p?.reply_to_email === "string" ? p.reply_to_email : null,
+    // The business's own email sender: the address is shown, the key never is.
+    email_from: typeof p?.email_from === "string" && p.email_from ? p.email_from : null, has_email_key: typeof p?.email_key === "string" && p.email_key.length > 0,
   };
 }
 export type ConsolePartner = ReturnType<typeof publicConsolePartner>;

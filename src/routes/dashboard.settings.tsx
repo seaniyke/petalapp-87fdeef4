@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
-import { quarterApprove, quarterSaveBank, quarterSaveLogo, quarterSaveSettings, quarterSetOwner } from "@/lib/quarter-console.functions";
+import { quarterApprove, quarterSaveBank, quarterRemoveSender, quarterSaveLogo, quarterSaveSender, quarterSaveSettings, quarterSetOwner } from "@/lib/quarter-console.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/notify";
 import { Toggle } from "@/components/quarter/console-ui";
@@ -18,9 +18,54 @@ function SettingsPage() {
   return (
     <div className="space-y-5">
       <BankSettings key={partner.id} partner={partner} scope={c.scope} prices={c.data?.prices ?? []} />
+      <OwnSender key={`m-${partner.id}`} from={partner.email_from} hasKey={partner.has_email_key} scope={c.scope} />
       <PasswordSettings />
       {c.data?.access.admin ? <OwnerTools key={`o-${partner.id}`} partnerId={partner.id} status={partner.status} hasOwner={partner.has_owner} invited={partner.invited_email} share={partner.revenue_share_pct} /> : null}
     </div>
+  );
+}
+
+/**
+ * A business's own email account (Resend), so its customers' emails come from its own address. Saving sends a
+ * test to the owner first; without one, emails keep going out through Quarter under the business's name.
+ */
+function OwnSender({ from, hasKey, scope }: { from: string | null; hasKey: boolean; scope: { partner?: string } }) {
+  const queryClient = useQueryClient();
+  const save = useServerFn(quarterSaveSender), remove = useServerFn(quarterRemoveSender);
+  const [address, setAddress] = useState(from ?? "");
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const on = Boolean(from && hasKey);
+
+  async function run(fn: () => Promise<{ ok: boolean; message?: string; sent_to?: string }>, done: (r: { sent_to?: string }) => string) {
+    setBusy(true); setError(null);
+    try {
+      const r = await fn();
+      if (r.ok) { setKey(""); toast.success(done(r)); await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }
+      else setError(r.message ?? "That did not work. Try again.");
+    } catch { setError("That did not work. Try again."); }
+    setBusy(false);
+  }
+
+  return (
+    <form aria-labelledby="own-mail-h" className={panel} onSubmit={(e) => { e.preventDefault(); void run(() => save({ data: { ...scope, from: address.trim(), ...(key.trim() ? { key: key.trim() } : {}) } }), (r) => `Connected. A test email went to ${r.sent_to ?? "you"}.`); }}>
+      <h2 id="own-mail-h" className={heading}>Your own email address</h2>
+      <p className={hint}>{on ? `Your customers' emails come from ${from}.` : "Optional. Connect your Resend account and your customers' emails come from your own address."}</p>
+      <div className="mt-5 grid gap-4 sm:grid-cols-2">
+        <label className={label}>Send from
+          <input type="email" required placeholder="hello@yourbusiness.com" maxLength={200} value={address} onChange={(e) => setAddress(e.target.value)} className={`${field} mt-1.5`} />
+        </label>
+        <label className={label}>Resend key
+          <input type="password" autoComplete="off" required={!hasKey} placeholder={hasKey ? "Saved. Paste a new one to replace it" : "re_…"} maxLength={140} value={key} onChange={(e) => setKey(e.target.value)} className={`${field} mt-1.5`} />
+        </label>
+      </div>
+      {error ? <p role="alert" className="mt-3 text-sm text-destructive">{error}</p> : null}
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button type="submit" className={quietBtn} disabled={busy}>{busy ? "Checking…" : on ? "Save and test" : "Connect and test"}</button>
+        {on ? <button type="button" className={`${quietBtn} border-transparent text-muted-foreground`} disabled={busy} onClick={() => { void run(() => remove({ data: scope }), () => "Removed. Emails go out through Quarter again."); }}>Remove</button> : null}
+      </div>
+    </form>
   );
 }
 

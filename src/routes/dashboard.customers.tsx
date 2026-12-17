@@ -1,20 +1,22 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState, type FormEvent } from "react";
-import { quarterCustomers, quarterOpenSession } from "@/lib/quarter-console.functions";
+import { useEffect, useState, type FormEvent } from "react";
+import { quarterCustomer, quarterCustomers, quarterOpenSession } from "@/lib/quarter-console.functions";
+import { kindName } from "@/lib/quarter-earnings";
 import { toast } from "@/lib/notify";
-import { field, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
+import { field, naira, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 
 export const Route = createFileRoute("/dashboard/customers")({
-  validateSearch: (s: Record<string, unknown>): { partner?: string; q?: string; page?: number } => {
-    const p = s["partner"], q = s["q"], page = Number(s["page"]);
-    return { ...(typeof p === "string" ? { partner: p } : {}), ...(typeof q === "string" && q ? { q: q.slice(0, 80) } : {}), ...(Number.isInteger(page) && page > 1 ? { page } : {}) };
+  validateSearch: (s: Record<string, unknown>): { partner?: string; q?: string; page?: number; open?: string } => {
+    const p = s["partner"], q = s["q"], page = Number(s["page"]), open = s["open"];
+    return { ...(typeof p === "string" ? { partner: p } : {}), ...(typeof q === "string" && q ? { q: q.slice(0, 80) } : {}), ...(Number.isInteger(page) && page > 1 ? { page } : {}), ...(typeof open === "string" && UUID.test(open) ? { open } : {}) };
   },
   component: CustomersPage,
 });
 
-type Customer = { id: string; account_type: string; funding: string; business: { company_name: string | null } | null; first_name: string | null; last_name: string | null; email: string | null; bank_account: { account_number: string } | null; identity: { status: string }; level: number | null; created_at: string };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+type Customer = { phone?: string | null; id: string; account_type: string; funding: string; business: { company_name: string | null } | null; first_name: string | null; last_name: string | null; email: string | null; bank_account: { account_number: string } | null; identity: { status: string }; level: number | null; created_at: string };
 const LEVEL = ["Guest", "Starter", "Verified", "Full"];
 const IDENTITY: Record<string, string> = { unverified: "Not checked", pending: "Check started", in_review: "In review", verified: "Verified", declined: "Declined", expired: "Check expired" };
 const SHOWS = [
@@ -30,8 +32,9 @@ function CustomersPage() {
   const navigate = Route.useNavigate();
   const load = useServerFn(quarterCustomers);
   const [term, setTerm] = useState(search.q ?? "");
-  const [open, setOpen] = useState<string | null>(null);
-  const page = search.page ?? 1;
+  const page = search.page ?? 1, open = search.open ?? null;
+  // The search box follows the address, so a search the assistant ran shows in it too.
+  useEffect(() => { setTerm(search.q ?? ""); }, [search.q]);
   const list = useQuery({
     queryKey: ["quarter-customers", c.scope.partner ?? null, search.q ?? "", page],
     queryFn: () => load({ data: { ...c.scope, q: search.q ?? "", offset: (page - 1) * 25 } }),
@@ -40,7 +43,8 @@ function CustomersPage() {
   if (!c.data?.partner) return null;
   const rows = (list.data?.rows ?? []) as Customer[];
   const total = list.data?.total ?? null;
-  const go = (next: { q?: string; page?: number }) => { void navigate({ to: ".", search: { ...c.scope, ...(next.q ? { q: next.q } : {}), ...(next.page && next.page > 1 ? { page: next.page } : {}) } }); };
+  const go = (next: { q?: string; page?: number; open?: string | null }) => { void navigate({ to: ".", search: { ...c.scope, ...(next.q ? { q: next.q } : {}), ...(next.page && next.page > 1 ? { page: next.page } : {}), ...(next.open ? { open: next.open } : {}) }, resetScroll: false }); };
+  const here = { ...(search.q ? { q: search.q } : {}), page };
 
   function submit(e: FormEvent) { e.preventDefault(); go({ q: term.trim() }); }
 
@@ -59,19 +63,19 @@ function CustomersPage() {
           : (
             <ul className="divide-y divide-border">
               {rows.map((r) => (
-                <li key={r.id} className="py-4">
+                <li key={r.id} className="py-4" data-testid="customer-row">
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-foreground">{nameOf(r)}</p>
-                      <p className="truncate text-sm text-muted-foreground">{r.email ?? "No email"} · joined {when(r.created_at)}</p>
+                      <p className="truncate text-sm text-muted-foreground">{r.email ?? "No email"}</p>
                       <p className="mt-1 text-sm text-muted-foreground">
                         {r.level === null ? (r.account_type === "business" ? "Business" : "Company account") : `Level ${r.level} · ${LEVEL[r.level] ?? ""}`}
-                        {" · "}Identity: {IDENTITY[r.identity.status] ?? r.identity.status}{" · "}{r.bank_account ? `Account ${r.bank_account.account_number}` : "No bank account"}
+                        {" · "}{IDENTITY[r.identity.status] ?? r.identity.status}
                       </p>
                     </div>
-                    {r.level !== null ? <button type="button" className={`${quietBtn} shrink-0`} aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}>Open their page</button> : null}
+                    <button type="button" className={`${quietBtn} shrink-0`} aria-expanded={open === r.id} onClick={() => go({ ...here, open: open === r.id ? null : r.id })}>{open === r.id ? "Close" : "View"}</button>
                   </div>
-                  {open === r.id ? <OpenPage customerId={r.id} scope={c.scope} hasAgent={Boolean(c.data?.partner?.support_agent_id)} /> : null}
+                  {open === r.id ? <CustomerView row={r} scope={c.scope} hasAgent={Boolean(c.data?.partner?.support_agent_id)} /> : null}
                 </li>
               ))}
             </ul>
@@ -83,6 +87,79 @@ function CustomersPage() {
           <p>{(page - 1) * 25 + 1}–{Math.min(page * 25, total)} of {total}</p>
           <button type="button" className={quietBtn} disabled={page * 25 >= total} onClick={() => go({ ...(search.q ? { q: search.q } : {}), page: page + 1 })}>Next</button>
         </nav>
+      ) : null}
+    </div>
+  );
+}
+
+const CARD_STATE: Record<string, string> = { active: "Active", frozen: "Frozen", inactive: "Frozen", pending: "Being made", terminated: "Closed", canceled: "Closed" };
+const PAY_STATE: Record<string, string> = { successful: "Done", pending: "On its way", failed: "Failed" };
+const amount = (currency: string, v: string) => (currency === "ngn" ? naira(v) : `${v} ${currency.toUpperCase()}`);
+
+/** Everything a business needs about one customer, on one card: who they are, their account, cards and recent activity. */
+function CustomerView({ row, scope, hasAgent }: { row: Customer; scope: { partner?: string }; hasAgent: boolean }) {
+  const load = useServerFn(quarterCustomer);
+  const [copied, setCopied] = useState(false);
+  const view = useQuery({ queryKey: ["quarter-customer", scope.partner ?? null, row.id], queryFn: () => load({ data: { ...scope, customer_id: row.id } }), staleTime: 20_000 });
+  const d = view.data?.ok ? view.data : null;
+  const account = row.bank_account?.account_number ?? null;
+  const fact = "min-w-0 rounded-xl bg-background p-3";
+
+  return (
+    <div className="mt-4 space-y-4 rounded-2xl bg-muted p-4" data-testid="customer-view">
+      <dl className="grid grid-cols-2 gap-2 text-sm">
+        <div className={`${fact} col-span-2`}>
+          <dt className="text-muted-foreground">Balance</dt>
+          <dd className="mt-0.5 font-display text-2xl font-bold tracking-[-0.03em] text-foreground" data-testid="customer-balance">
+            {view.isPending ? "…" : d?.balance ? amount(d.balance.currency, d.balance.available) : d?.balance_state === "unavailable" ? <span className="text-base font-medium text-muted-foreground">The bank did not answer. <button type="button" className="underline underline-offset-4" onClick={() => { void view.refetch(); }}>Try again</button></span> : <span className="text-base font-medium text-muted-foreground">No bank account yet</span>}
+          </dd>
+        </div>
+        <div className={`${fact} col-span-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3`}>
+          <div className="min-w-0">
+            <dt className="text-muted-foreground">Account number</dt>
+            <dd className="mt-0.5 truncate font-medium tabular-nums text-foreground">{account ? `${account} · Safe Haven MFB` : "None yet"}</dd>
+          </div>
+          {account ? <button type="button" className={`${quietBtn} h-9 shrink-0 px-3`} onClick={() => { void navigator.clipboard.writeText(account).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1600); }).catch(() => undefined); }}>{copied ? "Copied" : "Copy"}</button> : null}
+        </div>
+        <div className={`${fact} col-span-2`}><dt className="text-muted-foreground">Phone</dt><dd className="mt-0.5 truncate font-medium text-foreground">{row.phone || "None"}</dd></div>
+        <div className={`${fact} col-span-2`}><dt className="text-muted-foreground">Joined</dt><dd className="mt-0.5 truncate font-medium text-foreground">{when(row.created_at).split(",")[0]}</dd></div>
+      </dl>
+
+      {view.isError || view.data?.ok === false ? <p role="alert" className="text-sm text-destructive">The rest could not be loaded. <button type="button" className="underline underline-offset-4" onClick={() => { void view.refetch(); }}>Try again</button></p> : null}
+
+      {d && d.cards.length > 0 ? (
+        <section aria-label="Cards">
+          <h3 className="text-sm font-semibold text-foreground">Cards</h3>
+          <ul className="mt-2 divide-y divide-border rounded-xl bg-background px-3">
+            {d.cards.map((k) => (
+              <li key={k.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-2.5 text-sm">
+                <p className="min-w-0 truncate text-foreground">{k.currency.toUpperCase() === "USD" ? "Dollar card" : "Naira card"} <span className="tabular-nums text-muted-foreground">· {k.masked.slice(-9)}</span></p>
+                <p className="shrink-0 text-muted-foreground">{CARD_STATE[k.status] ?? k.status}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <section aria-label="Recent activity">
+        <h3 className="text-sm font-semibold text-foreground">Recent activity</h3>
+        {view.isPending ? <p className="mt-2 text-sm text-muted-foreground">Loading…</p> : !d || d.activity.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">Nothing yet.</p> : (
+          <ul className="mt-2 divide-y divide-border rounded-xl bg-background px-3" data-testid="customer-activity">
+            {d.activity.map((t) => (
+              <li key={t.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-2.5 text-sm">
+                <div className="min-w-0"><p className="truncate font-medium text-foreground">{kindName(t.kind)}</p><p className="truncate text-muted-foreground">{when(t.created_at)} · {PAY_STATE[t.status] ?? t.status}</p></div>
+                <p className="shrink-0 font-medium tabular-nums text-foreground">{amount(t.currency, t.amount)}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {row.level !== null ? (
+        <details className="rounded-xl bg-background px-3">
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-foreground">Send them a link to their page</summary>
+          <OpenPage customerId={row.id} scope={scope} hasAgent={hasAgent} />
+        </details>
       ) : null}
     </div>
   );
@@ -105,8 +182,8 @@ function OpenPage({ customerId, scope, hasAgent }: { customerId: string; scope: 
   }
 
   return (
-    <div className="mt-4 rounded-xl bg-muted p-4">
-      <p className="text-sm text-foreground">Make a private link to this customer's hosted page. Anyone holding the link sees what you tick here, so send it only to the customer.</p>
+    <div className="pb-3">
+      <p className="text-sm text-muted-foreground">Anyone holding the link sees what you tick, so send it only to this customer.</p>
       <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
         {SHOWS.filter((s) => s.id !== "support" || hasAgent).map((s) => (
           <label key={s.id} className="flex items-center gap-2 text-sm text-foreground">

@@ -10,7 +10,7 @@ describe("the names agreed with Custard AI", () => {
   it("uses Custard's three message names and three surfaces", () => {
     expect(BRIDGE).toEqual({ action: "quarter:action", result: "quarter:action_result", state: "quarter:state_update" });
     expect(toolNames("landing")).toEqual(["quarter_navigate", "quarter_simulate_crypto", "quarter_select_card_finish"]);
-    expect(toolNames("partner_dashboard")).toEqual(["quarter_partner_action", "partner_step", "partner_change"]);
+    expect(toolNames("partner_dashboard")).toEqual(["quarter_partner_action", "partner_step", "partner_change", "partner_report"]);
     expect(toolNames("customer_bank")).toEqual(expect.arrayContaining(["start_signup", "send_money", "pay_bill", "schedule_payment", "card_action", "quarter_bank_customer_action", "crypto_quote", "crypto_swap"]));
   });
 });

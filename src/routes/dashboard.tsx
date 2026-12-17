@@ -4,7 +4,9 @@ import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
-import { quarterSignUp } from "@/lib/quarter-console.functions";
+import { quarterCredit, quarterCustomer, quarterCustomers, quarterEarnings, quarterSignUp } from "@/lib/quarter-console.functions";
+import { isPeriod, isService } from "@/lib/quarter-earnings";
+import { customerFigures, earningsFigures } from "@/lib/quarter-report";
 import { AuthFrame, QuarterSignIn } from "@/components/quarter/SignIn";
 import { Copilot } from "@/components/quarter/Ask";
 import { QUARTER_AGENT, toolNames, type Tell } from "@/lib/guide-bridge";
@@ -61,7 +63,7 @@ type Place = { to: (typeof TABS)[number]["to"]; hash?: string };
 const ASSISTANT_TAB: Record<string, Place> = { overview: { to: "/dashboard" }, customers: { to: "/dashboard/customers" }, payouts: { to: "/dashboard", hash: "payouts-h" }, integration: { to: "/dashboard/install" }, settings: { to: "/dashboard/settings" } };
 const ASSISTANT_STEP: Record<string, Place> = { copy_key: { to: "/dashboard/install", hash: "developers" }, open_custom_domain: { to: "/dashboard/settings", hash: "bank-h" }, view_payout: { to: "/dashboard", hash: "payouts-h" } };
 const ASSISTANT_CHANGE: Record<Proposal["change"], Place> = { update_fee: { to: "/dashboard/settings", hash: "fee-h" }, update_brand_color: { to: "/dashboard/settings", hash: "bank-h" }, request_payout: { to: "/dashboard", hash: "out-h" }, update_payout_account: { to: "/dashboard", hash: "acct-h" } };
-const SCREEN: Record<string, string> = { "/dashboard": "overview", "/dashboard/customers": "customers", "/dashboard/install": "integration", "/dashboard/settings": "settings", "/dashboard/businesses": "businesses" };
+const SCREEN: Record<string, string> = { "/dashboard": "overview", "/dashboard/customers": "customers", "/dashboard/install": "integration", "/dashboard/settings": "settings", "/dashboard/businesses": "businesses", "/dashboard/earnings": "earnings", "/dashboard/credit": "credit" };
 /** Shown to the platform owner only. */
 const OWNER_TAB = { to: "/dashboard/businesses", label: "Businesses", exact: false } as const;
 
@@ -77,9 +79,37 @@ function DashboardLayout() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const count = useRef(0), asked = useRef<number | null>(null);
+  const readEarnings = useServerFn(quarterEarnings), findCustomers = useServerFn(quarterCustomers), readCustomer = useServerFn(quarterCustomer), readCredit = useServerFn(quarterCredit);
+  // A report only reads: the screen opens with the same figures the assistant is told.
+  const reportFor = async (p: Record<string, string | number>): Promise<First> => {
+    const kind = String(p["report"]);
+    const unavailable: First = { stage: "rejected", reason: "unavailable" };
+    if (kind === "earnings" || kind === "payments") {
+      const period = isPeriod(p["period"]) ? p["period"] : "this_month", service = isService(p["service"]) ? p["service"] : null;
+      const r = await readEarnings({ data: { ...c.scope, period } });
+      if (!r.ok) return unavailable;
+      const file = p["download"] === "yes";
+      await navigate({ to: "/dashboard/earnings", search: { ...c.scope, ...(period === "this_month" ? {} : { period }), ...(service ? { service } : {}), ...(file ? { get: "csv" as const } : {}) }, ...(kind === "payments" ? { hash: "pay-h" } : {}) });
+      return { stage: "shown", figures: { ...earningsFigures(r.lines, period, service), ...(file ? { downloaded: "started" } : {}) } };
+    }
+    if (kind === "customer") {
+      const q = typeof p["query"] === "string" ? p["query"] : "";
+      const r = await findCustomers({ data: { ...c.scope, q, offset: 0 } });
+      if (!r.ok) return unavailable;
+      const only = r.rows.length === 1 ? (r.rows[0] as { id: string } & Parameters<typeof customerFigures>[0]) : null;
+      await navigate({ to: "/dashboard/customers", search: { ...c.scope, ...(q ? { q } : {}), ...(only ? { open: only.id } : {}) } });
+      if (!only) return { stage: "shown", figures: { screen: "customers", matches: r.total ?? r.rows.length } };
+      const d = await readCustomer({ data: { ...c.scope, customer_id: only.id } });
+      return { stage: "shown", figures: customerFigures(only, d.ok ? { balance: d.balance, cards: d.cards } : null) };
+    }
+    const r = await readCredit({ data: c.scope });
+    if (!r.ok) return unavailable;
+    await navigate({ to: "/dashboard/credit", search: c.scope });
+    return { stage: "shown", figures: { screen: "credit", ...(r.credit ? { credits: r.credit.credits } : {}), ...(r.summary ? { credits_used_month: r.summary.used_month } : {}) } };
+  };
   const guide = useGuideBridge({
     surface: "partner_dashboard", on: Boolean(business), tools: business ? toolNames("partner_dashboard") : [],
-    state: { partner_id: business?.id, environment: business?.status === "active" ? "live" : "test", screen: SCREEN[path.replace(/\/$/, "")] ?? "overview", available_routes: Object.keys(ASSISTANT_TAB) },
+    state: { partner_id: business?.id, environment: business?.status === "active" ? "live" : "test", screen: SCREEN[path.replace(/\/$/, "")] ?? "overview", available_routes: Object.keys(ASSISTANT_TAB), available_reports: ["earnings", "payments", "customer", "credit"] },
     run: async (req): Promise<First> => {
       const p = req.params;
       const show = async (place: Place | undefined, screen: string): Promise<First> => {
@@ -89,6 +119,7 @@ function DashboardLayout() {
       };
       if (req.tool === "quarter_partner_action") return show(ASSISTANT_TAB[String(p["tab"])], String(p["tab"]));
       if (req.tool === "partner_step") return show(ASSISTANT_STEP[String(p["step"])], String(p["step"]));
+      if (req.tool === "partner_report") return reportFor(p);
       const change = String(p["change"]) as Proposal["change"];
       // Only the crypto exchange fee is the business's to set; the others are Quarter's.
       if (change === "update_fee" && p["fee_type"] !== undefined && p["fee_type"] !== "crypto_exchange") return { stage: "rejected", reason: "not_offered", figures: { note: "Only the crypto exchange fee is set by the business." } };
