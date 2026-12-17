@@ -49,7 +49,8 @@ export function googleProof(user: unknown, nowMs: number): { email: string; firs
   const ids: any[] = Array.isArray(u["identities"]) ? u["identities"] : [];
   const g = ids.find((i) => i?.provider === "google" && typeof i?.identity_data?.email === "string" && i.identity_data.email.trim().toLowerCase() === email.data && i.identity_data.email_verified !== false);
   if (!g) return null;
-  const at = Math.max(Date.parse(String(g.last_sign_in_at ?? "")) || 0, Date.parse(String(u["last_sign_in_at"] ?? "")) || 0);
+  // Only Google's own last sign-in counts: the account's also moves on a password or emailed-link sign-in, which proves nothing about Google.
+  const at = Date.parse(String(g.last_sign_in_at ?? "")) || 0;
   if (!at || nowMs - at > GOOGLE_FRESH_MINUTES * 60_000 || at - nowMs > 60_000) return null;
   const d = g.identity_data ?? {}, full = typeof d.full_name === "string" ? d.full_name.trim().split(/\s+/) : [];
   return { email: email.data, first: words(d.given_name, 60) || words(full[0], 60), last: words(d.family_name, 60) || words(full.slice(1).join(" "), 60) };

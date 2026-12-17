@@ -51,6 +51,12 @@ describe("Google's word for an email", () => {
     expect(googleProof(user({ last_sign_in_at: old }, { last_sign_in_at: old }), now)).toBeNull();
     expect(googleProof(user({ last_sign_in_at: null }, { last_sign_in_at: null }), now)).toBeNull();
   });
+  it("refuses a fresh password sign-in on an account whose Google sign-in is old", () => {
+    expect(googleProof(user({ last_sign_in_at: fresh }, { last_sign_in_at: "2026-12-01T10:00:00Z" }), now)).toBeNull();
+  });
+  it("accepts a fresh Google sign-in whatever the account's own time says", () => {
+    expect(googleProof(user({ last_sign_in_at: null }), now)).not.toBeNull();
+  });
   it("refuses nothing-shaped input", () => {
     expect(googleProof(null, now)).toBeNull();
     expect(googleProof({}, now)).toBeNull();
