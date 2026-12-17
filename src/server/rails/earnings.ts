@@ -10,8 +10,10 @@ const MONEY = /^\d+(\.\d+)?$/;
 const units = (v: unknown) => (MONEY.test(String(v ?? "")) ? toUnits(String(v)) : 0n);
 
 /** One payment's earnings for the business: the price it added, its commission share, and the two together. */
-export function earnedOf(row: { currency?: unknown; partner_share?: unknown; details?: any }) {
+export function earnedOf(row: { currency?: unknown; partner_share?: unknown; status?: unknown; details?: any }) {
   const d = decimalsFor(String(row.currency ?? "ngn"));
+  // Only a payment that went through earns; one still on its way or failed earns nothing, as in the balance.
+  if (row.status !== undefined && row.status !== "successful") return { added: fromUnits(0n, d), commission: fromUnits(0n, d), earned: fromUnits(0n, d) };
   const collected = row.details?.fee_collection === "collected";
   const c = row.details?.commission;
   const added = collected ? units(row.partner_share) : 0n;

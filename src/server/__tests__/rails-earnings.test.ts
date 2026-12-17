@@ -11,6 +11,11 @@ describe("what a business earned on one payment", () => {
     expect(earnedOf({ currency: "ngn", partner_share: "0.40000000", details: { source: "webhook" } })).toEqual({ added: "0.00", commission: "0.00", earned: "0.00" });
     expect(earnedOf({ currency: "ngn", partner_share: "20", details: { fee_collection: "collected" } })).toEqual({ added: "20.00", commission: "0.00", earned: "20.00" });
   });
+  it("earns nothing on a payment that is still on its way or failed, even if its fee was taken", () => {
+    expect(earnedOf({ currency: "ngn", status: "pending", partner_share: "20", details: { fee_collection: "collected" } }).earned).toBe("0.00");
+    expect(earnedOf({ currency: "ngn", status: "failed", partner_share: "20", details: { fee_collection: "collected", commission: { partner_share: "5", source: "provider_reported" } } }).earned).toBe("0.00");
+    expect(earnedOf({ currency: "ngn", status: "successful", partner_share: "20", details: { fee_collection: "collected" } }).earned).toBe("20.00");
+  });
   it("adds its share of airtime commission when it was collected or the provider reported it", () => {
     expect(earnedOf({ currency: "ngn", partner_share: "0", details: { fee_collection: "collected", commission: { partner_share: "1.50", source: "discount_collected" } } }).earned).toBe("1.50");
     expect(earnedOf({ currency: "ngn", partner_share: "0", details: { fee_collection: "none", commission: { partner_share: "1.50", source: "provider_reported" } } }).earned).toBe("1.50");
