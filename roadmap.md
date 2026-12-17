@@ -26,7 +26,8 @@
 - [x] Linking and entry points (17 Dec): add a business by email (links itself on first sign-in), owner-only Businesses screen opening any dashboard, "Add to your app" with copy-ready code, Quarter front page on usequarter.com (also at /quarter); Monex bank at /bank/monex, PayNaija added in test mode at /bank/paynaija; Didit sandbox keys saved and answering. Tried in a browser as an owner and as an invited person.
 - [ ] usequarter.com — attached to the project "ramp-glide-connect"; the owner must disconnect it there, connect it here and unset api.custardai.dev as primary, otherwise it redirects. The front page on that address is untested until then.
 - [x] Monex owner invited by email (17 Dec); the dashboard links itself on their first sign-in — not yet signed in.
-- [ ] Owner emails for PayNaija and Custard AI — PayNaija asked; PayNaija also needs approving with its fee share.
+- [x] PayNaija owner invited by email (17 Dec); links itself on their first sign-in — not yet signed in.
+- [ ] PayNaija needs approving with its fee share (owner's decision); Custard AI's owner email not given yet.
 - [ ] Phase 4, link Monex's and Custard AI's owners, register PayNaija, then run the pilot — waits on the owners' sign-in emails and each business's colour, Custard agent ID and websites; cash-out, payout-account lookup and the customers list with real customers are untested in a browser.
 - [ ] Phase 4, partner's own web address for hosted pages (CNAME), the separate addresses under usequarter.com (needs `QUARTER_DASHBOARD_ORIGIN`/`QUARTER_EMBED_ORIGIN` and the domain pointed at this app) and the usequarter.com pages — not started.
 ## Card purchase history and spend alerts (15 Dec)
