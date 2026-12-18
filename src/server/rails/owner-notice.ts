@@ -6,6 +6,8 @@
 import { nairaText } from "./credit-alert";
 
 export const addressLiveKey = (partnerId: string, host: string) => `quarter-address-live-${partnerId}-${host.toLowerCase()}`;
+/** A business asking to go live: one email per business, however many times its owner taps the button. */
+export const goLiveKey = (partnerId: string) => `quarter-go-live-${partnerId}`;
 export const cashOutKey = (payoutId: string) => `quarter-cashout-${payoutId}`;
 export const cashOutFailedKey = (payoutId: string) => `quarter-cashout-failed-${payoutId}`;
 /** Why a cash-out was not sent, in the owner's words, and what to do about it. Never the bank's own wording. */

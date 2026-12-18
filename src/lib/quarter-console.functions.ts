@@ -52,12 +52,16 @@ export const getQuarterConsole = createServerFn({ method: "POST" })
     // A business the platform owner added with this person's email becomes theirs the first time they arrive.
     await claimInvites(supabaseAdmin, context.userId);
     const { access, partner } = await open(context.userId, data.partner);
-    if (!partner) return { access, partner: null, wallet: null, payouts: [], earnings: [], insights: [], prices: [] };
+    if (!partner) return { access, partner: null, wallet: null, payouts: [], earnings: [], insights: [], prices: [], launch: null };
     const { platformSchedule } = await import("@/server/rails/pricing.server");
     const { priceList } = await import("@/server/rails/console");
-    const [wallet, payouts, statement] = await Promise.all([asPartner(partner.id, "GET", "/wallet"), asPartner(partner.id, "GET", "/payouts"), asPartner(partner.id, "GET", "/statement")]);
+    const { launchFacts } = await import("@/server/rails/launch.server");
+    const [wallet, payouts, statement, launch] = await Promise.all([
+      asPartner(partner.id, "GET", "/wallet"), asPartner(partner.id, "GET", "/payouts"), asPartner(partner.id, "GET", "/statement"),
+      launchFacts(supabaseAdmin, partner),
+    ]);
     return {
-      access, partner,
+      access, partner, launch,
       prices: priceList(await platformSchedule(supabaseAdmin)),
       insights: await insightsFor(supabaseAdmin, partner, wallet.status === 200 ? wallet.data : null),
       wallet: wallet.status === 200 ? wallet.data : null,
@@ -139,10 +143,10 @@ export const quarterSaveBank = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => Partner.extend({ bank: z.object({ site_slug: z.string().max(60).nullable(), site_host: z.string().max(260).nullable(), exchange_fee_pct: z.number().min(0).max(100), exchange_fee_usdt: z.string().max(8).optional(), assistant_enabled: z.boolean(), signup_enabled: z.boolean().optional(), customer_alerts_enabled: z.boolean().optional(), sender_name: z.string().max(60).nullable().optional(), reply_to_email: z.string().max(200).nullable().optional(), markups: z.record(z.string().max(40), z.object({ flat: z.string().max(12).optional(), percent: z.number().min(0).max(100).optional() })).optional() }) }).parse(d))
   .handler(async ({ data, context }) => {
-    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    const { sb, access, partner, refusal } = await manage(context.userId, data.partner);
     if (!partner) return refusal ?? NOT_YOURS;
     const { saveBank } = await import("@/server/rails/console.server");
-    return saveBank(sb, partner, data.bank);
+    return saveBank(sb, partner, data.bank, access.admin);
   });
 
 export const quarterBanks = createServerFn({ method: "POST" })
@@ -221,10 +225,10 @@ export const quarterSaveAddress = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => Partner.extend({ site_slug: z.string().max(60).nullable().optional(), site_host: z.string().max(260).nullable().optional() }).parse(d))
   .handler(async ({ data, context }) => {
-    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    const { sb, access, partner, refusal } = await manage(context.userId, data.partner);
     if (!partner) return refusal ?? NOT_YOURS;
     const { saveAddress } = await import("@/server/rails/console.server");
-    return saveAddress(sb, partner, { ...(data.site_slug !== undefined ? { site_slug: data.site_slug } : {}), ...(data.site_host !== undefined ? { site_host: data.site_host } : {}) });
+    return saveAddress(sb, partner, { ...(data.site_slug !== undefined ? { site_slug: data.site_slug } : {}), ...(data.site_host !== undefined ? { site_host: data.site_host } : {}) }, access.admin);
   });
 
 /** Whether the business's own web address is serving yet. */
@@ -548,4 +552,15 @@ export const quarterAskLive = createServerFn({ method: "POST" })
     if (!partner) return refusal ?? NOT_YOURS;
     const { askLive } = await import("@/server/rails/console.server");
     return askLive(sb, partner);
+  });
+
+/** A business pays the launch fee from its credit so its bank may be put on its own web address. */
+export const quarterPayLaunch = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { payLaunch } = await import("@/server/rails/launch.server");
+    return payLaunch(sb, partner);
   });

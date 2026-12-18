@@ -6,11 +6,12 @@
 import { cleanParts, planFromBrief, plansItself, type Part } from "@/lib/quarter-plan";
 import { AddBusinessInput, ApproveInput, BankAddressInput, BankSettingsInput, bankPatch, ConsoleSettingsInput, MAX_ACTIVE_KEYS, SignUpInput, StudioInput, claimableEmail, consoleRouteAllowed, inviteEmail, OwnerBvn, OwnerBvnCode, payoutNameMatches, personNameMatches, pickPartner, siteHostStep, publicConsolePartner, publicKey, publicLookup, settingsPatch, verifiedOwnerName, type ConsoleAccess } from "./console";
 import { siteHost, siteSlug, slugFromName } from "./bank";
+import { launchFeeWords, launchPaid } from "./launch";
 import { SettlementInput, publicSettlement } from "./partner-wallet";
 import { partnerFeeCapBps, partnerFeeCapUsdt } from "./economics";
 import { partnerInsights } from "./insights";
 
-const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, customer_alerts_enabled, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in, brief, parts, go_live_requested_at";
+const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, customer_alerts_enabled, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in, brief, parts, go_live_requested_at, launch_paid_at";
 export type Fail = { ok: false; code: string; message: string };
 const fail = (code: string, message: string): Fail => ({ ok: false, code, message });
 
@@ -95,10 +96,12 @@ export async function saveLogo(sb: any, partnerId: string, bytes: Uint8Array | n
  * What a change of own address means for its status: left alone (undefined) when it did not change, cleared when
  * removed, and "waiting" once a new one is registered for a certificate, which needs an approved business.
  */
-async function registerHost(sb: any, partner: { status: string; site_host: string | null }, host: string | null) {
+async function registerHost(sb: any, partner: { status: string; site_host: string | null; launch_paid_at?: string | null }, host: string | null, admin = false) {
   if (!host) return { ok: true as const, status: null };
   if (host === partner.site_host) return { ok: true as const, status: undefined };
   if (partner.status !== "active") return fail("approval_required", "Your own web address opens once Quarter approves this business. Your short name works now.");
+  // Putting the bank on its own address is the paid step: the fee is one per business, ever, and the domain's own price is paid separately where the domain is bought.
+  if (!admin && !launchPaid(partner)) return fail("launch_fee_due", `Your own web address costs ${launchFeeWords()}. Pay it from your studio, then add the address here.`);
   const { data: taken } = await sb.from("project_domains").select("id").eq("hostname", host).limit(1);
   if (taken?.length) return fail("address_taken", "That address is already connected to something else.");
   try {
@@ -109,14 +112,14 @@ async function registerHost(sb: any, partner: { status: string; site_host: strin
 }
 
 /** Saves only a bank's short name or its own address, with the same checks; nothing else about the bank is touched. */
-export async function saveAddress(sb: any, partner: { id: string; status: string; site_host: string | null }, input: unknown) {
+export async function saveAddress(sb: any, partner: { id: string; status: string; site_host: string | null; launch_paid_at?: string | null }, input: unknown, admin = false) {
   const parsed = BankAddressInput.safeParse(input);
   if (!parsed.success) return fail("invalid_settings", parsed.error.issues[0]?.message ?? "Check the value and try again.");
   const patch: { site_slug?: string | null; site_host?: string | null; site_host_status?: string | null } = {};
   if (parsed.data.site_slug !== undefined) patch.site_slug = parsed.data.site_slug === null ? null : siteSlug(parsed.data.site_slug);
   if (parsed.data.site_host !== undefined) {
     patch.site_host = parsed.data.site_host === null ? null : siteHost(parsed.data.site_host);
-    const reg = await registerHost(sb, partner, patch.site_host);
+    const reg = await registerHost(sb, partner, patch.site_host, admin);
     if (!reg.ok) return reg;
     if (reg.status !== undefined) patch.site_host_status = reg.status;
   }
@@ -131,7 +134,7 @@ export async function saveAddress(sb: any, partner: { id: string; status: string
  * already used by another business is refused; its own web address needs an approved business and is registered
  * for a certificate here.
  */
-export async function saveBank(sb: any, partner: { id: string; status: string; site_host: string | null }, input: unknown) {
+export async function saveBank(sb: any, partner: { id: string; status: string; site_host: string | null; launch_paid_at?: string | null }, input: unknown, admin = false) {
   const parsed = BankSettingsInput.safeParse(input);
   if (!parsed.success) return fail("invalid_settings", parsed.error.issues[0]?.message ?? "Check the values and try again.");
   const patch = bankPatch(parsed.data);
@@ -139,7 +142,7 @@ export async function saveBank(sb: any, partner: { id: string; status: string; s
   const schedule = await platformSchedule(sb), cap = partnerFeeCapBps(schedule), capUsdt = partnerFeeCapUsdt(schedule);
   if (patch.exchange_fee_bps > cap) return fail("fee_too_high", `Your exchange fee can be up to ${cap / 100}%.`);
   if (Number(patch.exchange_fee_usdt) > Number(capUsdt)) return fail("fee_too_high", `Your fixed exchange fee can be up to ${Number(capUsdt)} USDT.`);
-  const reg = await registerHost(sb, partner, patch.site_host);
+  const reg = await registerHost(sb, partner, patch.site_host, admin);
   if (!reg.ok) return reg;
   const hostStatus = reg.status;
   const { data, error } = await sb.from("rails_partners").update({ ...patch, ...(hostStatus === undefined ? {} : { site_host_status: hostStatus }), updated_at: new Date().toISOString() }).eq("id", partner.id).select(PARTNER).maybeSingle();
@@ -443,7 +446,10 @@ export async function saveStudio(sb: any, partner: { id: string; name: string; s
 export async function askLive(sb: any, partner: { id: string; status: string }) {
   if (partner.status !== "testing") return fail("not_testing", "This business is not in test mode.");
   const { data: cur } = await sb.from("rails_partners").select("go_live_requested_at").eq("id", partner.id).maybeSingle();
-  if (!cur?.go_live_requested_at) await sb.from("rails_partners").update({ go_live_requested_at: new Date().toISOString() }).eq("id", partner.id).eq("status", "testing").is("go_live_requested_at", null);
+  const asked = cur?.go_live_requested_at ?? new Date().toISOString();
+  if (!cur?.go_live_requested_at) await sb.from("rails_partners").update({ go_live_requested_at: asked, updated_at: new Date().toISOString() }).eq("id", partner.id).eq("status", "testing").is("go_live_requested_at", null);
+  // Quarter's owner hears about the ask once, whether or not they are watching the dashboard.
+  await (await import("./owner-notice.server")).emailGoLiveRequest(sb, partner.id, asked);
   const { data } = await sb.from("rails_partners").select(PARTNER).eq("id", partner.id).maybeSingle();
   return data ? { ok: true as const, partner: publicConsolePartner(data) } : fail("not_saved", "That could not be sent. Try again.");
 }

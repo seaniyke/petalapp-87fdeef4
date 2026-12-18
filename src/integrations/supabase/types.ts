@@ -5983,6 +5983,7 @@ export type Database = {
           fee_schedule: NonNullable<Json>
           go_live_requested_at: string | null
           id: string
+          launch_paid_at: string | null
           level_enforced_from: string | null
           level_enforcement: string
           logo_url: string | null
@@ -6031,6 +6032,7 @@ export type Database = {
           fee_schedule?: NonNullable<Json>
           go_live_requested_at?: string | null
           id?: string
+          launch_paid_at?: string | null
           level_enforced_from?: string | null
           level_enforcement?: string
           logo_url?: string | null
@@ -6078,6 +6080,7 @@ export type Database = {
           fee_schedule?: NonNullable<Json>
           go_live_requested_at?: string | null
           id?: string
+          launch_paid_at?: string | null
           level_enforced_from?: string | null
           level_enforcement?: string
           logo_url?: string | null

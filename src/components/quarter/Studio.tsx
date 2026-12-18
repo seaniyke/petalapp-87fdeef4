@@ -3,24 +3,26 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowUp, ArrowUpRight, ChevronDown, ChevronUp, Mic } from "lucide-react";
-import { quarterAskLive, quarterStudioSave } from "@/lib/quarter-console.functions";
+import { quarterAskLive, quarterPayLaunch, quarterStudioSave } from "@/lib/quarter-console.functions";
 import { clearIdea, readIdea } from "@/lib/quarter-idea";
 import { BRIEF_MAX, PARTS, PART_WORDS, planFromBrief, shows, type Part } from "@/lib/quarter-plan";
 import { toast } from "@/lib/notify";
 import { useDeskTalk } from "./desk-guide";
 import { when } from "./use-console";
 
-type Business = { id: string; name: string; status: string; site_slug: string | null; brief: string | null; parts: Part[] | null; assistant_enabled: boolean; asked_live_at: string | null };
+type Business = { id: string; name: string; status: string; site_slug: string | null; brief: string | null; parts: Part[] | null; assistant_enabled: boolean; asked_live_at: string | null; launch_paid_at: string | null };
+/** What going live costs and how far a preview bank may still go, as the server worked it out. */
+type Launch = { fee_usd: string; paid: boolean; paid_at: string | null; customers: number; slots_left: number | null };
 const FOLD_KEY = "quarter-talk-small";
 
 /**
  * The first thing a business sees: say what you are building, and your own bank is beside it. The parts your
  * customers see switch on and off here, and the bank beside it shows the change. It folds down to one row.
  */
-export function Studio({ partner, scope }: { partner: Business; scope: { partner?: string } }) {
+export function Studio({ partner, scope, launch }: { partner: Business; scope: { partner?: string }; launch: Launch | null }) {
   const queryClient = useQueryClient();
   const { talk, chat, ask } = useDeskTalk();
-  const saveFn = useServerFn(quarterStudioSave), askFn = useServerFn(quarterAskLive);
+  const saveFn = useServerFn(quarterStudioSave), askFn = useServerFn(quarterAskLive), payFn = useServerFn(quarterPayLaunch);
   // This screen is only drawn in the browser, after sign-in, so the saved choice can be read straight away.
   const [small, setSmall] = useState(() => { try { return typeof window !== "undefined" && window.localStorage.getItem(FOLD_KEY) === "1"; } catch { return false; } });
   const fold = (on: boolean) => { setSmall(on); try { if (on) window.localStorage.setItem(FOLD_KEY, "1"); else window.localStorage.removeItem(FOLD_KEY); } catch { /* private browsing: not remembered */ } };
@@ -72,6 +74,13 @@ export function Studio({ partner, scope }: { partner: Business; scope: { partner
     catch { toast.error("That could not be sent. Try again."); }
     setBusy(false);
   }
+  // The launch fee is one per business, ever: paying twice takes the credit only once.
+  async function pay() {
+    setBusy(true);
+    try { const r = await payFn({ data: scope }); if (r.ok) await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); else toast.error(r.message); }
+    catch { toast.error("That could not be sent. Try again."); }
+    setBusy(false);
+  }
 
   if (small) {
     return (
@@ -115,8 +124,17 @@ export function Studio({ partner, scope }: { partner: Business; scope: { partner
         </div>
 
         {existing ? <Link to="/dashboard/install" search={scope} className="qs-next">Add it to your own product <ArrowUpRight size={17} aria-hidden="true" /></Link> : null}
-        {live ? null : partner.asked_live_at ? <p className="qs-asked" role="status">You asked to go live on {when(partner.asked_live_at)}. Quarter is looking at it.</p>
-          : <button type="button" className="qs-live" disabled={busy} onClick={() => { void goLive(); }}>Ask to go live</button>}
+        {live
+          ? launch?.paid
+            ? <p className="qs-asked" role="status">Your own address is paid for. Add it where your bank's address is set.</p>
+            : <div className="qs-launch">
+              <p><b>Put your bank on your own address</b><small>${launch?.fee_usd ?? "39.99"} in credit, plus your domain's own price</small></p>
+              <button type="button" className="qs-live" disabled={busy} onClick={() => { void pay(); }}>Pay to go live</button>
+            </div>
+          : partner.asked_live_at
+            ? <p className="qs-asked" role="status">You asked to go live on {when(partner.asked_live_at)}. Quarter is looking at it.</p>
+            : <button type="button" className="qs-live" disabled={busy} onClick={() => { void goLive(); }}>Ask to go live</button>}
+        {launch?.slots_left !== null && launch !== null ? <p className="qs-slots">{launch.customers} of {launch.customers + launch.slots_left} customer accounts opened while your bank is on Quarter's address.</p> : null}
       </div>
 
       <div className="qs-view">

@@ -5,11 +5,11 @@
  */
 import * as React from "react";
 import { kindName } from "@/lib/quarter-earnings";
-import { addressLiveSubject, cashOutFailedSubject, cashOutSubject, keyChangeSubject, QuarterAddressLiveEmail, QuarterCashOutEmail, QuarterCashOutFailedEmail, QuarterKeyEmail, QuarterStatementEmail, statementSubject } from "@/lib/email-templates/quarter-account";
+import { addressLiveSubject, cashOutFailedSubject, cashOutSubject, goLiveSubject, keyChangeSubject, QuarterAddressLiveEmail, QuarterCashOutEmail, QuarterCashOutFailedEmail, QuarterGoLiveEmail, QuarterKeyEmail, QuarterStatementEmail, statementSubject } from "@/lib/email-templates/quarter-account";
 import { lagosDate, nairaText, receiptReference } from "./credit-alert";
 import { deliver, sent } from "./credit-email.server";
 import { statementLine } from "./earnings";
-import { addressLiveKey, cashOutFailedKey, cashOutFailure, cashOutKey, keyChangeKey, statementDue, statementFigures, statementKey, statementMonth } from "./owner-notice";
+import { addressLiveKey, cashOutFailedKey, cashOutFailure, cashOutKey, goLiveKey, keyChangeKey, statementDue, statementFigures, statementKey, statementMonth } from "./owner-notice";
 import { ownerAddress } from "./owner-email.server";
 import { maskNumber } from "./partner-wallet";
 import { within } from "./time-box";
@@ -30,6 +30,21 @@ export async function emailAddressLive(sb: any, partnerId: string, host: string)
       return await deliver(owner.to, partnerId, reference, addressLiveSubject(data), React.createElement(QuarterAddressLiveEmail, data), "account");
     })(), false);
   } catch (e) { quiet("address", e); return false; }
+}
+
+/** A business asked to go live. One email per business, however many times its owner taps the button. */
+export async function emailGoLiveRequest(sb: any, partnerId: string, askedAt: string): Promise<boolean> {
+  // Time-boxed: a slow mail service never holds up the ask it follows; the key stops a repeat sending twice.
+  try {
+    return await within((async () => {
+      const reference = goLiveKey(partnerId);
+      if (await sent(sb, reference)) return false;
+      const owner = await ownerAddress(sb, partnerId);
+      if (!owner) return false;
+      const data = { businessName: owner.name, askedAt: lagosDate(askedAt), url: dashboard("/businesses") };
+      return await deliver(owner.to, partnerId, reference, goLiveSubject(data), React.createElement(QuarterGoLiveEmail, data), "account");
+    })(), false);
+  } catch (e) { quiet("go-live", e); return false; }
 }
 
 /** A cash-out the bank confirmed (`rails_partner_payouts` row with status "successful"). */

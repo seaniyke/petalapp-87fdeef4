@@ -8,7 +8,7 @@ import { z } from "zod";
 import { creditsFromUsd } from "@/lib/credit-units";
 import { fromUnits, toUnits, type FeeRule } from "./economics";
 
-export const CREDIT_KINDS = ["grant", "kyc_lookup", "kyc_verification", "support", "adjustment", "topup"] as const;
+export const CREDIT_KINDS = ["grant", "kyc_lookup", "kyc_verification", "support", "adjustment", "topup", "launch"] as const;
 export type CreditKind = (typeof CREDIT_KINDS)[number];
 
 /** The owner adding to or taking from a business's credit. `ref` makes a repeat of the same request harmless. */

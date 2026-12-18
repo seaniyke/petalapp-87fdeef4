@@ -38,7 +38,7 @@ function EarningsPage() {
 
   return (
     <div className="space-y-6">
-      <Studio partner={partner} scope={c.scope} />
+      <Studio partner={partner} scope={c.scope} launch={(c.data?.launch ?? null) as { fee_usd: string; paid: boolean; paid_at: string | null; customers: number; slots_left: number | null } | null} />
       <Notes notes={insights} partnerId={partner.id} scope={c.scope} />
       <section aria-labelledby="cash-h" className="qd-wallet">
         <div className="qd-wallet-top">

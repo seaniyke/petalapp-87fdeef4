@@ -379,6 +379,13 @@
       "when": 1797619058611,
       "tag": "0053_quarter_studio_brief_parts",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797619797859,
+      "tag": "0054_quarter_launch_paid_at",
+      "breakpoints": true
     }
   ]
 }

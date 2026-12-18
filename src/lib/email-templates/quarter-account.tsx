@@ -84,3 +84,17 @@ export function QuarterStatementEmail(d: Statement) {
     </QuarterEmail>
   );
 }
+
+export type GoLive = { businessName: string; askedAt: string; url: string };
+export const goLiveSubject = (d: Pick<GoLive, "businessName">) => `${d.businessName} asked to go live`;
+export function QuarterGoLiveEmail(d: GoLive) {
+  return (
+    <QuarterEmail preview={`${d.businessName} wants their bank in front of real customers.`} footnote={owns(d.businessName)}>
+      <Title>{d.businessName} asked to go live.</Title>
+      <Lead>{`${d.businessName} asked to open their bank to real customers on ${d.askedAt}. Approve them from your dashboard, and their share of fees starts from that moment.`}</Lead>
+      <Rows rows={[["Business", d.businessName], ["Asked", d.askedAt]]} />
+      <Action href={d.url}>Open Businesses</Action>
+      <Note>Nothing changes for them until you approve. Their preview stays as it is.</Note>
+    </QuarterEmail>
+  );
+}

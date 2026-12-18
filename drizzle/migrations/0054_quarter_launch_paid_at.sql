@@ -1,0 +1,2 @@
+alter table public.rails_partners add column if not exists launch_paid_at timestamptz;
+comment on column public.rails_partners.launch_paid_at is 'When this business paid to put its bank on its own web address; null until it does.';

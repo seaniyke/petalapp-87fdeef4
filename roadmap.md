@@ -1,4 +1,13 @@
 # Execution-engine replacement roadmap
+## Quarter: going live end to end (18 Dec, night)
+- [x] The launch fee is settled and built: $39.99 in credit to put a bank on its own web address, with the domain's own price always separate. Tried in a browser as a temporary test business: the studio shows the price, paying with $2 credit is refused with the exact figure, paying with credit takes $39.99 once and marks the business paid, a reload keeps it paid with no second button, and adding an own address before paying is refused. 8 rule checks pass.
+- [x] Quarter's owner is emailed when a business asks to go live, once per business.
+- [x] The studio counts the customer accounts a preview bank has opened against the settled limit of 10.
+- [ ] The 10-account cap is not yet reachable: a business in test mode cannot open customer accounts at all (sign-up opens only once Quarter approves), so the check in the bank's sign-up never runs. It needs the pretend-customers sandbox, or the owner's say-so to cap an approved bank that has not paid.
+- [ ] Test mode with pretend customers and money: not built.
+- [ ] Building a bespoke fintech by conversation (Custard AI's venture mode sending the build to Petal): not connected.
+- [ ] The helper acting by itself (noticing problems, drafting offers): not built.
+- [ ] The other dashboard screens (Customers, Connect, Settings, Credit, Earnings) still have the light look.
 ## Quarter dashboard: the studio (18 Dec, evening)
 - [x] First screen is a studio: what the owner said (carried over from the front page and saved), a box to type or talk, switches for the added parts customers see (cards, crypto, dollars) and the customer helper, ask to go live, and the business's own bank in a phone beside it. Tried in a browser as a temporary test business at phone and desktop sizes.
 - [x] A part switched off is kept out of a customer's bank at sign-in; a business with no saved choice keeps everything. 7 rule checks pass.

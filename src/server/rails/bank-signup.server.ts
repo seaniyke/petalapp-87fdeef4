@@ -6,15 +6,28 @@
  */
 import { CODES_PER_HOUR, CODE_MAX_ATTEMPTS, CODE_MINUTES, SIGNUPS_PER_EMAIL_PER_DAY, SIGNUP_CODES_PER_PARTNER_HOUR, SIGNUP_IDENTITY_CHECKS, SIGNUP_MINUTES, SIGNUP_OTP_ATTEMPTS, SignupDetails, SignupFinish, intlPhone, usernameOf } from "./bank";
 import { call, deliver, maySignUp, openCustomerSession, secret, sixDigits, type Site } from "./bank.server";
+import { isPreview, mayOpenCustomer } from "./launch";
 import { hmacHex, randomToken, safeEqual, sha256Hex } from "./providers.server";
 
 const codeHash = (key: string, partnerId: string, email: string, code: string) => hmacHex(key, `signup:${partnerId}:${email}:${code}`);
 const iso = (ms: number) => new Date(ms).toISOString();
 
+/**
+ * Whether a business still in test mode has already opened every customer account its preview allows. A live
+ * business has no cap, so this is always false for one.
+ */
+async function previewFull(sb: any, site: Site): Promise<boolean> {
+  if (!isPreview(site.status)) return false;
+  const { count } = await sb.from("rails_customers").select("id", { count: "exact", head: true }).eq("partner_id", site.id).neq("account_type", "business");
+  return !mayOpenCustomer(site.status, count ?? 0);
+}
+
 /** Emails a code to an address that has no account here yet. Quietly does nothing when the caps are reached. */
 export async function startSignup(sb: any, site: Site, email: string, origin: string): Promise<void> {
   const key = secret();
   if (!key || !maySignUp(site)) return;
+  // A preview bank that has opened all the accounts it may does not start a new one.
+  if (await previewFull(sb, site)) return;
   const now = Date.now(), code = sixDigits();
   // The caps are checked and the code saved in one step in the database, one business at a time, so a burst of
   // requests cannot slip past them. A refused request looks the same as a sent one.
@@ -44,6 +57,7 @@ export async function verifySignupCode(sb: any, site: Site, email: string, code:
 export async function confirmedSignup(sb: any, site: Site, email: string): Promise<string | null> {
   const key = secret();
   if (!key || !maySignUp(site)) return null;
+  if (await previewFull(sb, site)) return null;
   const now = Date.now();
   const { data: id, error } = await sb.rpc("rails_signup_reserve", {
     // A code nobody was sent, so this row can only be carried on by the secret below.
@@ -102,6 +116,8 @@ export async function signupFinish(sb: any, site: Site, token: string, input: un
   const b = SignupFinish.safeParse(input);
   if (!b.success || !row.identity_id || !row.identity_type || !row.first_name || !row.last_name || !row.phone) return { ok: false, message: "Enter the code your bank sent you." };
   if (await taken(sb, site.id, row.email)) return { ok: false, message: "There's already an account with this email. Sign in instead.", restart: true };
+  // The authoritative check: a preview bank never opens an account past its limit, however the person arrived here.
+  if (await previewFull(sb, site)) return { ok: false, message: "This bank isn't opening new accounts right now. Please ask the business for help." };
   const { data: may } = await sb.rpc("rails_signup_bump", { p_id: row.id, p_field: "otp_attempts", p_max: SIGNUP_OTP_ATTEMPTS });
   if (may !== true) return { ok: false, message: "That's too many tries with this code. Go back and check your number to get a new one." };
   const r = await call(site.id, baseUrl, "POST", "/customers", {
