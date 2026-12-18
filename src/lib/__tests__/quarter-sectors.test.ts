@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DESK } from "@/components/quarter/Desk";
 import { SECTORS, nearestTurn } from "@/components/quarter/Sectors";
 
 describe("who Quarter is for", () => {
@@ -6,7 +7,8 @@ describe("who Quarter is for", () => {
     for (const s of SECTORS) expect(`${s.line} ${s.steps.join(" ")} ${s.amount}`).not.toMatch(/[£€]|pound|euro/i);
   });
   it("uses no dashes in its wording", () => {
-    for (const s of SECTORS) expect(`${s.name} ${s.line} ${s.steps.join(" ")} ${s.title} ${s.note}`).not.toMatch(/[-–—]/);
+    for (const s of SECTORS) expect(`${s.name} ${s.line} ${s.steps.join(" ")} ${s.you} ${s.act} ${s.title} ${s.note}`).not.toMatch(/[-–—]/);
+    for (const d of DESK) expect(`${d.kind} ${d.text} ${d.did} ${d.act} ${d.done}`).not.toMatch(/[-–—]/);
   });
   it("includes identity checks and customer support in every example", () => {
     for (const s of SECTORS) {

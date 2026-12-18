@@ -7,11 +7,13 @@ import usd from "@/assets/quarter-coin-usd.webp.asset.json";
 
 // Example prices for the try-it panel only; a real bank shows the live price.
 const COINS = {
-  USDT: { name: "USDT", image: usdt.url, price: 1_625, places: 2 },
-  Bitcoin: { name: "BTC", image: btc.url, price: 168_400_000, places: 6 },
+  USDT: { name: "USDT", image: usdt.url, price: 1_625, places: 2, to: "TQ7v…x9Lp" },
+  Bitcoin: { name: "BTC", image: btc.url, price: 168_400_000, places: 6, to: "bc1q…7k2m" },
 } as const;
 type CoinKey = keyof typeof COINS;
 const AMOUNTS = [20_000, 50_000, 200_000] as const;
+/** The business’s own fee in this example. Each business sets its own. */
+const FEE = .01;
 const ROW = [
   { key: "Bitcoin", image: btc.url, label: "Bitcoin" },
   { key: "USDT", image: usdt.url, label: "USDT" },
@@ -76,7 +78,7 @@ export function CryptoStage({ ask = null }: { ask?: CoinAsk | null }) {
     setSpun((s) => ({ ...s, [key]: (s[key] ?? 0) + 1 }));
     if (key === "Bitcoin" || key === "USDT") { pick(key); panel.current?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "center" }); }
   }
-  const status = step === 0 ? "The price is held the moment they pay." : step === 1 ? "Paying from the naira balance…" : step === 2 ? `${got} ${c.name} is in the wallet.` : step === 3 ? "Sending to the wallet address…" : "Sent. It’s on its way.";
+  const status = step === 0 ? "The price is held the moment they pay." : step === 1 ? "Paying from the naira balance…" : step === 2 ? `${got} ${c.name} is in the wallet.` : step === 3 ? "Sending to the wallet address…" : "Sent. Your fee is in your earnings.";
 
   return <>
     <div className="q-mint" role="group" aria-label="Tap a coin">
@@ -93,7 +95,11 @@ export function CryptoStage({ ask = null }: { ask?: CoinAsk | null }) {
           <img src={ngn.url} alt="" width={640} height={640} loading="lazy"/>
           <img src={c.image} alt="" width={640} height={640} loading="lazy" key={coin}/>
         </div>
-        <span className="q-swap-sent" data-on={step === 4}><Check size={44} strokeWidth={3}/></span>
+        <div className="q-swap-slip" data-on={step >= 3}>
+          <div><span>To wallet</span><b>{c.to}</b></div>
+          <div><span>Amount</span><b>{got} {c.name}</b></div>
+          <div><span>{step === 4 ? "Delivered" : "On its way"}</span><i data-done={step === 4}>{step === 4 ? <Check size={14} strokeWidth={3.4}/> : null}</i></div>
+        </div>
       </div>
       <div className="q-swap-form">
         <p className="q-swap-kicker">Try it</p>
@@ -102,6 +108,7 @@ export function CryptoStage({ ask = null }: { ask?: CoinAsk | null }) {
         <dl className="q-swap-lines">
           <div><dt>They pay</dt><dd>{naira(amount)}</dd></div>
           <div><dt>They get</dt><dd key={`${coin}-${amount}`}>{got} {c.name}</dd></div>
+          <div><dt>You keep</dt><dd key={`fee-${amount}`}>{naira(Math.round(amount * FEE))}</dd></div>
         </dl>
         <ol className="q-swap-steps" aria-hidden="true">{["Paid", "In the wallet", "Sent"].map((x, i) => {
           const reached = i === 0 ? step >= 2 : i === 1 ? step >= 2 : step >= 4;
@@ -113,7 +120,7 @@ export function CryptoStage({ ask = null }: { ask?: CoinAsk | null }) {
           : step === 2 ? <button type="button" className="q-button q-button-white" onClick={() => setStep(3)}>Send it to a wallet <ArrowRight size={20}/></button>
           : step === 4 ? <button type="button" className="q-button q-button-line" onClick={() => setStep(0)}><RotateCcw size={18}/> Go again</button>
           : <button type="button" className="q-button q-button-white" disabled>{step === 1 ? "Buying…" : "Sending…"}</button>}
-        <p className="q-swap-note">Example amounts. Your customers see the live price.</p>
+        <p className="q-swap-note">Example amounts and fee. Your customers see the live price.</p>
       </div>
     </div></div>
   </>;

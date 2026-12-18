@@ -1,4 +1,8 @@
 # Execution-engine replacement roadmap
+## Quarter front page: the system that acts (18 Dec, evening)
+- [x] Page retold top to bottom: ten kinds of business each showing what was said, what gets set up, what the helper brings the owner and what the customer sees; a new owner section ("It doesn't wait to be asked."); the customer phone with a card fix and a reminder; cards and crypto worded for the founder; the parts split into what every business has and what it adds; crypto send now shows a receipt. Tried in a browser at phone and desktop sizes.
+- [x] Top headline changed to "Your fintech. Run by intelligence." (owner's choice).
+- [ ] The page now shows things the product does not do yet: the helper noticing problems, drafting offers, checking prices and reminding customers by itself. Needs building with Custard AI, or the examples toned down before publishing.
 ## Quarter: the remaining emails (18 Dec, afternoon)
 - [x] To the owner: own address is live, cash-out sent, key created or switched off, monthly statement. Tried with a temporary test business against Resend's test inbox: each accepted once, a repeat sent nothing.
 - [x] To a business's customers, under the business's name: money in, money out, bill paid, naira card made or loaded, PIN set or changed. Tried with a stand-in for the mail service: one email per payment, nothing while a payment is waiting.
