@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowUp, ArrowUpRight, BatteryFull, Bell, Bitcoin, Check, Clock, Copy, CreditCard, Home, Mic, Pause, Play, Plus, Send, Signal, Wifi, X, Zap } from "lucide-react";
 import { toolNames } from "@/lib/guide-bridge";
 import { keepIdea } from "@/lib/quarter-idea";
+import { heardText, speechListener, type Listener } from "@/lib/speech";
 import { useGuideBridge } from "@/lib/use-guide-bridge";
 import { Logo, QUARTER_LINKS } from "./brand";
 import { CryptoStage, type CoinAsk } from "./Crypto";
@@ -108,8 +109,27 @@ function showPart(go: string): boolean {
 function Hero() {
   const navigate = useNavigate();
   const [idea, setIdea] = useState("");
+  // The mic only types what is said into the box, using the visitor's own browser. Nothing answers back.
+  const [canHear, setCanHear] = useState(false);
+  const [hearing, setHearing] = useState(false);
+  const ear = useRef<Listener | null>(null);
+  const before = useRef("");
+  useEffect(() => { setCanHear(speechListener() !== null); return () => ear.current?.abort(); }, []);
+  function listen() {
+    if (ear.current) { ear.current.stop(); return; }
+    const Make = speechListener();
+    if (!Make) return;
+    const l = new Make();
+    l.lang = "en-NG"; l.interimResults = true; l.continuous = false;
+    before.current = idea.trim();
+    l.onresult = (e) => setIdea(`${before.current} ${heardText(e)}`.trim().slice(0, 600));
+    const over = () => { ear.current = null; setHearing(false); };
+    l.onend = over; l.onerror = over;
+    ear.current = l; setHearing(true);
+    try { l.start(); } catch { over(); }
+  }
   // What they typed goes with them to sign up, and is waiting in their dashboard afterwards.
-  function go() { keepIdea(idea); void navigate({ to: "/dashboard" }); }
+  function go() { ear.current?.abort(); keepIdea(idea); void navigate({ to: "/dashboard" }); }
   function start(e: FormEvent) { e.preventDefault(); go(); }
   return <section className="q-hero">
     <div className="q-hero-sky" aria-hidden="true"><i/><i/></div>
@@ -117,13 +137,14 @@ function Hero() {
       <h1>Your fintech. In minutes.</h1>
       <form className="q-console" onSubmit={start}>
         <label className="q-co-sr" htmlFor="q-idea">Describe what you want to build</label>
-        <textarea id="q-idea" rows={2} value={idea} maxLength={600} autoComplete="off" enterKeyHint="go" placeholder="Describe what you want to build" onChange={(e) => setIdea(e.target.value)}
+        <textarea id="q-idea" rows={2} value={idea} maxLength={600} autoComplete="off" enterKeyHint="go" placeholder={hearing ? "Listening. Say what you want to build" : "Describe what you want to build"} onChange={(e) => setIdea(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); go(); } }}/>
         <div className="q-console-row">
-          <div className="q-starters" role="group" aria-label="Ideas to start with">{STARTERS.map(x => <button key={x.label} type="button" onClick={() => { setIdea(x.idea); document.getElementById("q-idea")?.focus(); }}>{x.label}</button>)}</div>
-          <button type="submit" className="q-console-go" aria-label="Start building"><ArrowUp size={20} strokeWidth={2.5}/></button>
+          {canHear && <button type="button" className="q-console-round" aria-pressed={hearing} aria-label={hearing ? "Stop listening" : "Speak your idea"} onClick={listen}>{hearing ? <span className="q-co-bars" aria-hidden="true"><i/><i/><i/><i/><i/></span> : <Mic size={19}/>}</button>}
+          <button type="submit" className="q-console-round q-console-go" aria-label="Start building"><ArrowUp size={20} strokeWidth={2.5}/></button>
         </div>
       </form>
+      <div className="q-starters" role="group" aria-label="Ideas to start with">{STARTERS.map(x => <button key={x.label} type="button" onClick={() => { setIdea(x.idea); document.getElementById("q-idea")?.focus(); }}>{x.label}</button>)}</div>
       <Link to="/dashboard" className="q-hero-free">Or use the ready made bank</Link>
     </div>
   </section>;
@@ -317,7 +338,7 @@ export function QuarterHome() {
 
       <section className="q-band q-paper" id="your-way"><div className="q-wrap">
         <Reveal><h2>Your business.<br/>Our whole stack.</h2></Reveal>
-        <Reveal delay={90}><Ways preview={<Demo compact/>}/></Reveal>
+        <Reveal delay={90}><Ways/></Reveal>
       </div></section>
 
       <section className="q-band q-dark" id="tour"><div className="q-wrap">
