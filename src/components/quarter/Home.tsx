@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { AI_TOOLS, quarterPrompt } from "./prompt";
+import { quarterPrompt } from "./prompt";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowUpRight, BatteryFull, Bell, Bitcoin, Check, Clock, Copy, CreditCard, Home, Mic, Pause, Play, Plus, Send, Signal, Wifi, X, Zap } from "lucide-react";
 import heroImage from "@/assets/quarter-hero.webp.asset.json";
@@ -13,11 +13,10 @@ import { Sectors } from "./Sectors";
 import { Ways } from "./Ways";
 
 export const QUARTER_TITLE = "Quarter | Launch financial services in Nigeria";
-export const QUARTER_DESCRIPTION = "Say what you want to build and Quarter builds it: your website, your product and the money underneath. Accounts, cards, crypto and bills under your own name, or inside the product you already have.";
+export const QUARTER_DESCRIPTION = "Launch financial services in Nigeria with founder assistance and customer support built in. Identity checks, accounts, cards, crypto, bills and dollar accounts, all under your brand.";
 export { QUARTER_LINKS };
 
 const PROMPT = quarterPrompt();
-const TOOLS = AI_TOOLS;
 
 // Illustrative moments from a customer's day, shown on the phone: they ask, approve, and it is done.
 const START_BALANCE = "₦229,250.00";
@@ -47,12 +46,22 @@ const CARD_COPY = {
 type CardKind = keyof typeof CARD_COPY;
 
 const EVERYDAY = [
-  ["Help that acts", "Your customers ask by voice or chat. It does the work. They only approve."],
-  ["Accounts", "A real account number in each customer’s own name. Money sent to it lands in seconds."],
-  ["Transfers", "Send to any bank in Nigeria and get paid in seconds."],
-  ["Dollars", "Hold dollars and pay for the things a naira card cannot."],
-  ["Bills", "Airtime, data, light and TV in a few taps."],
-  ] as const;
+  ["Sign in safely", "Customer sign in and payment PINs, already connected."],
+  ["Know your customers", "BVN, NIN and identity checks. AML screening as part of verification."],
+  ["Accounts & transfers", "Account numbers in their own name. Send and receive naira."],
+  ["Cards", "Naira and dollar cards for everyday spending."],
+  ["Crypto", "Buy, hold and send alongside their naira balance."],
+  ["Dollar accounts", "Receive dollars and withdraw to a bank account."],
+  ["Bills", "Airtime, data, electricity and TV."],
+  ["Customer support", "Voice and chat help, built into their experience."],
+] as const;
+
+const STARTERS = [
+  { label: "A neobank", idea: "Build a neobank with accounts, transfers, cards and customer support under my brand." },
+  { label: "A crypto app", idea: "Build a crypto app where customers can buy, hold and send crypto, with naira accounts and customer support." },
+  { label: "Dollar cards", idea: "Build an app for dollar accounts and dollar cards, with customer support included." },
+  { label: "My own idea", idea: "I want to add financial services to my business. Help me shape the experience for my customers." },
+] as const;
 
 function reducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -121,22 +130,23 @@ function Hero() {
       <video ref={video} src={heroVideo.url} muted loop playsInline preload="metadata" data-on={playing} onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)}/>
     </div>
     <div className="q-hero-copy q-wrap">
-      <h1><span className="q-line"><span>Your idea.</span></span><span className="q-line"><span>Your fintech.</span></span></h1>
+      <h1><span className="q-line"><span>Your fintech.</span></span><span className="q-line"><span>In minutes.</span></span></h1>
+      <p>Describe it. Delegate it. Make it yours.</p>
       <div className="q-co q-co-slot"><form className="q-co-box q-idea" onSubmit={start}>
         <label className="q-co-sr" htmlFor="q-idea">Describe what you want to build</label>
         <input id="q-idea" value={idea} maxLength={600} autoComplete="off" enterKeyHint="go" placeholder="Describe what you want to build" onChange={(e) => setIdea(e.target.value)}/>
         <div className="q-co-row"><button type="submit" className="q-idea-go">Start building <ArrowUpRight size={18}/></button></div>
       </form></div>
-      <p>Tell us what you have in mind. We design it, build it and run the money underneath, all under your own name. Start something new, or add it to the business you already run.</p>
+      <div className="q-starters" role="group" aria-label="Ideas to start with">{STARTERS.map(x => <button key={x.label} type="button" onClick={() => { setIdea(x.idea); document.getElementById("q-idea")?.focus(); }}>{x.label}</button>)}</div>
       <div className="q-hero-cta">
-        <Link to="/dashboard" className="q-text-link">Or launch free with our ready made bank</Link>
-        <button type="button" className="q-icon-button q-icon-small" onClick={toggle} aria-label={playing ? "Pause film" : "Play film"}>{playing ? <Pause size={18}/> : <Play size={18}/>}</button>
+        <Link to="/dashboard" className="q-text-link">Use the ready made bank</Link>
+        <button type="button" className="q-icon-button q-icon-small q-film-control" onClick={toggle} aria-label={playing ? "Pause film" : "Play film"}>{playing ? <Pause size={18}/> : <Play size={18}/>}</button>
       </div>
     </div>
   </section>;
 }
 
-function Demo() {
+function Demo({ compact = false }: { compact?: boolean }) {
   const stage = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const [phase, setPhase] = useState(3);
@@ -165,14 +175,14 @@ function Demo() {
   const balance = SCENES[done - 1]?.balance ?? START_BALANCE;
   const rows = [...SCENES.slice(0, done).map(x => x.row).reverse(), ...FEED].slice(0, 4);
   const open = phase >= 1 && phase <= 3;
-  return <div className="q-demo" ref={stage}>
-    <div className="q-demo-list">
+  return <div className={`q-demo${compact ? " q-demo-compact" : ""}`} ref={stage}>
+    {!compact && <div className="q-demo-list">
       {SCENES.map((x, i) => <button key={x.tab} type="button" className="q-demo-step" aria-pressed={i === index} onClick={() => { setIndex(i); setPhase(playing ? 0 : 3); }}>
         <strong>{x.tab}</strong><span>{x.line}</span>
         <i className="q-demo-bar" aria-hidden="true">{i === index && <b key={`${index}-${running}`} data-running={running} style={{ animationDuration: `${SCENE_MS}ms` }}/>}</i>
       </button>)}
       <button type="button" className="q-demo-toggle" onClick={() => setPlaying(p => !p)}>{playing ? <Pause size={16}/> : <Play size={16}/>} {playing ? "Pause the tour" : "Play the tour"}</button>
-    </div>
+    </div>}
     <div className="q-phone" role="img" aria-label={`${scene.tab}. The customer says “${scene.said}”, approves, and it is done.`}>
       <div className="q-phone-screen" aria-hidden="true">
         <div className="q-ios-status"><span>9:41</span><i className="q-ios-island"/><span className="q-ios-icons"><Signal size={14} strokeWidth={3}/><Wifi size={14} strokeWidth={3}/><BatteryFull size={18} strokeWidth={2.4}/></span></div>
@@ -199,6 +209,7 @@ function Demo() {
         </div>
       </div>
     </div>
+    {compact && <button type="button" className="q-demo-toggle" onClick={() => setPlaying(p => !p)}>{playing ? <Pause size={16}/> : <Play size={16}/>} {playing ? "Pause preview" : "Play preview"}</button>}
   </div>;
 }
 
@@ -322,18 +333,18 @@ export function QuarterHome() {
       <section className="q-partners q-dark" aria-label="Businesses using Quarter"><div className="q-wrap"><p>Already building with Quarter</p><div className="q-partner-marks"><span className="q-keshpay">KeshPay</span><span className="q-monex">monex</span><span className="q-paynaija">PayNaija</span></div></div></section>
 
       <section className="q-band q-paper" id="your-way"><div className="q-wrap">
-        <Reveal><h2>Start fresh.<br/>Or add to what you run.</h2></Reveal>
-        <Reveal delay={90}><Ways/></Reveal>
+        <Reveal><h2>Your business.<br/>Our whole stack.</h2></Reveal>
+        <Reveal delay={90}><Ways preview={<Demo compact/>}/></Reveal>
       </div></section>
 
       <section className="q-band q-dark" id="tour"><div className="q-wrap">
         <Reveal><h2>They ask.<br/>They approve.<br/>It’s done.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">Whatever you build comes with a helper that does the work. Your customers say what they want, by voice or by chat. All they ever do is approve.</p></Reveal>
+        <Reveal delay={90}><p className="q-lead">Customer service comes built in. They ask by voice or chat. Payments stay theirs to approve.</p></Reveal>
         <Reveal delay={140}><Demo/></Reveal>
         <div className="q-trio q-trio-flat">
-          <Reveal><article><h3>By voice</h3><p>They talk the way they talk to a person. It listens, understands and gets it ready.</p></article></Reveal>
-          <Reveal delay={90}><article><h3>By chat</h3><p>A quick message works just as well, from any screen, without hunting through menus.</p></article></Reveal>
-          <Reveal delay={180}><article><h3>Always their call</h3><p>Nothing moves until they approve it. Help that sorts the problem out, not a queue.</p></article></Reveal>
+          <Reveal><article><h3>By voice</h3><p>A conversation, not a maze of menus.</p></article></Reveal>
+          <Reveal delay={90}><article><h3>By chat</h3><p>Help right where they need it.</p></article></Reveal>
+          <Reveal delay={180}><article><h3>Always their call</h3><p>They stay in control of their money.</p></article></Reveal>
         </div>
       </div></section>
 
@@ -354,19 +365,19 @@ export function QuarterHome() {
 
       <section className="q-band q-paper"><div className="q-wrap">
         <Reveal><h2>Take the parts<br/>you need.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">Every piece is ready and they all work together. Use one, or use them all.</p></Reveal>
+        <Reveal delay={90}><p className="q-lead">From the first sign in to the next payment. All connected.</p></Reveal>
         <div className="q-everyday">{EVERYDAY.map(([title, text], i) => <Reveal key={title} delay={i * 60}><div className="q-everyday-row"><h3>{title}</h3><p>{text}</p></div></Reveal>)}</div>
       </div></section>
 
       <section className="q-band q-dark" id="for"><div className="q-wrap">
         <Reveal><h2>Built for what<br/>you’re building.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">No two are the same. Whatever yours does, the money side fits inside it. Pick yours.</p></Reveal>
+        <Reveal delay={90}><p className="q-lead">A new fintech or a business already running. Your experience, your choice.</p></Reveal>
         <Reveal delay={140}><Sectors/></Reveal>
         <Reveal className="q-dock"><div id="prompt">
           <div className="q-dock-row">
             <div>
               <h3>Already building? Keep going.</h3>
-              <p className="q-dock-sub">One prompt for {TOOLS.slice(0, -1).join(", ")} or {TOOLS[TOOLS.length - 1]}. Paste it, add your bank address, and your tool does the rest.</p>
+              <p className="q-dock-sub">Keep your app. Copy the prompt into the tool you already use.</p>
             </div>
             <div className="q-dock-actions">
               <button type="button" className="q-button q-button-white" onClick={() => { void copyPrompt(); }}>{copied ? <Check size={20}/> : <Copy size={20}/>} {copied ? "Prompt copied" : "Copy the prompt"}</button>
@@ -380,8 +391,8 @@ export function QuarterHome() {
       </div></section>
 
       <section className="q-band q-paper q-last"><div className="q-wrap">
-        <Reveal><h2>Your idea.<br/>Your customers.<br/>Your fees.</h2></Reveal>
-        <Reveal delay={90} className="q-last-row"><p className="q-lead">You set the prices. You keep what you add. See it working first, then go live under your own name.</p><Link to="/dashboard" className="q-button q-button-ink">Start building <ArrowUpRight size={20}/></Link></Reveal>
+        <Reveal><h2>You lead.<br/>We help you run it.</h2></Reveal>
+        <Reveal delay={90} className="q-last-row"><p className="q-lead">Help for you. Support for your customers. Your brand, your prices, your business.</p><Link to="/dashboard" className="q-button q-button-ink">Start building <ArrowUpRight size={20}/></Link></Reveal>
       </div></section>
     </main>
     <footer className="q-footer q-dark"><div className="q-wrap">

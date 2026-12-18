@@ -443,6 +443,7 @@
 - [ ] Not tried in a browser or from the mic: the four new requests; and no sign-in code has been seen arriving since emails were switched on
 
 ## Quarter: fintech studio (18 Dec)
+- [x] Landing story pass: launch speed, founder delegation and included customer support; identity first, full modular stack, broad audience, editable ideas, polished bank preview and shorter page. Checked editable ideas, preview pause/play and both paths at phone and desktop sizes; six existing rule checks pass. AML wording is limited to verification screening, not transaction monitoring.
 - [x] Front page wording changed top to bottom: say what you want to build, Quarter builds it; structure unchanged
 - [ ] Owner: the page now promises building by conversation, which is not built yet — publish when ready for that
 - [ ] Ask Custard AI for one broad overview of what the end-to-end studio needs (venture mode for Quarter, finance only, sending builds to Petal, showing results on Quarter)

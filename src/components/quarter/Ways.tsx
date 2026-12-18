@@ -1,26 +1,24 @@
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ArrowUpRight, Check } from "lucide-react";
-import { AI_TOOLS } from "./prompt";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
 
 /** The two ways in, told the way a person would say them. The pictures are examples, not real businesses. */
 const WAYS = [
   {
-    tab: "Starting fresh",
+    tab: "Your own fintech",
     title: "Say it. See it working.",
-    text: "Maybe it is an ajo group where no contribution ever goes missing. Maybe a wallet for people paid from abroad, or a bank with your name on it. Tell us in your own words. We build the website and the product, and you see it working before you pay for anything.",
+    text: "A neobank, a crypto app or something entirely yours. Describe the outcome. Get help shaping it, with banking and customer support connected.",
   },
   {
-    tab: "Already running",
+    tab: "Your existing app",
     title: "Keep your product. Add the money.",
-    text: "A clinic, a school, a payroll tool, a marketplace. Your customers get an account number in their own name, then pay, save and get paid without ever leaving you. Copy one prompt into the tool you already build with and it is in.",
+    text: "Keep the experience you love. Add accounts, cards, crypto or payments where they belong. Use our ready made bank or connect your own design.",
   },
 ] as const;
 
-const d = (ms: number) => ({ "--q-d": ms }) as React.CSSProperties;
 
 /** One section for both ways in. The picture builds itself when it comes into view and again on each switch. */
-export function Ways() {
+export function Ways({ preview }: { preview: ReactNode }) {
   const stage = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(0);
   const [live, setLive] = useState(false);
@@ -38,29 +36,13 @@ export function Ways() {
       <div className="q-way-text" key={at}>
         <h3>{way.title}</h3>
         <p>{way.text}</p>
-        {at === 1 ? <div className="q-tools">{AI_TOOLS.map(x => <span key={x}>{x}</span>)}</div> : null}
         {at === 0
           ? <Link to="/dashboard" className="q-button q-button-ink">Start building <ArrowUpRight size={20}/></Link>
           : <a href="#prompt" className="q-button q-button-ink">Get the prompt <ArrowRight size={20}/></a>}
       </div>
     </div>
-    <div className="q-way-stage" ref={stage} data-live={live} aria-hidden="true">
-      {at === 0 ? <div className="q-win" key="new">
-        <div className="q-win-bar"><span className="q-win-type"><b>yourbrand</b>.com</span></div>
-        <div className="q-win-body">
-          <strong className="q-pop" style={d(900)}>Save together.<br/>Collect on your turn.</strong>
-          <div className="q-win-tile q-pop" style={d(1250)}><small>This month’s pot</small><b>₦480,000</b><span>12 members</span></div>
-          <div className="q-win-row q-pop" style={d(1600)}><i>N</i><span>Ngozi paid in</span><em>+ ₦40,000</em></div>
-          <div className="q-win-row q-pop" style={d(1850)}><i>T</i><span>Tunde paid in</span><em>+ ₦40,000</em></div>
-        </div>
-      </div> : <div className="q-win" key="have">
-        <div className="q-win-bar"><b>Sunrise Clinic</b></div>
-        <div className="q-win-body">
-          <div className="q-win-row q-win-row-plain q-pop" style={d(250)}><span>Consultation</span><em>₦15,000</em></div>
-          <div className="q-win-tile q-pop" style={d(800)}><small>Pay into your account</small><b>012 345 6789</b><span>Ada Obi</span></div>
-          <div className="q-win-row q-pop" style={d(1500)}><i className="q-win-tick"><Check size={15} strokeWidth={3}/></i><span>Paid in seconds</span><em>₦15,000</em></div>
-        </div>
-      </div>}
+    <div className="q-way-stage" ref={stage} data-live={live}>
+      <div className="q-way-preview" key={at}>{preview}</div>
     </div>
   </div>;
 }

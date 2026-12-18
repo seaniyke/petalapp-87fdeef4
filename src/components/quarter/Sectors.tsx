@@ -3,14 +3,14 @@ import { Pause, Play } from "lucide-react";
 
 /** Who Quarter is for. Each moment is an example of what a customer sees, built only from what the bank does. */
 export const SECTORS = [
-  { name: "Accounting", line: "Every client gets an account in their own name. Invoices are paid straight into it.", title: "Invoice 1042 paid", note: "Okonkwo Supplies", amount: "+ ₦480,000", plus: true },
-  { name: "Payroll", line: "Pay lands in an account your staff already hold, with a card to spend it.", title: "Salary received", note: "March pay", amount: "+ ₦185,000", plus: true },
-  { name: "Marketplaces", line: "Sellers keep what they earn with you and send it to any bank in seconds.", title: "Sent to bank", note: "Seller earnings", amount: "− ₦62,400", plus: false },
-  { name: "Logistics", line: "Riders hold their earnings, buy airtime and pay bills without leaving your app.", title: "Airtime bought", note: "Rider balance", amount: "− ₦2,000", plus: false },
-  { name: "Schools", line: "Parents pay from an account in their own name and see it arrive.", title: "Fees paid", note: "Second term", amount: "− ₦120,000", plus: false },
-  { name: "Creators", line: "Get paid, hold dollars and spend them anywhere on a dollar card.", title: "Dollar card", note: "Design tools", amount: "− $24.00", plus: false },
-  { name: "Savings groups", line: "Ajo and esusu where every contribution sits in the member’s own account, not in one person’s hands.", title: "Savings added", note: "Weekly contribution", amount: "+ ₦10,000", plus: true },
-  { name: "Retail", line: "Shop owners get paid, restock and keep the lights on from one balance.", title: "Electricity paid", note: "Shop meter", amount: "− ₦15,000", plus: false },
+  { name: "Neobanks", line: "Everyday banking under your brand, with customer support built in.", title: "Money received", note: "Ada Okafor", amount: "+ ₦185,000", plus: true },
+  { name: "Crypto apps", line: "Naira and crypto in one experience, shaped around your customers.", title: "Crypto bought", note: "USDT", amount: "+ 30.00 USDT", plus: true },
+  { name: "Dollar cards", line: "Give customers dollar cards and accounts without a separate app.", title: "Dollar card", note: "Design tools", amount: "− $24.00", plus: false },
+  { name: "Marketplaces", line: "Help sellers get paid and send their earnings to a bank.", title: "Sent to bank", note: "Seller earnings", amount: "− ₦62,400", plus: false },
+  { name: "Payroll", line: "Pay arrives in an account employees can use straight away.", title: "Salary received", note: "March pay", amount: "+ ₦185,000", plus: true },
+  { name: "Accounting", line: "Connect payments to the experience your clients already use.", title: "Invoice paid", note: "Okonkwo Supplies", amount: "+ ₦480,000", plus: true },
+  { name: "Businesses", line: "Add the financial services that fit what you do.", title: "Payment received", note: "Customer payment", amount: "+ ₦15,000", plus: true },
+  { name: "Your idea", line: "Start with what you want to achieve. Make the experience your own.", title: "Account opened", note: "Ready to receive", amount: "₦0.00", plus: true },
 ] as const;
 
 const STEP_MS = 2800;
