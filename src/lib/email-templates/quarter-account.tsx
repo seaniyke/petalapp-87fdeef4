@@ -1,0 +1,71 @@
+/**
+ * Quarter's account emails to a business owner: own address is live, a cash-out was sent, a key was created or
+ * switched off, and the monthly statement. Figures arrive already formatted; sent by
+ * src/server/rails/owner-notice.server.ts.
+ */
+import * as React from "react";
+import { Action, Figure, Lead, Note, QuarterEmail, Rows, Title } from "./quarter-kit";
+
+const owns = (name: string) => `You are getting this because you own the ${name} account on Quarter.`;
+
+export type AddressLive = { businessName: string; host: string; url: string };
+export const addressLiveSubject = (d: Pick<AddressLive, "host">) => `${d.host} is live`;
+export function QuarterAddressLiveEmail(d: AddressLive) {
+  return (
+    <QuarterEmail preview={`${d.businessName}'s bank now opens at ${d.host}.`} footnote={owns(d.businessName)}>
+      <Title>Your address is live.</Title>
+      <Lead>{`${d.businessName}'s bank now opens at ${d.host}, with a secure connection. You can share it with your customers.`}</Lead>
+      <Rows rows={[["Address", d.host], ["Status", "Live and secure"]]} />
+      <Action href={d.url}>Open your bank</Action>
+      <Note>Your Quarter link keeps working too, so nothing you already shared breaks.</Note>
+    </QuarterEmail>
+  );
+}
+
+export type CashOut = { businessName: string; amount: string; fee: string; account: string; accountName: string; date: string; reference: string; url: string };
+export const cashOutSubject = (d: Pick<CashOut, "amount" | "businessName">) => `${d.amount} cash-out sent for ${d.businessName}`;
+export function QuarterCashOutEmail(d: CashOut) {
+  return (
+    <QuarterEmail preview={`${d.amount} is on its way to ${d.accountName}.`} footnote={`${owns(d.businessName)} Keep it as your receipt.`}>
+      <Figure label="Cash-out sent" value={d.amount} unit={`to ${d.accountName}`} tone="good" />
+      <Title>Your earnings are on the way.</Title>
+      <Lead>{`We sent your cash-out to your bank account. Most banks show it within a few minutes.`}</Lead>
+      <Rows rows={[["Sent", d.amount], ["Fee", d.fee], ["To", d.accountName], ["Account", d.account], ["Date", d.date], ["Reference", d.reference]]} />
+      <Action href={d.url}>View your earnings</Action>
+      <Note>If you did not ask for this cash-out, reply to this email straight away.</Note>
+    </QuarterEmail>
+  );
+}
+
+export type KeyChange = { businessName: string; change: "created" | "off"; mode: "test" | "live"; prefix: string; date: string; url: string };
+export const keyChangeSubject = (d: Pick<KeyChange, "change" | "mode" | "businessName">) =>
+  d.change === "created" ? `A new ${d.mode} key was created for ${d.businessName}` : `A ${d.mode} key was switched off for ${d.businessName}`;
+export function QuarterKeyEmail(d: KeyChange) {
+  const made = d.change === "created";
+  return (
+    <QuarterEmail preview={made ? `A new ${d.mode} key was created on your Quarter account.` : `A ${d.mode} key on your Quarter account was switched off.`} footnote={`${owns(d.businessName)} We send it every time a key changes, so you always know.`}>
+      <Title>{made ? "A new key was created." : "A key was switched off."}</Title>
+      <Lead>{made
+        ? `A new ${d.mode} key was created for ${d.businessName}. ${d.mode === "live" ? "It can move real money, so keep it somewhere safe and never share it." : "It works with test money only."}`
+        : `A ${d.mode} key for ${d.businessName} was switched off. Anything still using it has stopped working.`}</Lead>
+      <Rows rows={[["Key starts with", `${d.prefix}…`], ["Kind", d.mode === "live" ? "Live" : "Test"], ["Date", d.date]]} />
+      <Action href={d.url}>Review your keys</Action>
+      <Note>{made ? "If this was not you, switch the key off now and change your password." : "If this was not you, change your password and check your other keys."}</Note>
+    </QuarterEmail>
+  );
+}
+
+export type Statement = { businessName: string; month: string; earned: string; payments: string; volume: string; lines: ReadonlyArray<readonly [string, string]>; url: string };
+export const statementSubject = (d: Pick<Statement, "month" | "businessName">) => `${d.businessName}: your ${d.month} statement`;
+export function QuarterStatementEmail(d: Statement) {
+  return (
+    <QuarterEmail preview={`${d.businessName} earned ${d.earned} in ${d.month}.`} footnote={`${owns(d.businessName)} We send it once a month, only when there was activity.`}>
+      <Figure label={`Earned in ${d.month}`} value={d.earned} unit={`from ${d.payments}`} />
+      <Title>{`Your ${d.month} statement.`}</Title>
+      <Lead>{`Here is what ${d.businessName} earned last month. Only payments that went through are counted.`}</Lead>
+      <Rows rows={[["Payments", d.payments], ["Money moved", d.volume], ...d.lines, ["You earned", d.earned]]} />
+      <Action href={d.url}>See the full statement</Action>
+      <Note>You can download every line as a file from the Earnings screen.</Note>
+    </QuarterEmail>
+  );
+}

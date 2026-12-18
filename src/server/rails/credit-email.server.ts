@@ -16,7 +16,7 @@ const creditUrl = () => `${(process.env["QUARTER_DASHBOARD_ORIGIN"] || "https://
 const RETRY_AFTER_MS = 10 * 60_000;
 
 /** True when this email needs no send now: Quarter's send record holds it as sent, or a failed attempt is only minutes old. */
-async function sent(sb: any, reference: string): Promise<boolean> {
+export async function sent(sb: any, reference: string): Promise<boolean> {
   const { data, error } = await sb.from("quarter_email_messages").select("status, updated_at").eq("reference", reference).maybeSingle();
   if (error) throw new Error("send_record_unavailable");
   if (!data) return false;
@@ -25,11 +25,11 @@ async function sent(sb: any, reference: string): Promise<boolean> {
   return Number.isFinite(at) && Date.now() - at < RETRY_AFTER_MS;
 }
 
-async function deliver(to: string, partnerId: string, reference: string, subject: string, element: React.ReactElement): Promise<boolean> {
+export async function deliver(to: string, partnerId: string, reference: string, subject: string, element: React.ReactElement, kind: "billing" | "account" = "billing"): Promise<boolean> {
   const [html, text] = await Promise.all([render(element), render(element, { plainText: true })]);
   const { sendQuarterEmail } = await import("./quarter-resend.server");
-  const result = await sendQuarterEmail({ to, subject, html, text, reference, kind: "billing", partnerId });
-  if (!result.ok) console.warn("quarter credit email not sent", result.code);
+  const result = await sendQuarterEmail({ to, subject, html, text, reference, kind, partnerId });
+  if (!result.ok) console.warn("quarter email not sent", kind, result.code);
   return result.ok;
 }
 

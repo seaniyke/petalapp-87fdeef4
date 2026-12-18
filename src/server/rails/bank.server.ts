@@ -4,7 +4,7 @@
  * (`handleRailsAsPartner`), so fees, levels, daily limits, the ledger and repeat protection are the same ones the
  * API uses; this file only decides WHO may ask.
  */
-import { AirtimeInput, FIRST_PIN_MINUTES, replyAddress, senderName, CODES_PER_HOUR, CODE_MAX_ATTEMPTS, CODE_MINUTES, CUSTOMER_SESSION_MINUTES, PIN_LOCK_MINUTES, PIN_MAX_ATTEMPTS, TransferInput, TransferPreviewInput, customerCapabilities, emailHint, googleProof, hostOf, paymentKey, pinLock, pinProblem, siteSlug, usernameOf, type SignInId } from "./bank";
+import { AirtimeInput, FIRST_PIN_MINUTES, CODES_PER_HOUR, CODE_MAX_ATTEMPTS, CODE_MINUTES, CUSTOMER_SESSION_MINUTES, PIN_LOCK_MINUTES, PIN_MAX_ATTEMPTS, TransferInput, TransferPreviewInput, customerCapabilities, emailHint, googleProof, hostOf, paymentKey, pinLock, pinProblem, siteSlug, usernameOf, type SignInId } from "./bank";
 import { publicBalance } from "./banking";
 import { computeFee, fromUnits, toUnits, type FeeRule } from "./economics";
 import { brandColor, brandLogo, onColor, supportAgent } from "./hosted";
@@ -73,37 +73,9 @@ export function emailOrigin(requestUrl: string): string {
 type Sender = { id: string; name: string; sender_name?: string | null; reply_to_email?: string | null; email_from?: string | null; email_key?: string | null };
 /** Emails one code under the business's own name, with replies going to the business. */
 export async function deliver(partner: Sender, to: string, firstName: string | null, code: string, purpose: "sign_in" | "pin" | "sign_up", origin: string, reference: string, sb?: any): Promise<boolean> {
-  const internal = process.env["BUILDER_SHARED_SECRET"];
-  if (!internal) return false;
-  // What went out is noted (never the code), so the business can be told whether an email was sent.
-  const note = async (sender: "own" | "quarter", accepted: boolean, providerId: string | null) => {
-    if (sb) await (await import("./email-log.server")).logEmail(sb, { partner_id: partner.id, recipient: to, kind: purpose, sender, accepted, provider_id: providerId, reference });
-  };
-  const name = senderName(partner.sender_name, partner.name), reply = replyAddress(partner.reply_to_email);
-  const templateData = { businessName: name, code, purpose, minutes: CODE_MINUTES, firstName };
-  // A business with its own email account sends from its own address; Quarter's sender is the fallback, so a code always goes out.
-  const { hasOwnSender, sendOwn } = await import("./partner-email.server");
-  if (hasOwnSender(partner)) {
-    try {
-      const [{ render }, { TEMPLATES }, React] = await Promise.all([import("@react-email/components"), import("@/lib/email-templates/registry"), import("react")]);
-      const t = TEMPLATES["customer-sign-in-code"];
-      if (t) {
-        const el = React.createElement(t.component, templateData);
-        const [html, text] = await Promise.all([render(el), render(el, { plainText: true })]);
-        const own = await sendOwn(partner, { to, subject: typeof t.subject === "function" ? t.subject(templateData) : t.subject, html, text, replyTo: reply, reference });
-        if (own.ok) { await note("own", true, own.id); return true; }
-      }
-    } catch (e) { console.warn("[bank] own sender failed, using Quarter's", e instanceof Error ? e.message : ""); }
-  }
-  const res = await fetch(`${origin}/lovable/email/transactional/send`, {
-    method: "POST", headers: { "Content-Type": "application/json", "x-petal-internal-secret": internal },
-    body: JSON.stringify({ templateName: "customer-sign-in-code", recipientEmail: to, idempotencyKey: reference, fromName: name, ...(reply ? { replyTo: reply } : {}), templateData }),
-  }).catch(() => null);
-  // The sender can answer 200 and still hold the email back (an address that asked not to be emailed): that is not sent.
-  let messageId: string | null = null, accepted = Boolean(res?.ok);
-  if (res?.ok) { try { const b = (await res.json()) as { message_id?: unknown; success?: unknown }; if (b.success === false) accepted = false; if (typeof b.message_id === "string") messageId = b.message_id; } catch { /* no reference */ } }
-  await note("quarter", accepted, messageId);
-  return accepted;
+  // The business's own email account first, Quarter's sender as the fallback, and a note of what went out (never the code).
+  const { sendCustomerMail } = await import("./customer-mail.server");
+  return sendCustomerMail(partner, { to, templateName: "customer-sign-in-code", kind: purpose, reference, templateData: { code, purpose, minutes: CODE_MINUTES, firstName } }, origin, sb);
 }
 
 type CodeResult = "sent" | "too_many" | "no_email" | "unavailable";
@@ -256,7 +228,9 @@ export async function setFirstPin(sb: any, token: string, pin: string): Promise<
   const salt = randomToken("", 24);
   // Insert only: an existing PIN is never replaced on this path.
   const { error } = await sb.from("rails_customer_pins").insert({ customer_id: g.customer.id, salt, pin_hash: await pinHash(key, g.customer.id, salt, pin), failed_attempts: 0 });
-  return error ? { ok: false, message: "Ask for an emailed code to set your PIN." } : { ok: true };
+  if (error) return { ok: false, message: "Ask for an emailed code to set your PIN." };
+  await (await import("./customer-alert.server")).emailPinChanged(sb, g.partner.id, g.customer, true);
+  return { ok: true };
 }
 
 const CODE_PROBLEM: Record<Exclude<CodeResult, "sent">, string> = {
@@ -280,8 +254,11 @@ export async function setPin(sb: any, token: string, code: string, pin: string):
   if (weak) return { ok: false, message: weak };
   if (!(await redeemCode(sb, g.customer.id, "pin", code))) return { ok: false, message: "That code isn't right or has expired. Ask for a new one." };
   const salt = randomToken("", 24);
+  const { data: before } = await sb.from("rails_customer_pins").select("customer_id").eq("customer_id", g.customer.id).maybeSingle();
   const { error } = await sb.from("rails_customer_pins").upsert({ customer_id: g.customer.id, salt, pin_hash: await pinHash(key, g.customer.id, salt, pin), failed_attempts: 0, locked_until: null, updated_at: new Date().toISOString() }, { onConflict: "customer_id" });
-  return error ? { ok: false, message: "Your PIN could not be saved. Try again." } : { ok: true };
+  if (error) return { ok: false, message: "Your PIN could not be saved. Try again." };
+  await (await import("./customer-alert.server")).emailPinChanged(sb, g.partner.id, g.customer, !before);
+  return { ok: true };
 }
 
 export type PinCheck = { ok: true } | { ok: false; explained: Explained; needs_pin?: boolean };

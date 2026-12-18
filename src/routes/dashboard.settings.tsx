@@ -137,7 +137,7 @@ type B = {
   id: string; name: string; status: string; site_slug: string | null; site_host: string | null; exchange_fee_pct: number; exchange_fee_usdt: number; assistant_enabled: boolean; signup_enabled: boolean;
   sender_name: string | null; reply_to_email: string | null; brand_color: string | null; logo_url: string | null; support_agent_id: string | null; embed_origins: string[]; webhook_url: string | null;
   markups: Record<string, { flat?: string; percent?: number }>;
-  marketing_opt_in: boolean;
+  marketing_opt_in: boolean; customer_alerts_enabled: boolean;
 };
 type Price = { op: string; label: string; currency: string; quarter: string; max_flat: string; max_percent: number };
 type Own = Record<string, { unit: "flat" | "percent"; value: string }>;
@@ -165,6 +165,7 @@ function BankSettings({ partner, scope, prices }: { partner: B; scope: { partner
   const [fee, setFee] = useState(String(partner.exchange_fee_usdt > 0 ? partner.exchange_fee_usdt : partner.exchange_fee_pct));
   const [assistant, setAssistant] = useState(partner.assistant_enabled);
   const [signup, setSignup] = useState(partner.signup_enabled);
+  const [alerts, setAlerts] = useState(partner.customer_alerts_enabled);
   const [sender, setSender] = useState(partner.sender_name ?? "");
   const [reply, setReply] = useState(partner.reply_to_email ?? "");
   const [color, setColor] = useState(partner.brand_color ?? "");
@@ -181,10 +182,10 @@ function BankSettings({ partner, scope, prices }: { partner: B; scope: { partner
 
   const markups = markupsOf(prices, own);
   // The bank's name and address are set on Connect; they are sent back as they are.
-  const bank = { site_slug: partner.site_slug, site_host: partner.site_host, exchange_fee_pct: feeUnit === "percent" ? Number(fee) || 0 : 0, exchange_fee_usdt: feeUnit === "usdt" ? (Number(fee) || 0).toFixed(2) : "0", assistant_enabled: assistant, signup_enabled: signup, sender_name: sender.trim() || null, reply_to_email: reply.trim().toLowerCase() || null, markups };
+  const bank = { site_slug: partner.site_slug, site_host: partner.site_host, exchange_fee_pct: feeUnit === "percent" ? Number(fee) || 0 : 0, exchange_fee_usdt: feeUnit === "usdt" ? (Number(fee) || 0).toFixed(2) : "0", assistant_enabled: assistant, signup_enabled: signup, customer_alerts_enabled: alerts, sender_name: sender.trim() || null, reply_to_email: reply.trim().toLowerCase() || null, markups };
   const look = { brand_color: color.trim() || null, support_agent_id: agent.trim() || null };
   const bankChanged = bank.exchange_fee_pct !== partner.exchange_fee_pct || Number(bank.exchange_fee_usdt) !== partner.exchange_fee_usdt || assistant !== partner.assistant_enabled
-    || signup !== partner.signup_enabled || bank.sender_name !== partner.sender_name || bank.reply_to_email !== partner.reply_to_email || !sameMarkups(markups, partner.markups);
+    || signup !== partner.signup_enabled || alerts !== partner.customer_alerts_enabled || bank.sender_name !== partner.sender_name || bank.reply_to_email !== partner.reply_to_email || !sameMarkups(markups, partner.markups);
   const lookChanged = (look.brand_color ?? "").toLowerCase() !== (partner.brand_color ?? "").toLowerCase() || look.support_agent_id !== partner.support_agent_id;
 
   async function submit(e: FormEvent) {
@@ -221,6 +222,7 @@ function BankSettings({ partner, scope, prices }: { partner: B; scope: { partner
         <div className="mt-3 divide-y divide-border border-t border-border">
           <Toggle label="New customers can open an account" hint={live ? "They confirm their email and identity, then choose a PIN." : "Starts once Quarter approves your business."} checked={signup} onChange={setSignup} />
           <Toggle label="Assistant" hint="Customers ask in plain words. It fills in the form and they approve with their PIN." checked={assistant} onChange={setAssistant} />
+          <Toggle label="Email customers when their money moves" hint="Money in, money out, bills and cards. A changed PIN is always emailed." checked={alerts} onChange={setAlerts} />
         </div>
       </section>
 

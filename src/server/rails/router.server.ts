@@ -128,6 +128,8 @@ async function record(p: Partner, row: { kind: Operation; provider: string; cust
     status: row.status, details: row.details, provider_ref: row.provider_ref ?? null, idempotency_key: row.idempotency_key ?? null,
   }).select("*").single();
   if (error) throw new Error(error.message);
+  // The customer is told once the payment is through; this never fails or holds up the payment.
+  if (data.status === "successful") await (await import("./customer-alert.server")).emailCustomerAlert(sb, data);
   return data;
 }
 
@@ -1128,6 +1130,8 @@ export async function handleRailsWebhook(req: Request, provider: string): Promis
   if (tx) {
     const updatedAt = new Date().toISOString();
     await sb.from("rails_transactions").update({ status, updated_at: updatedAt }).eq("id", tx.id);
+    // A payment that was waiting and has now gone through: the customer is told here, once.
+    if (status === "successful" && tx.status !== "successful") await (await import("./customer-alert.server")).emailCustomerAlert(sb, { ...tx, status });
     event = transactionEvent(tx, status, updatedAt, d);
   } else {
     // Inbound deposit we did not start: find the customer and book it with our deposit fee.

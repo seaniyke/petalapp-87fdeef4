@@ -81,7 +81,11 @@ export async function handlePartnerWallet(req: Request, m: string, seg: string[]
       return d.err(409, "settlement_account_changed", "The payout account no longer matches the registered name. Nothing was sent.");
     }
     const outcome = await d.sendBank(from, found.session, row.bank_code, row.account_number, cost.amount, `ppo-${row.id}`, "Partner earnings payout");
-    if (outcome === "confirmed") return d.json({ payout: publicPayout(await settle(sb, row.id, "successful", { reference: `ppo-${row.id}` }) ?? { ...row, status: "successful" }) }, 201);
+    if (outcome === "confirmed") {
+      const paid = await settle(sb, row.id, "successful", { reference: `ppo-${row.id}` });
+      if (paid) await (await import("./owner-notice.server")).emailCashOut(sb, paid);
+      return d.json({ payout: publicPayout(paid ?? { ...row, status: "successful" }) }, 201);
+    }
     if (outcome === "failed") {
       await settle(sb, row.id, "failed", { reason: "bank_refused" });
       return d.err(502, "payout_failed", "The bank refused the payout. Nothing was sent and the earnings are available again.");
@@ -124,6 +128,7 @@ export async function handleWalletAdmin(req: Request, m: string, seg: string[], 
     const b = await d.body(req, PayoutResolution);
     if (b instanceof Response) return b;
     const row = await settle(sb, seg[2]!, b.status, { resolved_by: "owner", ...(b.note ? { note: b.note } : {}) });
+    if (row?.status === "successful") await (await import("./owner-notice.server")).emailCashOut(sb, row);
     return row ? d.json({ payout: publicPayout(row) }) : d.err(409, "payout_not_pending");
   }
   return null;

@@ -123,6 +123,8 @@ export const BankSettingsInput = z.object({
   markups: z.record(z.string(), z.object({ flat: z.string().max(12).optional(), percent: z.number().min(0).max(100).optional() })).optional(),
   /** Whether new customers may open an account on the bank themselves. */
   signup_enabled: z.boolean().default(true),
+  /** Whether customers are emailed when their money moves or a card changes; left out = unchanged. A changed PIN is always told. */
+  customer_alerts_enabled: z.boolean().optional(),
   /** The name on emails to the business's customers; empty = the business's own name. */
   sender_name: z.string().trim().max(40).regex(/^[\p{L}\p{N} .,&'-]*$/u, "letters, numbers and simple punctuation only").nullable().default(null),
   /** Where a customer's reply to one of those emails goes. */
@@ -132,7 +134,7 @@ export type BankSettings = z.infer<typeof BankSettingsInput>;
 /** A change to only the bank's short name or own address; a part left out is unchanged. */
 export const BankAddressInput = BankSettingsInput.pick({ site_slug: true, site_host: true }).partial();
 export function bankPatch(s: BankSettings) {
-  return { site_slug: s.site_slug === null ? null : siteSlug(s.site_slug), site_host: s.site_host === null ? null : siteHost(s.site_host), exchange_fee_bps: Number(s.exchange_fee_usdt) > 0 ? 0 : Math.round(s.exchange_fee_pct * 100), exchange_fee_usdt: Number(s.exchange_fee_usdt).toFixed(2), assistant_enabled: s.assistant_enabled, signup_enabled: s.signup_enabled, sender_name: s.sender_name && s.sender_name.length >= 2 ? s.sender_name : null, reply_to_email: s.reply_to_email || null, ...(s.markups ? { markups: cleanMarkups(s.markups) } : {}) };
+  return { site_slug: s.site_slug === null ? null : siteSlug(s.site_slug), site_host: s.site_host === null ? null : siteHost(s.site_host), exchange_fee_bps: Number(s.exchange_fee_usdt) > 0 ? 0 : Math.round(s.exchange_fee_pct * 100), exchange_fee_usdt: Number(s.exchange_fee_usdt).toFixed(2), assistant_enabled: s.assistant_enabled, signup_enabled: s.signup_enabled, sender_name: s.sender_name && s.sender_name.length >= 2 ? s.sender_name : null, reply_to_email: s.reply_to_email || null, ...(s.customer_alerts_enabled === undefined ? {} : { customer_alerts_enabled: s.customer_alerts_enabled }), ...(s.markups ? { markups: cleanMarkups(s.markups) } : {}) };
 }
 
 const PRICE_LABELS: Record<MarkupOp, string> = {
@@ -172,7 +174,7 @@ export function publicConsolePartner(p: any) {
     markups: cleanMarkups(p?.markups),
     owner_name: typeof p?.owner_verified_name === "string" && p.owner_verified_name.trim() ? p.owner_verified_name.trim() : null,
     signup_enabled: p?.signup_enabled !== false, sender_name: typeof p?.sender_name === "string" ? p.sender_name : null, reply_to_email: typeof p?.reply_to_email === "string" ? p.reply_to_email : null,
-    marketing_opt_in: p?.marketing_opt_in === true,
+    marketing_opt_in: p?.marketing_opt_in === true, customer_alerts_enabled: p?.customer_alerts_enabled !== false,
     // The business's own email sender: the address is shown, the key never is.
     email_from: typeof p?.email_from === "string" && p.email_from ? p.email_from : null, has_email_key: typeof p?.email_key === "string" && p.email_key.length > 0,
   };

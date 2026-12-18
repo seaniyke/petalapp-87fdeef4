@@ -45,6 +45,11 @@ export async function handleBuildWatchdog(request: Request): Promise<Response> {
     .then(([m, c]) => m.sweepCreditTopups(c.supabaseAdmin))
     .catch(() => { console.error("[cron/build-watchdog] credit top-ups unavailable"); return null; });
 
+  // Quarter's emails for owners who are not looking: an own address that went live, and the monthly statement.
+  const ownerNotices = await Promise.all([import("@/server/rails/owner-notice.server"), import("@/integrations/supabase/client.server")])
+    .then(([m, c]) => m.sweepOwnerNotices(c.supabaseAdmin))
+    .catch(() => { console.error("[cron/build-watchdog] owner notices unavailable"); return null; });
+
   // Crypto orders that were paid for but are still waiting for coins are completed here.
   const cryptoOrders = await Promise.all([import("@/server/rails/crypto-orders.server"), import("@/integrations/supabase/client.server")])
     .then(([m, c]) => m.settleCryptoOrders(c.supabaseAdmin, new URL(request.url).origin))
@@ -52,7 +57,7 @@ export async function handleBuildWatchdog(request: Request): Promise<Response> {
 
   const stalled = await listStalledBuilds(QUIET_MS, MAX_PER_TICK);
   if (stalled.length === 0) {
-    return Response.json({ ok: true, checked: 0, retried: 0, webhooks, collections, cryptoOrders, creditTopups });
+    return Response.json({ ok: true, checked: 0, retried: 0, webhooks, collections, cryptoOrders, creditTopups, ownerNotices });
   }
 
   // Ask the build service what it is actually doing before assuming the worst:

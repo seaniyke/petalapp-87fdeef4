@@ -1,10 +1,17 @@
 # Execution-engine replacement roadmap
+## Quarter: the remaining emails (18 Dec, afternoon)
+- [x] To the owner: own address is live, cash-out sent, key created or switched off, monthly statement. Tried with a temporary test business against Resend's test inbox: each accepted once, a repeat sent nothing.
+- [x] To a business's customers, under the business's name: money in, money out, bill paid, naira card made or loaded, PIN set or changed. Tried with a stand-in for the mail service: one email per payment, nothing while a payment is waiting.
+- [x] Settings switch "Email customers when their money moves" (on by default; a changed PIN is always emailed). Saving tried on the server; not clicked in a browser.
+- [ ] Owner's answer open: on with an off switch (in use), off until switched on, or always on.
+- [ ] Not built: an email for each card purchase or decline, dollar and crypto alerts, a failed cash-out notice.
+- [ ] After publishing: see one real payment, one real cash-out and the 1st-of-month statement arrive.
+
 ## Quarter credit emails and email look (18 Dec)
 - [x] One shared look for every Quarter email (sign-in, welcome, product update, credit).
 - [x] Receipt when a credit top-up is paid; notice when credits run low (under 10) and when used up, once per dip.
 - [x] Samples of six emails sent to the owner.
 - [x] Owner confirmed the low-credit level: below 10 credits (about $1 left; a new business starts with 20).
-- [ ] Not built, listed for the owner: own address is live, cash-out sent, new key created, monthly statement; customer alerts (money in/out, card, PIN changed).
 - [ ] See one real top-up produce its receipt after publishing.
 
 ## Quarter partner email through Resend (18 Dec)

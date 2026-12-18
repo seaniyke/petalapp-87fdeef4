@@ -8,7 +8,7 @@ export type MailRow = { kind: string; sender: "own" | "quarter"; accepted: boole
 /** The words an email's state is told in. `sent`: handed to the mail service; `waiting`: still queued. */
 export type MailState = "sent" | "delivered" | "bounced" | "complained" | "failed" | "waiting";
 
-const KIND: Record<string, string> = { sign_in: "sign-in code", pin: "PIN code", sign_up: "sign-up code" };
+const KIND: Record<string, string> = { sign_in: "sign-in code", pin: "PIN code", sign_up: "sign-up code", money_in: "money-in alert", money_out: "money-out alert", bill: "bill receipt", card: "card alert", pin_changed: "PIN-changed alert" };
 /** Quarter's own sender: the newest line of its send record for one email. */
 const QUARTER: Record<string, MailState> = { sent: "sent", pending: "waiting", bounced: "bounced", complained: "complained", failed: "failed", dlq: "failed", suppressed: "failed" };
 /** A business's own Resend account: the last thing Resend recorded for one email. */

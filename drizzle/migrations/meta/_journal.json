@@ -358,6 +358,13 @@
       "when": 1797597310200,
       "tag": "0050_quarter_email_billing_kind",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797599163816,
+      "tag": "0051_quarter_account_and_customer_alert_emails",
+      "breakpoints": true
     }
   ]
 }

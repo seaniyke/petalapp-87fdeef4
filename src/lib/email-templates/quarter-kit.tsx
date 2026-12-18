@@ -41,6 +41,31 @@ export function QuarterEmail({ preview, children, footnote }: { preview: string;
   );
 }
 
+/**
+ * The page for an email a business sends its own customers (money in and out, card, PIN): the business's name
+ * on top instead of Quarter's mark, the same parts inside, and a footer that speaks for the business.
+ */
+export function BusinessEmail({ businessName, preview, children }: { businessName: string; preview: string; children: React.ReactNode }) {
+  return (
+    <Html lang="en" dir="ltr">
+      <Head>
+        <meta name="color-scheme" content="light only" />
+        <meta name="supported-color-schemes" content="light only" />
+      </Head>
+      <Preview>{preview}</Preview>
+      <Body style={{ backgroundColor: Q.white, fontFamily: Q.font, margin: "0", padding: "0" }}>
+        <Container style={{ maxWidth: "560px", padding: "36px 24px 44px" }}>
+          <Text style={{ margin: "0 0 34px", fontSize: "19px", lineHeight: "30px", fontWeight: 700, letterSpacing: "-0.4px", color: Q.ink }}>{businessName}</Text>
+          {children}
+          <Section style={{ borderTop: `1px solid ${Q.line}`, marginTop: "40px", paddingTop: "22px" }}>
+            <Text style={small}>{`You are getting this because you have an account with ${businessName}. Nobody from ${businessName} will ever ask for your PIN or a code. If this was not you, reply to this email straight away.`}</Text>
+          </Section>
+        </Container>
+      </Body>
+    </Html>
+  );
+}
+
 /** The one big number of an email, on a black card. */
 export function Figure({ label, value, unit, tone = "plain" }: { label: string; value: string; unit: string; tone?: Tone }) {
   return (

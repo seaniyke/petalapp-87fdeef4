@@ -9,7 +9,7 @@ import { SettlementInput, publicSettlement } from "./partner-wallet";
 import { partnerFeeCapBps, partnerFeeCapUsdt } from "./economics";
 import { partnerInsights } from "./insights";
 
-const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in";
+const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, customer_alerts_enabled, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in";
 export type Fail = { ok: false; code: string; message: string };
 const fail = (code: string, message: string): Fail => ({ ok: false, code, message });
 
@@ -179,11 +179,17 @@ export async function createKey(sb: any, partnerId: string, mode: "test" | "live
     if (p?.status !== "active") return fail("approval_required", "Live keys open once Quarter approves this business.");
   }
   const { issueKey } = await import("./router.server");
-  try { return { ok: true as const, api_key: await issueKey(partnerId, mode) }; } catch { return fail("not_created", "The key could not be created. Try again."); }
+  let api_key: string;
+  try { api_key = await issueKey(partnerId, mode); } catch { return fail("not_created", "The key could not be created. Try again."); }
+  // The owner is told about every new key, so one they did not make is noticed.
+  const { data: made } = await sb.from("rails_partner_keys").select("id, key_prefix, mode").eq("partner_id", partnerId).eq("key_prefix", api_key.slice(0, 12)).order("created_at", { ascending: false }).limit(1);
+  await (await import("./owner-notice.server")).emailKeyChange(sb, partnerId, "created", made?.[0] ?? null);
+  return { ok: true as const, api_key };
 }
 
 export async function revokeKey(sb: any, partnerId: string, keyId: string) {
-  const { data } = await sb.from("rails_partner_keys").update({ revoked_at: new Date().toISOString() }).eq("partner_id", partnerId).eq("id", keyId).is("revoked_at", null).select("id").maybeSingle();
+  const { data } = await sb.from("rails_partner_keys").update({ revoked_at: new Date().toISOString() }).eq("partner_id", partnerId).eq("id", keyId).is("revoked_at", null).select("id, key_prefix, mode").maybeSingle();
+  if (data) await (await import("./owner-notice.server")).emailKeyChange(sb, partnerId, "off", data);
   return data ? { ok: true as const } : fail("not_found", "That key is already off or does not belong to this business.");
 }
 
@@ -219,7 +225,11 @@ export async function siteHostCheck(sb: any, partner: { id: string; site_host: s
     const { findCustomHostnameByName } = await import("@/server/cloudflare-saas.server");
     step = siteHostStep(await findCustomHostnameByName(partner.site_host));
   } catch { return fail("unavailable", "We couldn't check your address just now. Try again in a moment."); }
-  if (step === "live") await sb.from("rails_partners").update({ site_host_status: "active", updated_at: new Date().toISOString() }).eq("id", partner.id).eq("site_host", partner.site_host);
+  if (step === "live") {
+    const { data: marked } = await sb.from("rails_partners").update({ site_host_status: "active", updated_at: new Date().toISOString() }).eq("id", partner.id).eq("site_host", partner.site_host).select("id").maybeSingle();
+    // Only the address that is still saved is announced, once.
+    if (marked) await (await import("./owner-notice.server")).emailAddressLive(sb, partner.id, partner.site_host);
+  }
   return { ok: true as const, step };
 }
 

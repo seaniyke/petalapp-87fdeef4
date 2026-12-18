@@ -5973,6 +5973,7 @@ export type Database = {
           card_details_access: boolean
           created_at: string
           custard_workspace_id: string | null
+          customer_alerts_enabled: boolean
           email_from: string | null
           email_key: string | null
           embed_origins: string[]
@@ -6017,6 +6018,7 @@ export type Database = {
           card_details_access?: boolean
           created_at?: string
           custard_workspace_id?: string | null
+          customer_alerts_enabled?: boolean
           email_from?: string | null
           email_key?: string | null
           embed_origins?: string[]
@@ -6060,6 +6062,7 @@ export type Database = {
           card_details_access?: boolean
           created_at?: string
           custard_workspace_id?: string | null
+          customer_alerts_enabled?: boolean
           email_from?: string | null
           email_key?: string | null
           embed_origins?: string[]
