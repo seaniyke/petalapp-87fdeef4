@@ -158,8 +158,10 @@ export function reversalFor(tx: Tx, businessName: string): Alert | null {
     const money = nairaText(amount), to = last4(tx.details?.beneficiary);
     return {
       kind: "money_back", subject: `Your ${money} transfer from ${businessName} did not go through`, title: "Your transfer did not go through.",
-      lead: `The bank did not complete your ${money} transfer from your ${businessName} account. Money that left your balance for it is returned to your account.`,
-      figure: { label: "Not sent", value: money, unit: "naira", tone: "bad" }, rows: [["Amount", money], ...(to ? [["To", to] as [string, string]] : []), ...stamp(tx)],
+      // Only the amount sent is said to come back: a fee already taken is shown as taken, never promised back.
+      lead: `The bank did not complete your ${money} transfer from your ${businessName} account. The ${money} is returned to your account.`,
+      figure: { label: "Not sent", value: money, unit: "naira", tone: "bad" },
+      rows: [["Amount", money], ...(positive(tx.fee) && tx.details?.fee_collection === "collected" ? [["Fee charged", nairaText(tx.fee)] as [string, string]] : []), ...(to ? [["To", to] as [string, string]] : []), ...stamp(tx)],
       note: `Check your balance. If the money is not back within a day, contact ${businessName}.`,
     };
   }
@@ -188,7 +190,8 @@ export function cardAlert(event: CardEvent, businessName: string, ending: string
   if (type === "card.transaction.declined") {
     const reason = word(d["reason"], 80) ?? "Card issuer declined the transaction.";
     return {
-      kind: "card_declined", subject: `Your ${businessName} card was declined${at}`, title: "Your card was declined.", lead: `A payment of ${money}${at} with your ${businessName} card did not go through. No money was taken.`,
+      kind: "card_declined", subject: `Your ${businessName} card was declined${at}`, title: "Your card was declined.", // A dollar card's provider charges for a refusal, so only a naira card is told nothing was taken.
+      lead: `A payment of ${money}${at} with your ${businessName} card did not go through. ${String(d["currency"] ?? "").toLowerCase() === "ngn" ? "No money was taken." : "The shop was not paid. The card provider may take a small charge for a refused payment."}`,
       figure: { label: "Declined", value: money, unit: shop ?? "card payment", tone: "bad" }, rows: rows([["Amount", money], ["Why", reason]]),
       note: /balance/i.test(reason) ? "Load your card, then try the payment again." : /not active/i.test(reason) ? "Open your account to check your card." : null,
     };

@@ -68,6 +68,8 @@ describe("the remaining customer alerts: cards, dollars, crypto, failed payments
     expect(no?.kind).toBe("card_declined");
     expect(no?.rows).toContainEqual(["Why", "Insufficient card balance."]);
     expect(no?.note).toBe("Load your card, then try the payment again.");
+    expect(no?.lead).toContain("No money was taken.");
+    expect(cardAlert({ type: "card.transaction.declined", data: { amount: "12.99", currency: "usd", reason: "Insufficient card balance." } }, "Monex", null)?.lead).not.toContain("No money was taken.");
   });
 
   it("sends nothing for a one-time code, a card charge, a status change, or money the owner put on the card", () => {
@@ -115,6 +117,9 @@ describe("the remaining customer alerts: cards, dollars, crypto, failed payments
     expect(back?.kind).toBe("money_back");
     expect(back?.subject).toBe("Your ₦25,000.00 transfer from Monex did not go through");
     expect(JSON.stringify(back)).not.toContain("0123456789");
+    expect(back?.lead).toContain("The ₦25,000.00 is returned to your account.");
+    expect(reversalFor(tx({ kind: "bank_transfer", status: "failed", fee: "50", details: { fee_collection: "collected" } }), "Monex")?.rows).toContainEqual(["Fee charged", "₦50.00"]);
+    expect(reversalFor(tx({ kind: "bank_transfer", status: "failed", fee: "50", details: {} }), "Monex")?.rows.some(([l]) => l.startsWith("Fee"))).toBe(false);
     expect(reversalFor(tx({ kind: "usd_conversion", currency: "usd", amount: "99", status: "failed" }), "Monex")?.title).toBe("Your withdrawal was not paid.");
     expect(reversalFor(tx({ kind: "bank_transfer" }), "Monex")).toBe(null);
     expect(reversalFor(tx({ kind: "bank_transfer", status: "pending" }), "Monex")).toBe(null);
