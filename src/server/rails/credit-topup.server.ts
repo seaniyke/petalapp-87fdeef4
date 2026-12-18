@@ -84,6 +84,10 @@ export async function startTopup(sb: any, partnerId: string, input: unknown) {
  * "waiting" = no payment seen; "unavailable" = the bank or the database could not be read just now.
  */
 export async function reconcileTopup(sb: any, row: any): Promise<{ outcome: "settled" | "waiting" | "unavailable"; row: any }> {
+  // A receipt that could not be sent when the payment was confirmed is tried again while the top-up is a day old or less.
+  if (row?.status === "paid" && typeof row.paid_at === "string" && Date.now() - Date.parse(row.paid_at) < 86_400_000) {
+    try { await (await import("./credit-email.server")).emailCreditReceipt(sb, row); } catch { /* the receipt is best effort */ }
+  }
   if (!row?.provider_account_id || row.status !== "pending") return { outcome: row?.status === "paid" || row?.status === "review" ? "settled" : "waiting", row };
   let result;
   try { result = await safeHaven("GET", `/virtual-accounts/${encodeURIComponent(row.provider_account_id)}/transaction`); } catch { return { outcome: "unavailable", row }; }

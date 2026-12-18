@@ -12,11 +12,17 @@ import { ownerAddress } from "./owner-email.server";
 
 const creditUrl = () => `${(process.env["QUARTER_DASHBOARD_ORIGIN"] || "https://usequarter.com").replace(/\/+$/, "")}/dashboard/credit`;
 
-/** True when Quarter's send record already holds this email as sent (a failed attempt may be tried again). */
+/** A failed send is left alone this long before it is tried again, so an outage never slows every charge that follows. */
+const RETRY_AFTER_MS = 10 * 60_000;
+
+/** True when this email needs no send now: Quarter's send record holds it as sent, or a failed attempt is only minutes old. */
 async function sent(sb: any, reference: string): Promise<boolean> {
-  const { data, error } = await sb.from("quarter_email_messages").select("status").eq("reference", reference).maybeSingle();
+  const { data, error } = await sb.from("quarter_email_messages").select("status, updated_at").eq("reference", reference).maybeSingle();
   if (error) throw new Error("send_record_unavailable");
-  return Boolean(data) && data.status !== "failed";
+  if (!data) return false;
+  if (data.status !== "failed") return true;
+  const at = Date.parse(String(data.updated_at ?? ""));
+  return Number.isFinite(at) && Date.now() - at < RETRY_AFTER_MS;
 }
 
 async function deliver(to: string, partnerId: string, reference: string, subject: string, element: React.ReactElement): Promise<boolean> {
@@ -59,6 +65,8 @@ export async function emailCreditNotice(sb: any, partnerId: string): Promise<Cre
     if (!noticeDue(level, { low, out })) return null;
     const owner = await ownerAddress(sb, partnerId);
     if (!owner) return null;
+    // Another charge may have sent "used up" while this one was being prepared; "low" never follows it.
+    if (level === "low" && await sent(sb, creditNoticeKey("out", partnerId, dip))) return null;
     const data = { businessName: owner.name, level, ...noticeFigures(balance), url: creditUrl() };
     const ok = await deliver(owner.to, partnerId, creditNoticeKey(level, partnerId, dip), creditNoticeSubject(data), React.createElement(QuarterCreditNoticeEmail, data));
     return ok ? level : null;
