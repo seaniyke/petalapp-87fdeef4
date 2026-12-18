@@ -133,8 +133,10 @@ export async function saveAddress(sb: any, partner: { id: string; status: string
 /** Custard AI hears a bank's new own address, so the customer helper may appear there. Never stops a save. */
 async function tellCustard(sb: any, partnerId: string, before: string | null, after: string | null) {
   if (before === after) return;
-  const { syncBankAddress } = await import("./custard-api.server");
-  await syncBankAddress(sb, partnerId, before, after);
+  try {
+    const { syncBankAddress } = await import("./custard-api.server");
+    await syncBankAddress(sb, partnerId, before, after);
+  } catch { console.error("custard address not synced"); }
 }
 
 /**

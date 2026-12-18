@@ -8,12 +8,12 @@ import { chiefUrl, cofounderName, helperActivity, type HelperActivity } from "./
 const BASE = "https://custardai.dev/api/public/v1";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function call(method: "GET" | "POST" | "DELETE", path: string, body?: unknown): Promise<{ status: number; data: any } | null> {
+async function call(method: "GET" | "POST" | "DELETE", path: string, body?: unknown, waitMs = 8000): Promise<{ status: number; data: any } | null> {
   const key = process.env["QUARTER_CUSTARD_API_KEY"];
   if (!key) return null;
   try {
     const r = await fetch(`${BASE}${path}`, {
-      method, redirect: "error", signal: AbortSignal.timeout(8000),
+      method, redirect: "error", signal: AbortSignal.timeout(waitMs),
       headers: { authorization: `Bearer ${key}`, accept: "application/json", ...(body === undefined ? {} : { "content-type": "application/json" }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
@@ -74,7 +74,10 @@ export async function syncBankAddress(sb: any, partnerId: string, before: string
   try {
     const { workspace, staff } = await linkOf(sb, partnerId);
     if (!workspace) return;
-    if (before) { const r = await call("DELETE", `/partners/${workspace}/websites`, { host: before }); if (!r || r.status >= 400) console.error("custard address not removed", r?.status ?? "unreached"); }
-    if (after) { const r = await call("POST", `/partners/${workspace}/websites`, { host: after, ...(staff ? { staff_id: staff } : {}) }); if (!r || r.status >= 400) console.error("custard address not added", r?.status ?? "unreached"); }
+    // Both at once and briefly: the owner is waiting on the save's answer, which is already written.
+    await Promise.all([
+      before ? call("DELETE", `/partners/${workspace}/websites`, { host: before }, 3000).then((r) => { if (!r || r.status >= 400) console.error("custard address not removed", r?.status ?? "unreached"); }) : null,
+      after ? call("POST", `/partners/${workspace}/websites`, { host: after, ...(staff ? { staff_id: staff } : {}) }, 3000).then((r) => { if (!r || r.status >= 400) console.error("custard address not added", r?.status ?? "unreached"); }) : null,
+    ]);
   } catch { console.error("custard address not synced"); }
 }

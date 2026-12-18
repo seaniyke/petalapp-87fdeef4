@@ -60,7 +60,7 @@ export async function handleCustardNotice(request: Request, sb: any): Promise<Re
   }
   // A finished conversation names the customer helper it was with, which names the business.
   if (!partnerId && notice.agent_id) {
-    const { data } = await sb.from("rails_partners").select("id").eq("support_agent_id", notice.agent_id).limit(2);
+    const { data } = await sb.from("rails_partners").select("id").ilike("support_agent_id", notice.agent_id).limit(2);
     if (data?.length === 1) partnerId = data[0].id ?? null;
   }
   const { error } = await sb.from("quarter_custard_notices").upsert({

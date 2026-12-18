@@ -252,7 +252,7 @@ function DashboardLayout() {
       </main>
       {partner ? <Copilot surface="dashboard" ideas={GUIDE_IDEAS} hint="Say what you want to do and I'll take you there." placeholder="What do you want to do?" miniLabel={cofounder ? `Ask ${cofounder.name}` : "Ask Quarter"} assistant={speakTo} control={helper} quiet={path.replace(/\/$/, "") === "/dashboard"}
         onGo={(go) => { const to = GUIDE_TO[go], part = GUIDE_PART[go]; if (to) void navigate({ to, search: c.scope, ...(part ? { hash: part } : {}) }); }} /> : null}
-      {partner && cofounder ? <Cofounder business={partner.id} scope={c.scope} name={cofounder.name} shown={withCofounder} onClose={closeCofounder} frame={chief} /> : null}
+      {partner && cofounder ? <Cofounder key={partner.id} business={partner.id} scope={c.scope} name={cofounder.name} shown={withCofounder} onClose={closeCofounder} frame={chief} /> : null}
     </div>
   );
 }
