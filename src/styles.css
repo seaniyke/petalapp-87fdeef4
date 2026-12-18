@@ -872,7 +872,7 @@ button:not([role="switch"]), a[role="button"] {
 .q-console-round[aria-pressed=true],.q-console-go,.q-console-go:hover { background: var(--q-white); border-color: var(--q-white); color: var(--q-ink); }
 .q-console-round:focus-visible,.q-starters button:focus-visible,.q-hero-free:focus-visible { outline: 2px solid var(--q-white); outline-offset: 2px; }
 .q-starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: min(600px, 100%); margin: 16px auto 0; animation: q-fade .9s .25s var(--q-ease) both; }
-.q-starters button { height: 32px; padding: 0 9px; border: 1px solid oklch(1 0 0 / .16); border-radius: 9px; background: oklch(.2 .014 264 / .5); color: oklch(1 0 0 / .84); font-size: 13px; font-weight: 600; white-space: nowrap; transition: background .2s, color .2s; }
+.q-starters button { height: 32px; padding: 0 7px; border: 1px solid oklch(1 0 0 / .16); border-radius: 9px; background: oklch(.2 .014 264 / .5); color: oklch(1 0 0 / .84); font-size: 13px; font-weight: 600; white-space: nowrap; transition: background .2s, color .2s; }
 .q-starters button:hover { background: oklch(1 0 0 / .14); color: var(--q-white); }
 .q-hero-free { display: inline-block; margin-top: 22px; padding-bottom: 2px; border-bottom: 1px solid oklch(1 0 0 / .3); font-size: 15px; font-weight: 500; color: oklch(1 0 0 / .72); transition: color .2s, border-color .2s; animation: q-fade .9s .3s var(--q-ease) both; }
 .q-hero-free:hover { color: var(--q-white); border-color: var(--q-white); }
