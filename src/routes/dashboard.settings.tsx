@@ -1,5 +1,5 @@
 import { useProposal } from "@/components/quarter/desk-guide";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
@@ -135,8 +135,6 @@ function BankSettings({ partner, scope, prices }: { partner: B; scope: { partner
   const queryClient = useQueryClient();
   const saveBank = useServerFn(quarterSaveBank);
   const saveLook = useServerFn(quarterSaveSettings);
-  const [slug, setSlug] = useState(partner.site_slug ?? "");
-  const [host, setHost] = useState(partner.site_host ?? "");
   const [feeUnit, setFeeUnit] = useState<"percent" | "usdt">(partner.exchange_fee_usdt > 0 ? "usdt" : "percent");
   const [fee, setFee] = useState(String(partner.exchange_fee_usdt > 0 ? partner.exchange_fee_usdt : partner.exchange_fee_pct));
   const [assistant, setAssistant] = useState(partner.assistant_enabled);
@@ -156,9 +154,10 @@ function BankSettings({ partner, scope, prices }: { partner: B; scope: { partner
   });
 
   const markups = markupsOf(prices, own);
-  const bank = { site_slug: slug.trim().toLowerCase() || null, site_host: host.trim().toLowerCase() || null, exchange_fee_pct: feeUnit === "percent" ? Number(fee) || 0 : 0, exchange_fee_usdt: feeUnit === "usdt" ? (Number(fee) || 0).toFixed(2) : "0", assistant_enabled: assistant, signup_enabled: signup, sender_name: sender.trim() || null, reply_to_email: reply.trim().toLowerCase() || null, markups };
+  // The bank's name and address are set on Connect; they are sent back as they are.
+  const bank = { site_slug: partner.site_slug, site_host: partner.site_host, exchange_fee_pct: feeUnit === "percent" ? Number(fee) || 0 : 0, exchange_fee_usdt: feeUnit === "usdt" ? (Number(fee) || 0).toFixed(2) : "0", assistant_enabled: assistant, signup_enabled: signup, sender_name: sender.trim() || null, reply_to_email: reply.trim().toLowerCase() || null, markups };
   const look = { brand_color: color.trim() || null, support_agent_id: agent.trim() || null };
-  const bankChanged = bank.site_slug !== partner.site_slug || bank.site_host !== partner.site_host || bank.exchange_fee_pct !== partner.exchange_fee_pct || Number(bank.exchange_fee_usdt) !== partner.exchange_fee_usdt || assistant !== partner.assistant_enabled
+  const bankChanged = bank.exchange_fee_pct !== partner.exchange_fee_pct || Number(bank.exchange_fee_usdt) !== partner.exchange_fee_usdt || assistant !== partner.assistant_enabled
     || signup !== partner.signup_enabled || bank.sender_name !== partner.sender_name || bank.reply_to_email !== partner.reply_to_email || !sameMarkups(markups, partner.markups);
   const lookChanged = (look.brand_color ?? "").toLowerCase() !== (partner.brand_color ?? "").toLowerCase() || look.support_agent_id !== partner.support_agent_id;
 
@@ -184,10 +183,6 @@ function BankSettings({ partner, scope, prices }: { partner: B; scope: { partner
         <p className={hint}>What your customers see.</p>
         <LogoSetting name={partner.name} logo={partner.logo_url} scope={scope} />
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
-          <label className={label}>Short name
-            <input placeholder="yourbusiness" maxLength={40} value={slug} onChange={(e) => setSlug(e.target.value)} className={`${field} mt-1.5`} />
-            {partner.site_slug ? <span className="mt-1.5 block break-all text-sm font-normal text-muted-foreground">Open <a className="text-foreground underline underline-offset-4" href={`/bank/${partner.site_slug}`} target="_blank" rel="noreferrer">/bank/{partner.site_slug}</a></span> : null}
-          </label>
           <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3">
             <label className={label}>Colour
               <input type="color" aria-label="Pick your colour" value={/^#[0-9a-fA-F]{6}$/.test(color) ? color : "#000000"} onChange={(e) => setColor(e.target.value)} className="mt-1.5 block h-11 w-14 cursor-pointer rounded-lg border border-input bg-card p-1" />
@@ -196,12 +191,6 @@ function BankSettings({ partner, scope, prices }: { partner: B; scope: { partner
               <input placeholder="#006B68" maxLength={7} value={color} onChange={(e) => setColor(e.target.value)} className={`${field} mt-1.5`} />
             </label>
           </div>
-          <label className={`${label} sm:col-span-2`}>Your own web address <span className="font-normal text-muted-foreground">(optional)</span>
-            <input placeholder="banking.yourbusiness.com" maxLength={253} value={host} onChange={(e) => setHost(e.target.value)} className={`${field} mt-1.5`} />
-            <span className="mt-1.5 block text-sm font-normal text-muted-foreground">
-              {!live ? "Opens once Quarter approves your business." : <>After saving, the one record to add is on <Link to="/dashboard/install" search={scope} className="text-foreground underline underline-offset-4">Connect</Link>.</>}
-            </span>
-          </label>
         </div>
         <div className="mt-3 divide-y divide-border border-t border-border">
           <Toggle label="New customers can open an account" hint={live ? "They confirm their email and identity, then choose a PIN." : "Starts once Quarter approves your business."} checked={signup} onChange={setSignup} />

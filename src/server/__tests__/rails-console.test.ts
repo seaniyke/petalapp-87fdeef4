@@ -160,3 +160,13 @@ describe("a business's logo", () => {
     for (const bad of ["https://evil.example/logo.png", "javascript:alert(1)", ok.replace("petal-images/quarter", "project-builds/x"), `${ok}?x=1`, null]) expect(publicConsolePartner({ id: "a", name: "Monex", logo_url: bad }).logo_url).toBeNull();
   });
 });
+
+describe("the short name of a domain record", () => {
+  it("is the part before the domain", async () => {
+    const { recordName } = await import("@/lib/quarter-address");
+    expect(recordName("banking.getmonex.app")).toBe("banking");
+    expect(recordName("pay.eu.example.com")).toBe("pay.eu");
+    expect(recordName("getmonex.app")).toBeNull();
+    expect(recordName(null)).toBeNull();
+  });
+});

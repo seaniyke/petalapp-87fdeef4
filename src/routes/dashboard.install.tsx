@@ -1,9 +1,10 @@
-import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
+import { createFileRoute, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type FormEvent } from "react";
-import { quarterCreateKey, quarterInstall, quarterKeys, quarterRevokeKey, quarterSaveSettings, quarterSiteHostCheck } from "@/lib/quarter-console.functions";
+import { quarterCreateKey, quarterInstall, quarterKeys, quarterRevokeKey, quarterSaveSettings } from "@/lib/quarter-console.functions";
 import { toast } from "@/lib/notify";
+import { BankAddress } from "@/components/quarter/BankAddress";
 import { Code, CopyButton, More } from "@/components/quarter/console-ui";
 import { quarterPrompt, toolList } from "@/components/quarter/prompt";
 import { field, heading, hint, label, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
@@ -12,37 +13,6 @@ export const Route = createFileRoute("/dashboard/install")({ component: ConnectP
 
 type Scope = { partner?: string };
 type Facts = { own_url: string | null; short_url: string | null; point_to: string | null; api_base: string };
-
-const HOST_WATCH_MS = 300_000;
-/**
- * Whether the business's own address is serving yet. While it waits, the page asks by itself for a few minutes
- * and on "Check now"; once it is live the dashboard is told and the address is marked live.
- */
-function HostStatus({ scope, host, saved }: { scope: Scope; host: string; saved: string | null }) {
-  const queryClient = useQueryClient();
-  const check = useServerFn(quarterSiteHostCheck);
-  const [since] = useState(() => Date.now());
-  const waiting = saved !== "active";
-  const status = useQuery({
-    queryKey: ["quarter-site-host", scope.partner ?? null, host], queryFn: () => check({ data: scope }), enabled: waiting, staleTime: 0, retry: false,
-    refetchInterval: (q) => (q.state.data?.ok && q.state.data.step !== "live" && Date.now() - since < HOST_WATCH_MS ? 15_000 : false),
-  });
-  const step = !waiting ? "live" : status.data?.ok ? status.data.step : null;
-  useEffect(() => { if (waiting && step === "live") void queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }, [waiting, step, queryClient]);
-  return (
-    <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-sm" data-testid="host-status">
-      <p role="status" className={step === "live" ? "font-medium text-foreground" : "text-muted-foreground"}>
-        {step === "live" ? "Live. Your bank opens on this address."
-          : step === "certificate" ? "Record found. The secure certificate is being issued, usually within a few minutes."
-          : step === "record" ? "Waiting for the record. It can take up to an hour to show after you add it."
-          : status.data && !status.data.ok ? status.data.message
-          : status.isError ? "We couldn't check your address just now."
-          : "Checking…"}
-      </p>
-      {waiting && step !== "live" ? <button type="button" className={`${quietBtn} shrink-0`} disabled={status.isFetching} onClick={() => { void status.refetch(); }}>{status.isFetching ? "Checking…" : "Check now"}</button> : null}
-    </div>
-  );
-}
 
 /** Everything about putting the bank in front of customers: the prompt first, then other ways, then the technical parts. */
 function ConnectPage() {
@@ -72,48 +42,12 @@ function ConnectPage() {
 
   return (
     <div className="space-y-5">
-      {bank ? <PromptCard prompt={quarterPrompt({ name: partner.name, bank, color: partner.brand_color })} /> : (
-        <section aria-labelledby="name-h" className={`${panel} qd-hero`}>
-          <h2 id="name-h" className="font-display text-2xl font-bold tracking-[-0.03em] text-foreground sm:text-3xl">Name your bank first.</h2>
-          <p className="mt-2 text-sm text-muted-foreground">Give it a short name and your prompt and link appear here, ready to copy.</p>
-          <Link to="/dashboard/settings" search={c.scope} className={`${primaryBtn} mt-5`}>Open Settings</Link>
-        </section>
-      )}
-
-      {bank ? (
-        <section aria-labelledby="link-h" className={panel}>
-          <h2 id="link-h" className={heading}>Or just share your link</h2>
-          <p className={hint}>This is your whole bank. Send it to customers or link to it anywhere.</p>
-          <div className="mt-4 space-y-2">
-            {[f.own_url, f.short_url].filter((u): u is string => Boolean(u)).map((u) => (
-              <div key={u} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2">
-                <p className="truncate rounded-lg bg-muted px-3 py-3 font-mono text-xs text-foreground" data-testid="bank-address">{u}</p>
-                <CopyButton text={u} className={`${quietBtn} shrink-0`} />
-                <a className={`${quietBtn} shrink-0`} href={u} target="_blank" rel="noreferrer">Open</a>
-              </div>
-            ))}
-          </div>
-          {partner.site_host ? (
-            <div className="mt-4 border-t border-border">
-              <More title={partner.site_host_status === "active" ? "Your own address is live" : "Finish your own address"} hint={partner.site_host_status === "active" ? "The record you added, in case you need it again." : "One record to add where you manage your domain."} open={partner.site_host_status === "waiting"}>
-                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-xl bg-muted p-4 text-sm">
-                  <dt className="text-muted-foreground">Type</dt><dd className="font-mono text-foreground">CNAME</dd>
-                  <dt className="text-muted-foreground">Name</dt><dd className="break-all font-mono text-foreground">{partner.site_host}</dd>
-                  <dt className="text-muted-foreground">Points to</dt><dd className="break-all font-mono text-foreground">{f.point_to ?? "Ask Quarter for this value"}</dd>
-                </dl>
-                <HostStatus scope={c.scope} host={partner.site_host} saved={partner.site_host_status} />
-              </More>
-            </div>
-          ) : null}
-          <p className={partner.site_host ? "border-t border-border pt-4 text-sm" : "mt-4 text-sm"}>
-            <Link to="/dashboard/settings" search={c.scope} hash="bank-h" className="font-medium text-foreground underline underline-offset-4">{partner.site_host ? "Change your link" : "Change your link or use your own address"}</Link>
-          </p>
-        </section>
-      ) : null}
+      {bank ? <PromptCard prompt={quarterPrompt({ name: partner.name, bank, color: partner.brand_color })} /> : null}
+      <BankAddress key={partner.id} partner={partner} scope={c.scope} facts={f} />
 
       <section aria-labelledby="more-h" className={panel}>
         <h2 id="more-h" className={heading}>Optional extras</h2>
-        <p className={hint}>The prompt or the link is all you need. Open one only if you want it.</p>
+        <p className={hint}>The prompt or your address is all you need. Open one only if you want it.</p>
         <div className="mt-4 divide-y divide-border border-y border-border">
           {bank ? (
             <>
