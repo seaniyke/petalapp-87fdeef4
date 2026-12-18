@@ -9,7 +9,6 @@ import { useGuideBridge } from "@/lib/use-guide-bridge";
 import { Logo, QUARTER_LINKS } from "./brand";
 import { CryptoStage, type CoinAsk } from "./Crypto";
 import { Sectors } from "./Sectors";
-import { Ways } from "./Ways";
 
 export const QUARTER_TITLE = "Quarter | Launch financial services in Nigeria";
 export const QUARTER_DESCRIPTION = "Launch financial services in Nigeria with founder assistance and customer support built in. Identity checks, accounts, cards, crypto, bills and dollar accounts, all under your brand.";
@@ -98,7 +97,7 @@ function Tilt({ children, className = "" }: { children: React.ReactNode; classNa
   return <div ref={ref} className={`q-tilt ${className}`} onPointerMove={move} onPointerLeave={rest}>{children}</div>;
 }
 
-const PARTS: Record<string, string> = { ways: "your-way", tour: "tour", cards: "cards", crypto: "crypto", prompt: "prompt" };
+const PARTS: Record<string, string> = { ways: "for", tour: "tour", cards: "cards", crypto: "crypto", prompt: "prompt" };
 /** Brings the part of the page an answer is about into view. */
 function showPart(go: string): boolean {
   const el = document.getElementById(PARTS[go] ?? "");
@@ -336,9 +335,10 @@ export function QuarterHome() {
 
       <section className="q-partners q-dark" aria-label="Businesses using Quarter"><div className="q-wrap"><p>Already building with Quarter</p><div className="q-partner-marks"><span className="q-keshpay">KeshPay</span><span className="q-monex">monex</span><span className="q-paynaija">PayNaija</span></div></div></section>
 
-      <section className="q-band q-paper" id="your-way"><div className="q-wrap">
-        <Reveal><h2>Your business.<br/>Our whole stack.</h2></Reveal>
-        <Reveal delay={90}><Ways/></Reveal>
+      <section className="q-band q-paper" id="for"><div className="q-wrap">
+        <Reveal><h2>Built for what<br/>you’re building.</h2></Reveal>
+        <Reveal delay={90}><p className="q-lead">New or already running. Say what you need and watch it come together.</p></Reveal>
+        <Reveal delay={140}><Sectors/></Reveal>
       </div></section>
 
       <section className="q-band q-dark" id="tour"><div className="q-wrap">
@@ -373,11 +373,8 @@ export function QuarterHome() {
         <div className="q-everyday">{EVERYDAY.map(([title, text], i) => <Reveal key={title} delay={i * 60}><div className="q-everyday-row"><h3>{title}</h3><p>{text}</p></div></Reveal>)}</div>
       </div></section>
 
-      <section className="q-band q-dark" id="for"><div className="q-wrap">
-        <Reveal><h2>Built for what<br/>you’re building.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">A new fintech or a business already running. Your experience, your choice.</p></Reveal>
-        <Reveal delay={140}><Sectors/></Reveal>
-        <Reveal className="q-dock"><div id="prompt">
+      <section className="q-band q-dark"><div className="q-wrap">
+        <Reveal className="q-dock q-dock-own"><div id="prompt">
           <div className="q-dock-row">
             <div>
               <h3>Already building? Keep going.</h3>

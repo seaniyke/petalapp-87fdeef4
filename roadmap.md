@@ -452,3 +452,4 @@
 - [x] Front page (18 Dec, second pass): one bar at the top that takes the typed idea to sign up and keeps it for the dashboard; no mic or assistant on the public page; "launch free" as the quiet second option; the two stacked boxes joined into one moving section; local wording, no dashes
 - [ ] Not checked signed in: the kept idea showing on the dashboard's talk card ("You told us", "Carry on from here"); it opens Quarter's typed helper with the words ready, and Custard AI's assistant does not receive them yet
 - [ ] Local wording note for the assistant (how Nigerian fintech is really talked about) goes with the brief to Custard AI
+- [x] Front page (18 Dec, evening): "Your business. Our whole stack." removed; "Built for what you're building" moved up under the top with a ticking setup panel for each kind of business; the copy the prompt part stays near the bottom. Checked on phone and desktop sizes.
