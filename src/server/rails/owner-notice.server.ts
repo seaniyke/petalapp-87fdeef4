@@ -32,17 +32,20 @@ export async function emailAddressLive(sb: any, partnerId: string, host: string)
   } catch (e) { quiet("address", e); return false; }
 }
 
-/** A business asked to go live. One email per business, however many times its owner taps the button. */
+/** A business asked to go live. Quarter's own owner hears, once per business, however many times its owner taps the button. */
 export async function emailGoLiveRequest(sb: any, partnerId: string, askedAt: string): Promise<boolean> {
   // Time-boxed: a slow mail service never holds up the ask it follows; the key stops a repeat sending twice.
   try {
     return await within((async () => {
       const reference = goLiveKey(partnerId);
       if (await sent(sb, reference)) return false;
-      const owner = await ownerAddress(sb, partnerId);
-      if (!owner) return false;
-      const data = { businessName: owner.name, askedAt: lagosDate(askedAt), url: dashboard("/businesses") };
-      return await deliver(owner.to, partnerId, reference, goLiveSubject(data), React.createElement(QuarterGoLiveEmail, data), "account");
+      // The ask is for Quarter to act on, so it goes to Quarter's owner. The business's own address would only
+      // tell the person who just tapped the button to approve themselves.
+      const { PARTNER_ALERT_RECIPIENT } = await import("@/server/balance-alert.server");
+      const { data: business } = await sb.from("rails_partners").select("name").eq("id", partnerId).maybeSingle();
+      const name = typeof business?.name === "string" && business.name.trim() ? business.name.trim() : "A business";
+      const data = { businessName: name, askedAt: lagosDate(askedAt), url: dashboard("/businesses") };
+      return await deliver(PARTNER_ALERT_RECIPIENT, partnerId, reference, goLiveSubject(data), React.createElement(QuarterGoLiveEmail, data), "account");
     })(), false);
   } catch (e) { quiet("go-live", e); return false; }
 }

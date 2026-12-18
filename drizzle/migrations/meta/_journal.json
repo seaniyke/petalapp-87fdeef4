@@ -386,6 +386,13 @@
       "when": 1797619797859,
       "tag": "0054_quarter_launch_paid_at",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1797620079222,
+      "tag": "0055_quarter_launch_settlement",
+      "breakpoints": true
     }
   ]
 }

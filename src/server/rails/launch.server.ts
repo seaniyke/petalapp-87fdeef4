@@ -1,11 +1,12 @@
 /**
  * Going live with I/O: paying the launch fee from a business's credit, and the figures the studio shows beside
- * it. The charge is one per business, ever, named by `launchRef`, so a double tap or a retry never takes twice.
+ * it. The charge is one per business, ever, and the database settles it in one call, so a double tap, a retry or
+ * two people paying at the same instant can never take the fee twice, take it without marking the business, or
+ * hand back credit for a fee that was actually paid.
  *
  * The domain's own price is never folded in here: it is paid where the domain is bought, separately.
  */
-import { LAUNCH_FEE_USD, launchPaid, launchRef, previewSlots } from "./launch";
-import { creditBalance } from "./partner-credit.server";
+import { LAUNCH_FEE_USD, launchPaid, previewSlots } from "./launch";
 
 /** What the studio shows about going live: the fee, whether it is paid, and how many accounts a preview may still open. */
 export async function launchFacts(sb: any, partner: { id: string; status: string; launch_paid_at?: string | null }) {
@@ -20,28 +21,28 @@ export async function launchFacts(sb: any, partner: { id: string; status: string
   };
 }
 
+/** The ledger balance the database answered with, shown to two decimals whatever shape it arrives in. */
+const dollars = (value: unknown) => {
+  const n = typeof value === "number" ? value : typeof value === "string" ? Number(value) : Number.NaN;
+  return Number.isFinite(n) ? n.toFixed(2) : "0.00";
+};
+
 /**
  * Takes the launch fee from a business's credit once, and marks its bank allowed on its own address. A business
  * that already paid is told so without another charge; one whose credit cannot cover the fee is refused and
- * nothing is marked.
+ * nothing is written.
  */
 export async function payLaunch(sb: any, partner: { id: string; launch_paid_at?: string | null }) {
   if (launchPaid(partner)) return { ok: true as const, already: true, paid_at: String(partner.launch_paid_at) };
-  const balance = await creditBalance(sb, partner.id);
-  const have = balance ? Number(balance.balance) : null;
-  if (have !== null && have < Number(LAUNCH_FEE_USD)) {
-    return { ok: false as const, code: "insufficient_credit", message: `Going live costs $${LAUNCH_FEE_USD} in credit and you have $${balance?.balance ?? "0.00"}. Add credit and try again.` };
+  const { data, error } = await sb.rpc("settle_quarter_launch", { p_partner: partner.id, p_fee: LAUNCH_FEE_USD });
+  if (error || !data || typeof data !== "object") {
+    return { ok: false as const, code: "not_charged", message: "The fee could not be taken from your credit just now. Nothing was changed. Try again." };
   }
-  const { chargeCreditOnce } = await import("./partner-credit.server");
-  const made = await chargeCreditOnce(sb, partner.id, "launch", LAUNCH_FEE_USD, launchRef(partner.id), { fee_usd: LAUNCH_FEE_USD });
-  if (made === "nothing" || made === "failed") return { ok: false as const, code: "not_charged", message: "The fee could not be taken from your credit just now. Nothing was changed. Try again." };
-  const { data, error } = await sb.from("rails_partners")
-    .update({ launch_paid_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-    .eq("id", partner.id).is("launch_paid_at", null).select("launch_paid_at").maybeSingle();
-  if (error || !data) {
-    // The charge landed but the mark did not: put the credit back so a business is never left paying for nothing.
-    await sb.from("rails_partner_credits").insert({ partner_id: partner.id, amount_usd: LAUNCH_FEE_USD, kind: "adjustment", ref: `${launchRef(partner.id)}-undo`, details: { note: "Launch fee returned: the address could not be marked." } });
-    return { ok: false as const, code: "not_saved", message: "Your credit was returned. The address could not be marked; try again." };
+  const settled = data as { status?: unknown; balance?: unknown; paid_at?: unknown };
+  if (settled.status === "paid") return { ok: true as const, already: false, paid_at: String(settled.paid_at ?? new Date().toISOString()) };
+  if (settled.status === "already") return { ok: true as const, already: true, paid_at: String(settled.paid_at ?? "") };
+  if (settled.status === "insufficient") {
+    return { ok: false as const, code: "insufficient_credit", message: `Going live costs $${LAUNCH_FEE_USD} in credit and you have $${dollars(settled.balance)}. Add credit and try again.` };
   }
-  return { ok: true as const, already: false, paid_at: String(data.launch_paid_at) };
+  return { ok: false as const, code: "not_found", message: "Your business could not be found. Nothing was changed." };
 }

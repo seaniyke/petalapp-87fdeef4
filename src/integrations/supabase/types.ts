@@ -8572,6 +8572,10 @@ export type Database = {
           shortfall: number
         }[]
       }
+      settle_quarter_launch: {
+        Args: { p_fee: number; p_partner: string }
+        Returns: Json
+      }
       spend_credit:
         | {
             Args: {
