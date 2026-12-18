@@ -1,9 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { quarterPrompt } from "./prompt";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowUpRight, BatteryFull, Bell, Bitcoin, Check, Clock, Copy, CreditCard, Home, Mic, Pause, Play, Plus, Send, Signal, Wifi, X, Zap } from "lucide-react";
-import heroImage from "@/assets/quarter-hero.webp.asset.json";
-import heroVideo from "@/assets/quarter-hero.mp4.asset.json";
+import { ArrowUp, ArrowUpRight, BatteryFull, Bell, Bitcoin, Check, Clock, Copy, CreditCard, Home, Mic, Pause, Play, Plus, Send, Signal, Wifi, X, Zap } from "lucide-react";
 import { toolNames } from "@/lib/guide-bridge";
 import { keepIdea } from "@/lib/quarter-idea";
 import { useGuideBridge } from "@/lib/use-guide-bridge";
@@ -110,38 +108,23 @@ function showPart(go: string): boolean {
 function Hero() {
   const navigate = useNavigate();
   const [idea, setIdea] = useState("");
-  const video = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState(false);
-  useEffect(() => {
-    const el = video.current;
-    if (!el || reducedMotion()) return;
-    el.play().catch(() => setPlaying(false));
-  }, []);
-  function toggle() {
-    const el = video.current;
-    if (!el) return;
-    if (el.paused) void el.play().catch(() => setPlaying(false)); else el.pause();
-  }
   // What they typed goes with them to sign up, and is waiting in their dashboard afterwards.
-  function start(e: FormEvent) { e.preventDefault(); keepIdea(idea); void navigate({ to: "/dashboard" }); }
+  function go() { keepIdea(idea); void navigate({ to: "/dashboard" }); }
+  function start(e: FormEvent) { e.preventDefault(); go(); }
   return <section className="q-hero">
-    <div className="q-hero-media" aria-hidden="true">
-      <img src={heroImage.url} alt="" width={1920} height={1080} fetchPriority="high"/>
-      <video ref={video} src={heroVideo.url} muted loop playsInline preload="metadata" data-on={playing} onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)}/>
-    </div>
+    <div className="q-hero-sky" aria-hidden="true"><i/><i/></div>
     <div className="q-hero-copy q-wrap">
-      <h1><span className="q-line"><span>Your fintech.</span></span><span className="q-line"><span>In minutes.</span></span></h1>
-      <p>Describe it. Delegate it. Make it yours.</p>
-      <div className="q-co q-co-slot"><form className="q-co-box q-idea" onSubmit={start}>
+      <h1>Your fintech. In minutes.</h1>
+      <form className="q-console" onSubmit={start}>
         <label className="q-co-sr" htmlFor="q-idea">Describe what you want to build</label>
-        <input id="q-idea" value={idea} maxLength={600} autoComplete="off" enterKeyHint="go" placeholder="Describe what you want to build" onChange={(e) => setIdea(e.target.value)}/>
-        <div className="q-co-row"><button type="submit" className="q-idea-go">Start building <ArrowUpRight size={18}/></button></div>
-      </form></div>
-      <div className="q-starters" role="group" aria-label="Ideas to start with">{STARTERS.map(x => <button key={x.label} type="button" onClick={() => { setIdea(x.idea); document.getElementById("q-idea")?.focus(); }}>{x.label}</button>)}</div>
-      <div className="q-hero-cta">
-        <Link to="/dashboard" className="q-text-link">Use the ready made bank</Link>
-        <button type="button" className="q-icon-button q-icon-small q-film-control" onClick={toggle} aria-label={playing ? "Pause film" : "Play film"}>{playing ? <Pause size={18}/> : <Play size={18}/>}</button>
-      </div>
+        <textarea id="q-idea" rows={2} value={idea} maxLength={600} autoComplete="off" enterKeyHint="go" placeholder="Describe what you want to build" onChange={(e) => setIdea(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); go(); } }}/>
+        <div className="q-console-row">
+          <div className="q-starters" role="group" aria-label="Ideas to start with">{STARTERS.map(x => <button key={x.label} type="button" onClick={() => { setIdea(x.idea); document.getElementById("q-idea")?.focus(); }}>{x.label}</button>)}</div>
+          <button type="submit" className="q-console-go" aria-label="Start building"><ArrowUp size={20} strokeWidth={2.5}/></button>
+        </div>
+      </form>
+      <Link to="/dashboard" className="q-hero-free">Or use the ready made bank</Link>
     </div>
   </section>;
 }
