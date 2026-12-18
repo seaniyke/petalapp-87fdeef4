@@ -63,7 +63,7 @@ export function Studio({ partner, scope }: { partner: Business; scope: { partner
     if (said.length < 2 || busy) return;
     // The first words, or a change of mind, are kept as what this business is building. Anything after goes to the helper.
     if (!partner.brief || rewrite) { if (await save({ brief: said })) { setText(""); setRewrite(false); } return; }
-    setText(""); ask(said);
+    if (ask(said)) setText(""); else toast.error("One moment. The last answer is still on its way.");
   }
   const flip = (part: Part) => { void save({ parts: PARTS.filter((p) => (p === part ? !shows(partner.parts, p) : shows(partner.parts, p))) }); };
   async function goLive() {

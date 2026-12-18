@@ -49,13 +49,13 @@ const CORE = [
   ["Sign in", "Safe sign in and payment PINs."],
   ["Identity checks", "BVN, NIN and ID checks. AML screening as part of verification."],
   ["Accounts & transfers", "An account number in each customer’s name. Naira in and out."],
+  ["Bills", "Airtime, data, electricity and TV."],
   ["Customer support", "A helper inside your app, by voice and chat."],
 ] as const;
 const EXTRAS = [
   ["Cards", "Naira and dollar cards."],
   ["Crypto", "Buy, hold and send."],
   ["Dollar accounts", "Receive dollars. Withdraw naira."],
-  ["Bills", "Airtime, data, electricity and TV."],
 ] as const;
 
 const STARTERS = [

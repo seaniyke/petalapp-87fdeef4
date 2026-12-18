@@ -161,7 +161,7 @@ function DashboardLayout() {
   const desk = useMemo(() => ({ proposal, report, done }), [proposal, report, done]);
   // The mic card on the first screen starts the same helper as the small button on the other screens.
   const helper = useRef<DeskTalk | null>(null);
-  const talk = useMemo<DeskTalk>(() => ({ talk: () => helper.current?.talk(), chat: (start) => helper.current?.chat(start), ask: (question) => helper.current?.ask(question) }), []);
+  const talk = useMemo<DeskTalk>(() => ({ talk: () => helper.current?.talk(), chat: (start) => helper.current?.chat(start), ask: (question) => helper.current?.ask(question) ?? false }), []);
 
   async function signOut() {
     await queryClient.cancelQueries();
