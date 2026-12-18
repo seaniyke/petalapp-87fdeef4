@@ -6,6 +6,7 @@
  * well, and a PIN can only be set with a fresh emailed code, so neither a leaked link nor a stolen sign-in alone
  * can send money.
  */
+import { cleanParts, shows, type Part } from "@/lib/quarter-plan";
 import { z } from "zod";
 import { signInId as typed, type SignInId } from "@/lib/bank-sign-in";
 
@@ -108,8 +109,15 @@ export function siteHostRoute(pathname: string): "bank" | "pass" | "blocked" {
 }
 
 /** What a customer who signed in themselves may do; support and the assistant follow the business's own settings. */
-export function customerCapabilities(p: { support_agent_id?: unknown; assistant_enabled?: unknown }): string[] {
-  return ["identity", "account", "cards", "payments", "crypto", "usd", ...(p.support_agent_id ? ["support"] : []), ...(p.assistant_enabled === true ? ["assistant"] : [])];
+export function customerCapabilities(p: { support_agent_id?: unknown; assistant_enabled?: unknown; parts?: unknown }): string[] {
+  // A part the business switched off never reaches its customers; no saved choice means everything.
+  const parts = cleanParts(p.parts);
+  const on = (part: Part, cap: string) => (shows(parts, part) ? [cap] : []);
+  return ["identity", "account", ...on("cards", "cards"), "payments", ...on("crypto", "crypto"), ...on("dollars", "usd"), ...(p.support_agent_id ? ["support"] : []), ...(p.assistant_enabled === true ? ["assistant"] : [])];
+}
+/** A short name for a bank made from the business's name, or nothing when the name gives none. */
+export function slugFromName(name: string): string | null {
+  return siteSlug(name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30).replace(/-+$/, ""));
 }
 
 export const Amount = z.string().regex(/^\d{1,13}(\.\d{1,2})?$/, 'an amount like "5000"').refine((v) => Number(v) > 0, "more than zero");

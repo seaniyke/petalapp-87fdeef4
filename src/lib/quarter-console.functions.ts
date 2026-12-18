@@ -526,3 +526,26 @@ export const quarterSendCampaign = createServerFn({ method: "POST" })
     const { sendQuarterCampaign } = await import("@/server/rails/quarter-marketing.server");
     return sendQuarterCampaign(supabaseAdmin, context.userId, data);
   });
+
+/** The first screen: what the owner is building, the added parts customers see, and the customer helper switch. */
+export const quarterStudioSave = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ brief: z.string().max(600).optional(), parts: z.array(z.enum(["cards", "crypto", "dollars"])).max(3).optional(), helper: z.boolean().optional() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { saveStudio } = await import("@/server/rails/console.server");
+    const { partner: _which, ...change } = data;
+    return saveStudio(sb, partner, change);
+  });
+
+/** A business in test mode asks Quarter to open real customers and money. */
+export const quarterAskLive = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { askLive } = await import("@/server/rails/console.server");
+    return askLive(sb, partner);
+  });

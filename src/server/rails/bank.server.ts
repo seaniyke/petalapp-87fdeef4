@@ -15,8 +15,8 @@ import { hmacHex, randomToken, safeEqual, safeHaven, sha256Hex } from "./provide
 import { liveSession } from "./verification.server";
 import { DEFAULT_PUBLIC_ORIGIN, isPrivateHost } from "@/server/public-origin";
 
-const SITE = "id, name, status, brand_color, logo_url, site_slug, site_host, support_agent_id, assistant_enabled, signup_enabled, sender_name, reply_to_email, email_from, email_key";
-export type Site = { id: string; name: string; status: string; brand_color: string | null; logo_url?: string | null; site_slug: string | null; site_host: string | null; support_agent_id: string | null; assistant_enabled: boolean; signup_enabled: boolean; sender_name: string | null; reply_to_email: string | null };
+const SITE = "id, name, status, brand_color, logo_url, site_slug, site_host, support_agent_id, assistant_enabled, signup_enabled, sender_name, reply_to_email, email_from, email_key, parts";
+export type Site = { id: string; name: string; status: string; brand_color: string | null; logo_url?: string | null; site_slug: string | null; site_host: string | null; support_agent_id: string | null; assistant_enabled: boolean; signup_enabled: boolean; sender_name: string | null; reply_to_email: string | null; parts?: string[] | null };
 /** `agent` is the business's own Custard AI assistant, when it has one. */
 export type PublicSite = { id: string; live: boolean; name: string; color: string | null; on_color: string | null; logo: string | null; signup: boolean; agent: string | null };
 /** New customers may open an account on the bank only once the business is approved and has not switched it off. */

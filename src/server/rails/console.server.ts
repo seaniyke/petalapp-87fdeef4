@@ -3,13 +3,14 @@
  * is then read through the partner's own routes (`asPartner` → `handleRailsAsPartner`), so the dashboard and the
  * API share one copy of every rule. Only page settings, keys, the payout account and the owner link are written here.
  */
-import { AddBusinessInput, ApproveInput, BankAddressInput, BankSettingsInput, bankPatch, ConsoleSettingsInput, MAX_ACTIVE_KEYS, SignUpInput, claimableEmail, consoleRouteAllowed, inviteEmail, OwnerBvn, OwnerBvnCode, payoutNameMatches, personNameMatches, pickPartner, siteHostStep, publicConsolePartner, publicKey, publicLookup, settingsPatch, verifiedOwnerName, type ConsoleAccess } from "./console";
-import { siteHost, siteSlug } from "./bank";
+import { cleanParts, planFromBrief, plansItself, type Part } from "@/lib/quarter-plan";
+import { AddBusinessInput, ApproveInput, BankAddressInput, BankSettingsInput, bankPatch, ConsoleSettingsInput, MAX_ACTIVE_KEYS, SignUpInput, StudioInput, claimableEmail, consoleRouteAllowed, inviteEmail, OwnerBvn, OwnerBvnCode, payoutNameMatches, personNameMatches, pickPartner, siteHostStep, publicConsolePartner, publicKey, publicLookup, settingsPatch, verifiedOwnerName, type ConsoleAccess } from "./console";
+import { siteHost, siteSlug, slugFromName } from "./bank";
 import { SettlementInput, publicSettlement } from "./partner-wallet";
 import { partnerFeeCapBps, partnerFeeCapUsdt } from "./economics";
 import { partnerInsights } from "./insights";
 
-const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, customer_alerts_enabled, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in";
+const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, customer_alerts_enabled, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in, brief, parts, go_live_requested_at";
 export type Fail = { ok: false; code: string; message: string };
 const fail = (code: string, message: string): Fail => ({ ok: false, code, message });
 
@@ -346,7 +347,7 @@ export async function listBusinesses(sb: any) {
   const rows: any[] = [];
   // Read in pages so a long list is never cut short by the per-request row cap.
   for (let from = 0; from < 5000; from += 500) {
-    const { data } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, owner_user_id, owner_email, site_slug, site_host, site_host_status, created_at").order("created_at", { ascending: true }).order("id", { ascending: true }).range(from, from + 499);
+    const { data } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, owner_user_id, owner_email, site_slug, site_host, site_host_status, go_live_requested_at, created_at").order("created_at", { ascending: true }).order("id", { ascending: true }).range(from, from + 499);
     rows.push(...(data ?? []));
     if ((data?.length ?? 0) < 500) break;
   }
@@ -362,7 +363,7 @@ export async function listBusinesses(sb: any) {
     id: String(r.id), name: String(r.name ?? ""), status: String(r.status ?? ""), revenue_share_pct: Number(r.revenue_share_pct ?? 0),
     owner: r.owner_user_id ? { email: emails.get(String(r.owner_user_id)) ?? null, waiting: false } : inviteEmail(r.owner_email) ? { email: inviteEmail(r.owner_email), waiting: true } : null,
     site_slug: typeof r.site_slug === "string" ? r.site_slug : null, site_host: typeof r.site_host === "string" ? r.site_host : null, site_host_status: typeof r.site_host_status === "string" ? r.site_host_status : null,
-    customers: counts[i] as number | null, created_at: String(r.created_at ?? ""),
+    customers: counts[i] as number | null, created_at: String(r.created_at ?? ""), asked_live_at: r.status === "testing" && typeof r.go_live_requested_at === "string" ? r.go_live_requested_at : null,
   }));
 }
 
@@ -407,4 +408,42 @@ export async function approve(sb: any, partnerId: string, input: unknown) {
   if (!parsed.success) return fail("invalid_share", "Enter the share of fees this business keeps, from 0 to 100.");
   const { data } = await sb.from("rails_partners").update({ status: "active", revenue_share_pct: parsed.data.revenue_share_pct, updated_at: new Date().toISOString() }).eq("id", partnerId).eq("status", "testing").select(PARTNER).maybeSingle();
   return data ? { ok: true as const, partner: publicConsolePartner(data) } : fail("not_testing", "This business is not waiting for approval.");
+}
+
+/**
+ * The dashboard's first screen: keeps what the owner said they are building, the added parts their customers see
+ * and the customer helper switch. The first words of a brand-new business also choose its parts. A bank with no
+ * short name is given one from the business's name, so there is always something to look at.
+ */
+export async function saveStudio(sb: any, partner: { id: string; name: string; status: string; site_slug: string | null; brief: string | null; parts: Part[] | null }, input: unknown) {
+  const parsed = StudioInput.safeParse(input);
+  if (!parsed.success) return fail("invalid_settings", "Check what you typed and try again.");
+  const d = parsed.data;
+  const patch: Record<string, unknown> = {};
+  if (d.brief !== undefined) {
+    patch["brief"] = d.brief;
+    if (d.parts === undefined && plansItself(partner)) patch["parts"] = planFromBrief(d.brief).parts;
+  }
+  if (d.parts !== undefined) patch["parts"] = cleanParts(d.parts);
+  if (d.helper !== undefined) patch["assistant_enabled"] = d.helper;
+  // Short names to try for a bank that has none: the business's own name first, then the name with a few letters added.
+  const tries: (string | null)[] = partner.site_slug ? [null] : [slugFromName(partner.name), ...[0, 1, 2].map(() => slugFromName(`${partner.name.slice(0, 22)} ${Math.random().toString(16).slice(2, 6)}`))].filter((x): x is string => x !== null);
+  if (tries.length === 0) tries.push(null);
+  if (Object.keys(patch).length === 0 && tries[0] === null) return { ok: true as const, partner: null };
+  for (const slug of tries) {
+    const { data, error } = await sb.from("rails_partners").update({ ...patch, ...(slug ? { site_slug: slug } : {}), updated_at: new Date().toISOString() }).eq("id", partner.id).select(PARTNER).maybeSingle();
+    if (data) return { ok: true as const, partner: publicConsolePartner(data) };
+    // The short name is taken by another business: try the next one.
+    if (!(slug && String(error?.code) === "23505")) break;
+  }
+  return fail("not_saved", "That could not be saved. Try again.");
+}
+
+/** A business in test mode asks Quarter to open real customers and money. Asking twice changes nothing. */
+export async function askLive(sb: any, partner: { id: string; status: string }) {
+  if (partner.status !== "testing") return fail("not_testing", "This business is not in test mode.");
+  const { data: cur } = await sb.from("rails_partners").select("go_live_requested_at").eq("id", partner.id).maybeSingle();
+  if (!cur?.go_live_requested_at) await sb.from("rails_partners").update({ go_live_requested_at: new Date().toISOString() }).eq("id", partner.id).eq("status", "testing").is("go_live_requested_at", null);
+  const { data } = await sb.from("rails_partners").select(PARTNER).eq("id", partner.id).maybeSingle();
+  return data ? { ok: true as const, partner: publicConsolePartner(data) } : fail("not_saved", "That could not be sent. Try again.");
 }

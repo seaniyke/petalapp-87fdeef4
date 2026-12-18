@@ -1,4 +1,14 @@
 # Execution-engine replacement roadmap
+## Quarter dashboard: the studio (18 Dec, evening)
+- [x] First screen is a studio: what the owner said (carried over from the front page and saved), a box to type or talk, switches for the added parts customers see (cards, crypto, dollars) and the customer helper, ask to go live, and the business's own bank in a phone beside it. Tried in a browser as a temporary test business at phone and desktop sizes.
+- [x] A part switched off is kept out of a customer's bank at sign-in; a business with no saved choice keeps everything. 7 rule checks pass.
+- [x] Asking to go live is recorded once and shown to Quarter's owner in Businesses.
+- [ ] A bank in test mode only shows its sign-in screen in the studio: test customers and test money (agreed 17 Dec) are not built, so a new business cannot yet try the bank itself before approval.
+- [ ] Building a bespoke fintech by conversation (Custard AI's venture mode sending the build to Petal, the result shown on Quarter) is not connected: it waits on Custard AI's side.
+- [ ] Paid launch on a business's own address (fee plus the domain's own price, badge, 5 free edits, preview account limit): waits on the owner's answers on price and limit, and on the build above.
+- [ ] The helper acting by itself (noticing problems, drafting offers, reminders), as the front page shows: not built.
+- [ ] Quarter's owner is not emailed when a business asks to go live; it shows in Businesses only.
+- [ ] The other dashboard screens (Customers, Connect, Settings, Credit, Earnings) still have the light look.
 ## Quarter front page: the system that acts (18 Dec, evening)
 - [x] The three demos rebuilt on frosted glass with no green (18 Dec, night): the business examples play as say it, it sets up, it runs; the owner section shows one thing at a time with what it saw and what it got ready; the crypto panel is the customer's exchange screen where the coin moves, balances run and the business's fee lands. Tried in a browser at phone and desktop sizes.
 - [x] Page retold top to bottom: ten kinds of business each showing what was said, what gets set up, what the helper brings the owner and what the customer sees; a new owner section ("It doesn't wait to be asked."); the customer phone with a card fix and a reminder; cards and crypto worded for the founder; the parts split into what every business has and what it adds; crypto send now shows a receipt. Tried in a browser at phone and desktop sizes.

@@ -42,6 +42,7 @@ function BusinessesPage() {
                     <p className="text-sm text-muted-foreground">
                       {r.customers === null ? "Customers: —" : `${r.customers} customer${r.customers === 1 ? "" : "s"}`} · keeps {r.revenue_share_pct}% of fees · added {when(r.created_at)}
                     </p>
+                    {r.asked_live_at ? <p className="text-sm font-semibold text-foreground">Asked to go live on {when(r.asked_live_at)}</p> : null}
                     <p className="mt-1 truncate text-sm text-muted-foreground">
                       {r.site_slug ? <>Bank: <Link to="/bank/$slug" params={{ slug: r.site_slug }} target="_blank" className="font-medium text-foreground underline underline-offset-4">/bank/{r.site_slug}</Link></> : "Bank: no address yet"}
                       {r.site_host ? ` · ${r.site_host}` : ""}

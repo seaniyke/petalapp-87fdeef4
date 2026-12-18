@@ -3,13 +3,12 @@ import { kindName } from "@/lib/quarter-earnings";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronUp, Mic, X } from "lucide-react";
-import { clearIdea, readIdea } from "@/lib/quarter-idea";
 import { quarterBanks, quarterCashOut, quarterOwnerIdStart, quarterOwnerIdState, quarterOwnerNameConfirm, quarterOwnerNameStart, quarterPayoutAccount } from "@/lib/quarter-console.functions";
 import { showCredits } from "@/lib/credit-units";
 import { toast } from "@/lib/notify";
 import { field, heading, naira, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
-import { useDeskTalk, useProposal } from "@/components/quarter/desk-guide";
+import { useProposal } from "@/components/quarter/desk-guide";
+import { Studio } from "@/components/quarter/Studio";
 import { Notes, type Note } from "@/components/quarter/Notes";
 
 export const Route = createFileRoute("/dashboard/")({ component: EarningsPage });
@@ -39,7 +38,7 @@ function EarningsPage() {
 
   return (
     <div className="space-y-6">
-      <TalkCard />
+      <Studio partner={partner} scope={c.scope} />
       <Notes notes={insights} partnerId={partner.id} scope={c.scope} />
       <section aria-labelledby="cash-h" className="qd-wallet">
         <div className="qd-wallet-top">
@@ -120,32 +119,6 @@ function EarningsPage() {
 function Sum({ value }: { value: unknown }) {
   const [whole, kobo] = naira(value).slice(1).split(".");
   return <><span className="qd-wallet-sign">₦</span>{whole}<span className="qd-wallet-kobo">.{kobo ?? "00"}</span></>;
-}
-
-const FOLD_KEY = "quarter-talk-small";
-/** The way in to the assistant: speak, or type. It folds down to one row, and stays the way the owner left it. */
-function TalkCard() {
-  const { talk, chat } = useDeskTalk();
-  // This screen is only drawn in the browser, after sign-in, so the saved choice can be read straight away.
-  const [small, setSmall] = useState(() => { try { return typeof window !== "undefined" && window.localStorage.getItem(FOLD_KEY) === "1"; } catch { return false; } });
-  const fold = (on: boolean) => { setSmall(on); try { if (on) window.localStorage.setItem(FOLD_KEY, "1"); else window.localStorage.removeItem(FOLD_KEY); } catch { /* private browsing: not remembered */ } };
-  // What they typed on the front page before signing up, so the conversation carries on from there.
-  const [idea, setIdea] = useState<string | null>(() => (typeof window === "undefined" ? null : readIdea()));
-  const forget = () => { clearIdea(); setIdea(null); };
-  return (
-    <section aria-label="Talk to Quarter" className={small ? "qd-talk qd-talk-small" : "qd-talk"} data-testid="talk-card">
-      <button type="button" className="qd-talk-mic" onClick={talk} aria-label="Start talking"><Mic size={small ? 20 : 42} strokeWidth={1.7} aria-hidden="true" /></button>
-      <p className="qd-talk-say">{small ? "Talk to Quarter" : "Tap the mic to start talking"}</p>
-      {idea && !small ? <div className="qd-talk-idea" data-testid="kept-idea">
-        <p><span>You told us</span>{idea}</p>
-        <button type="button" className="qd-talk-chat" onClick={() => { chat(idea); forget(); }}>Carry on from here</button>
-        <button type="button" className="qd-talk-drop" onClick={forget} aria-label="Forget this"><X size={16} aria-hidden="true" /></button>
-      </div> : <button type="button" className="qd-talk-chat" onClick={() => chat()}>{small ? "Chat" : "Prefer to chat?"}</button>}
-      <button type="button" className="qd-talk-fold" onClick={() => fold(!small)} aria-expanded={!small} aria-label={small ? "Make the mic bigger" : "Make the mic smaller"}>
-        {small ? <ChevronDown size={20} aria-hidden="true" /> : <ChevronUp size={20} aria-hidden="true" />}
-      </button>
-    </section>
-  );
 }
 
 /** The account earnings are paid to. Sits inside the cash-out section, which is only shown to a working business. */

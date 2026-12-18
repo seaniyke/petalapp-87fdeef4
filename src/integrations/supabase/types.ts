@@ -5970,6 +5970,7 @@ export type Database = {
         Row: {
           assistant_enabled: boolean
           brand_color: string | null
+          brief: string | null
           card_details_access: boolean
           created_at: string
           custard_workspace_id: string | null
@@ -5980,6 +5981,7 @@ export type Database = {
           exchange_fee_bps: number
           exchange_fee_usdt: number
           fee_schedule: NonNullable<Json>
+          go_live_requested_at: string | null
           id: string
           level_enforced_from: string | null
           level_enforcement: string
@@ -5994,6 +5996,7 @@ export type Database = {
           owner_user_id: string | null
           owner_verified_at: string | null
           owner_verified_name: string | null
+          parts: string[] | null
           reply_to_email: string | null
           revenue_share_pct: number
           sender_name: string | null
@@ -6015,6 +6018,7 @@ export type Database = {
         Insert: {
           assistant_enabled?: boolean
           brand_color?: string | null
+          brief?: string | null
           card_details_access?: boolean
           created_at?: string
           custard_workspace_id?: string | null
@@ -6025,6 +6029,7 @@ export type Database = {
           exchange_fee_bps?: number
           exchange_fee_usdt?: number
           fee_schedule?: NonNullable<Json>
+          go_live_requested_at?: string | null
           id?: string
           level_enforced_from?: string | null
           level_enforcement?: string
@@ -6039,6 +6044,7 @@ export type Database = {
           owner_user_id?: string | null
           owner_verified_at?: string | null
           owner_verified_name?: string | null
+          parts?: string[] | null
           reply_to_email?: string | null
           revenue_share_pct?: number
           sender_name?: string | null
@@ -6059,6 +6065,7 @@ export type Database = {
         Update: {
           assistant_enabled?: boolean
           brand_color?: string | null
+          brief?: string | null
           card_details_access?: boolean
           created_at?: string
           custard_workspace_id?: string | null
@@ -6069,6 +6076,7 @@ export type Database = {
           exchange_fee_bps?: number
           exchange_fee_usdt?: number
           fee_schedule?: NonNullable<Json>
+          go_live_requested_at?: string | null
           id?: string
           level_enforced_from?: string | null
           level_enforcement?: string
@@ -6083,6 +6091,7 @@ export type Database = {
           owner_user_id?: string | null
           owner_verified_at?: string | null
           owner_verified_name?: string | null
+          parts?: string[] | null
           reply_to_email?: string | null
           revenue_share_pct?: number
           sender_name?: string | null

@@ -5,6 +5,7 @@
  * read-and-cash-out routes listed here; the few owner-only changes (page settings, keys, payout account) are
  * validated here. Nothing in the dashboard sends a customer's money.
  */
+import { BRIEF_MAX, PARTS, cleanParts } from "@/lib/quarter-plan";
 import { z } from "zod";
 import { brandColor, brandLogo, embedOrigin, onColor, supportAgent } from "./hosted";
 import { MARKUP_LIMITS, MARKUP_OPS, cleanMarkups, type FeeRule, type FeeSchedule, type MarkupOp } from "./economics";
@@ -176,7 +177,9 @@ export function publicConsolePartner(p: any) {
     signup_enabled: p?.signup_enabled !== false, sender_name: typeof p?.sender_name === "string" ? p.sender_name : null, reply_to_email: typeof p?.reply_to_email === "string" ? p.reply_to_email : null,
     marketing_opt_in: p?.marketing_opt_in === true, customer_alerts_enabled: p?.customer_alerts_enabled !== false,
     // The business's own email sender: the address is shown, the key never is.
-    email_from: typeof p?.email_from === "string" && p.email_from ? p.email_from : null, has_email_key: typeof p?.email_key === "string" && p.email_key.length > 0,
+    email_from: typeof p?.email_from === "string" && p.email_from ? p.email_from : null, has_email_key: typeof p?.email_key === "string" && p.email_key.length > 0,    // The studio: what the owner said they are building, the added parts customers see (null: everything) and when they asked to go live.
+    brief: typeof p?.brief === "string" && p.brief.trim() ? p.brief.trim() : null, parts: cleanParts(p?.parts),
+    asked_live_at: typeof p?.go_live_requested_at === "string" ? p.go_live_requested_at : null,
   };
 }
 export type ConsolePartner = ReturnType<typeof publicConsolePartner>;
@@ -263,3 +266,10 @@ export function hostedOnlyHosts(embedOrigin: string, dashboardOrigin: string): s
 export function isQuarterHost(host: string): boolean {
   return /(^|\.)usequarter\.com$/.test(host.toLowerCase().split(":")[0] ?? "");
 }
+
+/** A change made on the dashboard's first screen; a part left out is unchanged. */
+export const StudioInput = z.object({
+  brief: z.string().trim().min(2).max(BRIEF_MAX).optional(),
+  parts: z.array(z.enum(PARTS)).max(PARTS.length).optional(),
+  helper: z.boolean().optional(),
+});

@@ -1,0 +1,141 @@
+import { Link } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowUp, ArrowUpRight, ChevronDown, ChevronUp, Mic } from "lucide-react";
+import { quarterAskLive, quarterStudioSave } from "@/lib/quarter-console.functions";
+import { clearIdea, readIdea } from "@/lib/quarter-idea";
+import { BRIEF_MAX, PARTS, PART_WORDS, planFromBrief, shows, type Part } from "@/lib/quarter-plan";
+import { toast } from "@/lib/notify";
+import { useDeskTalk } from "./desk-guide";
+import { when } from "./use-console";
+
+type Business = { id: string; name: string; status: string; site_slug: string | null; brief: string | null; parts: Part[] | null; assistant_enabled: boolean; asked_live_at: string | null };
+const FOLD_KEY = "quarter-talk-small";
+
+/**
+ * The first thing a business sees: say what you are building, and your own bank is beside it. The parts your
+ * customers see switch on and off here, and the bank beside it shows the change. It folds down to one row.
+ */
+export function Studio({ partner, scope }: { partner: Business; scope: { partner?: string } }) {
+  const queryClient = useQueryClient();
+  const { talk, chat, ask } = useDeskTalk();
+  const saveFn = useServerFn(quarterStudioSave), askFn = useServerFn(quarterAskLive);
+  // This screen is only drawn in the browser, after sign-in, so the saved choice can be read straight away.
+  const [small, setSmall] = useState(() => { try { return typeof window !== "undefined" && window.localStorage.getItem(FOLD_KEY) === "1"; } catch { return false; } });
+  const fold = (on: boolean) => { setSmall(on); try { if (on) window.localStorage.setItem(FOLD_KEY, "1"); else window.localStorage.removeItem(FOLD_KEY); } catch { /* private browsing: not remembered */ } };
+  const [text, setText] = useState("");
+  const [rewrite, setRewrite] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // The bank beside the box is drawn again after each change, so it always shows what was just saved.
+  const [stamp, setStamp] = useState(0);
+
+  async function save(change: { brief?: string; parts?: Part[]; helper?: boolean }): Promise<boolean> {
+    setBusy(true);
+    try {
+      const r = await saveFn({ data: { ...scope, ...change } });
+      if (!r.ok) { toast.error(r.message); return false; }
+      await queryClient.invalidateQueries({ queryKey: ["quarter-console"] });
+      setStamp((n) => n + 1);
+      return true;
+    } catch { toast.error("That could not be saved. Try again."); return false; }
+    finally { setBusy(false); }
+  }
+
+  // Once for each business: what they typed on the front page becomes what they are building, and a bank with
+  // no short name is given one so there is something to look at.
+  const started = useRef<string | null>(null);
+  useEffect(() => {
+    if (started.current === partner.id) return;
+    started.current = partner.id;
+    const idea = readIdea();
+    if (idea && !partner.brief) void save({ brief: idea }).then((ok) => { if (ok) clearIdea(); });
+    else {
+      if (idea) { setText(idea); clearIdea(); }
+      if (!partner.site_slug) void save({});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partner.id]);
+
+  async function send(e: FormEvent) {
+    e.preventDefault();
+    const said = text.trim();
+    if (said.length < 2 || busy) return;
+    // The first words, or a change of mind, are kept as what this business is building. Anything after goes to the helper.
+    if (!partner.brief || rewrite) { if (await save({ brief: said })) { setText(""); setRewrite(false); } return; }
+    setText(""); ask(said);
+  }
+  const flip = (part: Part) => { void save({ parts: PARTS.filter((p) => (p === part ? !shows(partner.parts, p) : shows(partner.parts, p))) }); };
+  async function goLive() {
+    setBusy(true);
+    try { const r = await askFn({ data: scope }); if (r.ok) await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); else toast.error(r.message); }
+    catch { toast.error("That could not be sent. Try again."); }
+    setBusy(false);
+  }
+
+  if (small) {
+    return (
+      <section aria-label="Talk to Quarter" className="qd-talk qd-talk-small" data-testid="talk-card">
+        <button type="button" className="qd-talk-mic" onClick={talk} aria-label="Start talking"><Mic size={20} strokeWidth={1.7} aria-hidden="true" /></button>
+        <p className="qd-talk-say">Talk to Quarter</p>
+        <button type="button" className="qd-talk-chat" onClick={() => chat()}>Chat</button>
+        <button type="button" className="qd-talk-fold" onClick={() => fold(false)} aria-expanded={false} aria-label="Open your studio"><ChevronDown size={20} aria-hidden="true" /></button>
+      </section>
+    );
+  }
+
+  const live = partner.status === "active";
+  const existing = partner.brief ? planFromBrief(partner.brief).kind === "existing" : false;
+  return (
+    <section aria-label="Your studio" className="qs" data-testid="talk-card">
+      <div className="qs-sky" aria-hidden="true" />
+      <button type="button" className="qs-fold" onClick={() => fold(true)} aria-expanded aria-label="Make your studio smaller"><ChevronUp size={20} aria-hidden="true" /></button>
+      <div className="qs-desk">
+        <p className="qs-pill" data-live={live}><i aria-hidden="true" />{live ? "Live" : "Test mode"}</p>
+        <h2>{partner.brief ? "Here is your bank." : "What are you building?"}</h2>
+        {partner.brief ? (
+          <p className="qs-said" data-testid="kept-idea"><span>You said</span>{partner.brief} <button type="button" onClick={() => { setRewrite(true); setText(partner.brief ?? ""); document.getElementById("qs-say")?.focus(); }}>Change</button></p>
+        ) : null}
+        <form className="qs-box" onSubmit={(e) => { void send(e); }}>
+          <label className="sr-only" htmlFor="qs-say">{!partner.brief || rewrite ? "Describe what you want to build" : "Say what you want done"}</label>
+          <textarea id="qs-say" rows={2} value={text} maxLength={BRIEF_MAX} autoComplete="off" enterKeyHint="send" placeholder={!partner.brief || rewrite ? "Describe what you want to build" : "Say what you want done"}
+            onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
+          <div className="qs-box-row">
+            {rewrite ? <button type="button" className="qs-quiet" onClick={() => { setRewrite(false); setText(""); }}>Keep what I said</button> : null}
+            <button type="button" className="qs-round" onClick={talk} aria-label="Start talking"><Mic size={19} aria-hidden="true" /></button>
+            <button type="submit" className="qs-round qs-go" disabled={busy || text.trim().length < 2} aria-label={!partner.brief || rewrite ? "Save what I am building" : "Send"}><ArrowUp size={20} strokeWidth={2.5} aria-hidden="true" /></button>
+          </div>
+        </form>
+
+        <div className="qs-parts" role="group" aria-labelledby="qs-parts-h">
+          <h3 id="qs-parts-h">Your customers get</h3>
+          <p className="qs-always">Accounts, transfers, bills and identity checks, always.</p>
+          {PARTS.map((p) => <Switch key={p} name={PART_WORDS[p].name} does={PART_WORDS[p].does} on={shows(partner.parts, p)} busy={busy} onFlip={() => flip(p)} />)}
+          <Switch name="Customer helper" does="Answers them and fills in the form" on={partner.assistant_enabled} busy={busy} onFlip={() => { void save({ helper: !partner.assistant_enabled }); }} />
+        </div>
+
+        {existing ? <Link to="/dashboard/install" search={scope} className="qs-next">Add it to your own product <ArrowUpRight size={17} aria-hidden="true" /></Link> : null}
+        {live ? null : partner.asked_live_at ? <p className="qs-asked" role="status">You asked to go live on {when(partner.asked_live_at)}. Quarter is looking at it.</p>
+          : <button type="button" className="qs-live" disabled={busy} onClick={() => { void goLive(); }}>Ask to go live</button>}
+      </div>
+
+      <div className="qs-view">
+        <div className="qs-phone">
+          <div className="qs-screen">
+            {partner.site_slug ? <iframe key={stamp} title={`${partner.name} as your customers see it`} src={`/bank/${partner.site_slug}`} loading="lazy" />
+              : <p role="status">Getting your bank ready</p>}
+          </div>
+        </div>
+        {partner.site_slug ? <Link to="/bank/$slug" params={{ slug: partner.site_slug }} target="_blank" rel="noreferrer" className="qs-open">Open your bank <ArrowUpRight size={16} aria-hidden="true" /></Link> : null}
+      </div>
+    </section>
+  );
+}
+
+function Switch({ name, does, on, busy, onFlip }: { name: string; does: string; on: boolean; busy: boolean; onFlip: () => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} disabled={busy} className="qs-switch" onClick={onFlip}>
+      <span><b>{name}</b><small>{does}</small></span><i aria-hidden="true" />
+    </button>
+  );
+}
