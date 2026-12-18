@@ -201,7 +201,7 @@ function Demo({ compact = false }: { compact?: boolean }) {
         <div className="q-phone-actions">{ACTIONS.map(([label, Icon]) => <span key={label}><i><Icon size={17}/></i>{label}</span>)}</div>
         <div className="q-app-feed">
           <h4>Today</h4>
-          {rows.map(r => <div className="q-app-row" key={r.name}><i>{r.name.slice(0, 1)}</i><span><b>{r.name}</b><small>{r.note}</small></span><em className={r.plus ? "q-plus-ink" : ""}>{r.amount}</em></div>)}
+          {rows.map(r => <div className="q-app-row" key={r.name}><i>{r.name.slice(0, 1)}</i><span><b>{r.name}</b><small>{r.note}</small></span><em>{r.amount}</em></div>)}
         </div>
         <div className="q-app-tabs">{TABS.map(([label, Icon], i) => <span key={label} data-on={i === 0}><Icon size={19}/>{label}</span>)}</div>
         <div className="q-talk" data-show={!open}><Mic size={15}/> Talk to us</div>

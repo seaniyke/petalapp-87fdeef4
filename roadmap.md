@@ -1,5 +1,6 @@
 # Execution-engine replacement roadmap
 ## Quarter front page: the system that acts (18 Dec, evening)
+- [x] The three demos rebuilt on frosted glass with no green (18 Dec, night): the business examples play as say it, it sets up, it runs; the owner section shows one thing at a time with what it saw and what it got ready; the crypto panel is the customer's exchange screen where the coin moves, balances run and the business's fee lands. Tried in a browser at phone and desktop sizes.
 - [x] Page retold top to bottom: ten kinds of business each showing what was said, what gets set up, what the helper brings the owner and what the customer sees; a new owner section ("It doesn't wait to be asked."); the customer phone with a card fix and a reminder; cards and crypto worded for the founder; the parts split into what every business has and what it adds; crypto send now shows a receipt. Tried in a browser at phone and desktop sizes.
 - [x] Top headline changed to "Your fintech. Run by intelligence." (owner's choice).
 - [ ] The page now shows things the product does not do yet: the helper noticing problems, drafting offers, checking prices and reminding customers by itself. Needs building with Custard AI, or the examples toned down before publishing.
