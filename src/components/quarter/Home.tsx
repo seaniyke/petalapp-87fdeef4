@@ -12,8 +12,8 @@ import { Logo, QUARTER_LINKS } from "./brand";
 import { CryptoStage, type CoinAsk } from "./Crypto";
 import { Sectors } from "./Sectors";
 
-export const QUARTER_TITLE = "Quarter | Your brand. Your bank.";
-export const QUARTER_DESCRIPTION = "Launch a bank under your own name, or add banking to the product you already have. Accounts, cards, crypto, bills and a helper that does the work by voice or chat. Ready in under an hour.";
+export const QUARTER_TITLE = "Quarter | Launch financial services in Nigeria";
+export const QUARTER_DESCRIPTION = "Say what you want to build and Quarter builds it: your website, your product and the money underneath. Accounts, cards, crypto and bills under your own name, or inside the product you already have.";
 export { QUARTER_LINKS };
 
 const PROMPT = quarterPrompt();
@@ -47,10 +47,10 @@ const CARD_COPY = {
 type CardKind = keyof typeof CARD_COPY;
 
 const EVERYDAY = [
-  ["Help that acts", "Customers ask by voice or chat. It does the work. They only approve."],
-  ["Accounts", "A real account number in each customer’s name."],
+  ["Help that acts", "Your customers ask by voice or chat. It does the work. They only approve."],
+  ["Accounts", "A real account number in each customer’s name, for getting paid and saving."],
   ["Transfers", "Send to any bank and get paid in seconds."],
-  ["Dollars", "Hold dollars and spend them anywhere."],
+  ["Dollars", "Hold dollars and spend them anywhere in the world."],
   ["Bills", "Airtime, data, electricity and TV in a few taps."],
   ] as const;
 
@@ -90,7 +90,7 @@ function Tilt({ children, className = "" }: { children: React.ReactNode; classNa
   return <div ref={ref} className={`q-tilt ${className}`} onPointerMove={move} onPointerLeave={rest}>{children}</div>;
 }
 
-const ASK_IDEAS = ["What is Quarter?", "How do I add it to my app?", "How does crypto work?", "How do I earn?"] as const;
+const ASK_IDEAS = ["What can I build?", "I want to start a savings app", "Add payments to my product", "How do I earn?"] as const;
 const PARTS: Record<string, string> = { ways: "your-way", tour: "tour", cards: "cards", crypto: "crypto", prompt: "prompt" };
 /** Brings the part of the page an answer is about into view. */
 function showPart(go: string): boolean {
@@ -118,11 +118,11 @@ function Hero({ talk }: { talk: () => boolean }) {
       <video ref={video} src={heroVideo.url} muted loop playsInline preload="metadata" data-on={playing} onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)}/>
     </div>
     <div className="q-hero-copy q-wrap">
-      <h1><span className="q-line"><span>Your brand.</span></span><span className="q-line"><span>Your bank.</span></span></h1>
-      <Copilot surface="landing" inline ideas={ASK_IDEAS} hint="Ask anything about launching your own bank." placeholder="Ask Quarter anything" miniLabel="Ask Quarter" onGo={showPart} assistant={talk} after={(go) => go === "start" ? <Link to="/dashboard" className="q-co-go">Create your account <ArrowRight size={16}/></Link> : null}/>
-      <p>A complete bank under your own name. On your own address, or inside the product you already have. Ready in under an hour.</p>
+      <h1><span className="q-line"><span>Your idea.</span></span><span className="q-line"><span>Your fintech.</span></span></h1>
+      <Copilot surface="landing" inline ideas={ASK_IDEAS} hint="Tell us what you want to build." placeholder="Describe your idea" miniLabel="Ask Quarter" onGo={showPart} assistant={talk} after={(go) => go === "start" ? <Link to="/dashboard" className="q-co-go">Create your account <ArrowRight size={16}/></Link> : null}/>
+      <p>Say what you want to build. Quarter designs it, builds it and runs the money underneath, all under your own name. Start something new, or add it to the product you already have.</p>
       <div className="q-hero-cta">
-        <Link to="/dashboard" className="q-button q-button-white">Launch your bank <ArrowUpRight size={20}/></Link>
+        <Link to="/dashboard" className="q-button q-button-white">Start building <ArrowUpRight size={20}/></Link>
         <button type="button" className="q-icon-button" onClick={toggle} aria-label={playing ? "Pause film" : "Play film"}>{playing ? <Pause size={18}/> : <Play size={18}/>}</button>
       </div>
     </div>
@@ -308,7 +308,7 @@ export function QuarterHome() {
         <Link to="/dashboard" className="q-button q-button-white q-header-launch">Get started</Link>
         <button type="button" className="q-menu" aria-label={menu ? "Close menu" : "Open menu"} aria-expanded={menu} onClick={() => setMenu(!menu)}><i/><i/></button>
       </div>
-      {menu && <nav className="q-drawer" aria-label="Menu"><a href="#tour" onClick={close}>The bank</a><a href="#cards" onClick={close}>Cards</a><a href="#crypto" onClick={close}>Crypto</a><a href="#prompt" onClick={close}>Copy a prompt</a><Link to="/dashboard" onClick={close}>Sign in</Link></nav>}
+      {menu && <nav className="q-drawer" aria-label="Menu"><a href="#tour" onClick={close}>The helper</a><a href="#cards" onClick={close}>Cards</a><a href="#crypto" onClick={close}>Crypto</a><a href="#prompt" onClick={close}>Copy a prompt</a><Link to="/dashboard" onClick={close}>Sign in</Link></nav>}
     </header>
     <main id="main">
       <Hero talk={assistant.open}/>
@@ -316,16 +316,16 @@ export function QuarterHome() {
       <section className="q-partners q-dark" aria-label="Businesses using Quarter"><div className="q-wrap"><p>Already building with Quarter</p><div className="q-partner-marks"><span className="q-keshpay">KeshPay</span><span className="q-monex">monex</span><span className="q-paynaija">PayNaija</span></div></div></section>
 
       <section className="q-band q-paper" id="your-way"><div className="q-wrap">
-        <Reveal><h2>You bring the name.<br/>We bring the bank.</h2></Reveal>
+        <Reveal><h2>You bring the idea.<br/>We build the rest.</h2></Reveal>
         <div className="q-ways">
-          <Reveal delay={60}><article><h3>Start a bank of your own.</h3><p>No app? No problem. Your logo, your colours, your address. Customers open an account and start banking the same day.</p><div className="q-address">banking.<b>yourbrand</b>.com</div><Link to="/dashboard" className="q-button q-button-ink">Make it yours <ArrowUpRight size={20}/></Link></article></Reveal>
-          <Reveal delay={160}><article><h3>Add it to what you’ve built.</h3><p>Already have a product? Paste one prompt into your AI coding tool and your customers can bank without ever leaving you.</p><div className="q-tools">{TOOLS.map(x => <span key={x}>{x}</span>)}</div><a href="#prompt" className="q-button q-button-ink">Get the prompt <ArrowRight size={20}/></a></article></Reveal>
+          <Reveal delay={60}><article><h3>Start something new.</h3><p>No app and no team? Say what you have in mind. A savings group, a wallet for people paid from abroad, a bank of your own. Quarter builds the website and the product around it, and you see it working before you pay for anything.</p><div className="q-address"><b>yourbrand</b>.com</div><Link to="/dashboard" className="q-button q-button-ink">Start building <ArrowUpRight size={20}/></Link></article></Reveal>
+          <Reveal delay={160}><article><h3>Add it to what you’ve built.</h3><p>Already have a product? A clinic, a school, a payroll tool. Paste one prompt into your AI coding tool and your customers can pay, save and get paid without ever leaving you.</p><div className="q-tools">{TOOLS.map(x => <span key={x}>{x}</span>)}</div><a href="#prompt" className="q-button q-button-ink">Get the prompt <ArrowRight size={20}/></a></article></Reveal>
         </div>
       </div></section>
 
       <section className="q-band q-dark" id="tour"><div className="q-wrap">
         <Reveal><h2>They ask.<br/>They approve.<br/>It’s done.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">A bank that does the work. Your customers say what they want, by voice or by chat. All they ever do is approve.</p></Reveal>
+        <Reveal delay={90}><p className="q-lead">Whatever you build comes with a helper that does the work. Your customers say what they want, by voice or by chat. All they ever do is approve.</p></Reveal>
         <Reveal delay={140}><Demo/></Reveal>
         <div className="q-trio q-trio-flat">
           <Reveal><article><h3>By voice</h3><p>They talk the way they talk to a person. It listens, understands and gets it ready.</p></article></Reveal>
@@ -350,13 +350,14 @@ export function QuarterHome() {
       </section>
 
       <section className="q-band q-paper"><div className="q-wrap">
-        <Reveal><h2>Everyday money,<br/>handled.</h2></Reveal>
+        <Reveal><h2>Take the parts<br/>you need.</h2></Reveal>
+        <Reveal delay={90}><p className="q-lead">Every piece is ready and they all work together. Use one, or use them all.</p></Reveal>
         <div className="q-everyday">{EVERYDAY.map(([title, text], i) => <Reveal key={title} delay={i * 60}><div className="q-everyday-row"><h3>{title}</h3><p>{text}</p></div></Reveal>)}</div>
       </div></section>
 
       <section className="q-band q-dark" id="for"><div className="q-wrap">
         <Reveal><h2>Built for what<br/>you’re building.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">Whatever your product does, your customers can bank inside it. Pick yours.</p></Reveal>
+        <Reveal delay={90}><p className="q-lead">No two are the same. Whatever yours does, the money side fits inside it. Pick yours.</p></Reveal>
         <Reveal delay={140}><Sectors/></Reveal>
         <Reveal className="q-dock"><div id="prompt">
           <div className="q-dock-row">
@@ -376,8 +377,8 @@ export function QuarterHome() {
       </div></section>
 
       <section className="q-band q-paper q-last"><div className="q-wrap">
-        <Reveal><h2>Your brand.<br/>Your customers.<br/>Your fees.</h2></Reveal>
-        <Reveal delay={90} className="q-last-row"><p className="q-lead">You set the prices. You keep what you add. Start today and be open for business within the hour.</p><Link to="/dashboard" className="q-button q-button-ink">Launch your bank <ArrowUpRight size={20}/></Link></Reveal>
+        <Reveal><h2>Your idea.<br/>Your customers.<br/>Your fees.</h2></Reveal>
+        <Reveal delay={90} className="q-last-row"><p className="q-lead">You set the prices. You keep what you add. See it working first, then go live under your own name.</p><Link to="/dashboard" className="q-button q-button-ink">Start building <ArrowUpRight size={20}/></Link></Reveal>
       </div></section>
     </main>
     <footer className="q-footer q-dark"><div className="q-wrap">

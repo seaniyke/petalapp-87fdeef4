@@ -441,3 +441,10 @@
 - [x] Owner: a customer's details may stay in Custard AI's saved conversation
 - [ ] Owner: send `Quarter-to-Custard-AI-Reports-Reply.md` to Custard AI so they save `email`, `month` and `breakdown`
 - [ ] Not tried in a browser or from the mic: the four new requests; and no sign-in code has been seen arriving since emails were switched on
+
+## Quarter: fintech studio (18 Dec)
+- [x] Front page wording changed top to bottom: say what you want to build, Quarter builds it; structure unchanged
+- [ ] Owner: the page now promises building by conversation, which is not built yet — publish when ready for that
+- [ ] Ask Custard AI for one broad overview of what the end-to-end studio needs (venture mode for Quarter, finance only, sending builds to Petal, showing results on Quarter)
+- [ ] Not built: building by conversation from the dashboard mic, the trial address with the "Powered by Quarter" badge and account limit, 5 included edits, paid go-live with domain, dashboard tailored per business, switch to turn the customer assistant off
+- [ ] Owner to settle: go-live price $29.99 or $39.99; trial limit 10 or 20 accounts
