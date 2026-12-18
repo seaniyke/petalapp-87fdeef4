@@ -3,7 +3,7 @@
 - [x] One shared look for every Quarter email (sign-in, welcome, product update, credit).
 - [x] Receipt when a credit top-up is paid; notice when credits run low (under 10) and when used up, once per dip.
 - [x] Samples of six emails sent to the owner.
-- [ ] Owner to confirm the low-credit level (10 credits in use).
+- [x] Owner confirmed the low-credit level: below 10 credits (about $1 left; a new business starts with 20).
 - [ ] Not built, listed for the owner: own address is live, cash-out sent, new key created, monthly statement; customer alerts (money in/out, card, PIN changed).
 - [ ] See one real top-up produce its receipt after publishing.
 
