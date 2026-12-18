@@ -5,10 +5,9 @@
  */
 import { alertFor, alertKey, mayAlert, pinAlert, pinAlertKey, type Alert } from "./customer-alert";
 import { mailOrigin, sendCustomerMail } from "./customer-mail.server";
+import { within } from "./time-box";
 
 const PARTNER = "id, name, sender_name, reply_to_email, email_from, email_key, customer_alerts_enabled";
-/** The longest a payment's answer may wait for its alert. */
-const WAIT_MS = 6000;
 
 async function alreadySent(sb: any, reference: string): Promise<boolean> {
   const { data, error } = await sb.from("rails_email_log").select("id").eq("reference", reference).eq("accepted", true).limit(1);
@@ -23,8 +22,6 @@ async function send(sb: any, partner: any, customer: { email?: unknown; first_na
   const { kind, ...words } = alert;
   return sendCustomerMail(partner, { to, templateName: "customer-alert", kind, reference, templateData: { ...words, firstName: typeof customer.first_name === "string" && customer.first_name ? customer.first_name : null } }, await mailOrigin(), sb);
 }
-
-const within = <T,>(work: Promise<T>, fallback: T): Promise<T> => Promise.race([work, new Promise<T>((done) => setTimeout(() => done(fallback), WAIT_MS))]);
 
 /** After a ledger row is written or settles: emails the customer when the row calls for an alert. */
 export async function emailCustomerAlert(sb: any, tx: any): Promise<boolean> {

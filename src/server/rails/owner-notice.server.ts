@@ -12,48 +12,58 @@ import { statementLine } from "./earnings";
 import { addressLiveKey, cashOutKey, keyChangeKey, statementDue, statementFigures, statementKey, statementMonth } from "./owner-notice";
 import { ownerAddress } from "./owner-email.server";
 import { maskNumber } from "./partner-wallet";
+import { within } from "./time-box";
 
 const dashboard = (path: string) => `${(process.env["QUARTER_DASHBOARD_ORIGIN"] || "https://usequarter.com").replace(/\/+$/, "")}/dashboard${path}`;
 const quiet = (what: string, e: unknown) => console.warn(`quarter ${what} email failed`, e instanceof Error ? e.message : "unknown");
 
 /** The business's own address has just started serving. */
 export async function emailAddressLive(sb: any, partnerId: string, host: string): Promise<boolean> {
+  // Time-boxed: a slow mail service never holds up the action this follows; the key stops a late send repeating.
   try {
-    const reference = addressLiveKey(partnerId, host);
-    if (await sent(sb, reference)) return false;
-    const owner = await ownerAddress(sb, partnerId);
-    if (!owner) return false;
-    const data = { businessName: owner.name, host, url: `https://${host}` };
-    return await deliver(owner.to, partnerId, reference, addressLiveSubject(data), React.createElement(QuarterAddressLiveEmail, data), "account");
+    return await within((async () => {
+      const reference = addressLiveKey(partnerId, host);
+      if (await sent(sb, reference)) return false;
+      const owner = await ownerAddress(sb, partnerId);
+      if (!owner) return false;
+      const data = { businessName: owner.name, host, url: `https://${host}` };
+      return await deliver(owner.to, partnerId, reference, addressLiveSubject(data), React.createElement(QuarterAddressLiveEmail, data), "account");
+    })(), false);
   } catch (e) { quiet("address", e); return false; }
 }
 
 /** A cash-out the bank confirmed (`rails_partner_payouts` row with status "successful"). */
 export async function emailCashOut(sb: any, row: any): Promise<boolean> {
+  // Time-boxed: a slow mail service never holds up the action this follows; the key stops a late send repeating.
   try {
-    if (row?.status !== "successful" || !row.id || !row.partner_id) return false;
-    const reference = cashOutKey(String(row.id)), partnerId = String(row.partner_id);
-    if (await sent(sb, reference)) return false;
-    const owner = await ownerAddress(sb, partnerId);
-    if (!owner) return false;
-    const data = {
-      businessName: owner.name, amount: nairaText(row.amount), fee: nairaText(row.fee), account: maskNumber(String(row.account_number ?? "")) ?? "Your payout account",
-      accountName: String(row.account_name ?? "your payout account"), date: lagosDate(row.updated_at), reference: receiptReference(String(row.id)), url: dashboard("/earnings"),
-    };
-    return await deliver(owner.to, partnerId, reference, cashOutSubject(data), React.createElement(QuarterCashOutEmail, data));
+    return await within((async () => {
+      if (row?.status !== "successful" || !row.id || !row.partner_id) return false;
+      const reference = cashOutKey(String(row.id)), partnerId = String(row.partner_id);
+      if (await sent(sb, reference)) return false;
+      const owner = await ownerAddress(sb, partnerId);
+      if (!owner) return false;
+      const data = {
+        businessName: owner.name, amount: nairaText(row.amount), fee: nairaText(row.fee), account: maskNumber(String(row.account_number ?? "")) ?? "Your payout account",
+        accountName: String(row.account_name ?? "your payout account"), date: lagosDate(row.updated_at), reference: receiptReference(String(row.id)), url: dashboard("/earnings"),
+      };
+      return await deliver(owner.to, partnerId, reference, cashOutSubject(data), React.createElement(QuarterCashOutEmail, data));
+    })(), false);
   } catch (e) { quiet("cash-out", e); return false; }
 }
 
 /** A key was created or switched off. Only the first characters of the key are ever shown. */
 export async function emailKeyChange(sb: any, partnerId: string, change: "created" | "off", key: { id?: unknown; key_prefix?: unknown; mode?: unknown } | null): Promise<boolean> {
+  // Time-boxed: a slow mail service never holds up the action this follows; the key stops a late send repeating.
   try {
-    if (!key?.id) return false;
-    const reference = keyChangeKey(change, String(key.id));
-    if (await sent(sb, reference)) return false;
-    const owner = await ownerAddress(sb, partnerId);
-    if (!owner) return false;
-    const data = { businessName: owner.name, change, mode: key.mode === "live" ? "live" as const : "test" as const, prefix: String(key.key_prefix ?? "").slice(0, 12), date: lagosDate(new Date().toISOString()), url: dashboard("/developers") };
-    return await deliver(owner.to, partnerId, reference, keyChangeSubject(data), React.createElement(QuarterKeyEmail, data), "account");
+    return await within((async () => {
+      if (!key?.id) return false;
+      const reference = keyChangeKey(change, String(key.id));
+      if (await sent(sb, reference)) return false;
+      const owner = await ownerAddress(sb, partnerId);
+      if (!owner) return false;
+      const data = { businessName: owner.name, change, mode: key.mode === "live" ? "live" as const : "test" as const, prefix: String(key.key_prefix ?? "").slice(0, 12), date: lagosDate(new Date().toISOString()), url: dashboard("/developers") };
+      return await deliver(owner.to, partnerId, reference, keyChangeSubject(data), React.createElement(QuarterKeyEmail, data), "account");
+    })(), false);
   } catch (e) { quiet("key", e); return false; }
 }
 
@@ -73,7 +83,7 @@ export async function emailStatement(sb: any, partnerId: string, now: Date): Pro
   } catch (e) { quiet("statement", e); return false; }
 }
 
-const MAX_HOSTS = 5, MAX_STATEMENTS = 200, HOST_DAYS = 3;
+const MAX_HOSTS = 5, HOST_DAYS = 3, PAGE = 200, STATEMENT_MS = 15_000;
 /**
  * The scheduled pass, for owners who are not looking at their dashboard: an own address still waiting (set in
  * the last few days) is asked about every five minutes, and in the first three days of a month the statements
@@ -92,8 +102,26 @@ export async function sweepOwnerNotices(sb: any, now = new Date()): Promise<{ ad
     }
   }
   if (statementDue(now) && minute < 3) {
-    const { data } = await sb.from("rails_partners").select("id").eq("status", "active").order("id", { ascending: true }).limit(MAX_STATEMENTS);
-    for (const p of data ?? []) if (await emailStatement(sb, String(p.id), now)) statements++;
+    // Businesses that already have this month's statement are skipped; the rest are paged through from a
+    // start that moves each hour, for a few seconds a tick, so no business is left out however many there are.
+    const month = statementMonth(now), done = new Set<string>(), until = Date.now() + STATEMENT_MS;
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await sb.from("quarter_email_messages").select("partner_id").like("reference", `quarter-statement-%-${month.key}`).neq("status", "failed").order("id", { ascending: true }).range(from, from + PAGE - 1);
+      if (error) return { addresses, statements };
+      for (const r of data ?? []) if (r.partner_id) done.add(String(r.partner_id));
+      if ((data?.length ?? 0) < PAGE) break;
+    }
+    const { count } = await sb.from("rails_partners").select("id", { count: "exact", head: true }).eq("status", "active");
+    const total = count ?? 0, pages = Math.ceil(total / PAGE);
+    const first = pages ? Math.floor(now.getTime() / 3_600_000) % pages : 0;
+    for (let n = 0; n < pages && Date.now() < until; n++) {
+      const at = ((first + n) % pages) * PAGE;
+      const { data } = await sb.from("rails_partners").select("id").eq("status", "active").order("id", { ascending: true }).range(at, at + PAGE - 1);
+      for (const p of data ?? []) {
+        if (Date.now() >= until) break;
+        if (!done.has(String(p.id)) && await emailStatement(sb, String(p.id), now)) statements++;
+      }
+    }
   }
   return { addresses, statements };
 }

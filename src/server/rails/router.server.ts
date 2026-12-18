@@ -235,7 +235,11 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       if (b instanceof Response) return b;
       const { data } = await sb.from("rails_partners").select("id").eq("id", seg[2]).maybeSingle();
       if (!data) return err(404, "not_found");
-      return json({ api_key: await issueKey(data.id, b.mode ?? "test") }, 201);
+      const api_key = await issueKey(data.id, b.mode ?? "test");
+      // The owner is told about a key Quarter made for them too, so no key appears unannounced.
+      const { data: made } = await sb.from("rails_partner_keys").select("id, key_prefix, mode").eq("partner_id", data.id).eq("key_prefix", api_key.slice(0, 12)).order("created_at", { ascending: false }).limit(1);
+      await (await import("./owner-notice.server")).emailKeyChange(sb, data.id, "created", made?.[0] ?? null);
+      return json({ api_key }, 201);
     }
     // The platform's fee rules: every fee, share and margin, one rule per operation. A change applies within a minute.
     if (m === "GET" && at("admin", "fees")) {
