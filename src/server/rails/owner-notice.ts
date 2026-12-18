@@ -7,6 +7,15 @@ import { nairaText } from "./credit-alert";
 
 export const addressLiveKey = (partnerId: string, host: string) => `quarter-address-live-${partnerId}-${host.toLowerCase()}`;
 export const cashOutKey = (payoutId: string) => `quarter-cashout-${payoutId}`;
+export const cashOutFailedKey = (payoutId: string) => `quarter-cashout-failed-${payoutId}`;
+/** Why a cash-out was not sent, in the owner's words, and what to do about it. Never the bank's own wording. */
+export function cashOutFailure(details: unknown): { why: string; next: string } {
+  const d = (details && typeof details === "object" ? details : {}) as Record<string, unknown>;
+  if (d["reason"] === "account_lookup_failed") return { why: "The bank could not confirm your payout account.", next: "Check the account on your dashboard, then try again." };
+  if (d["reason"] === "account_name_changed") return { why: "The name on your payout account no longer matches the one you registered.", next: "Save your payout account again on your dashboard, then try again." };
+  if (d["reason"] === "bank_refused") return { why: "The bank refused the transfer.", next: "Try again in a little while. If it keeps happening, reply to this email." };
+  return { why: "The bank did not complete the transfer.", next: "You can try again from your dashboard." };
+}
 export const keyChangeKey = (change: "created" | "off", keyId: string) => `quarter-key-${change}-${keyId}`;
 export const statementKey = (partnerId: string, month: string) => `quarter-statement-${partnerId}-${month}`;
 

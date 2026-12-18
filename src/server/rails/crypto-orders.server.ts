@@ -53,6 +53,8 @@ async function move(sb: any, tx: any, from: Stage, to: Stage, extra: Record<stri
   if (status) patch["status"] = status;
   if (status === "failed") { patch["fee"] = 0; patch["partner_share"] = 0; patch["platform_share"] = 0; }
   const { data } = await sb.from("rails_transactions").update(patch).eq("id", tx.id).eq("status", "pending").eq("details->>stage", from).select("*").maybeSingle();
+  // The coins arrived: the customer gets their receipt, once.
+  if (data && status === "successful") await (await import("./customer-alert.server")).emailCustomerAlert(sb, data);
   return data ?? null;
 }
 const note = async (sb: any, tx: any, extra: Record<string, unknown>) => (await move(sb, tx, stageOf(tx), stageOf(tx), extra)) ?? tx;

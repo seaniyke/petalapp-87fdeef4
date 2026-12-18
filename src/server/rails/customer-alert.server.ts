@@ -1,9 +1,10 @@
 /**
- * Alerts to a business's own customers (rules in customer-alert.ts): one email when a naira payment goes
- * through, a card is made or loaded, or a PIN is chosen or changed. Sent under the business's name, once per
+ * Alerts to a business's own customers (rules in customer-alert.ts): one email when a payment goes through
+ * or fails after it was accepted, a card is made, loaded, used or refused, an identity check is decided, or a
+ * PIN is chosen or changed. Sent under the business's name, once per
  * event, and only as a courtesy: a failure or a slow mail service never fails or holds up the payment.
  */
-import { alertFor, alertKey, mayAlert, pinAlert, pinAlertKey, type Alert } from "./customer-alert";
+import { DECLINE_QUIET_MINUTES, alertFor, alertKey, cardAlert, cardAlertKey, cardDeclinePrefix, identityAlert, identityAlertKey, mayAlert, pinAlert, pinAlertKey, reversalFor, reversalKey, type Alert } from "./customer-alert";
 import { mailOrigin, sendCustomerMail } from "./customer-mail.server";
 import { within } from "./time-box";
 
@@ -53,4 +54,56 @@ export async function emailPinChanged(sb: any, partnerId: string, customer: { id
       return send(sb, partner, customer, pinAlert(first, senderName(partner.sender_name, partner.name), new Date(at).toISOString()), pinAlertKey(customer.id, at));
     })(), false);
   } catch (e) { console.warn("[customer-alert] PIN notice not sent", e instanceof Error ? e.message : "unknown"); return false; }
+}
+
+/** Finds the business and the person, builds the alert under the business's name, and sends it once. */
+async function tell(sb: any, partnerId: unknown, customerId: unknown, build: (businessName: string) => Alert | null, reference: string, quiet?: () => Promise<boolean>): Promise<boolean> {
+  return within((async () => {
+    if (!partnerId || !customerId) return false;
+    const [{ data: partner }, { data: customer }] = await Promise.all([
+      sb.from("rails_partners").select(PARTNER).eq("id", partnerId).maybeSingle(),
+      sb.from("rails_customers").select("id, email, first_name, pooled").eq("id", customerId).eq("partner_id", partnerId).maybeSingle(),
+    ]);
+    // A pooled customer is the business's own company account, not a person to alert.
+    if (!partner || !customer || customer.pooled) return false;
+    const { senderName } = await import("./bank");
+    const alert = build(senderName(partner.sender_name, partner.name));
+    if (!alert || !mayAlert(alert.kind, partner.customer_alerts_enabled) || (quiet && await quiet())) return false;
+    return send(sb, partner, customer, alert, reference);
+  })(), false);
+}
+
+/** After a payment that was waiting has failed: tells the customer it did not go through, whatever the alert switch says. */
+export async function emailCustomerReversal(sb: any, tx: any): Promise<boolean> {
+  try {
+    if (!reversalFor(tx, "")) return false;
+    return await tell(sb, tx.partner_id, tx.customer_id, (name) => reversalFor(tx, name), reversalKey(String(tx.id)));
+  } catch (e) { console.warn("[customer-alert] reversal not sent", e instanceof Error ? e.message : "unknown"); return false; }
+}
+
+/**
+ * After a card event was accepted from the issuer: tells the cardholder about a payment, a refund or a refusal.
+ * `eventId` is the issuer's own id for the event, so a re-sent event is one email; refusals on one card are
+ * spaced out, since a shop that keeps retrying would otherwise fill an inbox.
+ */
+export async function emailCardActivity(sb: any, card: { id?: unknown; partner_id?: unknown; customer_id?: unknown; masked_pan?: unknown }, event: { type?: unknown; data?: Record<string, any> | null }, eventId: string): Promise<boolean> {
+  try {
+    if (!card?.id || !eventId || !cardAlert(event, "", null)) return false;
+    const digits = String(card.masked_pan ?? "").replace(/\D/g, ""), ending = digits.length >= 4 ? digits.slice(-4) : null;
+    const cardId = String(card.id), declined = event.type === "card.transaction.declined";
+    const quiet = declined ? async () => {
+      const since = new Date(Date.now() - DECLINE_QUIET_MINUTES * 60_000).toISOString();
+      const { data, error } = await sb.from("rails_email_log").select("id").like("reference", `${cardDeclinePrefix(cardId)}%`).eq("accepted", true).gte("created_at", since).limit(1);
+      return Boolean(error) || Boolean(data?.length);
+    } : undefined;
+    return await tell(sb, card.partner_id, card.customer_id, (name) => cardAlert(event, name, ending), cardAlertKey(cardId, declined, eventId), quiet);
+  } catch (e) { console.warn("[customer-alert] card notice not sent", e instanceof Error ? e.message : "unknown"); return false; }
+}
+
+/** After an identity check was decided (`rails_verifications` row): tells the person whether it was confirmed. */
+export async function emailIdentityOutcome(sb: any, row: any): Promise<boolean> {
+  try {
+    if (!row?.id || !identityAlert(row.status, row.reason, "", null)) return false;
+    return await tell(sb, row.partner_id, row.customer_id, (name) => identityAlert(row.status, row.reason, name, row.decided_at ?? row.updated_at), identityAlertKey(String(row.id), String(row.status)));
+  } catch (e) { console.warn("[customer-alert] identity notice not sent", e instanceof Error ? e.message : "unknown"); return false; }
 }

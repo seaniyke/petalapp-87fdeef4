@@ -4,7 +4,9 @@
 - [x] To a business's customers, under the business's name: money in, money out, bill paid, naira card made or loaded, PIN set or changed. Tried with a stand-in for the mail service: one email per payment, nothing while a payment is waiting.
 - [x] Settings switch "Email customers when their money moves" (on by default; a changed PIN is always emailed). Saving tried on the server; not clicked in a browser.
 - [x] Owner confirmed customer alerts are on by default, with an off switch in Settings.
-- [ ] Not built: an email for each card purchase or decline, dollar and crypto alerts, a failed cash-out notice.
+- [x] The five gaps closed (18 Dec, 14:40): card payment, refund and refusal (naira and dollar cards; refusals at most one per card in 10 minutes); cash-out not sent (to the owner) and a transfer or dollar withdrawal that failed after being accepted (to the customer, always sent); dollars arriving and dollar withdrawals; crypto exchange and crypto bought with naira; identity check confirmed or not accepted. Tried on a temporary test business with a stand-in for the customer mail service and Resend's test inbox for the owner: each sent once, a repeat sent nothing, the off switch held back cards and identity but not a failed payment. 19 rule checks pass.
+- [ ] Not seen with a real event: a real card payment or refusal, a real dollar payment, a real swap, a real identity result, a real failed cash-out.
+- [ ] Not built: an email for a dollar card being made or loaded, crypto arriving from or sent to an outside wallet, the $0.50 charge a dollar card takes for a refused payment, and "your identity check is being reviewed".
 - [ ] After publishing: see one real payment, one real cash-out and the 1st-of-month statement arrive.
 
 ## Quarter credit emails and email look (18 Dec)

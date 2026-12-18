@@ -80,7 +80,9 @@ async function settle(sb: any, row: any, next: { status: VerificationStatus; rea
   }
   // The customer's level follows the evidence, so it is worked out again before the partner is told.
   await levelState(sb, row.customer_id);
-  return { row: saved, delivered: await notify(sb, saved, forward), saved: true };
+  // The person is told the result alongside the partner; a check still being looked at tells them nothing yet.
+  const [delivered] = await Promise.all([notify(sb, saved, forward), saved.status !== row.status ? (await import("./customer-alert.server")).emailIdentityOutcome(sb, saved) : false]);
+  return { row: saved, delivered, saved: true };
 }
 
 /** Reads the provider's current answer for a check and applies it. Leaves the check untouched when it cannot be read. */

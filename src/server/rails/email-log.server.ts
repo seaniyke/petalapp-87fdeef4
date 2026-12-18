@@ -5,7 +5,7 @@
 import type { Figures } from "@/lib/guide-bridge";
 import { mailState, mailTotals, oneMailFigures, type MailRow, type MailState } from "./email-log";
 
-type Entry = { partner_id: string; recipient: string; kind: "sign_in" | "pin" | "sign_up" | "money_in" | "money_out" | "bill" | "card" | "pin_changed"; sender: "own" | "quarter"; accepted: boolean; provider_id: string | null; reference: string };
+type Entry = { partner_id: string; recipient: string; kind: "sign_in" | "pin" | "sign_up" | "money_in" | "money_out" | "bill" | "card" | "pin_changed" | "card_spend" | "card_declined" | "money_back" | "dollar" | "crypto" | "identity"; sender: "own" | "quarter"; accepted: boolean; provider_id: string | null; reference: string };
 /** Notes one email. A failure to note it never stops the email itself. */
 export async function logEmail(sb: any, e: Entry): Promise<void> {
   try {

@@ -1,0 +1,2 @@
+ALTER TABLE public.rails_email_log DROP CONSTRAINT IF EXISTS rails_email_log_kind_check;
+ALTER TABLE public.rails_email_log ADD CONSTRAINT rails_email_log_kind_check CHECK (kind = ANY (ARRAY['sign_in'::text, 'pin'::text, 'sign_up'::text, 'money_in'::text, 'money_out'::text, 'bill'::text, 'card'::text, 'pin_changed'::text, 'card_spend'::text, 'card_declined'::text, 'money_back'::text, 'dollar'::text, 'crypto'::text, 'identity'::text]));

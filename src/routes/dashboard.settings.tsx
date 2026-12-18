@@ -222,7 +222,7 @@ function BankSettings({ partner, scope, prices }: { partner: B; scope: { partner
         <div className="mt-3 divide-y divide-border border-t border-border">
           <Toggle label="New customers can open an account" hint={live ? "They confirm their email and identity, then choose a PIN." : "Starts once Quarter approves your business."} checked={signup} onChange={setSignup} />
           <Toggle label="Assistant" hint="Customers ask in plain words. It fills in the form and they approve with their PIN." checked={assistant} onChange={setAssistant} />
-          <Toggle label="Email customers when their money moves" hint="Money in, money out, bills and cards. A changed PIN is always emailed." checked={alerts} onChange={setAlerts} />
+          <Toggle label="Email customers when their money moves" hint="Money in and out, bills, cards, dollars, crypto and identity results. A changed PIN and a payment that did not go through are always emailed." checked={alerts} onChange={setAlerts} />
         </div>
       </section>
 

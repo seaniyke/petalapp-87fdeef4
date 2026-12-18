@@ -37,6 +37,21 @@ export function QuarterCashOutEmail(d: CashOut) {
   );
 }
 
+export type CashOutFailed = { businessName: string; amount: string; account: string; accountName: string; date: string; reference: string; url: string; why: string; next: string };
+export const cashOutFailedSubject = (d: Pick<CashOutFailed, "amount" | "businessName">) => `${d.amount} cash-out for ${d.businessName} was not sent`;
+export function QuarterCashOutFailedEmail(d: CashOutFailed) {
+  return (
+    <QuarterEmail preview={`Your ${d.amount} cash-out was not sent. The money is back in your earnings.`} footnote={owns(d.businessName)}>
+      <Figure label="Cash-out not sent" value={d.amount} unit="back in your earnings" tone="bad" />
+      <Title>Your cash-out was not sent.</Title>
+      <Lead>{`${d.why} Nothing left Quarter, and the ${d.amount} and its fee are available in your earnings again.`}</Lead>
+      <Rows rows={[["Amount", d.amount], ["To", d.accountName], ["Account", d.account], ["Date", d.date], ["Reference", d.reference]]} />
+      <Action href={d.url}>Open your earnings</Action>
+      <Note>{d.next}</Note>
+    </QuarterEmail>
+  );
+}
+
 export type KeyChange = { businessName: string; change: "created" | "off"; mode: "test" | "live"; prefix: string; date: string; url: string };
 export const keyChangeSubject = (d: Pick<KeyChange, "change" | "mode" | "businessName">) =>
   d.change === "created" ? `A new ${d.mode} key was created for ${d.businessName}` : `A ${d.mode} key was switched off for ${d.businessName}`;

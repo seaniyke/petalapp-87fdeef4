@@ -365,6 +365,13 @@
       "when": 1797599163816,
       "tag": "0051_quarter_account_and_customer_alert_emails",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797601180036,
+      "tag": "0052_quarter_customer_alert_kinds",
+      "breakpoints": true
     }
   ]
 }

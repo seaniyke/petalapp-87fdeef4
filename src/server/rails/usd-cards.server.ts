@@ -122,6 +122,8 @@ export async function closeTx(sb: any, tx: any, status: string, extra: Record<st
   if (providerRef) patch["provider_ref"] = providerRef;
   if (status === "failed") { patch["fee"] = 0; patch["partner_share"] = 0; patch["platform_share"] = 0; }
   const { data } = await sb.from("rails_transactions").update(patch).eq("id", tx.id).select("*").maybeSingle();
+  // A row that has just gone through: the customer is told once (only the kinds customers are told about).
+  if (data && status === "successful" && tx.status !== "successful") await (await import("./customer-alert.server")).emailCustomerAlert(sb, data);
   return data ?? { ...tx, ...patch };
 }
 
@@ -484,7 +486,8 @@ export async function handleMapleradWebhook(req: Request, raw: string, d: UsdCar
   }
   const done = () => sb.from("rails_webhook_events").update({ processed_at: new Date().toISOString() }).eq("provider", "maplerad").eq("event_id", eventId);
   if (!event) { await done(); return d.json({ ok: true, ignored: true }); }
-  const delivered = await d.forward(card.partner_id, event);
+  // The cardholder is told alongside the partner; their email never decides the answer to the provider.
+  const [delivered] = await Promise.all([d.forward(card.partner_id, event), ev.kind === "activity" ? (await import("./customer-alert.server")).emailCardActivity(sb, card, ev.stored(ref), eventId) : false]);
   if (delivered) await done();
   // Whatever just happened on the card, freeze it if it is now empty (or release it if a refund refilled it).
   if (ev.kind === "activity" && ev.status !== "terminated") {

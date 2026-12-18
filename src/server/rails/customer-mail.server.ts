@@ -7,7 +7,7 @@ import { replyAddress, senderName } from "./bank";
 import { DEFAULT_PUBLIC_ORIGIN, isPrivateHost } from "@/server/public-origin";
 
 export type MailSender = { id: string; name: string; sender_name?: string | null; reply_to_email?: string | null; email_from?: string | null; email_key?: string | null };
-export type CustomerMailKind = "sign_in" | "pin" | "sign_up" | "money_in" | "money_out" | "bill" | "card" | "pin_changed";
+export type CustomerMailKind = "sign_in" | "pin" | "sign_up" | "money_in" | "money_out" | "bill" | "card" | "pin_changed" | "card_spend" | "card_declined" | "money_back" | "dollar" | "crypto" | "identity";
 type Mail = { to: string; templateName: string; templateData: Record<string, unknown>; reference: string; kind: CustomerMailKind };
 
 /** Where this app's own email sender is reached when no request address was handed in. */

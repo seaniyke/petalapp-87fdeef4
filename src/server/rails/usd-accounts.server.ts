@@ -333,6 +333,8 @@ export async function handleUsdAccountEvent(ev: UsdAccountEvent, eventId: string
     if (stop) return stop;
     // A payout already settled is never changed by a later alert; a failed one gives the dollars back to the balance.
     const settled = tx.status === "pending" ? await closeTx(sb, tx, ev.status, { payout: ev.status === "successful" ? "paid" : "failed" }) : tx;
+    // A withdrawal that was accepted and then refused: the customer is told the dollars are back (the amount as it was held).
+    if (tx.status === "pending" && settled.status === "failed") await (await import("./customer-alert.server")).emailCustomerReversal(sb, { ...tx, status: "failed" });
     partnerId = tx.partner_id;
     event = payoutEvent(settled);
   } else if (ev.kind === "deposit") {

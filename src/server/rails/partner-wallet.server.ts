@@ -26,6 +26,8 @@ const sourceAccount = () => process.env["SAFEHAVEN_REVENUE_ACCOUNT"] || null;
 
 async function settle(sb: any, id: string, status: "successful" | "failed", details: Record<string, unknown>) {
   const { data } = await sb.from("rails_partner_payouts").update({ status, details, updated_at: new Date().toISOString() }).eq("id", id).eq("status", "pending").select("*").maybeSingle();
+  // A cash-out that ended without being sent: the owner is told, and that the earnings are available again.
+  if (data?.status === "failed") await (await import("./owner-notice.server")).emailCashOutFailed(sb, data);
   return data;
 }
 

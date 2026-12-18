@@ -5,11 +5,11 @@
  */
 import * as React from "react";
 import { kindName } from "@/lib/quarter-earnings";
-import { addressLiveSubject, cashOutSubject, keyChangeSubject, QuarterAddressLiveEmail, QuarterCashOutEmail, QuarterKeyEmail, QuarterStatementEmail, statementSubject } from "@/lib/email-templates/quarter-account";
+import { addressLiveSubject, cashOutFailedSubject, cashOutSubject, keyChangeSubject, QuarterAddressLiveEmail, QuarterCashOutEmail, QuarterCashOutFailedEmail, QuarterKeyEmail, QuarterStatementEmail, statementSubject } from "@/lib/email-templates/quarter-account";
 import { lagosDate, nairaText, receiptReference } from "./credit-alert";
 import { deliver, sent } from "./credit-email.server";
 import { statementLine } from "./earnings";
-import { addressLiveKey, cashOutKey, keyChangeKey, statementDue, statementFigures, statementKey, statementMonth } from "./owner-notice";
+import { addressLiveKey, cashOutFailedKey, cashOutFailure, cashOutKey, keyChangeKey, statementDue, statementFigures, statementKey, statementMonth } from "./owner-notice";
 import { ownerAddress } from "./owner-email.server";
 import { maskNumber } from "./partner-wallet";
 import { within } from "./time-box";
@@ -49,6 +49,25 @@ export async function emailCashOut(sb: any, row: any): Promise<boolean> {
       return await deliver(owner.to, partnerId, reference, cashOutSubject(data), React.createElement(QuarterCashOutEmail, data));
     })(), false);
   } catch (e) { quiet("cash-out", e); return false; }
+}
+
+/** A cash-out that ended without being sent (`rails_partner_payouts` row with status "failed"): the hold is released, so the earnings are available again. */
+export async function emailCashOutFailed(sb: any, row: any): Promise<boolean> {
+  // Time-boxed: a slow mail service never holds up the action this follows; the key stops a late send repeating.
+  try {
+    return await within((async () => {
+      if (row?.status !== "failed" || !row.id || !row.partner_id) return false;
+      const reference = cashOutFailedKey(String(row.id)), partnerId = String(row.partner_id);
+      if (await sent(sb, reference)) return false;
+      const owner = await ownerAddress(sb, partnerId);
+      if (!owner) return false;
+      const data = {
+        businessName: owner.name, amount: nairaText(row.amount), account: maskNumber(String(row.account_number ?? "")) ?? "Your payout account",
+        accountName: String(row.account_name ?? "your payout account"), date: lagosDate(row.updated_at), reference: receiptReference(String(row.id)), url: dashboard("/earnings"), ...cashOutFailure(row.details),
+      };
+      return await deliver(owner.to, partnerId, reference, cashOutFailedSubject(data), React.createElement(QuarterCashOutFailedEmail, data), "account");
+    })(), false);
+  } catch (e) { quiet("failed cash-out", e); return false; }
 }
 
 /** A key was created or switched off. Only the first characters of the key are ever shown. */

@@ -1136,6 +1136,8 @@ export async function handleRailsWebhook(req: Request, provider: string): Promis
     await sb.from("rails_transactions").update({ status, updated_at: updatedAt }).eq("id", tx.id);
     // A payment that was waiting and has now gone through: the customer is told here, once.
     if (status === "successful" && tx.status !== "successful") await (await import("./customer-alert.server")).emailCustomerAlert(sb, { ...tx, status });
+    // A payment that was accepted and has now failed: the customer is told it did not go through, once.
+    else if (status === "failed" && tx.status === "pending") await (await import("./customer-alert.server")).emailCustomerReversal(sb, { ...tx, status });
     event = transactionEvent(tx, status, updatedAt, d);
   } else {
     // Inbound deposit we did not start: find the customer and book it with our deposit fee.
@@ -1173,7 +1175,7 @@ async function handleSudoCardWebhook(req: Request, raw: string, safeEqual: (a: s
   const ev = sudoCardEvent(payload);
   if (!ev) return json({ ok: true, ignored: true });
   const sb = await db();
-  const { data: card } = await sb.from("rails_cards").select("id, partner_id, customer_id, status").eq("sudo_card_id", ev.sudoCardId).maybeSingle();
+  const { data: card } = await sb.from("rails_cards").select("id, partner_id, customer_id, status, masked_pan").eq("sudo_card_id", ev.sudoCardId).maybeSingle();
   if (!card) return json({ ok: true, ignored: true });
   const ref = { id: card.id as string, customer_id: card.customer_id as string };
   const idPart = payload?._id ?? payload?.data?._id;
@@ -1181,7 +1183,8 @@ async function handleSudoCardWebhook(req: Request, raw: string, safeEqual: (a: s
   const stop = await claimCardEvent("sudo", eventId, String(payload.type), ev.stored(ref));
   if (stop) return stop;
   if (ev.status && ev.status !== card.status) await sb.from("rails_cards").update({ status: ev.status, updated_at: new Date().toISOString() }).eq("id", card.id);
-  const delivered = await forwardToPartner(card.partner_id, ev.build(ref));
+  // The cardholder is told alongside the partner; their email never decides the answer to the issuer.
+  const [delivered] = await Promise.all([forwardToPartner(card.partner_id, ev.build(ref)), (await import("./customer-alert.server")).emailCardActivity(sb, card, ev.stored(ref), eventId)]);
   if (delivered) await sb.from("rails_webhook_events").update({ processed_at: new Date().toISOString() }).eq("provider", "sudo").eq("event_id", eventId);
   // Not accepted by the partner: answer with an error so the issuer keeps the event for re-sending.
   return delivered ? json({ ok: true, delivered }) : err(502, "partner_delivery_failed");
