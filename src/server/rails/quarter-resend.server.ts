@@ -2,7 +2,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { fromHeader } from "./partner-email";
 import { quarterUnsubscribeToken } from "./quarter-email";
 
-export type QuarterEmailKind = "auth" | "onboarding" | "marketing";
+export type QuarterEmailKind = "auth" | "onboarding" | "marketing" | "billing";
 export type QuarterEmailResult = { ok: true; id: string } | { ok: false; code: string; message: string };
 
 type Send = {

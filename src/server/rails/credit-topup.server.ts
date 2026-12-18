@@ -92,6 +92,8 @@ export async function reconcileTopup(sb: any, row: any): Promise<{ outcome: "set
   if (!payment) return { outcome: "waiting", row };
   const { data: settled, error } = await sb.rpc("confirm_rails_credit_topup", { p_topup: row.id, p_session: payment.session, p_amount: payment.amount, p_paid_at: payment.paidAt });
   if (error || !settled) { console.error("credit top-up not confirmed", error?.code ?? "unknown"); return { outcome: "unavailable", row }; }
+  // The receipt goes out once per paid top-up, whichever path saw the payment first; it never fails the top-up.
+  if (settled.status === "paid") { try { await (await import("./credit-email.server")).emailCreditReceipt(sb, settled); } catch { /* the receipt is best effort */ } }
   return { outcome: "settled", row: settled };
 }
 

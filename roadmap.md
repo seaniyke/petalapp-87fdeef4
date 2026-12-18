@@ -1,4 +1,12 @@
 # Execution-engine replacement roadmap
+## Quarter credit emails and email look (18 Dec)
+- [x] One shared look for every Quarter email (sign-in, welcome, product update, credit).
+- [x] Receipt when a credit top-up is paid; notice when credits run low (under 10) and when used up, once per dip.
+- [x] Samples of six emails sent to the owner.
+- [ ] Owner to confirm the low-credit level (10 credits in use).
+- [ ] Not built, listed for the owner: own address is live, cash-out sent, new key created, monthly statement; customer alerts (money in/out, card, PIN changed).
+- [ ] See one real top-up produce its receipt after publishing.
+
 ## Quarter partner email through Resend (18 Dec)
 - [x] Quarter-branded signup, invitation, sign-in link, recovery, email-change and reauthentication templates; partner password-recovery page; welcome and approval email through Resend with the existing sender as a no-lockout fallback.
 - [x] Partner product-update opt-in at registration and Settings; owner-only campaign composer with review; private campaign/delivery records; signed one-click unsubscribe; bounce and complaint suppression through the existing Resend webhook.

@@ -351,6 +351,13 @@
       "when": 1797595723192,
       "tag": "0049_quarter_resend_partner_email",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797597310200,
+      "tag": "0050_quarter_email_billing_kind",
+      "breakpoints": true
     }
   ]
 }

@@ -13,18 +13,25 @@ export type OwnerEmailStage = "welcome" | "live";
 /** The key that makes one stage of one business a single email. */
 export const ownerEmailKey = (stage: OwnerEmailStage, partnerId: string) => `quarter-business-${stage}-${partnerId}`;
 
+/** Where a business's owner is reached: their sign-in address, else the address Quarter invited. Null when there is none. */
+export async function ownerAddress(sb: any, partnerId: string): Promise<{ to: string; name: string } | null> {
+  const { data: p } = await sb.from("rails_partners").select("id, name, owner_user_id, owner_email").eq("id", partnerId).maybeSingle();
+  if (!p) return null;
+  let to: string | null = null;
+  if (p.owner_user_id) {
+    const { data } = await sb.auth.admin.getUserById(String(p.owner_user_id));
+    to = data?.user?.email ?? null;
+  }
+  // A business added by Quarter whose owner has not signed in yet is reached at the invited address.
+  if (!to && typeof p.owner_email === "string" && p.owner_email.includes("@")) to = p.owner_email;
+  return to ? { to, name: String(p.name ?? "Your business") } : null;
+}
+
 export async function emailOwner(sb: any, partnerId: string, stage: OwnerEmailStage, origin: string): Promise<boolean> {
   try {
-    const { data: p } = await sb.from("rails_partners").select("id, name, owner_user_id, owner_email").eq("id", partnerId).maybeSingle();
-    if (!p) return false;
-    let to: string | null = null;
-    if (p.owner_user_id) {
-      const { data } = await sb.auth.admin.getUserById(String(p.owner_user_id));
-      to = data?.user?.email ?? null;
-    }
-    // A business added by Quarter whose owner has not signed in yet is reached at the invited address.
-    if (!to && typeof p.owner_email === "string" && p.owner_email.includes("@")) to = p.owner_email;
-    if (!to) return false;
+    const owner = await ownerAddress(sb, partnerId);
+    if (!owner) return false;
+    const to = owner.to, p = { id: partnerId, name: owner.name };
     const base = origin.replace(/\/+$/, "");
     const templateData = { businessName: String(p.name ?? "Your business"), stage, dashboardUrl: `${base}/dashboard` };
     const subject = typeof welcomeTemplate.subject === "function" ? welcomeTemplate.subject(templateData) : welcomeTemplate.subject;

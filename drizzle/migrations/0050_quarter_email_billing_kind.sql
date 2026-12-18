@@ -1,0 +1,2 @@
+ALTER TABLE public.quarter_email_messages DROP CONSTRAINT IF EXISTS quarter_email_messages_kind_check;
+ALTER TABLE public.quarter_email_messages ADD CONSTRAINT quarter_email_messages_kind_check CHECK (kind IN ('auth', 'onboarding', 'marketing', 'billing'));

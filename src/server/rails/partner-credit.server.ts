@@ -19,7 +19,11 @@ export async function chargeCreditOnce(sb: any, partnerId: string, kind: CreditK
   try {
     if (toUnits(usd) <= 0n) return "nothing";
     const { error } = await sb.from("rails_partner_credits").insert({ partner_id: partnerId, amount_usd: `-${usd}`, kind, ref, details });
-    if (!error) return "charged";
+    if (!error) {
+      // The owner hears once per dip that credits are low or used up; this never changes the charge's outcome.
+      try { await (await import("./credit-email.server")).emailCreditNotice(sb, partnerId); } catch { /* the notice is best effort */ }
+      return "charged";
+    }
     if (error.code === "23505") return "already";
     console.error("partner credit charge not saved", kind, error.code ?? "unknown");
   } catch { console.error("partner credit charge not saved", kind); }
