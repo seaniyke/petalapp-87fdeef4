@@ -14,6 +14,8 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as QuarterRouteImport } from './routes/quarter'
+import { Route as QuarterUnsubscribeRouteImport } from './routes/quarter-unsubscribe'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as UnsubscribeRouteImport } from './routes/unsubscribe'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
@@ -109,6 +111,7 @@ import { Route as ApiPublicCronSubscriptionRenewalReminderRouteImport } from './
 import { Route as ApiPublicCronThumbnailBackfillRouteImport } from './routes/api/public/cron/thumbnail-backfill'
 import { Route as ApiPublicCronTurnResumeRouteImport } from './routes/api/public/cron/turn-resume'
 import { Route as ApiPublicCustardWebhookRouteImport } from './routes/api/public/custard/webhook'
+import { Route as ApiPublicEmailQuarterUnsubscribeRouteImport } from './routes/api/public/email/quarter-unsubscribe'
 import { Route as ApiPublicEmailResendWebhookRouteImport } from './routes/api/public/email/resend-webhook'
 import { Route as ApiPublicEmailSendRouteImport } from './routes/api/public/email/send'
 import { Route as ApiPublicMobileCallbackRouteImport } from './routes/api/public/mobile/callback'
@@ -186,6 +189,16 @@ const PrivacyRoute = PrivacyRouteImport.update({
 const QuarterRoute = QuarterRouteImport.update({
   id: '/quarter',
   path: '/quarter',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QuarterUnsubscribeRoute = QuarterUnsubscribeRouteImport.update({
+  id: '/quarter-unsubscribe',
+  path: '/quarter-unsubscribe',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TermsRoute = TermsRouteImport.update({
@@ -684,6 +697,12 @@ const ApiPublicCustardWebhookRoute = ApiPublicCustardWebhookRouteImport.update({
   path: '/api/public/custard/webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicEmailQuarterUnsubscribeRoute =
+  ApiPublicEmailQuarterUnsubscribeRouteImport.update({
+    id: '/api/public/email/quarter-unsubscribe',
+    path: '/api/public/email/quarter-unsubscribe',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicEmailResendWebhookRoute =
   ApiPublicEmailResendWebhookRouteImport.update({
     id: '/api/public/email/resend-webhook',
@@ -991,6 +1010,8 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof DashboardRouteWithChildren
   '/privacy': typeof PrivacyRoute
   '/quarter': typeof QuarterRoute
+  '/quarter-unsubscribe': typeof QuarterUnsubscribeRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/terms': typeof TermsRoute
   '/unsubscribe': typeof UnsubscribeRoute
   '/admin/ai-providers': typeof AdminAiProvidersRoute
@@ -1086,6 +1107,7 @@ export interface FileRoutesByFullPath {
   '/api/public/cron/thumbnail-backfill': typeof ApiPublicCronThumbnailBackfillRoute
   '/api/public/cron/turn-resume': typeof ApiPublicCronTurnResumeRoute
   '/api/public/custard/webhook': typeof ApiPublicCustardWebhookRoute
+  '/api/public/email/quarter-unsubscribe': typeof ApiPublicEmailQuarterUnsubscribeRoute
   '/api/public/email/resend-webhook': typeof ApiPublicEmailResendWebhookRoute
   '/api/public/email/send': typeof ApiPublicEmailSendRoute
   '/api/public/mobile/callback': typeof ApiPublicMobileCallbackRoute
@@ -1145,6 +1167,8 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/privacy': typeof PrivacyRoute
   '/quarter': typeof QuarterRoute
+  '/quarter-unsubscribe': typeof QuarterUnsubscribeRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/terms': typeof TermsRoute
   '/unsubscribe': typeof UnsubscribeRoute
   '/admin/ai-providers': typeof AdminAiProvidersRoute
@@ -1240,6 +1264,7 @@ export interface FileRoutesByTo {
   '/api/public/cron/thumbnail-backfill': typeof ApiPublicCronThumbnailBackfillRoute
   '/api/public/cron/turn-resume': typeof ApiPublicCronTurnResumeRoute
   '/api/public/custard/webhook': typeof ApiPublicCustardWebhookRoute
+  '/api/public/email/quarter-unsubscribe': typeof ApiPublicEmailQuarterUnsubscribeRoute
   '/api/public/email/resend-webhook': typeof ApiPublicEmailResendWebhookRoute
   '/api/public/email/send': typeof ApiPublicEmailSendRoute
   '/api/public/mobile/callback': typeof ApiPublicMobileCallbackRoute
@@ -1301,6 +1326,8 @@ export interface FileRoutesById {
   '/dashboard': typeof DashboardRouteWithChildren
   '/privacy': typeof PrivacyRoute
   '/quarter': typeof QuarterRoute
+  '/quarter-unsubscribe': typeof QuarterUnsubscribeRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/terms': typeof TermsRoute
   '/unsubscribe': typeof UnsubscribeRoute
   '/admin/ai-providers': typeof AdminAiProvidersRoute
@@ -1396,6 +1423,7 @@ export interface FileRoutesById {
   '/api/public/cron/thumbnail-backfill': typeof ApiPublicCronThumbnailBackfillRoute
   '/api/public/cron/turn-resume': typeof ApiPublicCronTurnResumeRoute
   '/api/public/custard/webhook': typeof ApiPublicCustardWebhookRoute
+  '/api/public/email/quarter-unsubscribe': typeof ApiPublicEmailQuarterUnsubscribeRoute
   '/api/public/email/resend-webhook': typeof ApiPublicEmailResendWebhookRoute
   '/api/public/email/send': typeof ApiPublicEmailSendRoute
   '/api/public/mobile/callback': typeof ApiPublicMobileCallbackRoute
@@ -1458,6 +1486,8 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/privacy'
     | '/quarter'
+    | '/quarter-unsubscribe'
+    | '/reset-password'
     | '/terms'
     | '/unsubscribe'
     | '/admin/ai-providers'
@@ -1553,6 +1583,7 @@ export interface FileRouteTypes {
     | '/api/public/cron/thumbnail-backfill'
     | '/api/public/cron/turn-resume'
     | '/api/public/custard/webhook'
+    | '/api/public/email/quarter-unsubscribe'
     | '/api/public/email/resend-webhook'
     | '/api/public/email/send'
     | '/api/public/mobile/callback'
@@ -1612,6 +1643,8 @@ export interface FileRouteTypes {
     | '/auth'
     | '/privacy'
     | '/quarter'
+    | '/quarter-unsubscribe'
+    | '/reset-password'
     | '/terms'
     | '/unsubscribe'
     | '/admin/ai-providers'
@@ -1707,6 +1740,7 @@ export interface FileRouteTypes {
     | '/api/public/cron/thumbnail-backfill'
     | '/api/public/cron/turn-resume'
     | '/api/public/custard/webhook'
+    | '/api/public/email/quarter-unsubscribe'
     | '/api/public/email/resend-webhook'
     | '/api/public/email/send'
     | '/api/public/mobile/callback'
@@ -1767,6 +1801,8 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/privacy'
     | '/quarter'
+    | '/quarter-unsubscribe'
+    | '/reset-password'
     | '/terms'
     | '/unsubscribe'
     | '/admin/ai-providers'
@@ -1862,6 +1898,7 @@ export interface FileRouteTypes {
     | '/api/public/cron/thumbnail-backfill'
     | '/api/public/cron/turn-resume'
     | '/api/public/custard/webhook'
+    | '/api/public/email/quarter-unsubscribe'
     | '/api/public/email/resend-webhook'
     | '/api/public/email/send'
     | '/api/public/mobile/callback'
@@ -1923,6 +1960,8 @@ export interface RootRouteChildren {
   DashboardRoute: typeof DashboardRouteWithChildren
   PrivacyRoute: typeof PrivacyRoute
   QuarterRoute: typeof QuarterRoute
+  QuarterUnsubscribeRoute: typeof QuarterUnsubscribeRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
   TermsRoute: typeof TermsRoute
   UnsubscribeRoute: typeof UnsubscribeRoute
   AdminAiProvidersRoute: typeof AdminAiProvidersRoute
@@ -2008,6 +2047,7 @@ export interface RootRouteChildren {
   ApiPublicCronThumbnailBackfillRoute: typeof ApiPublicCronThumbnailBackfillRoute
   ApiPublicCronTurnResumeRoute: typeof ApiPublicCronTurnResumeRoute
   ApiPublicCustardWebhookRoute: typeof ApiPublicCustardWebhookRoute
+  ApiPublicEmailQuarterUnsubscribeRoute: typeof ApiPublicEmailQuarterUnsubscribeRoute
   ApiPublicEmailResendWebhookRoute: typeof ApiPublicEmailResendWebhookRoute
   ApiPublicEmailSendRoute: typeof ApiPublicEmailSendRoute
   ApiPublicMobileCallbackRoute: typeof ApiPublicMobileCallbackRoute
@@ -2075,6 +2115,20 @@ declare module '@tanstack/react-router' {
       path: '/quarter'
       fullPath: '/quarter'
       preLoaderRoute: typeof QuarterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/quarter-unsubscribe': {
+      id: '/quarter-unsubscribe'
+      path: '/quarter-unsubscribe'
+      fullPath: '/quarter-unsubscribe'
+      preLoaderRoute: typeof QuarterUnsubscribeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/terms': {
@@ -2742,6 +2796,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicCustardWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/email/quarter-unsubscribe': {
+      id: '/api/public/email/quarter-unsubscribe'
+      path: '/api/public/email/quarter-unsubscribe'
+      fullPath: '/api/public/email/quarter-unsubscribe'
+      preLoaderRoute: typeof ApiPublicEmailQuarterUnsubscribeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/email/resend-webhook': {
       id: '/api/public/email/resend-webhook'
       path: '/api/public/email/resend-webhook'
@@ -3290,6 +3351,8 @@ const rootRouteChildren: RootRouteChildren = {
   DashboardRoute: DashboardRouteWithChildren,
   PrivacyRoute: PrivacyRoute,
   QuarterRoute: QuarterRoute,
+  QuarterUnsubscribeRoute: QuarterUnsubscribeRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
   TermsRoute: TermsRoute,
   UnsubscribeRoute: UnsubscribeRoute,
   AdminAiProvidersRoute: AdminAiProvidersRoute,
@@ -3376,6 +3439,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicCronThumbnailBackfillRoute: ApiPublicCronThumbnailBackfillRoute,
   ApiPublicCronTurnResumeRoute: ApiPublicCronTurnResumeRoute,
   ApiPublicCustardWebhookRoute: ApiPublicCustardWebhookRoute,
+  ApiPublicEmailQuarterUnsubscribeRoute: ApiPublicEmailQuarterUnsubscribeRoute,
   ApiPublicEmailResendWebhookRoute: ApiPublicEmailResendWebhookRoute,
   ApiPublicEmailSendRoute: ApiPublicEmailSendRoute,
   ApiPublicMobileCallbackRoute: ApiPublicMobileCallbackRoute,

@@ -344,6 +344,13 @@
       "when": 1797540235076,
       "tag": "0048_rails_email_log",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797595723192,
+      "tag": "0049_quarter_resend_partner_email",
+      "breakpoints": true
     }
   ]
 }

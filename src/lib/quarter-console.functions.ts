@@ -326,11 +326,11 @@ export const quarterSetOwner = createServerFn({ method: "POST" })
 /** Registers the signed-in person's business. It starts in test mode until the platform owner approves it. */
 export const quarterSignUp = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ name: z.string().max(200) }).parse(d))
+  .inputValidator((d) => z.object({ name: z.string().max(200), marketing: z.boolean().default(false) }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { signUp } = await import("@/server/rails/console.server");
-    const done = await signUp(supabaseAdmin, context.userId, { name: data.name });
+    const done = await signUp(supabaseAdmin, context.userId, { name: data.name, marketing: data.marketing });
     if (done.ok) await emailOwner(supabaseAdmin, done.partner.id, "welcome", await dashboardOrigin());
     return done;
   });
@@ -492,4 +492,37 @@ export const quarterRemoveSender = createServerFn({ method: "POST" })
     if (!partner) return refusal ?? NOT_YOURS;
     const { removeSender } = await import("@/server/rails/partner-email.server");
     return removeSender(sb, partner.id);
+  });
+
+/** The business owner's own choice about Quarter product updates. */
+export const quarterSetMarketing = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ enabled: z.boolean() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner } = await open(context.userId, data.partner);
+    if (!partner) return NOT_YOURS;
+    const { setQuarterMarketing } = await import("@/server/rails/quarter-marketing.server");
+    return setQuarterMarketing(sb, context.userId, partner.id, data.enabled);
+  });
+
+/** Platform owner only: recent partner updates and the size of the opted-in audience. */
+export const quarterCampaigns = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { listQuarterCampaigns } = await import("@/server/rails/quarter-marketing.server");
+    return listQuarterCampaigns(supabaseAdmin, context.userId);
+  });
+
+/** Platform owner only: sends one update to opted-in partners, never to a supplied or cold list. */
+export const quarterSendCampaign = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({
+    subject: z.string().max(140), body_text: z.string().max(5000),
+    link_url: z.string().max(500).default(""), link_label: z.string().max(40).default(""),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { sendQuarterCampaign } = await import("@/server/rails/quarter-marketing.server");
+    return sendQuarterCampaign(supabaseAdmin, context.userId, data);
   });

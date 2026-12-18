@@ -2,13 +2,14 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
-import { quarterAddBusiness, quarterBusinesses } from "@/lib/quarter-console.functions";
+import { quarterAddBusiness, quarterBusinesses, quarterCampaigns, quarterSendCampaign } from "@/lib/quarter-console.functions";
 import { toast } from "@/lib/notify";
 import { field, heading, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 
 export const Route = createFileRoute("/dashboard/businesses")({ component: BusinessesPage });
 
 const STATUS: Record<string, string> = { active: "Live", testing: "Test mode", suspended: "Switched off" };
+type CampaignRow = { id: string; subject: string; status: string; recipient_count: number; accepted_count: number; failed_count: number; suppressed_count: number; created_at: string };
 
 /** The platform owner's list of every business, and the way to add one. */
 function BusinessesPage() {
@@ -23,6 +24,7 @@ function BusinessesPage() {
   return (
     <div className="space-y-6">
       <AddBusiness />
+      <PartnerUpdates />
       <section aria-labelledby="all-h" className={panel}>
         <h2 id="all-h" className={heading}>All businesses</h2>
         {list.isPending ? <p role="status" className="mt-4 text-sm text-muted-foreground">Loading…</p>
@@ -52,6 +54,56 @@ function BusinessesPage() {
           )}
       </section>
     </div>
+  );
+}
+
+/** Owner-only product updates for partners who explicitly opted in. */
+function PartnerUpdates() {
+  const queryClient = useQueryClient();
+  const load = useServerFn(quarterCampaigns), send = useServerFn(quarterSendCampaign);
+  const campaigns = useQuery({ queryKey: ["quarter-campaigns"], queryFn: () => load() });
+  const [subject, setSubject] = useState(""), [body, setBody] = useState("");
+  const [url, setUrl] = useState(""), [label, setLabel] = useState("");
+  const [review, setReview] = useState(false), [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const optedIn = campaigns.data?.opted_in ?? 0;
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!review) { setReview(true); setError(null); return; }
+    setBusy(true); setError(null);
+    try {
+      const result = await send({ data: { subject: subject.trim(), body_text: body.trim(), link_url: url.trim(), link_label: label.trim() } });
+      if (result.ok) {
+        toast.success(`Update finished: ${result.accepted} accepted${result.failed ? `, ${result.failed} failed` : ""}${result.suppressed ? `, ${result.suppressed} opted out` : ""}.`);
+        setSubject(""); setBody(""); setUrl(""); setLabel(""); setReview(false);
+        await queryClient.invalidateQueries({ queryKey: ["quarter-campaigns"] });
+      } else setError(result.message);
+    } catch { setError("The update could not be sent. Try again."); }
+    setBusy(false);
+  }
+
+  const rows: CampaignRow[] = campaigns.data?.rows ?? [];
+  return (
+    <section aria-labelledby="updates-admin-h" className={panel}>
+      <h2 id="updates-admin-h" className={heading}>Email partners</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Send a Quarter product update to the {optedIn} partner{optedIn === 1 ? "" : "s"} who opted in. Every email has one-click unsubscribe.</p>
+      <form onSubmit={(event) => { void submit(event); }} className="mt-4 grid gap-3">
+        <label className="block text-sm text-foreground">Subject<input required minLength={3} maxLength={140} value={subject} onChange={(event) => { setSubject(event.target.value); setReview(false); }} className={`${field} mt-1`} /></label>
+        <label className="block text-sm text-foreground">Update<textarea required minLength={10} maxLength={5000} rows={5} value={body} onChange={(event) => { setBody(event.target.value); setReview(false); }} className={`${field} mt-1 min-h-32 resize-y py-3`} /></label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block text-sm text-foreground">Button address (optional)<input type="url" placeholder="https://usequarter.com/…" value={url} onChange={(event) => { setUrl(event.target.value); setReview(false); }} className={`${field} mt-1`} /></label>
+          <label className="block text-sm text-foreground">Button label<input maxLength={40} placeholder="Read the update" value={label} onChange={(event) => { setLabel(event.target.value); setReview(false); }} className={`${field} mt-1`} /></label>
+        </div>
+        {review ? <p role="status" className="rounded-lg bg-muted p-3 text-sm text-foreground">This goes only to the {optedIn} opted-in partner{optedIn === 1 ? "" : "s"}. Sign-in and essential account emails are not part of this send.</p> : null}
+        {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" className={primaryBtn} disabled={busy || optedIn === 0}>{busy ? "Sending…" : review ? `Send to ${optedIn} partner${optedIn === 1 ? "" : "s"}` : "Review send"}</button>
+          {review ? <button type="button" className={quietBtn} disabled={busy} onClick={() => setReview(false)}>Keep editing</button> : null}
+        </div>
+      </form>
+      {rows.length ? <ul className="mt-5 divide-y divide-border border-t border-border">{rows.map((row) => <li key={row.id} className="py-3 text-sm"><p className="font-medium text-foreground">{row.subject}</p><p className="mt-0.5 text-muted-foreground">{row.accepted_count} accepted · {row.failed_count} failed · {when(row.created_at)}</p></li>)}</ul> : null}
+    </section>
   );
 }
 

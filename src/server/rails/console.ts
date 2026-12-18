@@ -38,7 +38,10 @@ const TEST_ROUTES: readonly [string, readonly string[]][] = [
 export function testRouteAllowed(method: string, seg: readonly string[]): boolean {
   return TEST_ROUTES.some(([m, parts]) => m === method && parts.length === seg.length && parts.every((x, i) => x === "*" || x === seg[i]));
 }
-export const SignUpInput = z.object({ name: z.string().trim().min(2).max(120).regex(/^[\p{L}\p{N} .,&'()-]+$/u, "letters, numbers and simple punctuation only") });
+export const SignUpInput = z.object({
+  name: z.string().trim().min(2).max(120).regex(/^[\p{L}\p{N} .,&'()-]+$/u, "letters, numbers and simple punctuation only"),
+  marketing: z.boolean().default(false),
+});
 export const ApproveInput = z.object({ revenue_share_pct: z.number().min(0).max(100) });
 
 /** An owner's email as an invitation stores it: trimmed, lower case, a plain address. */
@@ -169,6 +172,7 @@ export function publicConsolePartner(p: any) {
     markups: cleanMarkups(p?.markups),
     owner_name: typeof p?.owner_verified_name === "string" && p.owner_verified_name.trim() ? p.owner_verified_name.trim() : null,
     signup_enabled: p?.signup_enabled !== false, sender_name: typeof p?.sender_name === "string" ? p.sender_name : null, reply_to_email: typeof p?.reply_to_email === "string" ? p.reply_to_email : null,
+    marketing_opt_in: p?.marketing_opt_in === true,
     // The business's own email sender: the address is shown, the key never is.
     email_from: typeof p?.email_from === "string" && p.email_from ? p.email_from : null, has_email_key: typeof p?.email_key === "string" && p.email_key.length > 0,
   };

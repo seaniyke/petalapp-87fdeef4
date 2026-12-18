@@ -232,6 +232,7 @@ function RegisterBusiness({ email, onSignOut }: { email: string; onSignOut: () =
   const queryClient = useQueryClient();
   const register = useServerFn(quarterSignUp);
   const [name, setName] = useState("");
+  const [marketing, setMarketing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -239,7 +240,7 @@ function RegisterBusiness({ email, onSignOut }: { email: string; onSignOut: () =
     e.preventDefault();
     setBusy(true); setError(null);
     try {
-      const r = await register({ data: { name } });
+      const r = await register({ data: { name, marketing } });
       if (r.ok) await queryClient.invalidateQueries({ queryKey: ["quarter-console"] });
       else setError(r.message);
     } catch { setError("Your business could not be registered. Try again."); }
@@ -256,6 +257,7 @@ function RegisterBusiness({ email, onSignOut }: { email: string; onSignOut: () =
         <label>Business name
           <input required minLength={2} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
         </label>
+        <label className="q-auth-opt"><input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} /><span>Send me Quarter product updates and partner news. Optional; account emails always arrive.</span></label>
         {error ? <p role="alert" className="q-auth-error">{error}</p> : null}
         <button type="submit" disabled={busy} className="q-button q-button-white q-auth-wide">{busy ? "Registering…" : "Register"}</button>
       </form>

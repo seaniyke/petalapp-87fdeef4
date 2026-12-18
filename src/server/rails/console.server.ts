@@ -9,7 +9,7 @@ import { SettlementInput, publicSettlement } from "./partner-wallet";
 import { partnerFeeCapBps, partnerFeeCapUsdt } from "./economics";
 import { partnerInsights } from "./insights";
 
-const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key";
+const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in";
 export type Fail = { ok: false; code: string; message: string };
 const fail = (code: string, message: string): Fail => ({ ok: false, code, message });
 
@@ -285,7 +285,14 @@ export async function setOwner(sb: any, partnerId: string, email: string | null)
     if (found === undefined) return fail("lookup_failed", "Accounts could not be searched. Try again.");
     if (found?.confirmed) owner = found.id; else invited = want;
   }
-  const { data, error } = await sb.from("rails_partners").update({ owner_user_id: owner, owner_email: invited, updated_at: new Date().toISOString() }).eq("id", partnerId).select(PARTNER).maybeSingle();
+  const { data: current, error: readError } = await sb.from("rails_partners").select("owner_user_id").eq("id", partnerId).maybeSingle();
+  if (readError) return fail("lookup_failed", "The current owner could not be checked. Try again.");
+  const ownerChanged = (current?.owner_user_id ?? null) !== owner;
+  const { data, error } = await sb.from("rails_partners").update({
+    owner_user_id: owner, owner_email: invited, updated_at: new Date().toISOString(),
+    // Consent belongs to the person, not the business row; a new owner starts opted out.
+    ...(ownerChanged ? { marketing_opt_in: false, marketing_email: null, marketing_opted_at: null } : {}),
+  }).eq("id", partnerId).select(PARTNER).maybeSingle();
   if (error || !data) return fail("not_saved", "The owner could not be saved. Try again.");
   return { ok: true as const, partner: publicConsolePartner(data), invited: Boolean(invited) };
 }
@@ -372,8 +379,14 @@ export async function signUp(sb: any, userId: string, input: unknown) {
   const { count, error: e } = await sb.from("rails_partners").select("id", { count: "exact", head: true }).eq("owner_user_id", userId);
   if (e) return fail("not_saved", "We could not check your account. Try again.");
   if ((count ?? 0) > 0) return fail("already_registered", "This account already has a business.");
+  const { data: account } = await sb.auth.admin.getUserById(userId);
+  const marketingEmail = parsed.data.marketing ? inviteEmail(account?.user?.email) : null;
+  if (parsed.data.marketing && !marketingEmail) return fail("no_email", "Your account needs a confirmed email address to receive product updates.");
   // No alert secret yet: it is made, and shown once, when the first alert address is saved.
-  const { data, error } = await sb.from("rails_partners").insert({ name: parsed.data.name, status: "testing", revenue_share_pct: 0, fee_schedule: {}, owner_user_id: userId }).select(PARTNER).single();
+  const { data, error } = await sb.from("rails_partners").insert({
+    name: parsed.data.name, status: "testing", revenue_share_pct: 0, fee_schedule: {}, owner_user_id: userId,
+    marketing_opt_in: Boolean(marketingEmail), marketing_email: marketingEmail, marketing_opted_at: marketingEmail ? new Date().toISOString() : null,
+  }).select(PARTNER).single();
   if (error || !data) return fail("not_saved", "Your business could not be registered. Try again.");
   return { ok: true as const, partner: publicConsolePartner(data) };
 }

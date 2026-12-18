@@ -89,6 +89,10 @@ export const Route = createFileRoute("/api/public/email/resend-webhook")({
           .maybeSingle();
 
         if (!outbound) {
+          // Quarter's own partner auth, onboarding and marketing use the same verified Resend webhook.
+          const { recordQuarterEmailEvent } = await import("@/server/rails/quarter-resend.server");
+          const reason = evt.data?.bounce?.message ?? evt.data?.bounce?.subType ?? evt.data?.complaint?.message ?? undefined;
+          if (await recordQuarterEmailEvent(messageId, type, reason)) return ok({ ok: true, type, system: "quarter" });
           // Send pre-dates this handler, or another tenant — ack & drop
           return ok({ ok: true, ignored: "unknown message_id" });
         }

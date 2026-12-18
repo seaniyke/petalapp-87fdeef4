@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
-import { quarterApprove, quarterSaveBank, quarterRemoveSender, quarterSaveLogo, quarterSaveSender, quarterSaveSettings, quarterSetOwner } from "@/lib/quarter-console.functions";
+import { quarterApprove, quarterSaveBank, quarterRemoveSender, quarterSaveLogo, quarterSaveSender, quarterSaveSettings, quarterSetMarketing, quarterSetOwner } from "@/lib/quarter-console.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/notify";
 import { Toggle } from "@/components/quarter/console-ui";
@@ -19,6 +19,7 @@ function SettingsPage() {
     <div className="space-y-5">
       <BankSettings key={partner.id} partner={partner} scope={c.scope} prices={c.data?.prices ?? []} />
       <OwnSender key={`m-${partner.id}`} from={partner.email_from} hasKey={partner.has_email_key} scope={c.scope} />
+      <QuarterUpdates key={`u-${partner.id}`} checked={partner.marketing_opt_in} scope={c.scope} />
       <PasswordSettings />
       {c.data?.access.admin ? <OwnerTools key={`o-${partner.id}`} partnerId={partner.id} status={partner.status} hasOwner={partner.has_owner} invited={partner.invited_email} share={partner.revenue_share_pct} /> : null}
     </div>
@@ -69,6 +70,30 @@ function OwnSender({ from, hasKey, scope }: { from: string | null; hasKey: boole
   );
 }
 
+/** The owner's own choice about Quarter news; this never changes customer emails. */
+function QuarterUpdates({ checked, scope }: { checked: boolean; scope: { partner?: string } }) {
+  const queryClient = useQueryClient();
+  const save = useServerFn(quarterSetMarketing);
+  const [on, setOn] = useState(checked), [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function change(enabled: boolean) {
+    setOn(enabled); setBusy(true); setError(null);
+    try {
+      const result = await save({ data: { ...scope, enabled } });
+      if (result.ok) { toast.success(enabled ? "Quarter product updates are on" : "Quarter product updates are off"); await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }
+      else { setOn(!enabled); setError(result.message); }
+    } catch { setOn(!enabled); setError("The preference could not be saved. Try again."); }
+    setBusy(false);
+  }
+  return (
+    <section aria-labelledby="updates-h" className={panel} aria-busy={busy}>
+      <h2 id="updates-h" className={heading}>Emails from Quarter</h2>
+      <div className="mt-2 border-t border-border"><Toggle label="Product updates and partner news" hint="Optional. Sign-in, password and essential account emails always arrive." checked={on} onChange={(value) => { if (!busy) void change(value); }} /></div>
+      {error ? <p role="alert" className="mt-2 text-sm text-destructive">{error}</p> : null}
+    </section>
+  );
+}
+
 /** Lets the signed-in person replace their own password, such as a temporary one they were handed. */
 function PasswordSettings() {
   const [next, setNext] = useState("");
@@ -112,6 +137,7 @@ type B = {
   id: string; name: string; status: string; site_slug: string | null; site_host: string | null; exchange_fee_pct: number; exchange_fee_usdt: number; assistant_enabled: boolean; signup_enabled: boolean;
   sender_name: string | null; reply_to_email: string | null; brand_color: string | null; logo_url: string | null; support_agent_id: string | null; embed_origins: string[]; webhook_url: string | null;
   markups: Record<string, { flat?: string; percent?: number }>;
+  marketing_opt_in: boolean;
 };
 type Price = { op: string; label: string; currency: string; quarter: string; max_flat: string; max_percent: number };
 type Own = Record<string, { unit: "flat" | "percent"; value: string }>;

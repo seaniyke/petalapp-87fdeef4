@@ -2,6 +2,10 @@ import { parseEmailWebhookPayload } from '@lovable.dev/email-js'
 import { WebhookError, verifyWebhookRequest } from '@lovable.dev/webhooks-js'
 import { createClient } from '@supabase/supabase-js'
 import { createFileRoute } from '@tanstack/react-router'
+import * as React from 'react'
+import { render } from '@react-email/components'
+import { QuarterAuthEmail, quarterAuthSubject, type QuarterAuthType } from '@/lib/email-templates/quarter-auth'
+import { isQuarterAuthUrl } from '@/server/rails/quarter-email'
 
 const EMAIL_SUBJECTS: Record<string, string> = {
   signup: 'Confirm your email',
@@ -161,6 +165,28 @@ export const Route = createFileRoute("/lovable/email/auth/webhook")({
           token: payload.data.token,
           email: payload.data.email,
           newEmail: payload.data.new_email,
+        }
+
+        // Quarter's partner auth uses its own Resend sender. Any failure falls back to the existing managed
+        // sender below, so a domain-verification or provider problem can never lock a partner out.
+        if (isQuarterAuthUrl(payload.data.url)) {
+          try {
+            const type = emailType as QuarterAuthType
+            const element = React.createElement(QuarterAuthEmail, {
+              type, url: String(payload.data.url),
+              ...(type === 'reauthentication' && typeof payload.data.token === 'string' ? { token: payload.data.token } : {}),
+            })
+            const [html, text] = await Promise.all([render(element), render(element, { plainText: true })])
+            const { sendQuarterEmail } = await import('@/server/rails/quarter-resend.server')
+            const sent = await sendQuarterEmail({
+              to: String(payload.data.email), subject: quarterAuthSubject(type), html, text,
+              reference: `quarter-auth-${run_id}`, kind: 'auth',
+            })
+            if (sent.ok) return Response.json({ success: true, queued: false })
+            console.warn('Quarter Resend auth email not sent; using fallback', { emailType, code: sent.code, run_id })
+          } catch (error) {
+            console.warn('Quarter Resend auth email failed; using fallback', { emailType, run_id, error: error instanceof Error ? error.name : 'unknown' })
+          }
         }
 
         const { html, text } = renderAuthEmail(emailType, templateProps)

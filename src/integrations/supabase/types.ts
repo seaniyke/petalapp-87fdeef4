@@ -4999,6 +4999,132 @@ export type Database = {
           },
         ]
       }
+      quarter_email_campaigns: {
+        Row: {
+          accepted_count: number
+          body_text: string
+          completed_at: string | null
+          created_at: string
+          created_by: string
+          failed_count: number
+          id: string
+          link_label: string | null
+          link_url: string | null
+          recipient_count: number
+          status: string
+          subject: string
+          suppressed_count: number
+        }
+        ComputedFields: never
+        Insert: {
+          accepted_count?: number
+          body_text: string
+          completed_at?: string | null
+          created_at?: string
+          created_by: string
+          failed_count?: number
+          id?: string
+          link_label?: string | null
+          link_url?: string | null
+          recipient_count?: number
+          status?: string
+          subject: string
+          suppressed_count?: number
+        }
+        Update: {
+          accepted_count?: number
+          body_text?: string
+          completed_at?: string | null
+          created_at?: string
+          created_by?: string
+          failed_count?: number
+          id?: string
+          link_label?: string | null
+          link_url?: string | null
+          recipient_count?: number
+          status?: string
+          subject?: string
+          suppressed_count?: number
+        }
+        Relationships: []
+      }
+      quarter_email_messages: {
+        Row: {
+          campaign_id: string | null
+          created_at: string
+          error_message: string | null
+          id: string
+          kind: string
+          partner_id: string | null
+          provider_id: string | null
+          recipient: string
+          reference: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          campaign_id?: string | null
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          kind: string
+          partner_id?: string | null
+          provider_id?: string | null
+          recipient: string
+          reference: string
+          status: string
+          updated_at?: string
+        }
+        Update: {
+          campaign_id?: string | null
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          kind?: string
+          partner_id?: string | null
+          provider_id?: string | null
+          recipient?: string
+          reference?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quarter_email_messages_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "quarter_email_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quarter_email_messages_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quarter_email_suppressions: {
+        Row: {
+          created_at: string
+          email: string
+          reason: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email: string
+          reason: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          reason?: string
+        }
+        Relationships: []
+      }
       rails_card_access_log: {
         Row: {
           card_id: string
@@ -5857,6 +5983,9 @@ export type Database = {
           level_enforced_from: string | null
           level_enforcement: string
           logo_url: string | null
+          marketing_email: string | null
+          marketing_opt_in: boolean
+          marketing_opted_at: string | null
           markups: NonNullable<Json>
           name: string
           owner_email: string | null
@@ -5898,6 +6027,9 @@ export type Database = {
           level_enforced_from?: string | null
           level_enforcement?: string
           logo_url?: string | null
+          marketing_email?: string | null
+          marketing_opt_in?: boolean
+          marketing_opted_at?: string | null
           markups?: NonNullable<Json>
           name: string
           owner_email?: string | null
@@ -5938,6 +6070,9 @@ export type Database = {
           level_enforced_from?: string | null
           level_enforcement?: string
           logo_url?: string | null
+          marketing_email?: string | null
+          marketing_opt_in?: boolean
+          marketing_opted_at?: string | null
           markups?: NonNullable<Json>
           name?: string
           owner_email?: string | null

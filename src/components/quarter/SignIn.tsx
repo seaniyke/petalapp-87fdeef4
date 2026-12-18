@@ -35,25 +35,35 @@ export function AuthFrame({ title, sub, children, foot }: { title: string; sub: 
   );
 }
 
-/** Sign-in and account creation for the Quarter dashboard, shown in place of the dashboard while signed out. */
+type Mode = "signin" | "signup" | "recovery";
+
+/** Sign-in, account creation and password recovery for the Quarter partner dashboard. */
 export function QuarterSignIn() {
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<"signup" | "recovery" | null>(null);
+
+  function changeMode(next: Mode) {
+    setMode(next); setError(null); setSent(null); setPassword("");
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true); setError(null);
-    if (mode === "signin") {
-      const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-      if (err) setError("Wrong email or password.");
+    if (mode === "recovery") {
+      const { error: failure } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset-password` });
+      if (failure) setError("The reset email could not be sent just now. Try again.");
+      else setSent("recovery");
+    } else if (mode === "signin") {
+      const { error: failure } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (failure) setError("Wrong email or password.");
     } else {
-      const { data, error: err } = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: `${window.location.origin}/dashboard` } });
-      if (err) setError(err.message.toLowerCase().includes("registered") ? "That email already has an account. Sign in instead." : "The account could not be created. Use a longer password and try again.");
-      else if (!data.session) setSent(true);
+      const { data, error: failure } = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: `${window.location.origin}/dashboard` } });
+      if (failure) setError(failure.message.toLowerCase().includes("registered") ? "That email already has an account. Sign in instead." : "The account could not be created. Use a longer password and try again.");
+      else if (!data.session) setSent("signup");
     }
     setBusy(false);
   }
@@ -64,30 +74,40 @@ export function QuarterSignIn() {
     if (r.error) { setError("Google sign-in did not finish. Try again."); setBusy(false); }
   }
 
+  const title = mode === "signin" ? "Welcome back." : mode === "signup" ? "Start your bank." : "Reset your password.";
+  const sub = mode === "signin" ? "Sign in to your dashboard. Earnings, customers, page settings and keys for your business."
+    : mode === "signup" ? "Create your business account. You start in test mode. Real customers and money open once Quarter approves your business."
+      : "Enter your account email and we will send you a secure reset link.";
+
   return (
     <AuthFrame
-      title={mode === "signin" ? "Welcome back." : "Start your bank."}
-      sub={mode === "signin" ? "Sign in to your dashboard. Earnings, customers, page settings and keys for your business." : "Create your business account. You start in test mode. Real customers and money open once Quarter approves your business."}
-      foot={<button type="button" className="q-text-link" onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setError(null); setSent(false); }}>
-        {mode === "signin" ? "New here? Create a business account" : "Already have an account? Sign in"}
-      </button>}
+      title={title}
+      sub={sub}
+      foot={mode === "recovery" ? <button type="button" className="q-text-link" onClick={() => changeMode("signin")}>Back to sign in</button> : (
+        <button type="button" className="q-text-link" onClick={() => changeMode(mode === "signin" ? "signup" : "signin")}>
+          {mode === "signin" ? "New here? Create a business account" : "Already have an account? Sign in"}
+        </button>
+      )}
     >
       {sent ? (
-        <p role="status" className="q-auth-note">Check your email for a link to confirm your account, then come back here to sign in.</p>
+        <p role="status" className="q-auth-note">{sent === "signup" ? "Check your email for a link to confirm your account, then come back here to sign in." : "If that email has a Quarter account, a password-reset link is on its way."}</p>
       ) : (
         <>
-          <button type="button" className="q-button q-button-line q-auth-wide" disabled={busy} onClick={() => { void google(); }}><GoogleLogo/> Continue with Google</button>
-          <p className="q-auth-or"><span>or use your email</span></p>
+          {mode !== "recovery" ? <>
+            <button type="button" className="q-button q-button-line q-auth-wide" disabled={busy} onClick={() => { void google(); }}><GoogleLogo/> Continue with Google</button>
+            <p className="q-auth-or"><span>or use your email</span></p>
+          </> : null}
           <form onSubmit={(e) => { void submit(e); }} className="q-auth-fields">
             <label>Email
               <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </label>
-            <label>Password
+            {mode !== "recovery" ? <label>Password
               <input type="password" required minLength={8} autoComplete={mode === "signin" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)} />
-            </label>
+            </label> : null}
             {error ? <p role="alert" className="q-auth-error">{error}</p> : null}
-            <button type="submit" disabled={busy} className="q-button q-button-white q-auth-wide">{busy ? "One moment…" : mode === "signin" ? "Sign in" : "Create account"} {busy ? null : <ArrowRight size={20}/>}</button>
+            <button type="submit" disabled={busy} className="q-button q-button-white q-auth-wide">{busy ? "One moment…" : mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : "Send reset link"} {busy ? null : <ArrowRight size={20}/>}</button>
           </form>
+          {mode === "signin" ? <button type="button" className="q-text-link mt-4" onClick={() => changeMode("recovery")}>Forgot your password?</button> : null}
         </>
       )}
     </AuthFrame>
