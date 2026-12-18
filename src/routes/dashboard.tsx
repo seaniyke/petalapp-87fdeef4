@@ -1,15 +1,17 @@
 import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
-import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
-import { quarterActivity, quarterCredit, quarterCustomer, quarterCustomers, quarterEarnings, quarterEmailReport, quarterSignUp } from "@/lib/quarter-console.functions";
+import { quarterActivity, quarterCofounder, quarterCredit, quarterCustomer, quarterCustomers, quarterEarnings, quarterEmailReport, quarterSignUp } from "@/lib/quarter-console.functions";
 import { isMonth, isPeriod, isService, type When } from "@/lib/quarter-earnings";
 import { customerFigures, customerName, earningsFigures, paymentsFigures, type Customer } from "@/lib/quarter-report";
 import { AuthFrame, QuarterSignIn } from "@/components/quarter/SignIn";
 import { Copilot } from "@/components/quarter/Ask";
+import { Cofounder } from "@/components/quarter/Cofounder";
 import { QUARTER_AGENT, toolNames, type Tell } from "@/lib/guide-bridge";
+import { shows } from "@/lib/quarter-plan";
 import { useGuideBridge, type First } from "@/lib/use-guide-bridge";
 import { useAssistant } from "@/lib/custard-widget";
 import { DeskGuideProvider, DeskTalkProvider, type DeskTalk, type Proposal } from "@/components/quarter/desk-guide";
@@ -62,7 +64,7 @@ type Place = { to: (typeof TABS)[number]["to"]; hash?: string };
 /** Where the assistant's names for the screens lead. There is no cards screen on the dashboard. */
 const ASSISTANT_TAB: Record<string, Place> = { overview: { to: "/dashboard" }, customers: { to: "/dashboard/customers" }, payouts: { to: "/dashboard", hash: "payouts-h" }, integration: { to: "/dashboard/install" }, settings: { to: "/dashboard/settings" } };
 const ASSISTANT_STEP: Record<string, Place> = { copy_key: { to: "/dashboard/install", hash: "developers" }, open_custom_domain: { to: "/dashboard/install", hash: "address" }, view_payout: { to: "/dashboard", hash: "payouts-h" } };
-const ASSISTANT_CHANGE: Record<Proposal["change"], Place> = { update_fee: { to: "/dashboard/settings", hash: "fee-h" }, update_brand_color: { to: "/dashboard/settings", hash: "bank-h" }, request_payout: { to: "/dashboard", hash: "out-h" }, update_payout_account: { to: "/dashboard", hash: "acct-h" } };
+const ASSISTANT_CHANGE: Record<Proposal["change"], Place> = { update_fee: { to: "/dashboard/settings", hash: "fee-h" }, update_brand_color: { to: "/dashboard/settings", hash: "bank-h" }, request_payout: { to: "/dashboard", hash: "out-h" }, update_payout_account: { to: "/dashboard", hash: "acct-h" }, set_part: { to: "/dashboard" } };
 const SCREEN: Record<string, string> = { "/dashboard": "overview", "/dashboard/customers": "customers", "/dashboard/install": "integration", "/dashboard/settings": "settings", "/dashboard/businesses": "businesses", "/dashboard/earnings": "earnings", "/dashboard/credit": "credit" };
 /** Shown to the platform owner only. */
 const OWNER_TAB = { to: "/dashboard/businesses", label: "Businesses", exact: false } as const;
@@ -75,7 +77,17 @@ function DashboardLayout() {
   // Quarter's assistant may open one of this business's screens or fill in a change for the owner to save, and
   // hears once what really happened. It never saves anything itself.
   const business = c.data?.partner ?? null;
-  const assistant = useAssistant(business ? QUARTER_AGENT : null);
+  // A business Custard AI has linked has a co-founder of its own, who knows only that business. Any other business
+  // keeps Quarter's own assistant.
+  const linked = business?.cofounder === true;
+  const assistant = useAssistant(business && !linked ? QUARTER_AGENT : null);
+  const cofounderFn = useServerFn(quarterCofounder);
+  const who = useQuery({ queryKey: ["quarter-cofounder", business?.id ?? null], queryFn: () => cofounderFn({ data: c.scope }), enabled: linked, staleTime: 120_000 });
+  const cofounder = linked && who.data?.linked ? who.data : null;
+  const [withCofounder, setWithCofounder] = useState(false);
+  const chief = useRef<Window | null>(null);
+  const openCofounder = useCallback(() => setWithCofounder(true), []);
+  const closeCofounder = useCallback(() => setWithCofounder(false), []);
   const path = useRouterState({ select: (s) => s.location.pathname });
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const count = useRef(0), asked = useRef<number | null>(null);
@@ -129,7 +141,7 @@ function DashboardLayout() {
     return { stage: "shown", figures: { screen: "credit", ...(r.credit ? { credits: r.credit.credits } : {}), ...(r.summary ? { credits_used_month: r.summary.used_month } : {}) } };
   };
   const guide = useGuideBridge({
-    surface: "partner_dashboard", on: Boolean(business), tools: business ? toolNames("partner_dashboard") : [],
+    surface: "partner_dashboard", on: Boolean(business), tools: business ? toolNames("partner_dashboard") : [], frame: chief,
     state: { partner_id: business?.id, environment: business?.status === "active" ? "live" : "test", screen: SCREEN[path.replace(/\/$/, "")] ?? "overview", available_routes: Object.keys(ASSISTANT_TAB), available_reports: ["earnings", "payments", "customer", "credit", "email"] },
     run: async (req): Promise<First> => {
       const p = req.params;
@@ -141,6 +153,16 @@ function DashboardLayout() {
       if (req.tool === "quarter_partner_action") return show(ASSISTANT_TAB[String(p["tab"])], String(p["tab"]));
       if (req.tool === "partner_step") return show(ASSISTANT_STEP[String(p["step"])], String(p["step"]));
       if (req.tool === "partner_report") return reportFor(p);
+      if (req.tool === "studio_part") {
+        // A suggestion only: the studio shows it and the owner says yes or no.
+        const part = String(p["part"]) as NonNullable<Proposal["part"]>, on = p["state"] === "on";
+        const now = part === "helper" ? business?.assistant_enabled === true : shows(business?.parts ?? null, part);
+        if (now === on) return { stage: "shown", figures: { screen: "overview", value: `${part} is already ${on ? "on" : "off"}` } };
+        count.current += 1; asked.current = count.current;
+        setProposal({ seq: count.current, change: "set_part", part, on });
+        await navigate({ to: "/dashboard", search: c.scope });
+        return { stage: "prepared" };
+      }
       const change = String(p["change"]) as Proposal["change"];
       // Only the crypto exchange fee is the business's to set; the others are Quarter's.
       if (change === "update_fee" && p["fee_type"] !== undefined && p["fee_type"] !== "crypto_exchange") return { stage: "rejected", reason: "not_offered", figures: { note: "Only the crypto exchange fee is set by the business." } };
@@ -161,7 +183,13 @@ function DashboardLayout() {
   const desk = useMemo(() => ({ proposal, report, done }), [proposal, report, done]);
   // The mic card on the first screen starts the same helper as the small button on the other screens.
   const helper = useRef<DeskTalk | null>(null);
-  const talk = useMemo<DeskTalk>(() => ({ talk: () => helper.current?.talk(), chat: (start) => helper.current?.chat(start), ask: (question) => helper.current?.ask(question) ?? false }), []);
+  const talk = useMemo<DeskTalk>(() => ({
+    talk: () => helper.current?.talk(), chat: (start) => helper.current?.chat(start), ask: (question) => helper.current?.ask(question) ?? false,
+    cofounder: cofounder ? { name: cofounder.name, open: openCofounder, activity: cofounder.activity } : null,
+  }), [cofounder, openCofounder]);
+  // Talking goes to the business's own co-founder when it has one, else to Quarter's assistant.
+  const openAssistant = assistant.open;
+  const speakTo = useCallback((): boolean => { if (cofounder) { openCofounder(); return true; } return openAssistant(); }, [cofounder, openCofounder, openAssistant]);
 
   async function signOut() {
     await queryClient.cancelQueries();
@@ -189,7 +217,7 @@ function DashboardLayout() {
   const tabs = partner ? [...TABS, ...(access.admin ? [OWNER_TAB] : [])] : [OWNER_TAB];
 
   return (
-    <div className="qd min-h-[100dvh] bg-background">
+    <div className="qd min-h-[100dvh] bg-background" data-cofounder={withCofounder && cofounder ? "open" : undefined}>
       <header className="qd-stick">
         <div className="qd-bar">
           <Link to="/" aria-label="Quarter home" className="qd-home"><Logo tone="white" /></Link>
@@ -222,8 +250,9 @@ function DashboardLayout() {
         {!partner ? <p className="mb-6 text-sm text-muted-foreground">There are no businesses yet. Add the first one in <Link to="/dashboard/businesses" className="font-medium text-foreground underline underline-offset-4">Businesses</Link>.</p> : null}
         <DeskGuideProvider value={desk}><DeskTalkProvider value={talk}><Outlet /></DeskTalkProvider></DeskGuideProvider>
       </main>
-      {partner ? <Copilot surface="dashboard" ideas={GUIDE_IDEAS} hint="Say what you want to do and I'll take you there." placeholder="What do you want to do?" miniLabel="Ask Quarter" assistant={assistant.open} control={helper} quiet={path.replace(/\/$/, "") === "/dashboard"}
+      {partner ? <Copilot surface="dashboard" ideas={GUIDE_IDEAS} hint="Say what you want to do and I'll take you there." placeholder="What do you want to do?" miniLabel={cofounder ? `Ask ${cofounder.name}` : "Ask Quarter"} assistant={speakTo} control={helper} quiet={path.replace(/\/$/, "") === "/dashboard"}
         onGo={(go) => { const to = GUIDE_TO[go], part = GUIDE_PART[go]; if (to) void navigate({ to, search: c.scope, ...(part ? { hash: part } : {}) }); }} /> : null}
+      {partner && cofounder ? <Cofounder business={partner.id} scope={c.scope} name={cofounder.name} shown={withCofounder} onClose={closeCofounder} frame={chief} /> : null}
     </div>
   );
 }

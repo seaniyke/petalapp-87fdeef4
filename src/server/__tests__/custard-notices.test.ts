@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatAllowedOn, namedInHandover, hmacHex, parseSignature, readNotice, verifyCustardSignature, SIGNATURE_WINDOW_SECONDS } from "../rails/custard";
+import { chatAllowedOn, chiefUrl, cofounderName, helperActivity, namedInHandover, hmacHex, parseSignature, readNotice, verifyCustardSignature, SIGNATURE_WINDOW_SECONDS } from "../rails/custard";
 
 const SECRET = "test-signing-secret";
 const NOW = 1_797_510_000;
@@ -84,5 +84,44 @@ describe("where an assistant's chat may appear", () => {
   it("shows anywhere when Custard AI sets no list", () => {
     expect(chatAllowedOn(null, "https://banking.monex.example")).toBe(true);
     expect(chatAllowedOn("default-src 'self'", "https://banking.monex.example")).toBe(true);
+  });
+});
+
+describe("a business's own co-founder", () => {
+  const monex = "bc4a6935-421d-4f8d-aa50-fb8e6adb8ab6", paynaija = "69c99a6f-a69a-4de1-8f8a-e1feae81b78a";
+  const list = { ok: true, partners: [
+    { workspace_id: monex, name: "Monex", executive: { id: "x", name: "John" }, activity: { conversations_7d: 0, conversations_30d: 7, open_cases: 0, open_follow_ups: 0, last_conversation_at: "2026-12-06" } },
+    { workspace_id: paynaija, name: "PayNaija", executive: { id: "y", name: "Ada <b>" }, activity: { conversations_7d: 2, conversations_30d: 3, open_cases: 1, open_follow_ups: 1 } },
+  ] };
+  it("opens only Custard AI's own co-founder screen, with its pass", () => {
+    const pass = "p".repeat(40);
+    expect(chiefUrl(`https://custardai.dev/embed/chief?pass=${pass}`)).toBe(`https://custardai.dev/embed/chief?pass=${pass}`);
+    expect(chiefUrl(`https://custardai.dev/embed/chief?t=${pass}`)).toBe(`https://custardai.dev/embed/chief?t=${pass}`);
+    for (const bad of [`https://custardai.dev.evil.io/embed/chief?pass=${pass}`, `http://custardai.dev/embed/chief?pass=${pass}`, `https://custardai.dev/app?pass=${pass}`, "https://custardai.dev/embed/chief", "https://custardai.dev/embed/chief?pass=short", `javascript:alert(1)`, null, 5]) expect(chiefUrl(bad)).toBeNull();
+  });
+  it("reads each business's own figures, never another's", () => {
+    expect(helperActivity(list, monex)).toEqual({ conversations_week: 0, conversations_month: 7, open_cases: 0, follow_ups: 0 });
+    expect(helperActivity(list, paynaija.toUpperCase())).toEqual({ conversations_week: 2, conversations_month: 3, open_cases: 1, follow_ups: 1 });
+    expect(helperActivity(list, "00000000-0000-4000-8000-000000000000")).toBeNull();
+    expect(helperActivity(null, monex)).toBeNull();
+  });
+  it("uses the co-founder's own name, cleaned, or a plain one", () => {
+    expect(cofounderName(list, monex)).toBe("John");
+    expect(cofounderName(list, paynaija)).toBe("Ada b");
+    expect(cofounderName(list, "00000000-0000-4000-8000-000000000000")).toBe("Your co-founder");
+  });
+});
+
+describe("conversations and cases", () => {
+  const agent = "27250596-A027-47a6-95a9-1daa5ff17937", conv = "3fa85f64-5717-4562-b3fc-2c963f66afa6", kase = "9a8b7c6d-5e4f-3a2b-1c0d-ef0123456789";
+  it("keeps a finished conversation once, with the helper it was with and none of its words", () => {
+    const n = { event: "conversation.finished", conversation_id: conv, agent_id: agent, summary: "asked about a card", customer: { name: "Jane Doe" }, transcript: [{ role: "user", text: "hello" }] };
+    const a = readNotice(n, "h1"), b = readNotice({ ...n, summary: "sent again" }, "h2");
+    expect(a).toEqual({ event: "conversation.finished", workspace_id: null, level: null, balance_cents: null, threshold_cents: null, covered_cents: null, currency: null, dedupe_key: `conversation:${conv}`, agent_id: agent.toLowerCase() });
+    expect(b?.dedupe_key).toBe(a?.dedupe_key);
+  });
+  it("keeps a case opening and its closing as two notices, each once", () => {
+    expect(readNotice({ event: "case.opened", case_id: kase, subject: "Card declined" }, "h1")?.dedupe_key).toBe(`case.opened:${kase}`);
+    expect(readNotice({ event: "case.resolved", case_id: kase }, "h2")?.dedupe_key).toBe(`case.resolved:${kase}`);
   });
 });

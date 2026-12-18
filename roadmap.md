@@ -478,3 +478,14 @@
 - [ ] Not checked signed in: the kept idea showing on the dashboard's talk card ("You told us", "Carry on from here"); it opens Quarter's typed helper with the words ready, and Custard AI's assistant does not receive them yet
 - [ ] Local wording note for the assistant (how Nigerian fintech is really talked about) goes with the brief to Custard AI
 - [x] Front page (18 Dec, evening): "Your business. Our whole stack." removed; "Built for what you're building" moved up under the top with a ticking setup panel for each kind of business; the copy the prompt part stays near the bottom. Checked on phone and desktop sizes.
+
+## Quarter: each business's own co-founder (18 Dec, night)
+- [x] A linked business (Monex, PayNaija today) opens its own co-founder beside the dashboard; he stays open across screens; the mic and "Ask" button open him. Tried with PayNaija: he was asked to open Customers and the dashboard did it.
+- [x] Root cause found and fixed: Quarter's pages refused to draw any Custard AI screen inside them (a rule kept for the engine's pages). This also blocked the assistant's chat on the dashboard and the banks.
+- [x] The co-founder can suggest switching Cards, Crypto, Dollars or the Customer helper; the owner says yes or no in the studio. Tried from the page itself (yes, no, already on).
+- [x] The studio shows how many conversations the customer helper had (counts only).
+- [x] Saving or removing a bank's own address tells Custard AI, so the helper may appear there.
+- [x] Finished conversations and cases from Custard AI are kept once each; a conversation is matched to its business.
+- [ ] Owner: send `Quarter-to-Custard-AI-Studio-Reply.md`; publish so the fix reaches usequarter.com.
+- [ ] Waits on Custard AI: a way to link a NEW business (today only Monex and PayNaija have a co-founder); saving the `studio_part` suggestion on each co-founder; how to pass typed words and the first brief into his screen; which business a case belongs to; the voice connection's rules; building a bespoke fintech by conversation.
+- [ ] Not tried: his microphone inside the panel; the address message to Custard AI with a real own address; the wide-screen layout with him open.

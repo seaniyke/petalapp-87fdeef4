@@ -31,6 +31,15 @@ const crossOriginIsolation = createMiddleware().server(async ({ next }) => {
   // Must run before any handler loads the TypeScript checker chunk — see
   // ts-runtime-shim.ts. Idempotent.
   installTsRuntimeGlobals();
+  // Quarter's pages show Custard AI's screens (the assistant, a business's co-founder) inside themselves, which a
+  // sealed page refuses to draw; only the engine's own pages are sealed.
+  let sealed = true;
+  try {
+    const url = new URL(getRequest().url);
+    const [{ needsIsolation }, { isQuarterHost }] = await Promise.all([import("@/lib/page-isolation"), import("@/server/rails/console")]);
+    sealed = needsIsolation(url.pathname, isQuarterHost(url.host));
+  } catch { /* an unreadable address keeps the sealed default */ }
+  if (!sealed) return next();
   setResponseHeader("Cross-Origin-Opener-Policy", "same-origin");
   setResponseHeader("Cross-Origin-Embedder-Policy", "credentialless");
   // Allow same-origin iframes/images served by this app to be embedded.

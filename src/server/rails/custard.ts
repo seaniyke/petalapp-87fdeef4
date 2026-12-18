@@ -3,7 +3,7 @@
  * Pure: no database and no network, so the rules can be tested on their own.
  */
 import { z } from "zod";
-import { QUARTER_AGENT } from "@/lib/guide-bridge";
+import { CUSTARD_ORIGIN, QUARTER_AGENT } from "@/lib/guide-bridge";
 
 /** How old a signed notice may be before it is refused as a replay. */
 export const SIGNATURE_WINDOW_SECONDS = 600;
@@ -65,7 +65,9 @@ export async function verifyCustardSignature(header: string | null | undefined, 
 }
 
 const cents = z.number().int().min(0).max(100_000_000_000);
+const uuid = z.string().uuid();
 const Notice = z.object({
+  agent_id: uuid.optional(), conversation_id: uuid.optional(), case_id: uuid.optional(),
   event: z.string().regex(/^[a-z][a-z0-9_.]{2,60}$/),
   workspace_id: z.string().uuid().optional(),
   threshold: z.string().max(40).optional(),
@@ -78,6 +80,8 @@ export type CustardNotice = {
   balance_cents: number | null; threshold_cents: number | null; covered_cents: number | null; currency: string | null;
   /** Names one notice, so a repeat is kept once. */
   dedupe_key: string;
+  /** The customer helper a finished conversation belongs to; it names the business when the notice does not. */
+  agent_id?: string;
 };
 /** Notices about a business's credit. Others (a finished conversation, a case) are kept by name only. */
 const CREDIT = new Set(["custard.credits.threshold", "custard.reserve.covered"]);
@@ -96,7 +100,11 @@ export function readNotice(raw: unknown, bodyHash: string): CustardNotice | null
     event: n.event, workspace_id: n.workspace_id ?? null, level: credit ? n.threshold ?? null : null,
     balance_cents: credit ? n.balance_cents ?? n.partner_balance_cents ?? null : null, threshold_cents: credit ? n.threshold_cents ?? null : null,
     covered_cents: n.event === "custard.reserve.covered" ? n.covered_cents ?? null : null, currency: credit ? n.currency?.toUpperCase() ?? null : null,
-    dedupe_key: n.event === "custard.reserve.covered" ? `covered:${n.reference}` : `body:${bodyHash}`,
+    // A finished conversation and a case are each named by their own ID, so one sent twice is kept once.
+    dedupe_key: n.event === "custard.reserve.covered" ? `covered:${n.reference}`
+      : n.event === "conversation.finished" && n.conversation_id ? `conversation:${n.conversation_id}`
+      : n.event.startsWith("case.") && n.case_id ? `${n.event}:${n.case_id}` : `body:${bodyHash}`,
+    ...(n.agent_id ? { agent_id: n.agent_id.toLowerCase() } : {}),
   };
 }
 
@@ -104,4 +112,31 @@ export function readNotice(raw: unknown, bodyHash: string): CustardNotice | null
 export function namedInHandover(agent: string, origin: string): boolean {
   if (agent.toLowerCase() !== QUARTER_AGENT) return false;
   try { const at = new URL(origin); return at.protocol === "https:" && !at.port && (at.hostname === "usequarter.com" || at.hostname.endsWith(".usequarter.com")); } catch { return false; }
+}
+
+/** The address of a business's co-founder screen: only Custard AI's own address, its one screen for this, and a one-time pass (sent as `t`; its reply calls it `pass`). */
+export function chiefUrl(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw.length > 2000) return null;
+  try { const u = new URL(raw); return u.origin === CUSTARD_ORIGIN && u.pathname === "/embed/chief" && (u.searchParams.get("t") ?? u.searchParams.get("pass") ?? "").length >= 16 ? u.toString() : null; } catch { return null; }
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+function linkedBusiness(list: unknown, workspaceId: string): Record<string, unknown> | null {
+  const all = isRecord(list) && Array.isArray(list["partners"]) ? list["partners"] : [];
+  const found = all.find((p) => isRecord(p) && typeof p["workspace_id"] === "string" && p["workspace_id"].toLowerCase() === workspaceId.toLowerCase());
+  return isRecord(found) ? found : null;
+}
+const count = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
+/** What a business's customer helper did lately: counts only, never a conversation's words or a customer's name. */
+export type HelperActivity = { conversations_week: number; conversations_month: number; open_cases: number; follow_ups: number };
+export function helperActivity(list: unknown, workspaceId: string): HelperActivity | null {
+  const a = linkedBusiness(list, workspaceId)?.["activity"];
+  if (!isRecord(a)) return null;
+  return { conversations_week: count(a["conversations_7d"]), conversations_month: count(a["conversations_30d"]), open_cases: count(a["open_cases"]), follow_ups: count(a["open_follow_ups"]) };
+}
+/** What this business's co-founder is called on Custard AI. */
+export function cofounderName(list: unknown, workspaceId: string): string {
+  const e = linkedBusiness(list, workspaceId)?.["executive"];
+  const name = isRecord(e) && typeof e["name"] === "string" ? e["name"].replace(/[^\p{L}\p{N} .'-]/gu, "").trim().slice(0, 30) : "";
+  return name || "Your co-founder";
 }

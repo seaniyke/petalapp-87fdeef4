@@ -169,6 +169,8 @@ export function publicConsolePartner(p: any) {
     brand_color: color, on_color: color ? onColor(color) : null, logo_url: brandLogo(p?.logo_url), support_agent_id: supportAgent(p?.support_agent_id),
     embed_origins: (Array.isArray(p?.embed_origins) ? p.embed_origins : []).map(embedOrigin).filter((o: string | null): o is string => Boolean(o)),
     webhook_url: typeof p?.webhook_url === "string" ? p.webhook_url : null, level_enforcement: String(p?.level_enforcement ?? "off"),
+    // Whether Custard AI has linked this business, which is what gives it a co-founder of its own.
+    cofounder: typeof p?.custard_workspace_id === "string" && p.custard_workspace_id.length > 0,
     has_owner: Boolean(p?.owner_user_id), invited_email: p?.owner_user_id ? null : inviteEmail(p?.owner_email),
     site_slug: siteSlug(p?.site_slug), site_host: siteHost(p?.site_host), site_host_status: typeof p?.site_host_status === "string" ? p.site_host_status : null,
     exchange_fee_pct: Number(p?.exchange_fee_bps ?? 0) / 100, exchange_fee_usdt: Number(p?.exchange_fee_usdt ?? 0) || 0, assistant_enabled: p?.assistant_enabled === true,

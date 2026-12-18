@@ -2,7 +2,11 @@ import { createContext, useContext, useEffect, useRef } from "react";
 import type { Detail, Figures, Stage, Tell } from "@/lib/guide-bridge";
 
 /** A change the assistant was asked to prepare on the dashboard. The form it belongs to fills itself in; the owner saves. */
-export type Proposal = { seq: number; change: "update_fee" | "request_payout" | "update_brand_color" | "update_payout_account"; value?: string; amount?: string; fee_percent?: number };
+export type Proposal = {
+  seq: number; change: "update_fee" | "request_payout" | "update_brand_color" | "update_payout_account" | "set_part"; value?: string; amount?: string; fee_percent?: number;
+  /** For `set_part`: which part of the bank, and whether to switch it on. The owner says yes or no in the studio. */
+  part?: "cards" | "crypto" | "dollars" | "helper"; on?: boolean;
+};
 /** `report` names the request it is about, so a form never answers for a request that went to another form. */
 type Desk = { proposal: Proposal | null; report: (seq: number, stage: Stage, detail?: Detail, figures?: Figures) => void; done: (seq: number) => void };
 const Ctx = createContext<Desk>({ proposal: null, report: () => undefined, done: () => undefined });
@@ -34,7 +38,11 @@ export function useProposal(changes: readonly Proposal["change"][], apply: (p: P
 }
 
 /** What the mic card on the first screen can ask of the helper: listen and speak, or open for typing. */
-export type DeskTalk = { talk: () => void; chat: (start?: string) => void; ask: (question: string) => boolean };
-const TalkCtx = createContext<DeskTalk>({ talk: () => undefined, chat: () => undefined, ask: () => false });
+export type DeskTalk = {
+  talk: () => void; chat: (start?: string) => void; ask: (question: string) => boolean;
+  /** This business's own co-founder, when it has one: what to call them, how to open them, and what the customer helper did lately. */
+  cofounder: { name: string; open: () => void; activity: { conversations_week: number; conversations_month: number; open_cases: number; follow_ups: number } | null } | null;
+};
+const TalkCtx = createContext<DeskTalk>({ talk: () => undefined, chat: () => undefined, ask: () => false, cofounder: null });
 export const DeskTalkProvider = TalkCtx.Provider;
 export const useDeskTalk = () => useContext(TalkCtx);

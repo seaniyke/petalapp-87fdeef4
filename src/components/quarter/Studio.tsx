@@ -7,7 +7,7 @@ import { quarterAskLive, quarterPayLaunch, quarterStudioSave } from "@/lib/quart
 import { clearIdea, readIdea } from "@/lib/quarter-idea";
 import { BRIEF_MAX, PARTS, PART_WORDS, planFromBrief, shows, type Part } from "@/lib/quarter-plan";
 import { toast } from "@/lib/notify";
-import { useDeskTalk } from "./desk-guide";
+import { useDeskTalk, useProposal, type Proposal } from "./desk-guide";
 import { when } from "./use-console";
 
 type Business = { id: string; name: string; status: string; site_slug: string | null; brief: string | null; parts: Part[] | null; assistant_enabled: boolean; asked_live_at: string | null; launch_paid_at: string | null };
@@ -21,7 +21,9 @@ const FOLD_KEY = "quarter-talk-small";
  */
 export function Studio({ partner, scope, launch }: { partner: Business; scope: { partner?: string }; launch: Launch | null }) {
   const queryClient = useQueryClient();
-  const { talk, chat, ask } = useDeskTalk();
+  const { talk, chat, ask, cofounder } = useDeskTalk();
+  // What the co-founder suggested switching, waiting for the owner's yes or no.
+  const [suggested, setSuggested] = useState<Proposal | null>(null);
   const saveFn = useServerFn(quarterStudioSave), askFn = useServerFn(quarterAskLive), payFn = useServerFn(quarterPayLaunch);
   // This screen is only drawn in the browser, after sign-in, so the saved choice can be read straight away.
   const [small, setSmall] = useState(() => { try { return typeof window !== "undefined" && window.localStorage.getItem(FOLD_KEY) === "1"; } catch { return false; } });
@@ -82,6 +84,18 @@ export function Studio({ partner, scope, launch }: { partner: Business; scope: {
     setBusy(false);
   }
 
+  // The co-founder may suggest switching a part on or off. Nothing changes until the owner says yes here.
+  const answer = useProposal(["set_part"], (p) => { fold(false); setSuggested(p); });
+  const part = suggested?.part ?? null, partName = part === "helper" ? "Customer helper" : part ? PART_WORDS[part].name : "";
+  async function agree() {
+    if (!suggested || !part) return;
+    const on = suggested.on === true;
+    const ok = await save(part === "helper" ? { helper: on } : { parts: PARTS.filter((p) => (p === part ? on : shows(partner.parts, p))) });
+    if (ok) { answer("completed", {}, { value: `${partName} switched ${on ? "on" : "off"}` }); setSuggested(null); }
+  }
+  function decline() { answer("cancelled"); setSuggested(null); }
+  const helped = cofounder?.activity ?? null;
+
   if (small) {
     return (
       <section aria-label="Talk to Quarter" className="qd-talk qd-talk-small" data-testid="talk-card">
@@ -116,11 +130,34 @@ export function Studio({ partner, scope, launch }: { partner: Business; scope: {
           </div>
         </form>
 
+        {cofounder ? (
+          <button type="button" className="qs-chief" onClick={cofounder.open} data-testid="open-cofounder">
+            <i aria-hidden="true">{cofounder.name.slice(0, 1)}</i>
+            <span><b>Talk to {cofounder.name}</b><small>Your co-founder. Knows this business only.</small></span>
+            <ArrowUpRight size={18} aria-hidden="true" />
+          </button>
+        ) : null}
+        {suggested && part ? (
+          <div className="qs-suggest" role="group" aria-label="A suggestion from your co-founder" data-testid="suggestion">
+            <p><small>{cofounder?.name ?? "Your co-founder"} suggests</small><b>Turn {partName} {suggested.on ? "on" : "off"}</b></p>
+            <div>
+              <button type="button" className="qs-quiet" disabled={busy} onClick={decline}>Not now</button>
+              <button type="button" className="qs-live" disabled={busy} onClick={() => { void agree(); }}>Turn {suggested.on ? "on" : "off"}</button>
+            </div>
+          </div>
+        ) : null}
+
         <div className="qs-parts" role="group" aria-labelledby="qs-parts-h">
           <h3 id="qs-parts-h">Your customers get</h3>
           <p className="qs-always">Accounts, transfers, bills and identity checks, always.</p>
           {PARTS.map((p) => <Switch key={p} name={PART_WORDS[p].name} does={PART_WORDS[p].does} on={shows(partner.parts, p)} busy={busy} onFlip={() => flip(p)} />)}
           <Switch name="Customer helper" does="Answers them and fills in the form" on={partner.assistant_enabled} busy={busy} onFlip={() => { void save({ helper: !partner.assistant_enabled }); }} />
+          {helped && helped.conversations_month > 0 ? (
+            <p className="qs-helped" data-testid="helper-activity">
+              {helped.conversations_month} {helped.conversations_month === 1 ? "conversation" : "conversations"} with your customers in the last 30 days
+              {helped.follow_ups > 0 ? `, ${helped.follow_ups} waiting for a follow-up` : ""}{helped.open_cases > 0 ? `, ${helped.open_cases} open ${helped.open_cases === 1 ? "case" : "cases"}` : ""}.
+            </p>
+          ) : null}
         </div>
 
         {existing ? <Link to="/dashboard/install" search={scope} className="qs-next">Add it to your own product <ArrowUpRight size={17} aria-hidden="true" /></Link> : null}

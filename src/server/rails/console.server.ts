@@ -11,7 +11,7 @@ import { SettlementInput, publicSettlement } from "./partner-wallet";
 import { partnerFeeCapBps, partnerFeeCapUsdt } from "./economics";
 import { partnerInsights } from "./insights";
 
-const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, customer_alerts_enabled, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in, brief, parts, go_live_requested_at, launch_paid_at";
+const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, customer_alerts_enabled, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in, brief, parts, go_live_requested_at, launch_paid_at, custard_workspace_id";
 export type Fail = { ok: false; code: string; message: string };
 const fail = (code: string, message: string): Fail => ({ ok: false, code, message });
 
@@ -126,7 +126,15 @@ export async function saveAddress(sb: any, partner: { id: string; status: string
   const { data, error } = await sb.from("rails_partners").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", partner.id).select(PARTNER).maybeSingle();
   if (error) return fail(String(error.code) === "23505" ? "taken" : "not_saved", String(error.code) === "23505" ? "That name or address is already used by another business. Choose another." : "That could not be saved. Try again.");
   if (!data) return fail("not_saved", "That could not be saved. Try again.");
+  if (patch.site_host !== undefined) await tellCustard(sb, partner.id, partner.site_host, patch.site_host);
   return { ok: true as const, partner: publicConsolePartner(data) };
+}
+
+/** Custard AI hears a bank's new own address, so the customer helper may appear there. Never stops a save. */
+async function tellCustard(sb: any, partnerId: string, before: string | null, after: string | null) {
+  if (before === after) return;
+  const { syncBankAddress } = await import("./custard-api.server");
+  await syncBankAddress(sb, partnerId, before, after);
 }
 
 /**
@@ -148,6 +156,7 @@ export async function saveBank(sb: any, partner: { id: string; status: string; s
   const { data, error } = await sb.from("rails_partners").update({ ...patch, ...(hostStatus === undefined ? {} : { site_host_status: hostStatus }), updated_at: new Date().toISOString() }).eq("id", partner.id).select(PARTNER).maybeSingle();
   if (error) return fail(String(error.code) === "23505" ? "taken" : "not_saved", String(error.code) === "23505" ? "That name or address is already used by another business. Choose another." : "The settings could not be saved. Try again.");
   if (!data) return fail("not_saved", "The settings could not be saved. Try again.");
+  await tellCustard(sb, partner.id, partner.site_host, patch.site_host);
   return { ok: true as const, partner: publicConsolePartner(data), point_to: process.env["CLOUDFLARE_FALLBACK_ORIGIN"] ?? null };
 }
 

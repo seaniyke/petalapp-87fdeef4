@@ -58,6 +58,11 @@ export async function handleCustardNotice(request: Request, sb: any): Promise<Re
     const { data } = await sb.from("rails_partners").select("id").eq("custard_workspace_id", notice.workspace_id).maybeSingle();
     partnerId = data?.id ?? null;
   }
+  // A finished conversation names the customer helper it was with, which names the business.
+  if (!partnerId && notice.agent_id) {
+    const { data } = await sb.from("rails_partners").select("id").eq("support_agent_id", notice.agent_id).limit(2);
+    if (data?.length === 1) partnerId = data[0].id ?? null;
+  }
   const { error } = await sb.from("quarter_custard_notices").upsert({
     dedupe_key: notice.dedupe_key, event: notice.event, workspace_id: notice.workspace_id, partner_id: partnerId, level: notice.level,
     balance_cents: notice.balance_cents, threshold_cents: notice.threshold_cents, covered_cents: notice.covered_cents, currency: notice.currency,

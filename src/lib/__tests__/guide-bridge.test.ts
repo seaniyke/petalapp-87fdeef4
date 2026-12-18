@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { needsIsolation } from "../page-isolation";
 import { BRIDGE, closeStage, createLedger, isSecretField, parseRequest, result, stateMessage, toolNames, trustedSender } from "../guide-bridge";
 
 const ask = (over: Record<string, unknown> = {}) => ({
@@ -10,7 +11,7 @@ describe("the names agreed with Custard AI", () => {
   it("uses Custard's three message names and three surfaces", () => {
     expect(BRIDGE).toEqual({ action: "quarter:action", result: "quarter:action_result", state: "quarter:state_update" });
     expect(toolNames("landing")).toEqual(["quarter_navigate", "quarter_simulate_crypto", "quarter_select_card_finish"]);
-    expect(toolNames("partner_dashboard")).toEqual(["quarter_partner_action", "partner_step", "partner_change", "partner_report"]);
+    expect(toolNames("partner_dashboard")).toEqual(["quarter_partner_action", "partner_step", "studio_part", "partner_change", "partner_report"]);
     expect(toolNames("customer_bank")).toEqual(expect.arrayContaining(["start_signup", "send_money", "pay_bill", "schedule_payment", "card_action", "quarter_bank_customer_action", "crypto_quote", "crypto_swap"]));
   });
 });
@@ -108,5 +109,32 @@ describe("what a page reports back", () => {
   it("tells the assistant where the person is in flat values, with the surface on every message and nothing secret", () => {
     const m = stateMessage("customer_bank", { partner_id: "p1", environment: "live", screen: "home", available_routes: ["home", "cards"], can_pay: true, open_form: null, pin: "1234", surface: "landing" }, ["send_money"]);
     expect(m).toEqual({ type: "quarter:state_update", surface: "customer_bank", partner_id: "p1", environment: "live", screen: "home", available_routes: ["home", "cards"], can_pay: true, available_actions: ["send_money"] });
+  });
+});
+
+describe("the co-founder's own frame", () => {
+  const own = "https://usequarter.com";
+  it("is heard only when it is the frame this page opened and speaks from Custard AI's address", () => {
+    expect(trustedSender({ origin: "https://custardai.dev", own, sameWindow: false, cofounderFrame: true })).toBe(true);
+    expect(trustedSender({ origin: "https://custardai.dev", own, sameWindow: false, cofounderFrame: false })).toBe(false);
+    expect(trustedSender({ origin: "https://custardai.dev.evil.io", own, sameWindow: false, cofounderFrame: true })).toBe(false);
+    expect(trustedSender({ origin: "http://custardai.dev", own, sameWindow: false, cofounderFrame: true })).toBe(false);
+    expect(trustedSender({ origin: own, own, sameWindow: false, cofounderFrame: true })).toBe(false);
+  });
+  it("may suggest switching a part of the bank on or off, as the co-founder sends it", () => {
+    const ask = (parameters: unknown) => parseRequest({ type: "quarter:action", action: "app_action", tool: "studio_part", name: "studio_part", request_id: "xa_m3x9k2ab", from: "executive", parameters }, "partner_dashboard");
+    expect(ask({ part: "cards", state: true })).toEqual({ ok: true, request: { requestId: "xa_m3x9k2ab", tool: "studio_part", params: { part: "cards", state: "on" } } });
+    expect(ask({ part: "Helper", state: "off" })).toMatchObject({ ok: true, request: { params: { part: "helper", state: "off" } } });
+    expect(ask({ part: "transfers", state: "off" })).toMatchObject({ ok: false, reason: "invalid_request" });
+    expect(ask({ part: "cards" })).toMatchObject({ ok: false, reason: "invalid_request" });
+    expect(parseRequest({ type: "quarter:action", tool: "studio_part", request_id: "xa_m3x9k2ab", parameters: { part: "cards", state: "on" } }, "customer_bank")).toMatchObject({ ok: false, reason: "wrong_surface" });
+  });
+});
+
+describe("which pages may show Custard AI's screens inside them", () => {
+  it("leaves Quarter's pages open and keeps the engine's pages sealed", () => {
+    for (const p of ["/", "/dashboard", "/dashboard/earnings", "/bank", "/bank/monex", "/embed/abc"]) expect(needsIsolation(p, false)).toBe(false);
+    for (const p of ["/builder", "/admin", "/dashboards", "/banking", "/project/1"]) expect(needsIsolation(p, false)).toBe(true);
+    expect(needsIsolation("/builder", true)).toBe(false);
   });
 });

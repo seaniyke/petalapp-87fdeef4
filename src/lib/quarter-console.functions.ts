@@ -564,3 +564,26 @@ export const quarterPayLaunch = createServerFn({ method: "POST" })
     const { payLaunch } = await import("@/server/rails/launch.server");
     return payLaunch(sb, partner);
   });
+
+/** Whether this business has a co-founder of its own, and what its customers' helper has been doing. */
+export const quarterCofounder = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner } = await open(context.userId, data.partner);
+    if (!partner) return { linked: false as const };
+    const { cofounderFacts } = await import("@/server/rails/custard-api.server");
+    return cofounderFacts(sb, partner.id);
+  });
+
+/** Opens this business's own co-founder for the signed-in owner. The address works once and only for a few minutes. */
+export const quarterCofounderOpen = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { cofounderOpen } = await import("@/server/rails/custard-api.server");
+    const email = typeof context.claims["email"] === "string" ? context.claims["email"] : null;
+    return cofounderOpen(sb, partner.id, email);
+  });

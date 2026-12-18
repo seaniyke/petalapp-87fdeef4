@@ -14,6 +14,8 @@ export const SURFACES = ["landing", "partner_dashboard", "customer_bank"] as con
 export type Surface = (typeof SURFACES)[number];
 /** Quarter's own assistant on Custard AI: the front page and the dashboard. Each bank's assistant is saved with the business. */
 export const QUARTER_AGENT = "652c6903-e60f-44ba-9563-a46a166c3758";
+/** Where Custard AI's own screens live. A business's co-founder is one of them, shown inside the dashboard. */
+export const CUSTARD_ORIGIN = "https://custardai.dev";
 
 /** Field names that must never arrive in a request or leave in an answer. */
 const SECRET = /^(pin|cvv|cvc|otp|code|password|passcode|secret|token|bvn|nin|pan|card_number)$|_(pin|otp|token|cvv|code)$/i;
@@ -37,6 +39,11 @@ export const TOOLS = {
   partner_dashboard: {
     quarter_partner_action: z.object({ tab: need(oneOf(["overview", "customers", "cards", "payouts", "integration", "settings"])) }),
     partner_step: z.object({ step: need(oneOf(["copy_key", "open_custom_domain", "view_payout"])) }),
+    // The co-founder suggests switching one of the parts customers see on or off; the owner says yes or no in the studio.
+    studio_part: z.object({
+      part: need(oneOf(["cards", "crypto", "dollars", "helper"])),
+      state: need(z.preprocess((v) => (v === true || v === "true" || v === "on" || v === "enabled" ? "on" : v === false || v === "false" || v === "off" || v === "disabled" ? "off" : blank(v)), z.enum(["on", "off"]).optional())),
+    }),
     partner_change: z.object({
       change: need(oneOf(["update_fee", "request_payout", "update_brand_color", "update_payout_account"])),
       fee_type: oneOf(["crypto_exchange", "transfer", "card", "bills"]), fee_percent: z.preprocess((v) => (typeof v === "string" && /^\d{1,2}(\.\d{1,2})?$/.test(v.trim()) ? Number(v.trim()) : blank(v)), z.number().min(0).max(100).optional()),
@@ -116,9 +123,13 @@ export type GuideResult = {
 const ID = /^[A-Za-z0-9_-]{8,64}$/;
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** Only a script running in this very page may ask: Custard's chat script posts to the page's own window. */
-export function trustedSender(m: { origin: string; own: string; sameWindow: boolean }): boolean {
-  return m.sameWindow && m.origin === m.own;
+/**
+ * Who may ask this page for something: a script running in this very page (Custard's chat script posts to the
+ * page's own window), or the co-founder's own frame that this page opened, speaking from Custard AI's address.
+ * Any other window, frame or address is ignored.
+ */
+export function trustedSender(m: { origin: string; own: string; sameWindow: boolean; cofounderFrame?: boolean }): boolean {
+  return (m.sameWindow && m.origin === m.own) || (m.cofounderFrame === true && !m.sameWindow && m.origin === CUSTARD_ORIGIN);
 }
 
 export type Parsed = { ok: true; request: GuideRequest } | { ok: false; requestId: string | null; tool: string; reason: Reason };
