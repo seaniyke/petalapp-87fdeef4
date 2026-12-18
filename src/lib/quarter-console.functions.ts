@@ -216,6 +216,17 @@ export const quarterOwnerIdState = createServerFn({ method: "POST" })
     return ownerIdState(sb, partner.id);
   });
 
+/** Saves only a bank's short name or its own web address. */
+export const quarterSaveAddress = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ site_slug: z.string().max(60).nullable().optional(), site_host: z.string().max(260).nullable().optional() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { saveAddress } = await import("@/server/rails/console.server");
+    return saveAddress(sb, partner, { ...(data.site_slug !== undefined ? { site_slug: data.site_slug } : {}), ...(data.site_host !== undefined ? { site_host: data.site_host } : {}) });
+  });
+
 /** Whether the business's own web address is serving yet. */
 export const quarterSiteHostCheck = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

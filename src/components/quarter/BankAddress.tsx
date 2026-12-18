@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowUpRight, Check, Copy } from "lucide-react";
-import { quarterSaveBank, quarterSiteHostCheck } from "@/lib/quarter-console.functions";
+import { quarterSaveAddress, quarterSiteHostCheck } from "@/lib/quarter-console.functions";
 import { toast } from "@/lib/notify";
 import { recordName } from "@/lib/quarter-address";
 import { field, heading, hint, panel, primaryBtn, quietBtn } from "./use-console";
@@ -10,7 +10,6 @@ import { field, heading, hint, panel, primaryBtn, quietBtn } from "./use-console
 type Scope = { partner?: string };
 type Business = {
   id: string; status: string; site_slug: string | null; site_host: string | null; site_host_status: string | null;
-  exchange_fee_pct: number; exchange_fee_usdt: number; assistant_enabled: boolean; signup_enabled: boolean; sender_name: string | null; reply_to_email: string | null;
 };
 type Facts = { own_url: string | null; short_url: string | null; point_to: string | null };
 type Step = "record" | "certificate" | "live" | null;
@@ -56,7 +55,7 @@ function Address({ url, title, state, live }: { url: string; title: string; stat
  */
 export function BankAddress({ partner, scope, facts }: { partner: Business; scope: Scope; facts: Facts }) {
   const queryClient = useQueryClient();
-  const save = useServerFn(quarterSaveBank), check = useServerFn(quarterSiteHostCheck);
+  const save = useServerFn(quarterSaveAddress), check = useServerFn(quarterSiteHostCheck);
   const [editing, setEditing] = useState<"name" | "host" | "remove" | null>(partner.site_slug ? null : "name");
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
@@ -74,14 +73,11 @@ export function BankAddress({ partner, scope, facts }: { partner: Business; scop
 
   function start(what: "name" | "host") { setValue(what === "name" ? partner.site_slug ?? "" : host ?? ""); setError(null); setEditing(what); }
 
-  // Only the name or the address changes here; everything else about the bank is sent back as it is.
+  // Only the name or the address is sent; nothing else about the bank is touched.
   async function send(change: { site_slug?: string | null; site_host?: string | null }, done: string) {
     setBusy(true); setError(null);
     try {
-      const r = await save({ data: { ...scope, bank: {
-        site_slug: partner.site_slug, site_host: host, exchange_fee_pct: partner.exchange_fee_usdt > 0 ? 0 : partner.exchange_fee_pct, exchange_fee_usdt: partner.exchange_fee_usdt > 0 ? partner.exchange_fee_usdt.toFixed(2) : "0",
-        assistant_enabled: partner.assistant_enabled, signup_enabled: partner.signup_enabled, sender_name: partner.sender_name, reply_to_email: partner.reply_to_email, ...change,
-      } } });
+      const r = await save({ data: { ...scope, ...change } });
       if (r.ok) { setEditing(null); setSince(Date.now()); toast.success(done); await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }
       else setError(r.message);
     } catch { setError("That could not be saved. Try again."); }

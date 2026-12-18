@@ -170,3 +170,12 @@ describe("the short name of a domain record", () => {
     expect(recordName(null)).toBeNull();
   });
 });
+
+describe("a change to only the bank's name or address", () => {
+  it("carries just the part that changed and refuses a bad address", async () => {
+    const { BankAddressInput } = await import("../rails/console");
+    expect(BankAddressInput.parse({ site_host: "banking.getmonex.app" })).toEqual({ site_host: "banking.getmonex.app" });
+    expect(BankAddressInput.parse({ site_slug: "monex" })).toEqual({ site_slug: "monex" });
+    expect(BankAddressInput.safeParse({ site_host: "not an address" }).success).toBe(false);
+  });
+});

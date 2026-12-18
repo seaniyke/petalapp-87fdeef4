@@ -3,7 +3,8 @@
  * is then read through the partner's own routes (`asPartner` → `handleRailsAsPartner`), so the dashboard and the
  * API share one copy of every rule. Only page settings, keys, the payout account and the owner link are written here.
  */
-import { AddBusinessInput, ApproveInput, BankSettingsInput, bankPatch, ConsoleSettingsInput, MAX_ACTIVE_KEYS, SignUpInput, claimableEmail, consoleRouteAllowed, inviteEmail, OwnerBvn, OwnerBvnCode, payoutNameMatches, personNameMatches, pickPartner, siteHostStep, publicConsolePartner, publicKey, publicLookup, settingsPatch, verifiedOwnerName, type ConsoleAccess } from "./console";
+import { AddBusinessInput, ApproveInput, BankAddressInput, BankSettingsInput, bankPatch, ConsoleSettingsInput, MAX_ACTIVE_KEYS, SignUpInput, claimableEmail, consoleRouteAllowed, inviteEmail, OwnerBvn, OwnerBvnCode, payoutNameMatches, personNameMatches, pickPartner, siteHostStep, publicConsolePartner, publicKey, publicLookup, settingsPatch, verifiedOwnerName, type ConsoleAccess } from "./console";
+import { siteHost, siteSlug } from "./bank";
 import { SettlementInput, publicSettlement } from "./partner-wallet";
 import { partnerFeeCapBps, partnerFeeCapUsdt } from "./economics";
 import { partnerInsights } from "./insights";
@@ -90,6 +91,41 @@ export async function saveLogo(sb: any, partnerId: string, bytes: Uint8Array | n
 }
 
 /**
+ * What a change of own address means for its status: left alone (undefined) when it did not change, cleared when
+ * removed, and "waiting" once a new one is registered for a certificate, which needs an approved business.
+ */
+async function registerHost(sb: any, partner: { status: string; site_host: string | null }, host: string | null) {
+  if (!host) return { ok: true as const, status: null };
+  if (host === partner.site_host) return { ok: true as const, status: undefined };
+  if (partner.status !== "active") return fail("approval_required", "Your own web address opens once Quarter approves this business. Your short name works now.");
+  const { data: taken } = await sb.from("project_domains").select("id").eq("hostname", host).limit(1);
+  if (taken?.length) return fail("address_taken", "That address is already connected to something else.");
+  try {
+    const { ensureCustomHostname } = await import("@/server/cloudflare-saas.server");
+    await ensureCustomHostname(host);
+  } catch { return fail("address_not_registered", "We couldn't register that address just now. Nothing was saved; try again in a moment."); }
+  return { ok: true as const, status: "waiting" };
+}
+
+/** Saves only a bank's short name or its own address, with the same checks; nothing else about the bank is touched. */
+export async function saveAddress(sb: any, partner: { id: string; status: string; site_host: string | null }, input: unknown) {
+  const parsed = BankAddressInput.safeParse(input);
+  if (!parsed.success) return fail("invalid_settings", parsed.error.issues[0]?.message ?? "Check the value and try again.");
+  const patch: { site_slug?: string | null; site_host?: string | null; site_host_status?: string | null } = {};
+  if (parsed.data.site_slug !== undefined) patch.site_slug = parsed.data.site_slug === null ? null : siteSlug(parsed.data.site_slug);
+  if (parsed.data.site_host !== undefined) {
+    patch.site_host = parsed.data.site_host === null ? null : siteHost(parsed.data.site_host);
+    const reg = await registerHost(sb, partner, patch.site_host);
+    if (!reg.ok) return reg;
+    if (reg.status !== undefined) patch.site_host_status = reg.status;
+  }
+  const { data, error } = await sb.from("rails_partners").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", partner.id).select(PARTNER).maybeSingle();
+  if (error) return fail(String(error.code) === "23505" ? "taken" : "not_saved", String(error.code) === "23505" ? "That name or address is already used by another business. Choose another." : "That could not be saved. Try again.");
+  if (!data) return fail("not_saved", "That could not be saved. Try again.");
+  return { ok: true as const, partner: publicConsolePartner(data) };
+}
+
+/**
  * Saves a business's bank settings. Its exchange fee may not pass the platform's cap; a short name or address
  * already used by another business is refused; its own web address needs an approved business and is registered
  * for a certificate here.
@@ -102,18 +138,9 @@ export async function saveBank(sb: any, partner: { id: string; status: string; s
   const schedule = await platformSchedule(sb), cap = partnerFeeCapBps(schedule), capUsdt = partnerFeeCapUsdt(schedule);
   if (patch.exchange_fee_bps > cap) return fail("fee_too_high", `Your exchange fee can be up to ${cap / 100}%.`);
   if (Number(patch.exchange_fee_usdt) > Number(capUsdt)) return fail("fee_too_high", `Your fixed exchange fee can be up to ${Number(capUsdt)} USDT.`);
-  // Left alone when the address did not change.
-  let hostStatus: string | null | undefined = patch.site_host ? undefined : null;
-  if (patch.site_host && patch.site_host !== partner.site_host) {
-    if (partner.status !== "active") return fail("approval_required", "Your own web address opens once Quarter approves this business. Your short name works now.");
-    const { data: taken } = await sb.from("project_domains").select("id").eq("hostname", patch.site_host).limit(1);
-    if (taken?.length) return fail("address_taken", "That address is already connected to something else.");
-    try {
-      const { ensureCustomHostname } = await import("@/server/cloudflare-saas.server");
-      await ensureCustomHostname(patch.site_host);
-    } catch { return fail("address_not_registered", "We couldn't register that address just now. Your other settings were not saved either; try again in a moment."); }
-    hostStatus = "waiting";
-  }
+  const reg = await registerHost(sb, partner, patch.site_host);
+  if (!reg.ok) return reg;
+  const hostStatus = reg.status;
   const { data, error } = await sb.from("rails_partners").update({ ...patch, ...(hostStatus === undefined ? {} : { site_host_status: hostStatus }), updated_at: new Date().toISOString() }).eq("id", partner.id).select(PARTNER).maybeSingle();
   if (error) return fail(String(error.code) === "23505" ? "taken" : "not_saved", String(error.code) === "23505" ? "That name or address is already used by another business. Choose another." : "The settings could not be saved. Try again.");
   if (!data) return fail("not_saved", "The settings could not be saved. Try again.");

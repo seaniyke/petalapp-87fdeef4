@@ -126,6 +126,8 @@ export const BankSettingsInput = z.object({
   reply_to_email: z.string().trim().toLowerCase().email("an email address").max(200).nullable().default(null),
 });
 export type BankSettings = z.infer<typeof BankSettingsInput>;
+/** A change to only the bank's short name or own address; a part left out is unchanged. */
+export const BankAddressInput = BankSettingsInput.pick({ site_slug: true, site_host: true }).partial();
 export function bankPatch(s: BankSettings) {
   return { site_slug: s.site_slug === null ? null : siteSlug(s.site_slug), site_host: s.site_host === null ? null : siteHost(s.site_host), exchange_fee_bps: Number(s.exchange_fee_usdt) > 0 ? 0 : Math.round(s.exchange_fee_pct * 100), exchange_fee_usdt: Number(s.exchange_fee_usdt).toFixed(2), assistant_enabled: s.assistant_enabled, signup_enabled: s.signup_enabled, sender_name: s.sender_name && s.sender_name.length >= 2 ? s.sender_name : null, reply_to_email: s.reply_to_email || null, ...(s.markups ? { markups: cleanMarkups(s.markups) } : {}) };
 }
