@@ -3,7 +3,8 @@ import { kindName } from "@/lib/quarter-earnings";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronUp, Mic } from "lucide-react";
+import { ChevronDown, ChevronUp, Mic, X } from "lucide-react";
+import { clearIdea, readIdea } from "@/lib/quarter-idea";
 import { quarterBanks, quarterCashOut, quarterOwnerIdStart, quarterOwnerIdState, quarterOwnerNameConfirm, quarterOwnerNameStart, quarterPayoutAccount } from "@/lib/quarter-console.functions";
 import { showCredits } from "@/lib/credit-units";
 import { toast } from "@/lib/notify";
@@ -128,11 +129,18 @@ function TalkCard() {
   // This screen is only drawn in the browser, after sign-in, so the saved choice can be read straight away.
   const [small, setSmall] = useState(() => { try { return typeof window !== "undefined" && window.localStorage.getItem(FOLD_KEY) === "1"; } catch { return false; } });
   const fold = (on: boolean) => { setSmall(on); try { if (on) window.localStorage.setItem(FOLD_KEY, "1"); else window.localStorage.removeItem(FOLD_KEY); } catch { /* private browsing: not remembered */ } };
+  // What they typed on the front page before signing up, so the conversation carries on from there.
+  const [idea, setIdea] = useState<string | null>(() => (typeof window === "undefined" ? null : readIdea()));
+  const forget = () => { clearIdea(); setIdea(null); };
   return (
     <section aria-label="Talk to Quarter" className={small ? "qd-talk qd-talk-small" : "qd-talk"} data-testid="talk-card">
       <button type="button" className="qd-talk-mic" onClick={talk} aria-label="Start talking"><Mic size={small ? 20 : 42} strokeWidth={1.7} aria-hidden="true" /></button>
       <p className="qd-talk-say">{small ? "Talk to Quarter" : "Tap the mic to start talking"}</p>
-      <button type="button" className="qd-talk-chat" onClick={chat}>{small ? "Chat" : "Prefer to chat?"}</button>
+      {idea && !small ? <div className="qd-talk-idea" data-testid="kept-idea">
+        <p><span>You told us</span>{idea}</p>
+        <button type="button" className="qd-talk-chat" onClick={() => { chat(idea); forget(); }}>Carry on from here</button>
+        <button type="button" className="qd-talk-drop" onClick={forget} aria-label="Forget this"><X size={16} aria-hidden="true" /></button>
+      </div> : <button type="button" className="qd-talk-chat" onClick={() => chat()}>{small ? "Chat" : "Prefer to chat?"}</button>}
       <button type="button" className="qd-talk-fold" onClick={() => fold(!small)} aria-expanded={!small} aria-label={small ? "Make the mic bigger" : "Make the mic smaller"}>
         {small ? <ChevronDown size={20} aria-hidden="true" /> : <ChevronUp size={20} aria-hidden="true" />}
       </button>

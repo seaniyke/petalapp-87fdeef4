@@ -27,7 +27,7 @@ type Props = {
   /** Opens Custard AI's chat and voice. True when it opened; otherwise the bar answers itself. */
   assistant?: () => boolean;
   /** Lets a button elsewhere on the page start the helper: by voice, or open for typing. */
-  control?: { current: { talk: () => void; chat: () => void } | null };
+  control?: { current: { talk: () => void; chat: (start?: string) => void } | null };
   /** True where the page has its own way in, so the small floating button stays away. */
   quiet?: boolean;
 };
@@ -146,7 +146,8 @@ export function Copilot({ surface, inline = false, ideas, hint, placeholder, min
     if (!control) return;
     control.current = {
       talk: () => { if (listening) listen(); else if (!assistant?.()) { if (speechListener()) listen(); else toDock(true); } },
-      chat: () => { if (!assistant?.()) toDock(true); },
+      // Words to start from are put in the bar, ready to send; they never go anywhere on their own.
+      chat: (start) => { if (start) { setText(start.slice(0, 600)); toDock(true); } else if (!assistant?.()) toDock(true); },
     };
     return () => { control.current = null; };
   });

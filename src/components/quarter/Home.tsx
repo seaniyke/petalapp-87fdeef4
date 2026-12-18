@@ -1,16 +1,16 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { AI_TOOLS, quarterPrompt } from "./prompt";
-import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ArrowUpRight, BatteryFull, Bell, Bitcoin, Check, Clock, Copy, CreditCard, Home, Mic, Pause, Play, Plus, Send, Signal, Wifi, X, Zap } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowUpRight, BatteryFull, Bell, Bitcoin, Check, Clock, Copy, CreditCard, Home, Mic, Pause, Play, Plus, Send, Signal, Wifi, X, Zap } from "lucide-react";
 import heroImage from "@/assets/quarter-hero.webp.asset.json";
 import heroVideo from "@/assets/quarter-hero.mp4.asset.json";
-import { QUARTER_AGENT, toolNames } from "@/lib/guide-bridge";
-import { useAssistant } from "@/lib/custard-widget";
+import { toolNames } from "@/lib/guide-bridge";
+import { keepIdea } from "@/lib/quarter-idea";
 import { useGuideBridge } from "@/lib/use-guide-bridge";
-import { Copilot } from "./Ask";
 import { Logo, QUARTER_LINKS } from "./brand";
 import { CryptoStage, type CoinAsk } from "./Crypto";
 import { Sectors } from "./Sectors";
+import { Ways } from "./Ways";
 
 export const QUARTER_TITLE = "Quarter | Launch financial services in Nigeria";
 export const QUARTER_DESCRIPTION = "Say what you want to build and Quarter builds it: your website, your product and the money underneath. Accounts, cards, crypto and bills under your own name, or inside the product you already have.";
@@ -42,16 +42,16 @@ const FINISHES = ["silver", "black", "sand", "green"] as const;
 
 const CARD_COPY = {
   Naira: "For every day at home. Shops, online checkouts and everything in between.",
-  Dollar: "For the rest of the world. Subscriptions, travel and shopping in dollars.",
+  Dollar: "For everything a naira card gets declined on. Subscriptions, ads and shopping in dollars.",
 } as const;
 type CardKind = keyof typeof CARD_COPY;
 
 const EVERYDAY = [
   ["Help that acts", "Your customers ask by voice or chat. It does the work. They only approve."],
-  ["Accounts", "A real account number in each customer’s name, for getting paid and saving."],
-  ["Transfers", "Send to any bank and get paid in seconds."],
-  ["Dollars", "Hold dollars and spend them anywhere in the world."],
-  ["Bills", "Airtime, data, electricity and TV in a few taps."],
+  ["Accounts", "A real account number in each customer’s own name. Money sent to it lands in seconds."],
+  ["Transfers", "Send to any bank in Nigeria and get paid in seconds."],
+  ["Dollars", "Hold dollars and pay for the things a naira card cannot."],
+  ["Bills", "Airtime, data, light and TV in a few taps."],
   ] as const;
 
 function reducedMotion() {
@@ -90,7 +90,6 @@ function Tilt({ children, className = "" }: { children: React.ReactNode; classNa
   return <div ref={ref} className={`q-tilt ${className}`} onPointerMove={move} onPointerLeave={rest}>{children}</div>;
 }
 
-const ASK_IDEAS = ["What can I build?", "I want to start a savings app", "Add payments to my product", "How do I earn?"] as const;
 const PARTS: Record<string, string> = { ways: "your-way", tour: "tour", cards: "cards", crypto: "crypto", prompt: "prompt" };
 /** Brings the part of the page an answer is about into view. */
 function showPart(go: string): boolean {
@@ -99,7 +98,9 @@ function showPart(go: string): boolean {
   return el !== null;
 }
 
-function Hero({ talk }: { talk: () => boolean }) {
+function Hero() {
+  const navigate = useNavigate();
+  const [idea, setIdea] = useState("");
   const video = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   useEffect(() => {
@@ -112,6 +113,8 @@ function Hero({ talk }: { talk: () => boolean }) {
     if (!el) return;
     if (el.paused) void el.play().catch(() => setPlaying(false)); else el.pause();
   }
+  // What they typed goes with them to sign up, and is waiting in their dashboard afterwards.
+  function start(e: FormEvent) { e.preventDefault(); keepIdea(idea); void navigate({ to: "/dashboard" }); }
   return <section className="q-hero">
     <div className="q-hero-media" aria-hidden="true">
       <img src={heroImage.url} alt="" width={1920} height={1080} fetchPriority="high"/>
@@ -119,11 +122,15 @@ function Hero({ talk }: { talk: () => boolean }) {
     </div>
     <div className="q-hero-copy q-wrap">
       <h1><span className="q-line"><span>Your idea.</span></span><span className="q-line"><span>Your fintech.</span></span></h1>
-      <Copilot surface="landing" inline ideas={ASK_IDEAS} hint="Tell us what you want to build." placeholder="Describe your idea" miniLabel="Ask Quarter" onGo={showPart} assistant={talk} after={(go) => go === "start" ? <Link to="/dashboard" className="q-co-go">Create your account <ArrowRight size={16}/></Link> : null}/>
-      <p>Say what you want to build. Quarter designs it, builds it and runs the money underneath, all under your own name. Start something new, or add it to the product you already have.</p>
+      <div className="q-co q-co-slot"><form className="q-co-box q-idea" onSubmit={start}>
+        <label className="q-co-sr" htmlFor="q-idea">Describe what you want to build</label>
+        <input id="q-idea" value={idea} maxLength={600} autoComplete="off" enterKeyHint="go" placeholder="Describe what you want to build" onChange={(e) => setIdea(e.target.value)}/>
+        <div className="q-co-row"><button type="submit" className="q-idea-go">Start building <ArrowUpRight size={18}/></button></div>
+      </form></div>
+      <p>Tell us what you have in mind. We design it, build it and run the money underneath, all under your own name. Start something new, or add it to the business you already run.</p>
       <div className="q-hero-cta">
-        <Link to="/dashboard" className="q-button q-button-white">Start building <ArrowUpRight size={20}/></Link>
-        <button type="button" className="q-icon-button" onClick={toggle} aria-label={playing ? "Pause film" : "Play film"}>{playing ? <Pause size={18}/> : <Play size={18}/>}</button>
+        <Link to="/dashboard" className="q-text-link">Or launch free with our ready made bank</Link>
+        <button type="button" className="q-icon-button q-icon-small" onClick={toggle} aria-label={playing ? "Pause film" : "Play film"}>{playing ? <Pause size={18}/> : <Play size={18}/>}</button>
       </div>
     </div>
   </section>;
@@ -253,7 +260,6 @@ export function QuarterHome() {
   const [menu, setMenu] = useState(false);
   const [reading, setReading] = useState(false);
   const navigate = useNavigate();
-  const assistant = useAssistant(QUARTER_AGENT);
   const [cardAsk, setCardAsk] = useState<CardAsk | null>(null);
   const [coinAsk, setCoinAsk] = useState<CoinAsk | null>(null);
   const asks = useRef(0);
@@ -305,22 +311,19 @@ export function QuarterHome() {
       <div className="q-plate q-plate-actions">
         <nav className="q-nav" aria-label="Main"><a href="#tour">The helper</a><a href="#cards">Cards</a><a href="#crypto">Crypto</a><a href="#prompt">Copy a prompt</a></nav>
         <Link to="/dashboard" className="q-signin">Sign in</Link>
-        <Link to="/dashboard" className="q-button q-button-white q-header-launch">Get started</Link>
+        <Link to="/dashboard" className="q-button q-button-white q-header-launch">Start building</Link>
         <button type="button" className="q-menu" aria-label={menu ? "Close menu" : "Open menu"} aria-expanded={menu} onClick={() => setMenu(!menu)}><i/><i/></button>
       </div>
       {menu && <nav className="q-drawer" aria-label="Menu"><a href="#tour" onClick={close}>The helper</a><a href="#cards" onClick={close}>Cards</a><a href="#crypto" onClick={close}>Crypto</a><a href="#prompt" onClick={close}>Copy a prompt</a><Link to="/dashboard" onClick={close}>Sign in</Link></nav>}
     </header>
     <main id="main">
-      <Hero talk={assistant.open}/>
+      <Hero/>
 
       <section className="q-partners q-dark" aria-label="Businesses using Quarter"><div className="q-wrap"><p>Already building with Quarter</p><div className="q-partner-marks"><span className="q-keshpay">KeshPay</span><span className="q-monex">monex</span><span className="q-paynaija">PayNaija</span></div></div></section>
 
       <section className="q-band q-paper" id="your-way"><div className="q-wrap">
-        <Reveal><h2>You bring the idea.<br/>We build the rest.</h2></Reveal>
-        <div className="q-ways">
-          <Reveal delay={60}><article><h3>Start something new.</h3><p>No app and no team? Say what you have in mind. A savings group, a wallet for people paid from abroad, a bank of your own. Quarter builds the website and the product around it, and you see it working before you pay for anything.</p><div className="q-address"><b>yourbrand</b>.com</div><Link to="/dashboard" className="q-button q-button-ink">Start building <ArrowUpRight size={20}/></Link></article></Reveal>
-          <Reveal delay={160}><article><h3>Add it to what you’ve built.</h3><p>Already have a product? A clinic, a school, a payroll tool. Paste one prompt into your AI coding tool and your customers can pay, save and get paid without ever leaving you.</p><div className="q-tools">{TOOLS.map(x => <span key={x}>{x}</span>)}</div><a href="#prompt" className="q-button q-button-ink">Get the prompt <ArrowRight size={20}/></a></article></Reveal>
-        </div>
+        <Reveal><h2>Start fresh.<br/>Or add to what you run.</h2></Reveal>
+        <Reveal delay={90}><Ways/></Reveal>
       </div></section>
 
       <section className="q-band q-dark" id="tour"><div className="q-wrap">

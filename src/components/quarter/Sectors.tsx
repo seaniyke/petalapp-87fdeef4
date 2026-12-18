@@ -9,7 +9,7 @@ export const SECTORS = [
   { name: "Logistics", line: "Riders hold their earnings, buy airtime and pay bills without leaving your app.", title: "Airtime bought", note: "Rider balance", amount: "− ₦2,000", plus: false },
   { name: "Schools", line: "Parents pay from an account in their own name and see it arrive.", title: "Fees paid", note: "Second term", amount: "− ₦120,000", plus: false },
   { name: "Creators", line: "Get paid, hold dollars and spend them anywhere on a dollar card.", title: "Dollar card", note: "Design tools", amount: "− $24.00", plus: false },
-  { name: "Co-operatives", line: "Members save into their own account and get help by voice or chat.", title: "Savings added", note: "Weekly contribution", amount: "+ ₦10,000", plus: true },
+  { name: "Savings groups", line: "Ajo and esusu where every contribution sits in the member’s own account, not in one person’s hands.", title: "Savings added", note: "Weekly contribution", amount: "+ ₦10,000", plus: true },
   { name: "Retail", line: "Shop owners get paid, restock and keep the lights on from one balance.", title: "Electricity paid", note: "Shop meter", amount: "− ₦15,000", plus: false },
 ] as const;
 

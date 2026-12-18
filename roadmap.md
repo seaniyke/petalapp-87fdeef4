@@ -448,3 +448,6 @@
 - [ ] Ask Custard AI for one broad overview of what the end-to-end studio needs (venture mode for Quarter, finance only, sending builds to Petal, showing results on Quarter)
 - [ ] Not built: building by conversation from the dashboard mic, the trial address with the "Powered by Quarter" badge and account limit, 5 included edits, paid go-live with domain, dashboard tailored per business, switch to turn the customer assistant off
 - [ ] Owner to settle: go-live price $29.99 or $39.99; trial limit 10 or 20 accounts
+- [x] Front page (18 Dec, second pass): one bar at the top that takes the typed idea to sign up and keeps it for the dashboard; no mic or assistant on the public page; "launch free" as the quiet second option; the two stacked boxes joined into one moving section; local wording, no dashes
+- [ ] Not checked signed in: the kept idea showing on the dashboard's talk card ("You told us", "Carry on from here"); it opens Quarter's typed helper with the words ready, and Custard AI's assistant does not receive them yet
+- [ ] Local wording note for the assistant (how Nigerian fintech is really talked about) goes with the brief to Custard AI

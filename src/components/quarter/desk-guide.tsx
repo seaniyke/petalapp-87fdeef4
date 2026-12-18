@@ -34,7 +34,7 @@ export function useProposal(changes: readonly Proposal["change"][], apply: (p: P
 }
 
 /** What the mic card on the first screen can ask of the helper: listen and speak, or open for typing. */
-export type DeskTalk = { talk: () => void; chat: () => void };
+export type DeskTalk = { talk: () => void; chat: (start?: string) => void };
 const TalkCtx = createContext<DeskTalk>({ talk: () => undefined, chat: () => undefined });
 export const DeskTalkProvider = TalkCtx.Provider;
 export const useDeskTalk = () => useContext(TalkCtx);
