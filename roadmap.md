@@ -3,7 +3,7 @@
 - [x] To the owner: own address is live, cash-out sent, key created or switched off, monthly statement. Tried with a temporary test business against Resend's test inbox: each accepted once, a repeat sent nothing.
 - [x] To a business's customers, under the business's name: money in, money out, bill paid, naira card made or loaded, PIN set or changed. Tried with a stand-in for the mail service: one email per payment, nothing while a payment is waiting.
 - [x] Settings switch "Email customers when their money moves" (on by default; a changed PIN is always emailed). Saving tried on the server; not clicked in a browser.
-- [ ] Owner's answer open: on with an off switch (in use), off until switched on, or always on.
+- [x] Owner confirmed customer alerts are on by default, with an off switch in Settings.
 - [ ] Not built: an email for each card purchase or decline, dollar and crypto alerts, a failed cash-out notice.
 - [ ] After publishing: see one real payment, one real cash-out and the 1st-of-month statement arrive.
 
