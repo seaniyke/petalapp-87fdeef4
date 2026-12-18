@@ -89,8 +89,9 @@ export async function sendQuarterEmail(input: Send): Promise<QuarterEmailResult>
   if (!response.ok || typeof body.id !== "string") {
     const detail = typeof body.message === "string" ? body.message : typeof body.name === "string" ? body.name : `Resend ${response.status}`;
     await note({ ...input, recipient, status: "failed", error: detail });
+    const senderDomain = bareAddress(sender).split("@")[1] || "the configured sender";
     const message = response.status === 403
-      ? "Resend has not verified mail.usequarter.com yet. Verify that sender, then try again."
+      ? `Resend has not verified ${senderDomain} for this API key. Check the sender and Resend account, then try again.`
       : "Resend refused this email. Check the sender settings and try again.";
     return { ok: false, code: "provider_refused", message };
   }
