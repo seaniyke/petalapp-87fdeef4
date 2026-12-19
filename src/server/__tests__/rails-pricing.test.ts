@@ -6,6 +6,15 @@ import { payoutCost, publicCash, publicSettlement, sameAccountName, PayoutInput 
 const naira = (u: bigint) => fromUnits(u, 2);
 
 describe("Quarter prices (16 Dec 2026)", () => {
+  it("wallet deposits cost a flat 100 naira regardless of deposit size (19 Dec 2026)", () => {
+    const stored = platformRules(scheduleFromRows([{ operation: "wallet_funding", rule: { flat: "100", partner_pct: 0 } }]));
+    for (const schedule of [null, stored]) {
+      for (const amount of ["500", "50000", "100000"]) {
+        expect(naira(computeFee(amount, ruleFor("wallet_funding", schedule)))).toBe("100.00");
+      }
+    }
+    expect(computeFee("50000", ruleFor("wallet_transfer", null))).toBe(0n);
+  });
   it("a naira card costs 500 from Quarter, all of it Quarter's (17 Dec 2026)", () => {
     const rule = ruleFor("card_issuance", null);
     const fee = computeFee("0", rule);

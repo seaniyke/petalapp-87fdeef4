@@ -140,8 +140,8 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   support_resolution: { flat: "0", cost_markup_pct: 50, free_per_month: 5 },
   // Free credit, in dollars, every new partner starts with.
   starting_credit: { flat: "2" },
-  // Wallets (19 Dec 2026). Loading a wallet: the platform's own charge, taken from what arrives; none until the owner sets one.
-  wallet_funding: { flat: "0", partner_pct: 0 },
+  // Wallet deposits (19 Dec 2026): owner's flat customer price, not an estimate of Safe Haven's cost.
+  wallet_funding: { flat: "100", partner_pct: 0 },
   // Sending to another customer of the same business: the platform charges nothing; the business adds its own price and keeps all of it.
   wallet_transfer: { flat: "0" },
   // The receiver's side of such a transfer, and a wallet's leftover moved to the customer's own new bank account: never charged.
