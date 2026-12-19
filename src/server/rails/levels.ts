@@ -32,8 +32,8 @@ export type LevelRules = Record<Level, LevelRule>;
 
 /** Level 0 is a wallet (19 Dec 2026): loaded by bank transfer, held up to its limit, spent on bills and a dollar card, never sent out. */
 const L0: Product[] = ["bill_payments", "usd_card"];
-const L1: Product[] = ["bank_account", "bill_payments", "bank_transfer", "wallet_transfer", "usd_card"];
-const L2: Product[] = [...L1, "ngn_card", "crypto"];
+const L1: Product[] = ["bank_account", "bill_payments", "bank_transfer", "wallet_transfer", "usd_card", "ngn_card"];
+const L2: Product[] = [...L1, "crypto"];
 /** Fallback only, used for a level whose stored row is missing or invalid. Amounts follow what Kuda, Moniepoint and OPay publish (16 Dec 2026). */
 export const DEFAULT_LEVELS: LevelRules = {
   0: { name: "Guest", products: L0, single_transfer_ngn: "0", daily_transfer_ngn: "0", max_balance_ngn: "100000" },

@@ -61,10 +61,11 @@ describe("which level a customer is on", () => {
 });
 
 describe("what each level unlocks (starting values, 16 Dec 2026)", () => {
-  it("dollar cards are spendable from level 0; naira cards and crypto need level 2; dollar accounts need level 3", () => {
+  it("dollar cards start at level 0; naira cards at level 1; crypto at level 2; dollar accounts at level 3", () => {
     expect(levelGate(1, R, "bank_transfer")).toBeNull();
     expect(levelGate(1, R, "bill_payments")).toBeNull();
-    expect(levelGate(1, R, "ngn_card")).toMatchObject({ code: "level_required", level: 1, required_level: 2 });
+    expect(levelGate(0, R, "ngn_card")).toMatchObject({ code: "level_required", level: 0, required_level: 1 });
+    expect(levelGate(1, R, "ngn_card")).toBeNull();
     expect(levelGate(1, R, "crypto")).toMatchObject({ code: "level_required", required_level: 2 });
     expect(levelGate(2, R, "ngn_card")).toBeNull();
     expect(levelGate(2, R, "crypto")).toBeNull();
@@ -158,9 +159,13 @@ describe("the gate each product asks", () => {
     expect(await levelRefusal(sb, { id: "p1" }, customer, "bank_transfer", d, { amount: "9000000" })).toBeNull();
     expect(sb.asked).toEqual([]);
   });
-  it("when on, refuses a level 1 customer a card and names the level they need", async () => {
+  it("when on, allows a level 1 customer a naira card without a Didit check", async () => {
     resetLevelCache();
-    const res = await levelRefusal(fakeDb({}), { id: "p1", level_enforcement: "all" }, { ...customer }, "ngn_card", d);
+    expect(await levelRefusal(fakeDb({}), { id: "p1", level_enforcement: "all" }, { ...customer }, "ngn_card", d)).toBeNull();
+  });
+  it("when on, keeps crypto at level 2", async () => {
+    resetLevelCache();
+    const res = await levelRefusal(fakeDb({}), { id: "p1", level_enforcement: "all" }, { ...customer }, "crypto", d);
     expect(res?.status).toBe(403);
     expect(await res!.json()).toMatchObject({ error: "level_required", level: 1, required_level: 2 });
   });
