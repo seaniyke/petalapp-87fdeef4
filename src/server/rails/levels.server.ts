@@ -13,7 +13,7 @@ let cache: { at: number; rules: LevelRules } | null = null;
 export const resetLevelCache = () => { cache = null; };
 
 /** The stored level rules, read at most once a minute per worker; null when they cannot be read. */
-async function storedRules(sb: any): Promise<LevelRules | null> {
+export async function storedRules(sb: any): Promise<LevelRules | null> {
   if (cache && Date.now() - cache.at < TTL_MS) return cache.rules;
   try {
     const { data, error } = await sb.from("rails_level_rules").select("level, rule");

@@ -68,6 +68,22 @@ export function alertFor(tx: Tx, businessName: string): Alert | null {
     kind: "money_in", subject: `${money} arrived in your ${businessName} account`, title: "Money arrived.", lead: `${money} was paid into your ${businessName} account.`,
     figure: { label: "Money in", value: money, unit: "naira", tone: "good" }, rows: [["Amount", money], ...tail], note: null,
   };
+  // A wallet: money loaded by bank transfer, received from another customer, or sent to one.
+  if (kind === "virtual_account" && tx.details?.funding === "wallet" && amount > fee) {
+    const kept = nairaText(amount - (Number.isFinite(fee) && fee > 0 ? fee : 0));
+    return {
+      kind: "money_in", subject: `${kept} added to your ${businessName} wallet`, title: "Money added.", lead: `${kept} was added to your ${businessName} wallet.`,
+      figure: { label: "Money in", value: kept, unit: "naira", tone: "good" }, rows: [["Paid in", money], ...(fee > 0 ? [["Fee", nairaText(fee)] as [string, string]] : []), ["Added", kept], ...tail], note: null,
+    };
+  }
+  if (kind === "wallet_receipt" && amount > 0) return {
+    kind: "money_in", subject: `${money} was sent to you on ${businessName}`, title: "Money received.", lead: `Another ${businessName} customer sent you ${money}.`,
+    figure: { label: "Money in", value: money, unit: "naira", tone: "good" }, rows: [["Amount", money], ...tail], note: null,
+  };
+  if (kind === "wallet_transfer" && amount > 0) return {
+    kind: "money_out", subject: `You sent ${money} on ${businessName}`, title: "Your money was sent.", lead: `${money} went to another ${businessName} customer.`,
+    figure: { label: "Money out", value: money, unit: "naira", tone: "plain" }, rows: [["Amount", money], ...feeRow, ...tail], note: null,
+  };
   if (kind === "bank_transfer" && amount > 0) {
     const to = last4(tx.details?.beneficiary);
     return {

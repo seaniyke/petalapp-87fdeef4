@@ -140,7 +140,7 @@ export function bankPatch(s: BankSettings) {
 
 const PRICE_LABELS: Record<MarkupOp, string> = {
   vas_cable_tv: "TV subscription", vas_utility: "Electricity bill", card_issuance: "New naira card", usd_card_issuance: "New dollar card",
-  usd_card_topup: "Loading a dollar card", usd_account_opening: "Opening a dollar account", usd_deposit: "Dollars received", usd_conversion: "Dollar withdrawal",
+  usd_card_topup: "Loading a dollar card", usd_account_opening: "Opening a dollar account", usd_deposit: "Dollars received", usd_conversion: "Dollar withdrawal", wallet_transfer: "Sending to another customer",
 };
 /** A rule in plain words: "₦50", "1.5%, at least $0.50". */
 export function priceWords(rule: FeeRule | undefined, currency: "ngn" | "usd"): string {

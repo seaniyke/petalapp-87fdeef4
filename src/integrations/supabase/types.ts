@@ -5314,6 +5314,7 @@ export type Database = {
           customer_id: string
           expires_at: string | null
           external_reference: string
+          fee: number
           id: string
           idempotency_key: string
           paid_at: string | null
@@ -5323,6 +5324,7 @@ export type Database = {
           settlement_account: string
           status: string
           validity_minutes: number
+          wallet: boolean
         }
         ComputedFields: never
         Insert: {
@@ -5333,6 +5335,7 @@ export type Database = {
           customer_id: string
           expires_at?: string | null
           external_reference: string
+          fee?: number
           id?: string
           idempotency_key: string
           paid_at?: string | null
@@ -5342,6 +5345,7 @@ export type Database = {
           settlement_account: string
           status?: string
           validity_minutes: number
+          wallet?: boolean
         }
         Update: {
           account_name?: string | null
@@ -5351,6 +5355,7 @@ export type Database = {
           customer_id?: string
           expires_at?: string | null
           external_reference?: string
+          fee?: number
           id?: string
           idempotency_key?: string
           paid_at?: string | null
@@ -5360,6 +5365,7 @@ export type Database = {
           settlement_account?: string
           status?: string
           validity_minutes?: number
+          wallet?: boolean
         }
         Relationships: [
           {
@@ -5969,6 +5975,7 @@ export type Database = {
       rails_partners: {
         Row: {
           assistant_enabled: boolean
+          blocked_products: string[]
           brand_color: string | null
           brief: string | null
           card_details_access: boolean
@@ -6018,6 +6025,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           assistant_enabled?: boolean
+          blocked_products?: string[]
           brand_color?: string | null
           brief?: string | null
           card_details_access?: boolean
@@ -6066,6 +6074,7 @@ export type Database = {
         }
         Update: {
           assistant_enabled?: boolean
+          blocked_products?: string[]
           brand_color?: string | null
           brief?: string | null
           card_details_access?: boolean
@@ -8457,6 +8466,12 @@ export type Database = {
         Returns: string
       }
       rails_usd_balance: { Args: { p_customer: string }; Returns: number }
+      rails_wallet_balance: { Args: { p_customer: string }; Returns: number }
+      rails_wallet_committed: { Args: { p_customer: string }; Returns: number }
+      rails_wallet_settle_transfer: {
+        Args: { p_cap: number; p_partner: string; p_to: string; p_tx: string }
+        Returns: Json
+      }
       read_email_batch: {
         Args: { batch_size: number; queue_name: string; vt: number }
         Returns: {

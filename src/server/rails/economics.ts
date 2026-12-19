@@ -37,6 +37,10 @@ export const OPERATIONS = [
   "kyc_verification",
   "support_resolution",
   "starting_credit",
+  "wallet_funding",
+  "wallet_transfer",
+  "wallet_receipt",
+  "wallet_withdrawal",
 ] as const;
 export type Operation = (typeof OPERATIONS)[number];
 
@@ -136,10 +140,17 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   support_resolution: { flat: "0", cost_markup_pct: 50, free_per_month: 5 },
   // Free credit, in dollars, every new partner starts with.
   starting_credit: { flat: "2" },
+  // Wallets (19 Dec 2026). Loading a wallet: the platform's own charge, taken from what arrives; none until the owner sets one.
+  wallet_funding: { flat: "0", partner_pct: 0 },
+  // Sending to another customer of the same business: the platform charges nothing; the business adds its own price and keeps all of it.
+  wallet_transfer: { flat: "0" },
+  // The receiver's side of such a transfer, and a wallet's leftover moved to the customer's own new bank account: never charged.
+  wallet_receipt: { flat: "0" },
+  wallet_withdrawal: { flat: "0" },
 };
 
 /** Operations a partner may add its own price to. Airtime, data and the exchange rate are never among them. */
-export const MARKUP_OPS = ["vas_cable_tv", "vas_utility", "card_issuance", "usd_card_issuance", "usd_card_topup", "usd_account_opening", "usd_deposit", "usd_conversion"] as const;
+export const MARKUP_OPS = ["vas_cable_tv", "vas_utility", "card_issuance", "usd_card_issuance", "usd_card_topup", "usd_account_opening", "usd_deposit", "usd_conversion", "wallet_transfer"] as const;
 export type MarkupOp = (typeof MARKUP_OPS)[number];
 export type Markup = { flat?: string; percent?: number };
 export type Markups = Partial<Record<MarkupOp, Markup>>;
@@ -153,6 +164,7 @@ export const MARKUP_LIMITS: Record<MarkupOp, { currency: "ngn" | "usd"; max_flat
   usd_account_opening: { currency: "usd", max_flat: "20", max_percent: 0 },
   usd_deposit: { currency: "usd", max_flat: "20", max_percent: 5 },
   usd_conversion: { currency: "usd", max_flat: "20", max_percent: 5 },
+  wallet_transfer: { currency: "ngn", max_flat: "500", max_percent: 2 },
 };
 
 /** A partner's saved markups, made safe: unknown operations and empty entries dropped, each amount held to its limit. */

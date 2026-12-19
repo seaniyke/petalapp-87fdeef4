@@ -393,6 +393,13 @@
       "when": 1797620079222,
       "tag": "0055_quarter_launch_settlement",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797672148278,
+      "tag": "0056_rails_customer_wallet",
+      "breakpoints": true
     }
   ]
 }
