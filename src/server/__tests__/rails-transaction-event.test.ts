@@ -29,4 +29,10 @@ describe("Safe transaction event projection", () => {
     expect(event.data.amount).toBe("100");
     expect(event.data.fee).toBe("15");
   });
+  it("keeps a wallet transfer's correlation without copying private fields", () => {
+    const tx = { id: "receipt-1", customer_id: "customer-1", idempotency_key: "wallet-request-1", kind: "wallet_receipt", amount: "1000.00", currency: "ngn", fee: "0.00", provider_ref: null, created_at: "2026-12-19T10:00:00Z", transfer_id: "sender-tx-1", account_number: "private-bank-account" };
+    const event = transactionEvent(tx, "successful", "2026-12-19T10:01:00Z", {});
+    expect(event.data.transfer_id).toBe("sender-tx-1");
+    expect(JSON.stringify(event)).not.toContain("private-bank-account");
+  });
 });

@@ -39,6 +39,8 @@ export async function handleBuildWatchdog(request: Request): Promise<Response> {
   const collections = await import("@/server/rails/collections.server")
     .then((m) => m.drainCollectionReceipts())
     .catch(() => { console.error("[cron/build-watchdog] collection delivery unavailable"); return null; });
+  await import("@/server/rails/wallet.server").then((m) => m.drainWalletEvents())
+    .catch(() => { console.error("[cron/build-watchdog] wallet delivery unavailable"); });
 
   // Credit paid for by bank transfer whose alert never arrived is found and added here.
   const creditTopups = await Promise.all([import("@/server/rails/credit-topup.server"), import("@/integrations/supabase/client.server")])

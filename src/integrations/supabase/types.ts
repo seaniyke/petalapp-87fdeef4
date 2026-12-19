@@ -5125,6 +5125,52 @@ export type Database = {
         }
         Relationships: []
       }
+      rails_bank_openings: {
+        Row: {
+          account_id: string | null
+          account_number: string | null
+          created_at: string
+          customer_id: string
+          partner_id: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_id?: string | null
+          account_number?: string | null
+          created_at?: string
+          customer_id: string
+          partner_id: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          account_id?: string | null
+          account_number?: string | null
+          created_at?: string
+          customer_id?: string
+          partner_id?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_bank_openings_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: true
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_bank_openings_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_card_access_log: {
         Row: {
           card_id: string
@@ -5310,6 +5356,7 @@ export type Database = {
           account_name: string | null
           account_number: string | null
           amount: number
+          capacity_released_at: string | null
           created_at: string
           customer_id: string
           expires_at: string | null
@@ -5331,6 +5378,7 @@ export type Database = {
           account_name?: string | null
           account_number?: string | null
           amount: number
+          capacity_released_at?: string | null
           created_at?: string
           customer_id: string
           expires_at?: string | null
@@ -5351,6 +5399,7 @@ export type Database = {
           account_name?: string | null
           account_number?: string | null
           amount?: number
+          capacity_released_at?: string | null
           created_at?: string
           customer_id?: string
           expires_at?: string | null
@@ -6520,6 +6569,55 @@ export type Database = {
             columns: ["partner_id"]
             isOneToOne: false
             referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_wallet_events: {
+        Row: {
+          attempts: number
+          delivered_at: string | null
+          id: string
+          next_attempt_at: string
+          partner_id: string
+          payload: NonNullable<Json>
+          status: string
+          transaction_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          delivered_at?: string | null
+          id?: string
+          next_attempt_at?: string
+          partner_id: string
+          payload: NonNullable<Json>
+          status: string
+          transaction_id: string
+        }
+        Update: {
+          attempts?: number
+          delivered_at?: string | null
+          id?: string
+          next_attempt_at?: string
+          partner_id?: string
+          payload?: NonNullable<Json>
+          status?: string
+          transaction_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_wallet_events_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_wallet_events_transaction_id_fkey"
+            columns: ["transaction_id"]
+            isOneToOne: false
+            referencedRelation: "rails_transactions"
             referencedColumns: ["id"]
           },
         ]
@@ -8373,6 +8471,20 @@ export type Database = {
         Args: { p_currency: string; p_delta: number; p_partner: string }
         Returns: number
       }
+      rails_claim_bank_fee: {
+        Args: { p_partner: string; p_tx: string }
+        Returns: Json
+      }
+      rails_close_wallet_transfer: {
+        Args: {
+          p_collected: boolean
+          p_partner: string
+          p_provider_ref: string
+          p_status: string
+          p_tx: string
+        }
+        Returns: Json
+      }
       rails_code_attempt: {
         Args: { p_id: string; p_max: number }
         Returns: boolean
@@ -8429,6 +8541,10 @@ export type Database = {
         }[]
       }
       rails_pooled_balance: { Args: { p_customer: string }; Returns: number }
+      rails_release_unused_transfer_hold: {
+        Args: { p_customer: string; p_key: string; p_partner: string }
+        Returns: undefined
+      }
       rails_reserve_daily_transfer: {
         Args: {
           p_amount: number
@@ -8446,6 +8562,21 @@ export type Database = {
           p_fee: number
           p_key: string
           p_partner: string
+        }
+        Returns: Json
+      }
+      rails_reserve_wallet_transfer: {
+        Args: {
+          p_amount: number
+          p_cap: number
+          p_fee: number
+          p_from: string
+          p_hash: string
+          p_key: string
+          p_narration: string
+          p_partner: string
+          p_route: string
+          p_to: string
         }
         Returns: Json
       }

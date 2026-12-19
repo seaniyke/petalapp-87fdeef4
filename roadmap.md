@@ -1,4 +1,19 @@
 # Execution-engine replacement roadmap
+## Monex wallet handshake (19 Dec)
+- [x] Level 0 customers have spend-only wallets: dynamic collections into Hashit's Safe Haven account, flat ₦100 deposit fee, hard ₦100,000 balance limit, bills and company dollar cards, receive but never send or cash out.
+- [x] In-app recipient resolution and transfers: same business only, verified sending, Petal fee zero, partner keeps its own markup; reserve both sides before calling the bank, return uncertain work pending, settle both sides together and retry signed notifications durably.
+- [x] Later bank account opening reuses Quarter's identity checks and preserves the customer and wallet balance; a verified customer may explicitly transfer remaining wallet money into their own account. Unknown opening attempts are never blindly repeated.
+- [x] Monex's dollar receiving accounts are blocked server-side; dollar virtual cards remain available. Existing bank-less Monex customers are active wallets, with their verification level unchanged.
+- [x] Independent review: rejected-transfer daily holds, provider-confirmed collection expiry, and retrying an unsaved wallet card refund are fixed and covered by regression checks.
+- [x] Preview API checked using Monex's key: level limit, private wallet balance, unverified-send refusal, dollar-account exclusion, oversized deposit refusal, and required bank-opening inputs. No real money moved.
+- [x] Approved outward bank-transfer safety: reserve before provider calls; bind keys to the payment; use globally unique provider references; return uncertain results pending; reconcile through Safe Haven's Transfer Status without re-sending. Fees are claimed once and unresolved fee calls are read, never charged again.
+- [x] Bank-transfer review fixes: durable provider references win over caller-chosen keys, new reservations never use the legacy key fallback, and reconciliation recovers an unclaimed fee after principal success. Regression tests cover both findings.
+- [x] All 421 checks in the affected 20-file Rails suite pass; database tests prove unique reservations and a single owner for concurrent fee claims. The handoff letter documents the corrected payloads, events, pending outcomes, fees and remaining joint-payment checks.
+- [x] Quarter's payment results preserve pending status, distinguish bank reversals from untouched money, and no longer title unresolved bank or bill payments as confirmed. Compilation passes; no actual customer payment was used to exercise the screens.
+- [ ] Publish the Rails changes, then Monex wires the corrected collections path and recipient-ID transfer payloads and runs joint real-payment reconciliation (deposit, bill, card, P2P, upgrade). The owner/Monex must authorize and fund these payments.
+- [x] Current Safe Haven read access verified: the preview's bank-list request returned HTTP 200 and 718 banks. This confirms the configured read path works, not a payment or a whitelist entry in the provider dashboard.
+- [ ] Joint authorized collection/payment verification: no provider collection, bank opening, or money transfer was executed in this pass.
+
 ## Quarter: going live end to end (18 Dec, night)
 - [x] The launch fee is settled and built: $39.99 in credit to put a bank on its own web address, with the domain's own price always separate. Tried in a browser as a temporary test business: the studio shows the price, paying with $2 credit is refused with the exact figure, paying with credit takes $39.99 once and marks the business paid, a reload keeps it paid with no second button, and adding an own address before paying is refused. 8 rule checks pass.
 - [x] Quarter's owner is emailed when a business asks to go live, once per business.

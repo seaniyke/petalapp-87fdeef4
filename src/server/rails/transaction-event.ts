@@ -2,7 +2,7 @@
 type Transaction = {
   id: string; customer_id: string | null; idempotency_key: string | null;
   kind: string; amount: string | number; currency: string; fee: string | number;
-  provider_ref: string | null; created_at: string;
+  provider_ref: string | null; created_at: string; transfer_id?: string;
 };
 
 export function rejectionReason(payload: unknown): string {
@@ -24,6 +24,7 @@ export function transactionEvent(tx: Transaction, status: string, updatedAt: str
       id: tx.id, customer_id: tx.customer_id, idempotency_key: tx.idempotency_key,
       kind: tx.kind, amount: String(tx.amount), currency: tx.currency, fee: String(tx.fee),
       status, provider_ref: tx.provider_ref, created_at: tx.created_at, updated_at: updatedAt,
+      ...(tx.transfer_id ? { transfer_id: tx.transfer_id } : {}),
       ...(status === "failed" ? { reason: rejectionReason(providerPayload) } : {}),
     },
   };

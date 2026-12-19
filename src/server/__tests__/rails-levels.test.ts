@@ -61,7 +61,7 @@ describe("which level a customer is on", () => {
 });
 
 describe("what each level unlocks (starting values, 16 Dec 2026)", () => {
-  it("level 1 has the bank account, bills and transfers; cards and crypto need level 2; dollars need level 3", () => {
+  it("dollar cards are spendable from level 0; naira cards and crypto need level 2; dollar accounts need level 3", () => {
     expect(levelGate(1, R, "bank_transfer")).toBeNull();
     expect(levelGate(1, R, "bill_payments")).toBeNull();
     expect(levelGate(1, R, "ngn_card")).toMatchObject({ code: "level_required", level: 1, required_level: 2 });
@@ -69,7 +69,7 @@ describe("what each level unlocks (starting values, 16 Dec 2026)", () => {
     expect(levelGate(2, R, "ngn_card")).toBeNull();
     expect(levelGate(2, R, "crypto")).toBeNull();
     expect(levelGate(2, R, "usd_account")).toMatchObject({ code: "level_required", required_level: 3 });
-    expect(levelGate(2, R, "usd_card")).toMatchObject({ code: "level_required", required_level: 3 });
+    expect(levelGate(0, R, "usd_card")).toBeNull();
     expect(levelGate(3, R, "usd_account")).toBeNull();
     expect(levelGate(3, R, "usd_card")).toBeNull();
     expect(levelGate(0, R, "bank_transfer")).toMatchObject({ code: "level_required", required_level: 1 });
@@ -101,7 +101,7 @@ describe("what each level unlocks (starting values, 16 Dec 2026)", () => {
     expect(LevelRuleZ.safeParse({ ...DEFAULT_LEVELS[1], single_transfer_ngn: "-5" }).success).toBe(false);
   });
   it("shows a partner the ladder and one customer's place on it", () => {
-    expect(publicLadder(R).map((l) => [l.level, l.name, l.limits.single_transfer, l.limits.max_balance])).toEqual([[0, "Guest", "0.00", "0.00"], [1, "Starter", "50000.00", "300000.00"], [2, "Verified", "100000.00", "500000.00"], [3, "Full", "5000000.00", null]]);
+    expect(publicLadder(R).map((l) => [l.level, l.name, l.limits.single_transfer, l.limits.max_balance])).toEqual([[0, "Guest", "0.00", "100000.00"], [1, "Starter", "50000.00", "300000.00"], [2, "Verified", "100000.00", "500000.00"], [3, "Full", "5000000.00", null]]);
     expect(publicLevel(banked, evidenceOf([idCheck]), R)).toMatchObject({ level: 2, name: "Verified", unlocks: expect.arrayContaining(["ngn_card", "crypto"]), next: { level: 3, name: "Full" } });
     expect(publicLevel({ ...banked, account_type: "business" }, evidenceOf([]), R)).toBeNull();
   });
@@ -188,7 +188,7 @@ describe("the gate each product asks", () => {
   });
   it("uses the evidence, not the stored number, so a stale level cannot unlock anything", async () => {
     resetLevelCache();
-    const res = await levelRefusal(fakeDb({}), { id: "p1", level_enforcement: "all" }, { ...customer, kyc_level: 3 }, "usd_card", d);
+    const res = await levelRefusal(fakeDb({}), { id: "p1", level_enforcement: "all" }, { ...customer, kyc_level: 3 }, "usd_account", d);
     expect(await res!.json()).toMatchObject({ error: "level_required", level: 1, required_level: 3 });
   });
   it("does not open crypto at sign-up when levels are on, and does when they are off", async () => {

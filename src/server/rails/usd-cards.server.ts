@@ -9,6 +9,7 @@ import type { z } from "zod";
 import { publicCard } from "./cards";
 import { usdSpreadBps, computeFee, fromUnits, markupOf, ruleFor, toUnits, usdCustomerRate, usdToNgn, type FeeSchedule, type Operation } from "./economics";
 import { isPooled, pooledBalanceUnits } from "./pooled";
+import { fundingOf, onLedger, walletMark } from "./wallet";
 import { platformSchedule } from "./pricing.server";
 import { maplerad, mapleradConfigured } from "./providers.server";
 import {
@@ -133,7 +134,7 @@ async function refundNgn(d: UsdCardDeps, account: string, amount: bigint, ref: s
   return from && (await d.transfer(from, account, amount, ref, "USD card refund")) === "confirmed" ? "refunded" : "owed";
 }
 
-type Payer = { id: string; pooled?: unknown; safehaven_account_id?: string | null; safehaven_account_number?: string | null };
+type Payer = { id: string; pooled?: unknown; account_type?: unknown; safehaven_account_id?: string | null; safehaven_account_number?: string | null };
 
 /** Naira a pooled customer may still spend (database `rails_pooled_balance`); null when it cannot be read. */
 export async function pooledBalance(sb: any, customerId: string): Promise<bigint | null> {
@@ -143,7 +144,11 @@ export async function pooledBalance(sb: any, customerId: string): Promise<bigint
 
 /** Whether the customer can pay `need`: the ledger balance for a pooled customer, the bank balance otherwise. */
 async function canPay(sb: any, d: UsdCardDeps, c: Payer, need: bigint): Promise<boolean> {
-  if (!isPooled(c)) return d.hasFunds({ safehaven_account_id: c.safehaven_account_id ?? null }, need);
+  if (fundingOf(c) === "wallet") {
+    const { data, error } = await sb.rpc("rails_wallet_balance", { p_customer: c.id });
+    return !error && data !== null && toUnits(String(data)) >= need;
+  }
+  if (!onLedger(c)) return d.hasFunds({ safehaven_account_id: c.safehaven_account_id ?? null }, need);
   const left = await pooledBalance(sb, c.id);
   return left !== null && left >= need;
 }
@@ -154,7 +159,11 @@ async function canPay(sb: any, d: UsdCardDeps, c: Payer, need: bigint): Promise<
  * with it counted is not negative (two loads racing each other both see the other and both stop).
  */
 async function collect(sb: any, d: UsdCardDeps, c: Payer, settlement: string, amount: bigint, ref: string, narration: string): Promise<"confirmed" | "failed" | "uncertain"> {
-  if (!isPooled(c)) return c.safehaven_account_number ? d.transfer(c.safehaven_account_number, settlement, amount, ref, narration) : "failed";
+  if (fundingOf(c) === "wallet") {
+    const { data, error } = await sb.rpc("rails_wallet_balance", { p_customer: c.id });
+    return error || data === null ? "uncertain" : toUnits(String(data)) >= 0n ? "confirmed" : "failed";
+  }
+  if (!onLedger(c)) return c.safehaven_account_number ? d.transfer(c.safehaven_account_number, settlement, amount, ref, narration) : "failed";
   const left = await pooledBalance(sb, c.id);
   return left !== null && left >= 0n ? "confirmed" : "failed";
 }
@@ -163,7 +172,7 @@ async function collect(sb: any, d: UsdCardDeps, c: Payer, settlement: string, am
 async function failAndRefund(sb: any, d: UsdCardDeps, tx: any, c: Payer | null | undefined, amount: bigint, ref: string, extra: Record<string, unknown> = {}) {
   // Pooled: the money never left the platform account, so closing the row as failed gives it back to the balance.
   // It counts as returned only once the saved row is confirmed failed; otherwise the hold still stands and it is owed.
-  if (isPooled(c)) {
+  if (isPooled(c) || tx.details?.funding === "wallet") {
     const details = { ...(tx.details ?? {}), ...extra, refund: "refunded", refund_to: "balance", refund_amount: fromUnits(amount, 2) };
     for (let attempt = 0; attempt < 3; attempt++) {
       const { data, error } = await sb.from("rails_transactions").update({ status: "failed", fee: 0, partner_share: 0, platform_share: 0, details, updated_at: new Date().toISOString() }).eq("id", tx.id).select("*").maybeSingle();
@@ -196,7 +205,7 @@ export async function issueUsdCard(req: Request, p: Partner, c: any, d: UsdCardD
   if (!mapleradConfigured()) return d.err(503, "usd_cards_not_configured");
   const settlement = settlementAccount();
   if (!settlement) return d.err(503, "usd_cards_not_configured", "The account that receives USD card payments is not set.");
-  if (!isPooled(c) && !c.safehaven_account_number) return d.err(409, "customer_has_no_bank_account");
+  if (!onLedger(c) && !c.safehaven_account_number) return d.err(409, "customer_has_no_bank_account");
   if (toUnits(b.amount) <= 0n) return d.err(400, "invalid_amount");
   const rate = await usdFx(sb, "buy");
   if (!rate) return d.err(503, "usd_rate_not_set");
@@ -214,15 +223,19 @@ export async function issueUsdCard(req: Request, p: Partner, c: any, d: UsdCardD
   if (error || !card) return d.err(500, "card_store_failed");
   const setCard = async (patch: Record<string, unknown>) => (await sb.from("rails_cards").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", card.id).select("*").maybeSingle()).data ?? { ...card, ...patch };
 
-  const tx = await d.record(p, {
+  let tx: any;
+  try { tx = await d.record(p, {
     kind: "usd_card_issuance", provider: "maplerad", customer_id: c.id, currency: "ngn", amount: fromUnits(q.principal, 2), fee: q.revenue, markup: q.markup,
-    idempotency_key: `card-${b.idempotency_key}`, status: "pending", details: { card_id: card.id, ...ledgerDetails(q, rate) },
-  });
+    idempotency_key: `card-${b.idempotency_key}`, status: "pending", details: { ...walletMark(c), card_id: card.id, ...ledgerDetails(q, rate) },
+  }); } catch {
+    await setCard({ status: "failed" });
+    return d.err(402, "card_payment_reservation_failed");
+  }
   const debit = await collect(sb, d, c, settlement, q.total, `${b.idempotency_key}-load`, "USD card");
   if (debit === "failed") {
     await closeTx(sb, tx, "failed", { debit: "failed" });
     await setCard({ status: "failed" });
-    if (isPooled(c)) return d.err(402, "insufficient_funds", `Needs ₦${fromUnits(q.total, 2)} including the ₦${fromUnits(q.ngnFee, 2)} fee. Use a new idempotency_key to try again.`);
+    if (onLedger(c)) return d.err(402, "insufficient_funds", `Needs ₦${fromUnits(q.total, 2)} including the ₦${fromUnits(q.ngnFee, 2)} fee. Use a new idempotency_key to try again.`);
     return d.err(502, "card_debit_failed", "The customer's account could not be debited, so no card was requested. Use a new idempotency_key to try again.");
   }
   if (debit === "uncertain") {
@@ -238,7 +251,8 @@ export async function issueUsdCard(req: Request, p: Partner, c: any, d: UsdCardD
     // The provider's answer may have arrived before this reference was saved.
     const early = await takeEarlyOutcome(sb, reference);
     if (early) {
-      const event = await applyCreation(sb, d, row, open, early.outcome);
+      let event;
+      try { event = await applyCreation(sb, d, row, open, early.outcome); } catch { return d.json({ card: publicCard(row), reconciliation_required: true }, 202); }
       if (!event || (await d.forward(p.id, event))) await settleEarlyOutcome(sb, early.eventId);
       const { data: now } = await sb.from("rails_cards").select("*").eq("id", card.id).maybeSingle();
       return d.json({ card: publicCard(now ?? row), ...quoteBody(q, rate) }, 202);
@@ -354,7 +368,7 @@ export async function usdCardRoute(req: Request, m: string, seg: string[], p: Pa
     const wake = autoFrozen(card);
     if (!liveId || (card.status !== "active" && !wake)) return d.err(409, "card_not_active");
     const c = await customer();
-    if (!c || (!isPooled(c) && !c.safehaven_account_number)) return d.err(409, "customer_has_no_bank_account");
+    if (!c || (!onLedger(c) && !c.safehaven_account_number)) return d.err(409, "customer_has_no_bank_account");
     const settlement = settlementAccount();
     if (!settlement) return d.err(503, "usd_cards_not_configured", "The account that receives USD card payments is not set.");
     if (toUnits(b.amount) <= 0n) return d.err(400, "invalid_amount");
@@ -362,12 +376,12 @@ export async function usdCardRoute(req: Request, m: string, seg: string[], p: Pa
     if (!rate) return d.err(503, "usd_rate_not_set");
     const q = price(b.amount, p.fee_schedule, rate, false);
     if (!(await canPay(sb, d, c, q.total))) return d.err(402, "insufficient_funds", `Needs ₦${fromUnits(q.total, 2)} including the ₦${fromUnits(q.ngnFee, 2)} fee.`);
-    const opened = await openTx(d, p, { kind: "usd_card_topup", provider: "maplerad", customer_id: c.id, currency: "ngn", amount: fromUnits(q.principal, 2), fee: q.revenue, markup: q.markup, idempotency_key: b.idempotency_key, status: "pending", details: { card_id: card.id, ...ledgerDetails(q, rate) } });
+    const opened = await openTx(d, p, { kind: "usd_card_topup", provider: "maplerad", customer_id: c.id, currency: "ngn", amount: fromUnits(q.principal, 2), fee: q.revenue, markup: q.markup, idempotency_key: b.idempotency_key, status: "pending", details: { ...walletMark(c), card_id: card.id, ...ledgerDetails(q, rate) } });
     if ("replayed" in opened) return d.json({ transaction: opened.replayed, replayed: true });
     const debit = await collect(sb, d, c, settlement, q.total, `${b.idempotency_key}-load`, "USD card top-up");
     if (debit === "failed") {
       await closeTx(sb, opened.tx, "failed", { debit: "failed" });
-      if (isPooled(c)) return d.err(402, "insufficient_funds", `Needs ₦${fromUnits(q.total, 2)} including the ₦${fromUnits(q.ngnFee, 2)} fee. Use a new idempotency_key to try again.`);
+      if (onLedger(c)) return d.err(402, "insufficient_funds", `Needs ₦${fromUnits(q.total, 2)} including the ₦${fromUnits(q.ngnFee, 2)} fee. Use a new idempotency_key to try again.`);
       return d.err(502, "card_topup_debit_failed", "The customer's account could not be debited, so the card was not loaded. Use a new idempotency_key to try again.");
     }
     if (debit === "uncertain") return d.json({ transaction: await closeTx(sb, opened.tx, "pending", { debit: "unconfirmed", card_funding: "not_requested", reconcile: true }) }, 202);
@@ -444,8 +458,9 @@ async function applyCreation(sb: any, d: UsdCardDeps, card: any, tx: any, ev: Ou
   let refund: string = tx?.details?.refund ?? "owed";
   const { data: c } = tx ? await sb.from("rails_customers").select("id, pooled, safehaven_account_number").eq("id", card.customer_id).maybeSingle() : { data: null };
   // A pooled hold that could not be released earlier is released on the provider's re-sent answer (no bank transfer, so repeating is safe).
-  if (tx && (moved || (isPooled(c) && tx.status === "pending"))) {
+  if (tx && (moved || ((isPooled(c) || tx.details?.funding === "wallet") && tx.status === "pending"))) {
     refund = (await failAndRefund(sb, d, tx, c, toUnits(String(tx.amount)) + toUnits(String(tx.fee)), `${card.idempotency_key}-refund`)).refund;
+    if (tx.details?.funding === "wallet" && refund !== "refunded") throw new Error("wallet_refund_unconfirmed");
   }
   return { type: "card.failed", data: { card_id: card.id, customer_id: card.customer_id, status: "failed", reason: "The card provider could not create the card.", refund } };
 }
@@ -482,7 +497,7 @@ export async function handleMapleradWebhook(req: Request, raw: string, d: UsdCar
     event = ev.build(ref);
   } else {
     const { data: tx } = await sb.from("rails_transactions").select("*").eq("partner_id", card.partner_id).eq("idempotency_key", `card-${card.idempotency_key}`).maybeSingle();
-    event = await applyCreation(sb, d, card, tx, ev);
+    try { event = await applyCreation(sb, d, card, tx, ev); } catch { return d.err(503, "wallet_refund_unconfirmed"); }
   }
   const done = () => sb.from("rails_webhook_events").update({ processed_at: new Date().toISOString() }).eq("provider", "maplerad").eq("event_id", eventId);
   if (!event) { await done(); return d.json({ ok: true, ignored: true }); }

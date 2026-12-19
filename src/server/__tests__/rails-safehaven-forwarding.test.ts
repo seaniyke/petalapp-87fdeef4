@@ -55,8 +55,9 @@ vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {
           state.transactions.push(row);
           return { data: row, error: null };
         }
-        const row = state.transactions.find(tx => tx["provider"] === filters["provider"] &&
-          (tx["provider_ref"] === filters["reference"] || tx["idempotency_key"] === filters["reference"]));
+        const row = state.transactions.find(tx => Object.entries(filters).every(([key, value]) =>
+          key === "reference" ? tx["provider_ref"] === value || tx["idempotency_key"] === value :
+          key === "details->>provider_reference" ? (tx["details"] as any)?.provider_reference === value : tx[key] === value));
         if (operation === "update") {
           const target = state.transactions.find(tx => tx["id"] === filters["id"]);
           if (target) Object.assign(target, values);

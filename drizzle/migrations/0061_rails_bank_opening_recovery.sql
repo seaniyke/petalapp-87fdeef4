@@ -1,0 +1,1 @@
+ALTER TABLE public.rails_bank_openings ADD COLUMN account_id text, ADD COLUMN account_number text;

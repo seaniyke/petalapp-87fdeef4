@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   fetch: vi.fn(),
   insertError: false,
   pooled: false,
+  wallet: false,
 }));
 vi.mock("../rails/providers.server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../rails/providers.server")>()),
@@ -25,14 +26,14 @@ vi.mock("@/integrations/supabase/client.server", () => ({
       let op = "select",
         value: any,
         list = false,
-        filters: Record<string, unknown> = {};
+        filters: Record<string, unknown> = {}, upperBounds: Record<string, string> = {};
       const resolve = () => {
         if (table === "rails_customers")
           return {
             data:
               filters["partner_id"] === state.partner &&
               filters["id"] === "00000000-0000-0000-0000-000000000002"
-                ? state.pooled
+                ? state.wallet ? { id: filters["id"], safehaven_account_number: null, pooled: false, account_type: "individual" } : state.pooled
                   ? { id: filters["id"], safehaven_account_number: null, pooled: true }
                   : { id: filters["id"], safehaven_account_number: "1234567890" }
                 : null,
@@ -67,7 +68,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
           rows.push(r);
           return { data: r, error: null };
         }
-        const hits = rows.filter((r) => Object.entries(filters).every(([k, v]) => r[k] === v));
+        const hits = rows.filter((r) => Object.entries(filters).every(([k, v]) => r[k] === v) && Object.entries(upperBounds).every(([k, v]) => Date.parse(r[k]) <= Date.parse(v)));
         if (op === "update") hits.forEach((r) => Object.assign(r, value));
         return { data: list ? hits : (hits[0] ?? null), error: null };
       };
@@ -87,6 +88,8 @@ vi.mock("@/integrations/supabase/client.server", () => ({
           list = true;
           return q;
         },
+        order: () => q,
+        lte: (k: string, v: string) => { upperBounds[k] = v; return q; },
         eq: (k: string, v: unknown) => {
           filters[k] = v;
           return q;
@@ -109,6 +112,7 @@ import {
   collectionView,
   verifiedPayment,
   receiptEvent,
+  releaseExpiredCollections,
 } from "../rails/collections.server";
 const customer = "00000000-0000-0000-0000-000000000002",
   id = "00000000-0000-0000-0000-000000000003";
@@ -118,6 +122,41 @@ const input = {
   external_reference: "order-123",
   idempotency_key: "checkout-123",
 };
+describe("unverified wallet collections", () => {
+  it("opens a temporary account settling into Hashit and deducts a flat 100 naira", async () => {
+    state.wallet = true;
+    process.env["SAFEHAVEN_REVENUE_ACCOUNT"] = "0110000009";
+    state.provider.mockResolvedValue({ ok: true, status: 200, data: { data: { _id: "wallet-va", accountNumber: "1111111111", accountName: "Wallet", expiryDate: "2027-01-01T00:00:00Z" } } });
+    const res = await post({ ...input, amount: "50000.00" });
+    expect(res.status).toBe(201);
+    const result = await res.json();
+    expect(result.collection).toMatchObject({ fee: "100.00", credited_amount: "49900.00", funding: "wallet" });
+    expect(state.provider).toHaveBeenCalledWith("POST", "/virtual-accounts", expect.objectContaining({ settlementAccount: expect.objectContaining({ accountNumber: "0110000009" }) }));
+    expect(state.rows[0]).toMatchObject({ wallet: true, fee: "100.00" });
+  });
+  it("does not open a deposit of more than 100,000 or one consumed by the fee", async () => {
+    state.wallet = true;
+    process.env["SAFEHAVEN_REVENUE_ACCOUNT"] = "0110000009";
+    expect((await post({ ...input, amount: "100001" })).status).toBe(422);
+    expect((await post({ ...input, amount: "100" })).status).toBe(422);
+    expect(state.provider).not.toHaveBeenCalled();
+  });
+  it("releases expired capacity only after the provider confirms expiry and no payment", async () => {
+    state.rows.push({ id: "expired-row", partner_id: state.partner, customer_id: customer, wallet: true, status: "pending", capacity_released_at: null, expires_at: "2026-01-01T00:00:00Z", provider_account_id: "expired-va" });
+    state.provider.mockResolvedValueOnce({ ok: true, data: { data: { _id: "expired-va", status: "Expired" } } }).mockResolvedValueOnce({ ok: true, data: { data: null } });
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    await releaseExpiredCollections(supabaseAdmin, state.partner, customer);
+    expect(state.rows[0].capacity_released_at).not.toBeNull();
+    expect(state.provider).toHaveBeenCalledTimes(2);
+  });
+  it("never frees an expired-looking reservation after an uncertain provider read", async () => {
+    state.rows.push({ id: "expired-row", partner_id: state.partner, customer_id: customer, wallet: true, status: "pending", capacity_released_at: null, expires_at: "2026-01-01T00:00:00Z", provider_account_id: "expired-va" });
+    state.provider.mockResolvedValueOnce({ ok: true, data: { data: { _id: "expired-va", status: "Expired" } } }).mockResolvedValueOnce({ ok: false, status: 502 });
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    await releaseExpiredCollections(supabaseAdmin, state.partner, customer);
+    expect(state.rows[0].capacity_released_at).toBeNull();
+  });
+});
 const account = {
   _id: "provider-va",
   accountNumber: "1111111111",
@@ -173,6 +212,7 @@ beforeEach(() => {
   state.receipts = [];
   state.insertError = false;
   state.pooled = false;
+  state.wallet = false;
   delete process.env["SAFEHAVEN_REVENUE_ACCOUNT"];
   state.provider.mockReset();
   state.rpc.mockReset();

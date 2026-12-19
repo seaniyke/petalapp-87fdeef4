@@ -2,7 +2,9 @@
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { safeHaven, safeHavenBaseUrl, hmacHex, safeEqual, sha256Hex } from "./providers.server";
-import { toUnits, fromUnits } from "./economics";
+import { toUnits, fromUnits, computeFee } from "./economics";
+import { platformSchedule } from "./pricing.server";
+import { fundingOf } from "./wallet";
 import { isRetryableStatus, nextRetryDelayMs } from "../webhook-outbox";
 
 const Input = z
@@ -38,6 +40,9 @@ export function collectionView(c: any, now = Date.now()) {
     customer_id: c.customer_id,
     external_reference: c.external_reference,
     amount: fromUnits(toUnits(String(c.amount)), 2),
+    fee: fromUnits(toUnits(String(c.fee ?? "0")), 2),
+    credited_amount: fromUnits(toUnits(String(c.amount)) - toUnits(String(c.fee ?? "0")), 2),
+    funding: c.wallet ? "wallet" : "account",
     currency: "ngn",
     status:
       c.status === "pending" && Date.parse(c.expires_at) <= now
@@ -73,16 +78,20 @@ export async function handleCollections(
     const b = parsed.data;
     const { data: customer, error: customerError } = await sb
       .from("rails_customers")
-      .select("id,safehaven_account_number,pooled")
+      .select("id,safehaven_account_number,pooled,account_type")
       .eq("partner_id", partnerId)
       .eq("id", b.customer_id)
       .maybeSingle();
     if (customerError) return error(503, "collection_store_unavailable");
     if (!customer) return error(404, "customer_not_found");
+    const wallet = fundingOf(customer) === "wallet";
+    const fee = wallet ? computeFee(b.amount, (await platformSchedule(sb)).wallet_funding ?? { flat: "100" }) : 0n;
+    if (wallet && (toUnits(b.amount) <= fee || toUnits(b.amount) > toUnits("100000"))) return error(422, "invalid_wallet_deposit_amount");
+    if (wallet) await releaseExpiredCollections(sb, partnerId, customer.id);
     // A pooled customer's payments settle into the platform's own account, taken from server settings:
     // its record carries no account number, so no other route can ever debit that account through it.
     const settlementAccount: string =
-      customer.pooled === true
+      customer.pooled === true || wallet
         ? (process.env["SAFEHAVEN_REVENUE_ACCOUNT"] ?? "")
         : (customer.safehaven_account_number ?? "");
     if (!/^\d{10}$/.test(settlementAccount)) return error(409, "customer_has_no_bank_account");
@@ -97,6 +106,10 @@ export async function handleCollections(
         external_reference: b.external_reference,
       }),
     );
+    // Replay before reservation/cap validation: a full wallet must still retrieve its first request.
+    const { data: previous, error: priorError } = await sb.from("rails_collections").select("*").eq("partner_id", partnerId).eq("idempotency_key", b.idempotency_key).maybeSingle();
+    if (priorError) return error(503, "collection_store_unavailable");
+    if (previous) return previous.request_hash !== requestHash ? error(409, "idempotency_conflict") : reply({ collection: collectionView(previous), replayed: true }, previous.status === "provisioning" || previous.status === "unknown" ? 202 : 200);
     // Reserve before calling the provider. A crashed/uncertain call is never blindly reissued.
     const { data: c, error: reserved } = await sb
       .from("rails_collections")
@@ -109,10 +122,13 @@ export async function handleCollections(
         idempotency_key: b.idempotency_key,
         request_hash: requestHash,
         settlement_account: settlementAccount,
+        wallet,
+        fee: fromUnits(fee, 2),
       })
       .select("*")
       .single();
     if (reserved) {
+      if (String(reserved.message ?? "").includes("wallet_limit_exceeded")) return error(422, "wallet_limit_exceeded");
       if (reserved.code !== "23505") return error(503, "collection_store_unavailable");
       const { data: old, error: lookupError } = await sb
         .from("rails_collections")
@@ -285,6 +301,24 @@ async function reconcileCollection(c: any): Promise<Response | null> {
   return null;
 }
 
+/** Only the provider's expired account AND an empty successful transaction read release the reservation. */
+export async function releaseExpiredCollections(sb: any, partnerId: string, customerId: string) {
+  const { data: rows, error: readError } = await sb.from("rails_collections").select("*").eq("partner_id", partnerId).eq("customer_id", customerId).eq("wallet", true).eq("status", "pending").is("capacity_released_at", null).lte("expires_at", new Date().toISOString()).order("expires_at").limit(10);
+  if (readError) return;
+  for (const c of rows ?? []) {
+    if (!c.provider_account_id) continue;
+    try {
+      const account = await safeHaven("GET", `/virtual-accounts/${encodeURIComponent(c.provider_account_id)}`);
+      if (!account.ok || account.data?.data?._id !== c.provider_account_id || String(account.data?.data?.status).toLowerCase() !== "expired") continue;
+      const transaction = await safeHaven("GET", `/virtual-accounts/${encodeURIComponent(c.provider_account_id)}/transaction`);
+      if (!transaction.ok || Number(transaction.data?.statusCode ?? 200) >= 400) continue;
+      if (transaction.data?.data === null) {
+        await sb.from("rails_collections").update({ capacity_released_at: new Date().toISOString() }).eq("id", c.id).eq("partner_id", partnerId).eq("status", "pending").is("capacity_released_at", null);
+      } else if (verifiedPayment(c, transaction.data?.data)) await reconcileCollection(c);
+    } catch { /* uncertainty keeps the capacity held */ }
+  }
+}
+
 export async function handleCollectionWebhook(req: Request): Promise<Response> {
   const url = new URL(req.url),
     id = url.searchParams.get("id") ?? "",
@@ -327,6 +361,9 @@ export function receiptEvent(r: any, c: any) {
       customer_id: c.customer_id,
       external_reference: c.external_reference,
       amount: fromUnits(toUnits(String(r.amount)), 2),
+      fee: fromUnits(toUnits(String(c.fee ?? "0")), 2),
+      credited_amount: fromUnits(toUnits(String(r.amount)) - toUnits(String(c.fee ?? "0")), 2),
+      funding: c.wallet ? "wallet" : "account",
       currency: "ngn",
       status: r.status,
       reason: r.reason,

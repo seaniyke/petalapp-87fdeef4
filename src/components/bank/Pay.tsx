@@ -46,7 +46,7 @@ function Send({ prefill, onClose }: { prefill: Prefill; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Explained | null>(null);
   const [confirm, setConfirm] = useState<{ account_name: string; session_id: string; fee: string; total: string; key: string } | null>(null);
-  const [sent, setSent] = useState<string | null>(null);
+  const [sent, setSent] = useState<{ body: string; status: string } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -77,14 +77,14 @@ function Send({ prefill, onClose }: { prefill: Prefill; onClose: () => void }) {
     setBusy(true); setRefusal(null);
     try {
       const r = await send({ data: { ...tok, payment: { bank_code: bank, account_number: account, amount, session_id: confirm.session_id, narration: note, pin, key: confirm.key } } });
-      if (r.ok) { void refresh(); report("completed", { outcome: r.status === "successful" ? "successful" : "pending" }, { amount: Number(amount), fee: Number(confirm.fee), total: Number(confirm.total), currency: "NGN" }); setSent(r.status === "successful" ? `${naira(amount)} sent to ${confirm.account_name}.` : `${naira(amount)} to ${confirm.account_name} is on its way. It will show in your activity.`); }
+      if (r.ok) { void refresh(); report("completed", { outcome: r.status === "successful" ? "successful" : "pending" }, { amount: Number(amount), fee: Number(confirm.fee), total: Number(confirm.total), currency: "NGN" }); setSent({ status: r.status, body: r.status === "successful" ? `${naira(amount)} sent to ${confirm.account_name}.` : `${naira(amount)} to ${confirm.account_name} is on its way. It will show in your activity.` }); }
       else { setRefusal(r.explained); report("failed", { reason: "refused", nothingMoved: r.explained.nothingMoved }); }
     } catch { setRefusal(lost); report("failed", { nothingMoved: false }); }
     setBusy(false);
   }
   const again = (a: string) => { setAmount(a); setConfirm(null); setRefusal(null); report("prepared"); };
 
-  if (sent) return <Success title="Money sent" body={sent} onDone={onClose} />;
+  if (sent) return <Success title={sent.status === "successful" ? "Money sent" : "Transfer pending"} body={sent.body} onDone={onClose} />;
   if (confirm) {
     return <Confirm busy={busy} refusal={refusal} cta={`Send ${naira(amount)}`} onPay={(pin) => { void go(pin); }} onBack={() => { setConfirm(null); setRefusal(null); report("prepared"); }} onAmount={again}
       rows={[["To", confirm.account_name], ["Account", account], ["Amount", naira(amount)], ["Fee", naira(confirm.fee)], ["Total", naira(confirm.total), true]]} />;
@@ -129,7 +129,7 @@ function Bill({ kind, prefill, onClose }: { kind: BillKind; prefill: Prefill; on
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Explained | null>(null);
   const [confirm, setConfirm] = useState<{ key: string; name: string | null } | null>(null);
-  const [paid, setPaid] = useState<{ body: string; token?: string } | null>(null);
+  const [paid, setPaid] = useState<{ body: string; status: string; token?: string } | null>(null);
   const needsPlan = kind === "data" || kind === "tv", needsPhone = kind === "airtime" || kind === "data";
 
   useEffect(() => {
@@ -188,7 +188,7 @@ function Bill({ kind, prefill, onClose }: { kind: BillKind; prefill: Prefill; on
       if (r?.ok) {
         void refresh();
         report("completed", { outcome: r.status === "successful" ? "successful" : "pending" }, { amount: Number(total), currency: "NGN" });
-        setPaid({ body: `${naira(total)} ${kind === "airtime" ? "airtime" : kind === "data" ? "of data" : kind === "tv" ? "TV subscription" : "of electricity"} for ${target}${r.status === "successful" ? "." : " is on its way."}`, ...(r.token ? { token: r.token } : {}) });
+        setPaid({ status: r.status, body: `${naira(total)} ${kind === "airtime" ? "airtime" : kind === "data" ? "of data" : kind === "tv" ? "TV subscription" : "of electricity"} for ${target}${r.status === "successful" ? "." : " is on its way."}`, ...(r.token ? { token: r.token } : {}) });
       } else {
         // A definite refusal can be tried again as a new payment; an unclear one keeps its reference so it can't go twice.
         if (r?.explained?.nothingMoved) setConfirm({ ...confirm, key: newKey() });
@@ -199,7 +199,7 @@ function Bill({ kind, prefill, onClose }: { kind: BillKind; prefill: Prefill; on
     setBusy(false);
   }
 
-  if (paid) return <Success title={meta.done} body={paid.body} keep={paid.token ? { label: "Your meter token", value: paid.token } : undefined} onDone={onClose} />;
+  if (paid) return <Success title={paid.status === "successful" ? meta.done : "Payment pending"} body={paid.body} keep={paid.token ? { label: "Your meter token", value: paid.token } : undefined} onDone={onClose} />;
   if (confirm) {
     return <Confirm busy={busy} refusal={refusal} cta={`Pay ${naira(total)}`} onPay={(pin) => { void pay(pin); }} onBack={() => { setConfirm(null); setRefusal(null); report("prepared"); }}
       rows={[[meta.who, whoName], ...(confirm.name ? [["Name", confirm.name] as [string, ReactNode]] : []), [needsPhone ? "Phone" : meta.number ?? "Number", target], ...(chosen ? [["Plan", chosen.name] as [string, ReactNode]] : []), ["Total", naira(total), true]]} />;

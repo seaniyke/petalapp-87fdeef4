@@ -359,6 +359,7 @@ export type PaymentResult = { ok: true; status: string; amount: string; token?: 
 export function done(r: { status: number; data: any }): PaymentResult | null {
   if (![200, 201, 202].includes(r.status) || !r.data?.transaction) return null;
   const status = String(r.data.transaction.status ?? "pending");
+  if (status === "failed" && r.data.transaction.details?.reversed === true) return { ok: false, explained: { title: "The bank returned this payment", body: "The transfer was reversed. Check your balance before trying again.", nothingMoved: false, actions: [] } };
   if (status === "failed") return { ok: false, explained: { title: "This payment didn't go through", body: "The bank refused it and nothing was sent. You can try again.", nothingMoved: true, actions: [] } };
   const token = r.data.transaction.details?.token;
   return { ok: true, status, amount: String(r.data.transaction.amount ?? ""), ...(typeof token === "string" && token.trim() ? { token: token.trim().slice(0, 80) } : {}) };

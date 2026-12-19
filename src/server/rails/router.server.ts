@@ -28,6 +28,8 @@ import { activityCursor, earnedOf, isoDate, statementLine, statementTotals } fro
 import { trustedAppOrigin } from "@/server/public-origin";
 import { publicBalance, publicStatementEntry } from "./banking";
 import { isPooled, pooledRouteAllowed, publicPooledBalance } from "./pooled";
+import { fundingOf, walletGate, blocksProduct, definiteRefusal, walletMark } from "./wallet";
+import { storedRules, levelState } from "./levels.server";
 import { transactionEvent } from "./transaction-event";
 import { cardTransaction, sudoCardEvent, sudoWebhookToken } from "./card-events";
 import { CardTopupInput, cardAccountId, CardholderInput, CardInput, CardStatusInput, cardRecord, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload } from "./cards";
@@ -36,7 +38,7 @@ import type { UsdCardDeps } from "./usd-cards.server";
 import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenConfigured, sha256Hex, sudo, sudoConfigured } from "./providers.server";
 
 /** `fee_schedule` is what the partner is charged (its own rules over the platform's); `platform_schedule` is the platform rules in force. */
-type Partner = { id: string; name: string; status: string; revenue_share_pct: number; fee_schedule: FeeSchedule; platform_schedule?: FeeSchedule; webhook_url: string | null; level_enforcement?: string; level_enforced_from?: string | null; exchange_fee_bps?: number | null; exchange_fee_usdt?: number | string | null };
+type Partner = { id: string; name: string; status: string; revenue_share_pct: number; fee_schedule: FeeSchedule; platform_schedule?: FeeSchedule; webhook_url: string | null; blocked_products?: string[]; level_enforcement?: string; level_enforced_from?: string | null; exchange_fee_bps?: number | null; exchange_fee_usdt?: number | string | null };
 
 function json(data: unknown, status = 200): Response {
   const response = apiJson(data, status);
@@ -65,7 +67,7 @@ async function partnerFromKey(req: Request): Promise<Partner | Response> {
   const sb = await db();
   const { data: k } = await sb.from("rails_partner_keys").select("id, partner_id, revoked_at").eq("key_hash", await sha256Hex(key)).maybeSingle();
   if (!k || k.revoked_at) return err(401, "unauthorized");
-  const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, markups, webhook_url, level_enforcement, level_enforced_from, exchange_fee_bps, exchange_fee_usdt").eq("id", k.partner_id).maybeSingle();
+  const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, markups, webhook_url, blocked_products, level_enforcement, level_enforced_from, exchange_fee_bps, exchange_fee_usdt").eq("id", k.partner_id).maybeSingle();
   if (!p || !mayCall(p.status)) return err(403, "partner_inactive");
   void sb.from("rails_partner_keys").update({ last_used_at: new Date().toISOString() }).eq("id", k.id).then(() => undefined, () => undefined);
   return withPricing(sb, p);
@@ -180,7 +182,7 @@ export const handleRails = (req: Request, path: string): Promise<Response> => ro
  */
 export async function handleRailsAsPartner(partnerId: string, req: Request, path: string): Promise<Response> {
   const sb = await db();
-  const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, markups, webhook_url, level_enforcement, level_enforced_from, exchange_fee_bps, exchange_fee_usdt").eq("id", partnerId).maybeSingle();
+  const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, markups, webhook_url, blocked_products, level_enforcement, level_enforced_from, exchange_fee_bps, exchange_fee_usdt").eq("id", partnerId).maybeSingle();
   if (!p) return err(404, "not_found");
   if (!mayCall(p.status)) return err(403, "partner_inactive");
   return route(req, path, await withPricing(sb, p));
@@ -201,6 +203,18 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     const denied = verifyServiceKey(req);
     if (denied) return denied;
     const sb = await db();
+    if (m === "PATCH" && at("admin", "wallet-transfers", "*")) {
+      const b = await body(req, z.object({ status: z.enum(["successful", "failed"]), provider_reference: z.string().min(1).max(100), fee_collected: z.boolean().default(false) }).strict());
+      if (b instanceof Response) return b;
+      if (!UUID.test(seg[2]!)) return err(422, "invalid_transaction_id");
+      const { data: tx, error: lookupError } = await sb.from("rails_transactions").select("*").eq("id", seg[2]!).eq("kind", "wallet_transfer").maybeSingle();
+      if (lookupError) return err(503, "transaction_store_unavailable");
+      if (!tx) return err(404, "not_found");
+      const { data: result, error } = await sb.rpc("rails_close_wallet_transfer", { p_partner: tx.partner_id, p_tx: tx.id, p_status: b.status, p_provider_ref: b.provider_reference, p_collected: b.fee_collected });
+      if (error || !result?.transaction) return err(503, "wallet_settlement_unavailable");
+      try { await (await import("./wallet.server")).drainWalletEvents(2, tx.partner_id); } catch { /* queued */ }
+      return json({ transaction: result.transaction });
+    }
     if (m === "POST" && at("admin", "partners")) {
       const b = await body(req, PartnerZ.extend({ mode: z.enum(["test", "live"]).default("test") }));
       if (b instanceof Response) return b;
@@ -306,6 +320,22 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
   // A pooled customer's money is in the platform's own bank account: only its allow-listed routes go further.
   const refused = await pooledGuard(req, m, seg, p);
   if (refused) return refused;
+  if (m === "POST" && seg[0] === "transfers" && seg[1] === "wallet") return (await import("./wallet.server")).handleCustomerTransfers(req, seg, p, { transfer: transferOutcome, forward: forwardToPartner });
+  if (m === "POST" && seg[0] === "customers" && seg.length === 3 && seg[2] === "bank-account") {
+    const c = await customerOf(p, seg[1]!);
+    if (!c) return err(404, "not_found");
+    return (await import("./wallet-account.server")).openWalletBankAccount(req, p, c, publicCustomer);
+  }
+  if (m === "GET" && seg[0] === "customers" && seg.length === 4 && seg[2] === "wallet" && seg[3] === "balance") {
+    const c = await customerOf(p, seg[1]!);
+    if (!c || isPooled(c)) return err(404, "not_found");
+    return (await import("./wallet.server")).readWallet(c);
+  }
+  if (m === "POST" && seg[0] === "customers" && seg.length === 4 && seg[2] === "wallet" && seg[3] === "transfer-to-bank") {
+    const c = await customerOf(p, seg[1]!);
+    if (!c) return err(404, "not_found");
+    return (await import("./wallet.server")).moveWalletToOwnAccount(req, p, c, { transfer: transferOutcome, forward: forwardToPartner });
+  }
 
   // ───── Customer levels: the ladder and one customer's level. ─────
   const levels = await handleLevels(m, seg, p, (id) => customerOf(p, id), levelDeps);
@@ -333,6 +363,11 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     return json({ revenue_share_pct: p.revenue_share_pct, data: lines, totals: statementTotals(lines) });
   }
 
+  if (m === "GET" && at("transactions", "*")) {
+    if (!UUID.test(seg[1]!)) return err(422, "invalid_transaction_id");
+    const { data: transaction, error } = await sb.from("rails_transactions").select("*").eq("partner_id", p.id).eq("id", seg[1]!).maybeSingle();
+    return error ? err(503, "transaction_store_unavailable") : transaction ? json({ transaction }) : err(404, "transaction_not_found");
+  }
   if (m === "GET" && at("transactions")) {
     const u = new URL(req.url);
     const limit = Math.min(100, Math.max(1, Number(u.searchParams.get("limit") ?? 50) || 50));
@@ -432,7 +467,7 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       partner_id: p.id, external_ref: b.external_ref, first_name: b.first_name, last_name: b.last_name, email: b.email, phone: b.phone, country: b.country,
       quidax_user_id: qx?.ok ? (qx.data?.data?.id ?? null) : null,
       safehaven_account_id: sh?._id ?? sh?.id ?? null, safehaven_account_number: sh?.accountNumber ?? null,
-      status: customerStatus(Boolean(sh), Boolean(b.enable_crypto), Boolean(qx?.ok)), provider_errors: errors,
+      status: person && !sh ? "active" : customerStatus(Boolean(sh), Boolean(b.enable_crypto), Boolean(qx?.ok)), provider_errors: errors,
       account_type: b.account_type, company_name: b.business?.company_name ?? null,
       registration_number: b.business ? registrationDigits(b.business.registration_number) : null,
       kyc_level: b.account_type !== "business" && sh ? 1 : 0, // a bank account means the bank confirmed the BVN or NIN
@@ -512,6 +547,7 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       const left = await (await import("./usd-cards.server")).pooledBalance(sb, c.id);
       return left === null ? err(503, "balance_unavailable") : json({ customer_id: c.id, balance: publicPooledBalance(left) });
     }
+    if (fundingOf(c) === "wallet") return (await import("./wallet.server")).readWallet(c);
     if (!c.safehaven_account_id) return err(409, "customer_has_no_bank_account");
     const r = await safeHaven("GET", `/accounts/${encodeURIComponent(c.safehaven_account_id)}`);
     if (!r.ok || !r.data?.data) return providerFail("safehaven", r);
@@ -522,6 +558,12 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
   if (m === "GET" && at("customers", "*", "statement")) {
     const c = await customerOf(p, seg[1]!);
     if (!c) return err(404, "not_found");
+    if (fundingOf(c) === "wallet") {
+      const u = new URL(req.url), limit = Math.min(100, Math.max(1, Number(u.searchParams.get("limit") ?? 25) || 25));
+      const page = Math.max(0, Math.floor(Number(u.searchParams.get("page") ?? 0)) || 0);
+      const { data, error, count } = await sb.from("rails_transactions").select("id,kind,amount,fee,status,created_at,details", { count: "exact" }).eq("partner_id", p.id).eq("customer_id", c.id).eq("details->>funding", "wallet").order("created_at", { ascending: false }).order("id", { ascending: false }).range(page * limit, (page + 1) * limit - 1);
+      return error ? err(503, "statement_unavailable") : json({ customer_id: c.id, data, pagination: { page, limit, total: count } });
+    }
     if (!c.safehaven_account_id) return err(409, "customer_has_no_bank_account");
     const u = new URL(req.url);
     const page = Math.max(0, Math.floor(Number(u.searchParams.get("page") ?? 0)) || 0);
@@ -545,6 +587,7 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
 
   // ───── USD accounts (Maplerad): a US account in the customer's own name, approved after an identity check. ─────
   if (seg[0] === "customers" && seg[1] && seg[2] === "usd-account") {
+    if (blocksProduct(p, "usd_account")) return err(403, "usd_account_not_available_for_partner");
     const c = await customerOf(p, seg[1]);
     if (!c) return err(404, "not_found");
     if (m === "POST" && seg.length === 3) { const no = await levelRefusal(sb, p, c, "usd_account", levelDeps); if (no) return no; }
@@ -749,24 +792,11 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       amount: Amount, narration: z.string().max(100).default("Transfer"), idempotency_key: z.string().min(8).max(100),
     }));
     if (b instanceof Response) return b;
-    const prev = await replay(p, b.idempotency_key); if (prev) return json({ transaction: prev, replayed: true });
-    const c = await customerOf(p, b.customer_id);
-    if (!c?.safehaven_account_number) return err(409, "customer_has_no_bank_account");
-    { const no = await levelRefusal(sb, p, c, "bank_transfer", levelDeps, { amount: b.amount, key: b.idempotency_key }); if (no) return no; }
-    const fee = computeFee(b.amount, ruleFor("bank_transfer", p.fee_schedule));
-    const r = await safeHaven("POST", "/transfers", {
-      nameEnquiryReference: b.session_id, debitAccountNumber: c.safehaven_account_number, beneficiaryBankCode: b.bank_code,
-      beneficiaryAccountNumber: b.account_number, amount: Number(b.amount), saveBeneficiary: false, narration: b.narration, paymentReference: b.idempotency_key,
-    });
-    if (!r.ok) {
-      // Only a definite refusal gives the day's allowance back; an unclear answer keeps it held.
-      if (r.status >= 400 && r.status < 500) await releaseTransferHold(sb, p, b.idempotency_key);
-      return providerFail("safehaven", r);
-    }
-    const d = r.data?.data ?? {};
-    const feeCollection = await collectNgnFee(c.safehaven_account_number, fee, b.idempotency_key);
-    const tx = await record(p, { kind: "bank_transfer", provider: "safehaven", customer_id: c.id, currency: "ngn", amount: b.amount, fee, idempotency_key: b.idempotency_key, provider_ref: d.sessionId ?? null, status: mapStatus(d.status), details: { beneficiary: b.account_number, bank_code: b.bank_code, fee_collection: feeCollection } });
-    return json({ transaction: tx }, 201);
+    return (await import("./bank-transfer.server")).startBankTransfer(p, { ...b, narration: b.narration ?? "Transfer" }, bankTransferDeps(p, sb));
+  }
+  if (m === "POST" && at("transfers", "bank", "*", "reconcile")) {
+    if (!z.string().uuid().safeParse(seg[2]).success) return err(404, "not_found");
+    return (await import("./bank-transfer.server")).reconcileBankTransfer(p, seg[2]!, bankTransferDeps(p, sb));
   }
 
   // ─────────── Bill payments (Safe Haven VAS) ───────────
@@ -811,27 +841,56 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     if (missing.length) return err(400, "missing_fields", `Required: ${missing.join(", ")}`);
     const prev = await replay(p, b.idempotency_key); if (prev) return json({ transaction: prev, replayed: true });
     const c = await customerOf(p, b.customer_id);
-    if (!c?.safehaven_account_number) return err(409, "customer_has_no_bank_account");
-    { const no = await levelRefusal(sb, p, c, "bill_payments", levelDeps); if (no) return no; }
+    if (!c) return err(404, "not_found");
+    const wallet = fundingOf(c) === "wallet";
+    if (!wallet && !c.safehaven_account_number) return err(409, "customer_has_no_bank_account");
+    if (wallet) {
+      const rules = await storedRules(sb), state = await levelState(sb, c.id, c);
+      if (!rules || !state || state.level === null) return err(503, "limit_check_unavailable");
+      const no = walletGate(state.level, rules, "bill_payments");
+      if (no) return json({ error: no.code, message: no.message }, 403);
+    } else { const no = await levelRefusal(sb, p, c, "bill_payments", levelDeps); if (no) return no; }
     const fee = computeFee(b.amount, ruleFor(kind.op, p.fee_schedule));
-    const r = await safeHaven("POST", kind.path, {
-      serviceCategoryId: b.service_category_id, amount: Number(b.amount), channel: "WEB", debitAccountNumber: c.safehaven_account_number,
+    const debitAccount = wallet ? process.env["SAFEHAVEN_REVENUE_ACCOUNT"] : c.safehaven_account_number;
+    if (!debitAccount) return err(503, "wallet_not_configured");
+    let held: any = null;
+    if (wallet) {
+      try { held = await record(p, { kind: kind.op, provider: "safehaven", customer_id: c.id, currency: "ngn", amount: b.amount, fee, idempotency_key: b.idempotency_key, status: "pending", details: { funding: "wallet", beneficiary: b.phone_number ?? b.card_number ?? b.meter_number } }); }
+      catch { const prev = await replay(p, b.idempotency_key); return prev ? json({ transaction: prev, replayed: true }, prev.status === "pending" ? 202 : 200) : err(402, "insufficient_wallet_funds"); }
+    }
+    let r;
+    try { r = await safeHaven("POST", kind.path, {
+      serviceCategoryId: b.service_category_id, amount: Number(b.amount), channel: "WEB", debitAccountNumber: debitAccount,
       phoneNumber: b.phone_number, bundleCode: b.bundle_code, cardNumber: b.card_number, meterNumber: b.meter_number, vendType: b.vend_type,
       externalReference: b.idempotency_key,
-    });
-    if (!r.ok || (r.data?.statusCode && r.data.statusCode >= 400)) return providerFail("safehaven", { status: r.ok ? 400 : r.status, data: r.data });
+    }); } catch {
+      if (held) return json({ transaction: held, reconciliation_required: true }, 202);
+      throw new Error("bill_provider_unavailable");
+    }
+    if (!r.ok || (r.data?.statusCode && r.data.statusCode >= 400)) {
+      if (held) {
+        if (!definiteRefusal(r)) return json({ transaction: held, reconciliation_required: true }, 202);
+        await (await import("./usd-cards.server")).closeTx(sb, held, "failed", { reason: "provider_refused" });
+      }
+      return providerFail("safehaven", { status: r.ok ? 400 : r.status, data: r.data });
+    }
     const d = r.data?.data ?? {};
     const status = mapStatus(d.status);
     // Customer pays full face value: if Safe Haven debited a discounted amount, we collect the difference with the fee.
     // The pay response often omits debitedAmount; Safe Haven's VAS record carries it, so read it back by our reference.
     const debited = d.debitedAmount ?? d.amountDebited ?? (status === "failed" ? null : await vasDebitedAmount(b.idempotency_key));
     const discount = status === "failed" ? 0n : vasDiscount(b.amount, debited);
-    const feeCollection = status === "failed" ? "none" : await collectNgnFee(c.safehaven_account_number, fee + discount, b.idempotency_key);
+    const feeCollection = status === "failed" ? "none" : wallet ? "collected" : await collectNgnFee(c.safehaven_account_number, fee + discount, b.idempotency_key);
     const rawCommission = d.commission ?? d.commissionAmount ?? d.providerCommission ?? null;
     const reported = rawCommission != null && /^\d+(\.\d+)?$/.test(String(rawCommission)) ? toUnits(String(rawCommission)) : 0n;
     const earned = discount > 0n ? discount : reported;
     const commission = status !== "failed" && earned > 0n ? { ...vasCommissionSplit(kind.op, earned, 2, p.platform_schedule), source: discount > 0n ? "discount_collected" : "provider_reported" } : null;
-    const tx = await record(p, { kind: kind.op, provider: "safehaven", customer_id: c.id, currency: "ngn", amount: b.amount, fee: status === "failed" ? 0n : fee, idempotency_key: b.idempotency_key, provider_ref: d._id ?? d.reference ?? null, status, details: { service_category_id: b.service_category_id, beneficiary: b.phone_number ?? b.card_number ?? b.meter_number, bundle_code: b.bundle_code, token: d.utilityToken ?? d.token ?? undefined, fee_collection: feeCollection, commission } });
+    const details = { ...walletMark(c), service_category_id: b.service_category_id, beneficiary: b.phone_number ?? b.card_number ?? b.meter_number, bundle_code: b.bundle_code, token: d.utilityToken ?? d.token ?? undefined, fee_collection: feeCollection, commission };
+    const tx = held ? await (await import("./usd-cards.server")).closeTx(sb, held, status, details, d._id ?? d.reference ?? null) : await record(p, { kind: kind.op, provider: "safehaven", customer_id: c.id, currency: "ngn", amount: b.amount, fee: status === "failed" ? 0n : fee, idempotency_key: b.idempotency_key, provider_ref: d._id ?? d.reference ?? null, status, details });
+    if (held) {
+      const { data: saved, error } = await sb.from("rails_transactions").select("*").eq("id", held.id).maybeSingle();
+      if (error || !saved || saved.status !== status) return json({ transaction: held, reconciliation_required: true }, 202);
+    }
     return json({ transaction: tx }, 201);
   }
 
@@ -935,7 +994,7 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
 
 function publicCustomer(c: any) {
   return {
-    id: c.id, external_ref: c.external_ref, account_type: c.account_type ?? "individual", funding: isPooled(c) ? "pooled" : "account",
+    id: c.id, external_ref: c.external_ref, account_type: c.account_type ?? "individual", funding: fundingOf(c),
     business: c.account_type === "business" ? { company_name: c.company_name, registration_number: c.registration_number } : null,
     first_name: c.first_name, last_name: c.last_name, email: c.email, phone: c.phone, country: c.country ?? "NG", status: c.status,
     bank_account: c.safehaven_account_number ? { account_number: c.safehaven_account_number, bank: "Safe Haven MFB" } : null,
@@ -1120,14 +1179,39 @@ export async function handleRailsWebhook(req: Request, provider: string): Promis
   const eventId = String(d?.id ?? d?._id ?? d?.sessionId ?? d?.paymentReference ?? (await sha256Hex(raw)));
   const sb = await db();
   const { error: dup } = await sb.from("rails_webhook_events").insert({ provider, event_id: eventId, event_type: eventType, payload });
-  if (dup?.code === "23505") return json({ ok: true, duplicate: true });
-  if (dup) return err(500, "webhook_store_failed");
+  if (dup && dup.code !== "23505") return err(500, "webhook_store_failed");
 
-  const ref = String(d?.reference ?? d?.paymentReference ?? d?.sessionId ?? d?.id ?? "");
+  const ref = String(d?.paymentReference ?? d?.reference ?? d?.sessionId ?? d?.id ?? "");
   const status = mapStatus(d?.status);
-  const { data: tx } = ref
-    ? await sb.from("rails_transactions").select("*").eq("provider", provider).or(`provider_ref.eq.${ref},idempotency_key.eq.${ref}`).maybeSingle()
-    : { data: null };
+  let tx: any = null;
+  if (ref) {
+    ({ data: tx } = await sb.from("rails_transactions").select("*").eq("provider", provider).eq("details->>provider_reference", ref).maybeSingle());
+    if (!tx) ({ data: tx } = await sb.from("rails_transactions").select("*").eq("provider", provider).eq("provider_ref", ref).maybeSingle());
+    if (!tx) {
+      const { data: legacy } = await sb.from("rails_transactions").select("*").eq("provider", provider).eq("idempotency_key", ref).maybeSingle();
+      if (legacy?.details?.bank_reservation !== true) tx = legacy;
+    }
+  }
+  if (tx?.kind === "bank_transfer" && tx.details?.bank_reservation === true) {
+    const { data: p } = await sb.from("rails_partners").select("*").eq("id", tx.partner_id).maybeSingle();
+    if (!p) return err(503, "bank_settlement_unavailable");
+    try {
+      await (await import("./bank-transfer.server")).settleBankTransfer(p, tx, d, bankTransferDeps(p, sb));
+    } catch { return err(503, "bank_settlement_unavailable"); }
+    const { error: processedError } = await sb.from("rails_webhook_events").update({ processed_at: new Date().toISOString() }).eq("provider", provider).eq("event_id", eventId);
+    if (processedError) return err(503, "bank_event_store_unavailable");
+    return json({ ok: true });
+  }
+  // Wallet transfers own both sides; an event must never complete just the sender or regress a terminal result.
+  if (tx?.kind === "wallet_transfer") {
+    if (status === "pending") return json({ ok: true, pending: true });
+    const { data: closed, error } = await sb.rpc("rails_close_wallet_transfer", { p_partner: tx.partner_id, p_tx: tx.id, p_status: status, p_provider_ref: ref, p_collected: tx.details?.route === "bank_to_wallet" || Number(tx.fee) === 0 || tx.details?.fee_collection === "collected" });
+    if (error || !closed?.transaction) return err(503, "wallet_settlement_unavailable");
+    await sb.from("rails_webhook_events").update({ processed_at: new Date().toISOString() }).eq("provider", provider).eq("event_id", eventId);
+    try { await (await import("./wallet.server")).drainWalletEvents(2, tx.partner_id); } catch { /* queued */ }
+    return json({ ok: true });
+  }
+  if (dup?.code === "23505") return json({ ok: true, duplicate: true });
 
   let partnerId: string | null = tx?.partner_id ?? null;
   let event: any = null;
@@ -1224,6 +1308,19 @@ export async function forwardToPartner(partnerId: string, event: unknown): Promi
 const embedOrigin = (req: Request) => (process.env["QUARTER_EMBED_ORIGIN"] || trustedAppOrigin(req.url)).replace(/\/+$/, "");
 const verifyDeps: VerificationDeps = { json, err, body: body as VerificationDeps["body"], db, forward: forwardToPartner, origin: embedOrigin };
 const levelDeps: LevelDeps = { json, err, body: body as LevelDeps["body"], db };
+function bankTransferDeps(p: Partner, sb: any): import("./bank-transfer.server").BankTransferDeps {
+  return {
+    sb, customer: (id) => customerOf(p, id),
+    gate: (c, amount, key) => levelRefusal(sb, p, c, "bank_transfer", levelDeps, { amount, key }),
+    release: (key) => releaseTransferHold(sb, p, key),
+    notify: async (tx, previous) => {
+      const alerts = await import("./customer-alert.server");
+      if (tx.status === "successful") await alerts.emailCustomerAlert(sb, tx);
+      else if (previous === "pending") await alerts.emailCustomerReversal(sb, tx);
+      await (await import("./wallet.server")).drainWalletEvents(2, p.id);
+    },
+  };
+}
 const cryptoDeps: import("./crypto-orders.server").CryptoOrderDeps = { json, err, body: body as any, db, record, replay, hasFunds, transfer: transferOutcome, customerOf, level: async (p, c) => levelRefusal(await db(), p, c, "crypto", levelDeps) };
 const walletDeps = { json, err, body, db, resolveBank: resolveBankAccount, sendBank: sendBankOutcome };
 const usdDeps: UsdCardDeps = { json, err, body, db, record, replay, hasFunds, transfer: transferOutcome, resolveBank: resolveBankAccount, sendBank: sendBankOutcome, banks: nigerianBanks, forward: forwardToPartner, claimEvent: claimCardEvent };

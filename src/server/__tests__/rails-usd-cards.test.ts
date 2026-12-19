@@ -123,7 +123,7 @@ function fakeDb() {
     async rpc(_name: string, args: { p_customer: string }) {
       if (state.balanceDown) return { data: null, error: { message: "down" } };
       const total = (state.tables["rails_transactions"] ?? []).filter((r) => r["customer_id"] === args.p_customer).reduce((sum, r) =>
-        r["kind"] === "virtual_account" ? (r["details"]?.source === "verified_collection" && r["status"] === "successful" ? sum + Number(r["amount"]) : sum)
+        r["kind"] === "virtual_account" ? (r["details"]?.source === "verified_collection" && r["status"] === "successful" ? sum + Number(r["amount"]) - (_name === "rails_wallet_balance" ? Number(r["fee"]) : 0) : sum)
           : r["status"] !== "failed" ? sum - Number(r["amount"]) - Number(r["fee"]) : sum, 0);
       return { data: total.toFixed(2), error: null };
     },
@@ -174,7 +174,8 @@ const deps: UsdCardDeps = {
   forward: async (_id, event) => { state.forwarded.push(event); return true; },
   claimEvent: async (provider, event_id, event_type, payload) => {
     const rows = (state.tables["rails_webhook_events"] ??= []);
-    if (rows.some((r) => r["provider"] === provider && r["event_id"] === event_id)) return Response.json({ ok: true, duplicate: true });
+    const existing = rows.find((r) => r["provider"] === provider && r["event_id"] === event_id);
+    if (existing) return existing["processed_at"] ? Response.json({ ok: true, duplicate: true }) : null;
     rows.push({ provider, event_id, event_type, payload }); return null;
   },
 };
@@ -451,6 +452,40 @@ describe("a company customer funded from the platform's own account (pooled)", (
     expect((await topup("pool-topup-0002")).status).toBe(201);
     expect(state.transfers).toHaveLength(0);
     expect(state.maplerad).toHaveBeenCalledWith("POST", "/issuing/ml-card-1/fund", { amount: 1000 });
+  });
+});
+describe("an unverified customer's spend-only dollar card", () => {
+  const wallet = { id: "wallet-customer", pooled: false, safehaven_account_id: null, safehaven_account_number: null };
+  const strict: UsdCardDeps = { ...deps, hasFunds: async () => { throw new Error("must never read Hashit's bank balance"); } };
+  const seed = () => { state.tables["rails_customers"] = [wallet]; state.tables["rails_transactions"] = [{ id: "wallet-load", customer_id: wallet.id, kind: "virtual_account", status: "successful", amount: "50000.00", fee: "100.00", details: { funding: "wallet", source: "verified_collection" } }]; };
+  it("issues from the customer's collected wallet money with no bank transfer", async () => {
+    seed();
+    const res = await issueUsdCard(req({ currency: "USD", idempotency_key: "wallet-card-0001", name: "Ada Card", amount: "20.00" }), partner, wallet, strict);
+    expect(res.status).toBe(202);
+    expect(state.maplerad).toHaveBeenCalledTimes(1);
+    expect(state.transfers).toHaveLength(0);
+    expect(state.tables["rails_transactions"]?.[1]).toMatchObject({ details: { funding: "wallet" } });
+  });
+  it("returns a definite card refusal to the wallet, never paying cash back", async () => {
+    seed();
+    state.maplerad.mockResolvedValue({ ok: false, status: 400, data: {} });
+    const res = await issueUsdCard(req({ currency: "USD", idempotency_key: "wallet-card-0002", name: "Ada Card", amount: "20.00" }), partner, wallet, strict);
+    expect((await res.json()).refund).toBe("refunded");
+    expect(state.transfers).toHaveLength(0);
+    expect(state.tables["rails_transactions"]?.[1]).toMatchObject({ status: "failed", details: { refund_to: "balance" } });
+  });
+  it("retries an unsaved wallet refund instead of acknowledging it as processed", async () => {
+    seed();
+    await issueUsdCard(req({ currency: "USD", idempotency_key: "wallet-card-0003", name: "Ada Card", amount: "20.00" }), partner, wallet, strict);
+    state.txUpdateDown = true;
+    const failure = { event: "issuing.created.failed", reference: "ml-ref-1" };
+    expect((await hook(failure, "refund-retry")).status).toBe(503);
+    expect(state.tables["rails_transactions"]?.[1]?.["status"]).toBe("pending");
+    expect(state.tables["rails_webhook_events"]?.[0]?.["processed_at"]).toBeUndefined();
+    state.txUpdateDown = false;
+    expect((await hook(failure, "refund-retry")).status).toBe(200);
+    expect(state.tables["rails_transactions"]?.[1]).toMatchObject({ status: "failed", details: { refund_to: "balance" } });
+    expect(state.transfers).toHaveLength(0);
   });
 });
 
