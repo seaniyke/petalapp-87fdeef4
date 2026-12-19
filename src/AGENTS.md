@@ -1,0 +1,1 @@
+- Cross-origin isolation headers are decided only by `src/lib/page-isolation.ts` `needsIsolation` (read by `src/start.ts`): Quarter's pages (`/`, `/dashboard`, `/bank`, `/embed`, and every path on a Quarter host) are never sealed — why: a sealed page refuses to draw another site's frame, which blocked Custard AI's chat and every business's co-founder.
