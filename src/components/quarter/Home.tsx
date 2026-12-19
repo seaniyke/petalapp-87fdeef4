@@ -40,7 +40,7 @@ const FINISHES = ["silver", "black", "sand", "green"] as const;
 
 const CARD_COPY = {
   Naira: "Give every customer a naira card for shops and online checkouts. You choose what it costs.",
-  Dollar: "A dollar card for everything a naira card gets declined on. You choose what it costs.",
+  Dollar: "Issue instant dollar cards with zero KYC for everything a naira card gets declined on. You choose how much to charge for them. API cost: $500.",
 } as const;
 type CardKind = keyof typeof CARD_COPY;
 
