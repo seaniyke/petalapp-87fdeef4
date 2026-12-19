@@ -1,0 +1,1 @@
+ALTER TABLE public.rails_cards ADD COLUMN IF NOT EXISTS funding text NOT NULL DEFAULT 'prepaid' CHECK (funding IN ('prepaid', 'account'));

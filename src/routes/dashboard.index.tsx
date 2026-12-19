@@ -1,9 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { kindName } from "@/lib/quarter-earnings";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
-import { quarterBanks, quarterCashOut, quarterOwnerIdStart, quarterOwnerIdState, quarterOwnerNameConfirm, quarterOwnerNameStart, quarterPayoutAccount } from "@/lib/quarter-console.functions";
+import { quarterBanks, quarterCashOut, quarterOwnerIdStart, quarterOwnerIdState, quarterOwnerNameConfirm, quarterOwnerNameStart, quarterPayoutAccount, quarterPayouts } from "@/lib/quarter-console.functions";
 import { showCredits } from "@/lib/credit-units";
 import { toast } from "@/lib/notify";
 import { field, heading, naira, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
@@ -21,6 +21,36 @@ type Earning = { group: string; currency: string; count: number; earned: string 
 const money = (currency: string, v: string) => (currency === "ngn" ? naira(v) : `${v} ${currency.toUpperCase()}`);
 const product = (group: string) => kindName(group.split(":")[0] ?? group);
 const STATUS: Record<string, string> = { successful: "Paid", pending: "Waiting for the bank", failed: "Not sent" };
+
+/** Cash-outs, newest first: the latest few arrive with the screen, earlier ones a page at a time. */
+function Cashouts({ first, total, scope }: { first: Payout[]; total: number | null; scope: { partner?: string } }) {
+  const load = useServerFn(quarterPayouts);
+  const more = useInfiniteQuery({
+    queryKey: ["quarter-payouts", scope.partner ?? null, first[0]?.id ?? null], enabled: false,
+    initialPageParam: first.length,
+    queryFn: async ({ pageParam }) => { const r = await load({ data: { ...scope, offset: pageParam } }); if (!r.ok) throw new Error("unavailable"); return r.rows; },
+    getNextPageParam: (last, pages) => (last.length === 0 ? undefined : first.length + pages.reduce((n, p) => n + p.length, 0)),
+  });
+  const seen = new Set(first.map((p) => p.id));
+  // A cash-out made while reading can shift the pages, so one already shown is never shown twice.
+  const rows = [...first, ...(more.data?.pages ?? []).flat().filter((p) => (seen.has(p.id) ? false : (seen.add(p.id), true)))];
+  const left = total === null ? !more.data || more.hasNextPage : rows.length < total;
+  return (
+    <>
+      <h3 className="mt-6 border-t border-border pt-5 text-sm font-semibold text-foreground">Recent</h3>
+      <ul className="mt-1 divide-y divide-border" data-testid="payout-rows">
+        {rows.map((p) => (
+          <li key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-3 text-sm">
+            <div className="min-w-0"><p className="font-medium text-foreground">{naira(p.amount)} <span className="font-normal text-muted-foreground">to {p.account_number ?? "your account"}</span></p><p className="text-muted-foreground">{when(p.created_at)} · fee {naira(p.fee)}</p></div>
+            <p className="shrink-0 text-muted-foreground">{STATUS[p.status] ?? p.status}</p>
+          </li>
+        ))}
+      </ul>
+      {more.isError ? <p role="alert" className="mt-2 text-sm text-destructive">Earlier cash-outs could not be loaded. Try again.</p> : null}
+      {left && first.length >= 5 ? <button type="button" className={`${quietBtn} mt-3`} disabled={more.isFetching} onClick={() => { void more.fetchNextPage(); }}>{more.isFetching ? "Loading…" : "Show earlier"}</button> : null}
+    </>
+  );
+}
 
 function EarningsPage() {
   const c = useQuarterConsole();
@@ -79,19 +109,7 @@ function EarningsPage() {
             </div>
           )}
           <div id="payouts-h" className="scroll-mt-32">
-            {payouts.length === 0 ? null : (
-              <>
-                <h3 className="mt-6 border-t border-border pt-5 text-sm font-semibold text-foreground">Recent</h3>
-                <ul className="mt-1 divide-y divide-border">
-                  {payouts.map((p) => (
-                    <li key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-3 text-sm">
-                      <div className="min-w-0"><p className="font-medium text-foreground">{naira(p.amount)} <span className="font-normal text-muted-foreground">to {p.account_number ?? "your account"}</span></p><p className="text-muted-foreground">{when(p.created_at)} · fee {naira(p.fee)}</p></div>
-                      <p className="shrink-0 text-muted-foreground">{STATUS[p.status] ?? p.status}</p>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
+            {payouts.length === 0 ? null : <Cashouts first={payouts} total={c.data?.payouts_total ?? null} scope={c.scope} />}
           </div>
         </section>
       )}

@@ -1,4 +1,13 @@
 # Execution-engine replacement roadmap
+## Monex handover: cards, revenue, lists (19 Dec, evening)
+- [x] Naira cards are asked for tied to the customer's own bank account (Sudo owns Safe Haven; Sudo's create-card accepts an existing account). Each card records which kind Sudo really made; a tied card refuses loading, checked live before money moves. 12 rule checks pass.
+- [ ] No real card has been issued yet (there are none in the system): the first one shows whether Sudo ties it to the account or falls back to a prepaid card. Needs one consenting Level 1 customer.
+- [x] Missing airtime revenue found: Safe Haven took ₦97 for Monex's ₦100 airtime on 4 Dec and the ₦3 was never collected or shared. A background check now re-reads each bill for 7 days, records wallet bills' commission and collects a bank-funded bill's difference once. 8 rule checks pass.
+- [ ] The 4 Dec airtime bill itself is older than 7 days, so the ₦3 is not taken from that customer by itself: owner's call.
+- [x] Payments screen (page by page, period/service/status, one customer, find by reference, open a payment, download); Earnings links to it; Customers has levels, the business's own ID, wallet balance and limit, and a link to the customer's payments; cash-outs show five at a time; the owner's totals read every row. Tried in a browser as a temporary test business with 30 customers, 60 payments and 12 cash-outs, phone and desktop; test rows removed.
+- [ ] Not seen with a live business: a wallet customer's balance and limit on the customer card (the test business was in test mode).
+- [ ] Publish, then Monex goes live. Level 2 and 3 identity checks still fail until the Didit balance (−$0.14) is topped up.
+- [ ] Owner's totals (admin statement) still leave bill commission out and count pending payments: offered, not built.
 ## Monex wallet handshake (19 Dec)
 - [x] Level 0 customers have spend-only wallets: dynamic collections into Hashit's Safe Haven account, flat ₦100 deposit fee, hard ₦100,000 balance limit, bills and company dollar cards, receive but never send or cash out.
 - [x] In-app recipient resolution and transfers: same business only, verified sending, Petal fee zero, partner keeps its own markup; reserve both sides before calling the bank, return uncertain work pending, settle both sides together and retry signed notifications durably.

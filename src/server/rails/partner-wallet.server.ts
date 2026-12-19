@@ -53,8 +53,12 @@ export async function handlePartnerWallet(req: Request, m: string, seg: string[]
   }
 
   if (m === "GET" && is("payouts")) {
-    const { data } = await sb.from("rails_partner_payouts").select("*").eq("partner_id", p.id).order("created_at", { ascending: false }).limit(100);
-    return d.json({ data: (data ?? []).map(publicPayout) });
+    // Newest first, a page at a time (`limit` up to 100, `offset`), with the number there are in all.
+    const u = new URL(req.url);
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(u.searchParams.get("limit") ?? 100)) || 100));
+    const offset = Math.max(0, Math.floor(Number(u.searchParams.get("offset") ?? 0)) || 0);
+    const { data, count } = await sb.from("rails_partner_payouts").select("*", { count: "exact" }).eq("partner_id", p.id).order("created_at", { ascending: false }).order("id", { ascending: false }).range(offset, offset + limit - 1);
+    return d.json({ data: (data ?? []).map(publicPayout), total: count ?? null, limit, offset });
   }
 
   if (m === "POST" && is("payouts")) {

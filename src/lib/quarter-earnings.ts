@@ -39,24 +39,24 @@ export function periodRange(period: When, now: number = Date.now()): { from?: st
 
 /** The services a business can filter by, in the words its owner uses. */
 export const SERVICES = {
-  transfers: ["bank_transfer"], deposits: ["bank_deposit"], airtime: ["vas_airtime"], data: ["vas_data"], tv: ["vas_cable_tv"], electricity: ["vas_utility"],
+  transfers: ["bank_transfer"], deposits: ["bank_deposit"], wallet: ["wallet_funding", "wallet_transfer", "wallet_receipt", "wallet_withdrawal"], airtime: ["vas_airtime"], data: ["vas_data"], tv: ["vas_cable_tv"], electricity: ["vas_utility"],
   crypto: ["conversion", "crypto_buy", "crypto_deposit", "crypto_withdrawal"], cards: ["card_issuance", "card_topup", "usd_card_issuance", "usd_card_topup"],
   dollars: ["usd_account_opening", "usd_deposit", "usd_conversion"],
 } as const;
 export type Service = keyof typeof SERVICES;
-export const SERVICE_LABEL: Record<Service, string> = { transfers: "Transfers", deposits: "Money in", airtime: "Airtime", data: "Data", tv: "TV", electricity: "Electricity", crypto: "Crypto", cards: "Cards", dollars: "Dollars" };
+export const SERVICE_LABEL: Record<Service, string> = { transfers: "Transfers", deposits: "Money in", wallet: "Wallet", airtime: "Airtime", data: "Data", tv: "TV", electricity: "Electricity", crypto: "Crypto", cards: "Cards", dollars: "Dollars" };
 export const isService = (v: unknown): v is Service => typeof v === "string" && Object.hasOwn(SERVICES, v);
 const KIND: Record<string, string> = {
   bank_transfer: "Transfer", bank_deposit: "Money in", vas_airtime: "Airtime", vas_data: "Data", vas_cable_tv: "TV subscription", vas_utility: "Electricity",
   conversion: "Crypto swap", crypto_buy: "Crypto bought", crypto_deposit: "Crypto received", crypto_withdrawal: "Crypto sent", card_issuance: "Naira card", card_topup: "Naira card load",
   usd_card_issuance: "Dollar card", usd_card_topup: "Dollar card load", usd_card_withdrawal: "Dollar card withdrawal", usd_account_opening: "Dollar account", usd_deposit: "Dollars received", usd_conversion: "Dollars paid out",
-  virtual_account: "Account opened",
+  virtual_account: "Account opened", wallet_funding: "Wallet loaded", wallet_transfer: "Sent in the app", wallet_receipt: "Received in the app", wallet_withdrawal: "Wallet to bank", partner_payout: "Cash-out",
 };
 export const kindName = (kind: string): string => KIND[kind] ?? kind.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 /** Whether a statement line or payment belongs to a service filter. */
 export const inService = (kind: string, service: Service | null | undefined): boolean => !service || (SERVICES[service] as readonly string[]).includes(kind);
 
-export type ActivityRow = { id: string; kind: string; currency: string; amount: string; status: string; earned: string; created_at: string };
+export type ActivityRow = { id: string; kind: string; currency: string; amount: string; status: string; earned: string; created_at: string; fee?: string; customer_id?: string | null; customer_name?: string; customer_ref?: string };
 const cell = (v: string) => {
   // A cell that starts like a formula is written as text, so a spreadsheet never runs it.
   const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
@@ -64,7 +64,7 @@ const cell = (v: string) => {
 };
 /** The downloadable statement: one line per payment, newest first. */
 export function activityCsv(rows: readonly ActivityRow[]): string {
-  const lines = [["Date (UTC)", "Service", "Amount", "Currency", "Status", "You earned", "Reference"]];
-  for (const r of rows) lines.push([r.created_at.slice(0, 19).replace("T", " "), kindName(r.kind), r.amount, r.currency.toUpperCase(), r.status, r.earned, r.id]);
+  const lines = [["Date (UTC)", "Service", "Amount", "Currency", "Status", "Fee", "You earned", "Customer", "Your customer ID", "Reference"]];
+  for (const r of rows) lines.push([r.created_at.slice(0, 19).replace("T", " "), kindName(r.kind), r.amount, r.currency.toUpperCase(), r.status, r.fee ?? "", r.earned, r.customer_name ?? "", r.customer_ref ?? "", r.id]);
   return lines.map((l) => l.map(cell).join(",")).join("\r\n") + "\r\n";
 }

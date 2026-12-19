@@ -4,7 +4,7 @@ import type { Explained } from "@/server/rails/insights";
 import { Confirm } from "./Pay";
 import { Btn, CopyButton, Empty, Field, Group, Notice, PinDots, Row, Sheet, Skeleton, Success, cx, day, dollars, lost, money, naira, newKey, quiet, useAct, useBank, useLoad, type Tell } from "./kit";
 
-type Card = { id: string; currency: string; brand: string | null; last4: string | null; name: string | null; expiry: string | null; status: string; empty: boolean; balance: string | null };
+type Card = { id: string; currency: string; brand: string | null; last4: string | null; name: string | null; expiry: string | null; status: string; empty: boolean; balance: string | null; linked?: boolean };
 type Home = { cards: Card[]; naira_card_fee: string | null; needs_profile: boolean; has_bank: boolean; can_pay: boolean };
 type Panel = { kind: "naira" } | { kind: "dollar" } | { kind: "topup"; card: Card } | { kind: "details"; card: Card } | { kind: "freeze"; card: Card; frozen: boolean } | null;
 const cash = (c: Card, v: string | null) => (v === null ? "—" : c.currency === "usd" ? dollars(v) : naira(v));
@@ -58,7 +58,7 @@ export function CardsTab({ holder }: { holder: string }) {
     let next: Panel = null;
     if (form === "naira" && data.has_bank && canPay && !data.cards.some((c) => c.currency !== "usd")) next = { kind: "naira" };
     else if (form === "dollar" && data.has_bank && canPay) next = { kind: "dollar" };
-    else if (form === "topup" && mine && canPay && (mine.status === "active" || mine.empty)) next = { kind: "topup", card: mine };
+    else if (form === "topup" && mine && !mine.linked && canPay && (mine.status === "active" || mine.empty)) next = { kind: "topup", card: mine };
     else if (form === "details" && mine && canPay && mine.status === "active") next = { kind: "details", card: mine };
     else if (form === "freeze" && mine && mine.status !== "pending" && (mine.status === "active") === (ask.fill["frozen"] === "1")) next = { kind: "freeze", card: mine, frozen: ask.fill["frozen"] === "1" };
     if (!next) { report("rejected", { reason: "unavailable" }); askClosed(ask.seq); return; }
@@ -117,9 +117,9 @@ export function CardsTab({ holder }: { holder: string }) {
       </div>
       {data.cards.length > 1 ? <div className="flex justify-center gap-1.5" aria-hidden="true">{data.cards.map((c, i) => <span key={c.id} className={cx("h-1.5 rounded-full transition-all duration-300", i === at ? "w-5 bg-foreground" : "w-1.5 bg-foreground/20")} />)}</div> : null}
       {card.status !== "pending" ? (
-        <div className="grid grid-cols-3 gap-2.5">
+        <div className={cx("grid gap-2.5", card.linked ? "grid-cols-2" : "grid-cols-3")}>
           {([
-            { label: "Add money", icon: <Wallet className="h-5 w-5" />, on: () => setPanel({ kind: "topup", card }), off: !canPay || (card.status !== "active" && !card.empty) },
+            ...(card.linked ? [] : [{ label: "Add money", icon: <Wallet className="h-5 w-5" />, on: () => setPanel({ kind: "topup", card }), off: !canPay || (card.status !== "active" && !card.empty) }]),
             { label: "Details", icon: <Eye className="h-5 w-5" />, on: () => setPanel({ kind: "details", card }), off: !canPay || card.status !== "active" },
             { label: card.status === "active" ? "Freeze" : "Unfreeze", icon: <Snowflake className="h-5 w-5" />, on: () => { void freeze(card, card.status === "active"); }, off: busy || (card.status !== "active" && (!canPay || card.empty)) },
           ]).map((a) => (
@@ -192,7 +192,7 @@ function NairaCard({ home, onDone, tell = quiet }: { home: Home; onDone: () => v
     } catch { setRefusal(lost); tell("failed", { nothingMoved: false }); }
     setBusy(false);
   }
-  if (step === "done") return <Success title="Your card is ready" body="Add money to it and it works straight away." onDone={onDone} />;
+  if (step === "done") return <Success title="Your card is ready" body="It's in your cards now." onDone={onDone} />;
   if (step === "form") {
     return (
       <form className="flex flex-col gap-4" onSubmit={(e: FormEvent) => { e.preventDefault(); setStep("confirm"); }}>

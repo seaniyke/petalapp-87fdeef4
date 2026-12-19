@@ -121,6 +121,8 @@ async function cardsHome(c: Ctx) {
         id: String(k.id), currency: String(k.currency ?? "NGN").toLowerCase(), brand: text(k.brand, 20), last4: lastFour(k.masked_pan), name: text(k.card_name, 40),
         expiry: k.expiry_month && k.expiry_year ? `${String(k.expiry_month).padStart(2, "0")}/${String(k.expiry_year).slice(-2)}` : null,
         status: String(row.status ?? k.status), empty: (row.frozen_reason ?? k.frozen_reason) === "zero_balance", balance: amount(now?.balance),
+        // A card tied to the bank account spends from that balance and is never loaded.
+        linked: (row.funding ?? k.funding) === "account",
       };
     }),
     naira_card_fee: rule ? fromUnits(computeFee("0", rule), 2) : null,

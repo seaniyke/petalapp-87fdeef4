@@ -52,6 +52,7 @@ function Centered({ children }: { children: React.ReactNode }) {
 const TABS = [
   { to: "/dashboard", label: "Overview", exact: true },
   { to: "/dashboard/customers", label: "Customers", exact: false },
+  { to: "/dashboard/payments", label: "Payments", exact: false },
   { to: "/dashboard/install", label: "Connect", exact: false },
   { to: "/dashboard/settings", label: "Settings", exact: false },
 ] as const;
@@ -65,7 +66,7 @@ type Place = { to: (typeof TABS)[number]["to"]; hash?: string };
 const ASSISTANT_TAB: Record<string, Place> = { overview: { to: "/dashboard" }, customers: { to: "/dashboard/customers" }, payouts: { to: "/dashboard", hash: "payouts-h" }, integration: { to: "/dashboard/install" }, settings: { to: "/dashboard/settings" } };
 const ASSISTANT_STEP: Record<string, Place> = { copy_key: { to: "/dashboard/install", hash: "developers" }, open_custom_domain: { to: "/dashboard/install", hash: "address" }, view_payout: { to: "/dashboard", hash: "payouts-h" } };
 const ASSISTANT_CHANGE: Record<Proposal["change"], Place> = { update_fee: { to: "/dashboard/settings", hash: "fee-h" }, update_brand_color: { to: "/dashboard/settings", hash: "bank-h" }, request_payout: { to: "/dashboard", hash: "out-h" }, update_payout_account: { to: "/dashboard", hash: "acct-h" }, set_part: { to: "/dashboard" } };
-const SCREEN: Record<string, string> = { "/dashboard": "overview", "/dashboard/customers": "customers", "/dashboard/install": "integration", "/dashboard/settings": "settings", "/dashboard/businesses": "businesses", "/dashboard/earnings": "earnings", "/dashboard/credit": "credit" };
+const SCREEN: Record<string, string> = { "/dashboard": "overview", "/dashboard/customers": "customers", "/dashboard/install": "integration", "/dashboard/settings": "settings", "/dashboard/businesses": "businesses", "/dashboard/earnings": "earnings", "/dashboard/payments": "payments", "/dashboard/credit": "credit" };
 /** Shown to the platform owner only. */
 const OWNER_TAB = { to: "/dashboard/businesses", label: "Businesses", exact: false } as const;
 
@@ -122,7 +123,8 @@ function DashboardLayout() {
       const r = await readEarnings({ data: { ...c.scope, period } });
       if (!r.ok) return unavailable;
       const file = p["download"] === "yes";
-      await navigate({ to: "/dashboard/earnings", search: { ...c.scope, ...(period === "this_month" ? {} : { period }), ...(service ? { service } : {}), ...(file ? { get: "csv" as const } : {}) }, ...(kind === "payments" ? { hash: "pay-h" } : {}) });
+      // Earnings has the totals; every single payment (and its file) lives on Payments.
+      await navigate({ to: kind === "payments" || file ? "/dashboard/payments" : "/dashboard/earnings", search: { ...c.scope, ...(period === "this_month" ? {} : { period }), ...(service ? { service } : {}), ...(file ? { get: "csv" as const } : {}) } });
       return { stage: "shown", figures: { ...earningsFigures(r.lines, period, service, p["breakdown"] === "service"), ...(file ? { downloaded: "started" } : {}) } };
     }
     if (kind === "customer") {

@@ -32,10 +32,10 @@ import { fundingOf, walletGate, blocksProduct, definiteRefusal, walletMark } fro
 import { storedRules, levelState } from "./levels.server";
 import { transactionEvent } from "./transaction-event";
 import { cardTransaction, sudoCardEvent, sudoWebhookToken } from "./card-events";
-import { CardTopupInput, cardAccountId, CardholderInput, CardInput, CardStatusInput, cardRecord, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload } from "./cards";
+import { CardTopupInput, cardAccountId, CardholderInput, CardInput, CardStatusInput, cardFunding, cardRecord, cardRefused, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload } from "./cards";
 import { UsdRateInput } from "./usd-cards";
 import type { UsdCardDeps } from "./usd-cards.server";
-import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenConfigured, sha256Hex, sudo, sudoConfigured } from "./providers.server";
+import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenBaseUrl, safeHavenConfigured, sha256Hex, sudo, sudoConfigured } from "./providers.server";
 
 /** `fee_schedule` is what the partner is charged (its own rules over the platform's); `platform_schedule` is the platform rules in force. */
 type Partner = { id: string; name: string; status: string; revenue_share_pct: number; fee_schedule: FeeSchedule; platform_schedule?: FeeSchedule; webhook_url: string | null; blocked_products?: string[]; level_enforcement?: string; level_enforced_from?: string | null; exchange_fee_bps?: number | null; exchange_fee_usdt?: number | string | null };
@@ -294,11 +294,20 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     }
     if (m === "GET" && at("admin", "statement")) {
       const u = new URL(req.url);
-      let q = sb.from("rails_transactions").select("partner_id, currency, fee, partner_share, platform_share").in("status", ["successful", "pending"]);
-      if (u.searchParams.get("from")) q = q.gte("created_at", u.searchParams.get("from"));
-      if (u.searchParams.get("to")) q = q.lt("created_at", u.searchParams.get("to"));
-      const { data } = await q.limit(10000);
-      return json({ data: summarize(data ?? [], (r) => `${r.partner_id}:${r.currency}`) });
+      // Read a page at a time to the end: one request returns at most 1,000 rows, which would quietly cut the totals short.
+      const all: any[] = [];
+      let complete = false;
+      for (let from = 0; from < 200_000; from += 1000) {
+        let q = sb.from("rails_transactions").select("partner_id, currency, fee, partner_share, platform_share").in("status", ["successful", "pending"]);
+        if (u.searchParams.get("from")) q = q.gte("created_at", u.searchParams.get("from"));
+        if (u.searchParams.get("to")) q = q.lt("created_at", u.searchParams.get("to"));
+        const { data, error } = await q.order("created_at", { ascending: true }).order("id", { ascending: true }).range(from, from + 999);
+        if (error) return err(503, "statement_unavailable");
+        all.push(...(data ?? []));
+        if ((data?.length ?? 0) < 1000) { complete = true; break; }
+      }
+      // `complete: false` means the period holds more than could be read; ask for a shorter one.
+      return json({ data: summarize(all, (r) => `${r.partner_id}:${r.currency}`), complete });
     }
     if (seg[1] === "crypto-orders") return (await import("./crypto-orders.server")).adminCryptoOrders(req, m, seg, cryptoDeps);
     return err(404, "not_found");
@@ -389,21 +398,42 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       if (!cur) return err(422, "invalid_cursor");
       q = q.or(`created_at.lt."${cur.at}",and(created_at.eq."${cur.at}",id.lt.${cur.id})`);
     }
+    // One payment by its reference: the transaction id, or the key the business sent with it.
+    const reference = u.searchParams.get("reference");
+    if (reference) {
+      if (!/^[A-Za-z0-9._:-]{4,100}$/.test(reference)) return err(422, "invalid_reference");
+      q = UUID.test(reference) ? q.or(`id.eq.${reference},idempotency_key.eq.${reference}`) : q.eq("idempotency_key", reference);
+    }
     const { data, error } = await q;
     if (error) return err(503, "transactions_unavailable");
-    const rows = (data ?? []).map(({ details, ...t }: any) => ({ ...t, ...earnedOf({ ...t, details }) }));
+    // `expand=customer` adds who each payment belongs to (name and the business's own id for them), read in one go.
+    const people = new Map<string, { id: string; name: string; external_ref: string | null }>();
+    if (u.searchParams.get("expand") === "customer") {
+      const ids = [...new Set((data ?? []).map((t: any) => t.customer_id).filter(Boolean))];
+      const { data: cs, error: failed } = ids.length ? await sb.from("rails_customers").select("id, first_name, last_name, company_name, external_ref").eq("partner_id", p.id).in("id", ids) : { data: [], error: null };
+      if (failed) return err(503, "transactions_unavailable");
+      for (const c of cs ?? []) people.set(c.id, { id: c.id, name: c.company_name || [c.first_name, c.last_name].filter(Boolean).join(" ") || "", external_ref: c.external_ref ?? null });
+    }
+    const expand = u.searchParams.get("expand") === "customer";
+    const rows = (data ?? []).map(({ details, ...t }: any) => ({ ...t, ...earnedOf({ ...t, details }), ...(expand ? { customer: people.get(t.customer_id) ?? null } : {}) }));
     const last = rows.length === limit ? rows[rows.length - 1] : null;
     return json({ data: rows, next: last ? `${last.created_at}|${last.id}` : null });
   }
 
-  // The partner's own customers, newest first, a page at a time; `q` searches names, email, phone and company.
+  // The partner's own customers, newest first, a page at a time; `q` searches names, email, phone, company and the partner's own id for them.
   if (m === "GET" && at("customers")) {
     const u = new URL(req.url);
     const limit = Math.min(100, Math.max(1, Number(u.searchParams.get("limit") ?? 25) || 25));
     const offset = Math.max(0, Math.floor(Number(u.searchParams.get("offset") ?? 0)) || 0);
     let q = sb.from("rails_customers").select("*", { count: "exact" }).eq("partner_id", p.id).order("created_at", { ascending: false }).order("id", { ascending: true }).range(offset, offset + limit - 1);
+    // `level` narrows the list to one customer level (0–3), as last worked out for each person.
+    const level = u.searchParams.get("level");
+    if (level !== null && level !== "") {
+      if (!/^[0-3]$/.test(level)) return err(422, "invalid_level");
+      q = (level === "0" ? q.or("kyc_level.eq.0,kyc_level.is.null") : q.eq("kyc_level", Number(level))).or("account_type.is.null,account_type.neq.business");
+    }
     const term = customerSearchTerm(u.searchParams.get("q"));
-    if (term) q = q.or(["first_name", "last_name", "email", "phone", "company_name"].map((c) => `${c}.ilike.%${term}%`).join(","));
+    if (term) q = q.or(["first_name", "last_name", "email", "phone", "company_name", "external_ref"].map((c) => `${c}.ilike.%${term}%`).join(","));
     const { data, count, error } = await q;
     if (error) return err(503, "customer_store_unavailable");
     return json({ data: (data ?? []).map(publicCustomer), total: count ?? null, limit, offset });
@@ -632,19 +662,26 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     let debit = process.env["SUDO_DEBIT_ACCOUNT_ID"] ?? null;
     if (!debit) { const a = await sudo("GET", "/accounts?page=0&limit=50"); debit = a.ok ? ngnSettlementAccountId(a.data) : null; }
     if (!debit) return err(503, "cards_not_configured", "No NGN settlement account found on Sudo.");
-    const r = await sudo("POST", "/cards", sudoCardPayload(c.sudo_customer_id, debit, process.env["SUDO_FUNDING_SOURCE_ID"] ?? null, b.brand));
+    // The card is tied to the customer's own bank account, so it spends from that balance with nothing to load.
+    const source = process.env["SUDO_FUNDING_SOURCE_ID"] ?? null;
+    const link = { accountNumber: c.safehaven_account_number as string, bankCode: safeHavenBaseUrl().includes("sandbox") ? "999240" : "090286" };
+    let r = await sudo("POST", "/cards", sudoCardPayload(c.sudo_customer_id, debit, source, b.brand, link));
+    // Refused outright (no card was made): issue it with its own balance instead; the card says which kind it is.
+    if (cardRefused(r)) r = await sudo("POST", "/cards", sudoCardPayload(c.sudo_customer_id, debit, source, b.brand));
     if (!r.ok || !r.data?.data?._id) return err(r.status === 403 ? 503 : 422, "card_failed", typeof r.data?.message === "string" ? r.data.message : "Sudo did not create the card.");
-    const { data: row, error } = await sb.from("rails_cards").insert({ partner_id: p.id, customer_id: c.id, idempotency_key: b.idempotency_key, ...cardRecord(r.data.data) }).select("*").single();
+    // Which kind it is comes from the account Sudo attached, never from what was asked for.
+    const funding = cardFunding(await attachedAccount(r.data.data), c.safehaven_account_number);
+    const { data: row, error } = await sb.from("rails_cards").insert({ partner_id: p.id, customer_id: c.id, idempotency_key: b.idempotency_key, ...cardRecord(r.data.data), funding }).select("*").single();
     if (error) return err(500, "card_store_failed");
     const feeCollection = await collectNgnFee(c.safehaven_account_number, issueFee, `card-${b.idempotency_key}`);
-    await record(p, { kind: "card_issuance", provider: "sudo", customer_id: c.id, currency: "ngn", amount: "0", fee: issueFee, idempotency_key: `card-${b.idempotency_key}`, provider_ref: row.sudo_card_id, status: "successful", details: { card_id: row.id, fee_collection: feeCollection } });
+    await record(p, { kind: "card_issuance", provider: "sudo", customer_id: c.id, currency: "ngn", amount: "0", fee: issueFee, idempotency_key: `card-${b.idempotency_key}`, provider_ref: row.sudo_card_id, status: "successful", details: { card_id: row.id, fee_collection: feeCollection, funding } });
     return json({ card: publicCard(row), fee: fromUnits(issueFee, 2), fee_collection: feeCollection }, 201);
   }
 
   if (m === "GET" && at("customers", "*", "cards")) {
     const c = await customerOf(p, seg[1]!);
     if (!c) return err(404, "not_found");
-    const { data } = await sb.from("rails_cards").select("*").eq("partner_id", p.id).eq("customer_id", c.id).order("created_at", { ascending: false });
+    const { data } = await sb.from("rails_cards").select("*").eq("partner_id", p.id).eq("customer_id", c.id).order("created_at", { ascending: false }).limit(50);
     return json({ data: (data ?? []).map(publicCard) });
   }
 
@@ -673,6 +710,8 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     }
     // Pre-funded top-up: customer's bank account pays amount + fee; amount funds the card, fee stays in the revenue account.
     if (m === "POST" && at("cards", "*", "topup")) {
+      // A card tied to the customer's bank account has no balance of its own to load.
+      if (card.funding === "account") return err(409, "card_spends_from_account", "This card spends straight from the customer's bank account. Add money to the account instead.");
       const b = await body(req, CardTopupInput);
       if (b instanceof Response) return b;
       const prev = await replay(p, b.idempotency_key); if (prev) return json({ transaction: prev, replayed: true });
@@ -689,6 +728,13 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       const live = await sudo("GET", `/cards/${encodeURIComponent(card.sudo_card_id)}`);
       const cardAccount = live.ok ? cardAccountId(live.data?.data) : null;
       if (!cardAccount) return err(502, "card_account_unavailable");
+      // Asked of Sudo again before any money moves: a card that turns out to be tied to the bank account is never loaded.
+      const attached = await attachedAccount(live.data?.data);
+      if (!attached) return err(502, "card_account_unavailable");
+      if (cardFunding(attached, c.safehaven_account_number) === "account") {
+        await sb.from("rails_cards").update({ funding: "account", updated_at: new Date().toISOString() }).eq("id", card.id);
+        return err(409, "card_spends_from_account", "This card spends straight from the customer's bank account. Add money to the account instead.");
+      }
       const settlementId = debit ?? (await (async () => { const a = await sudo("GET", "/accounts?page=0&limit=50"); return a.ok ? ngnSettlementAccountId(a.data) : null; })());
       if (!settlementId) return err(503, "cards_not_configured", "No NGN settlement account found on Sudo.");
       // 1) Move the top-up amount from the customer's bank account into the card settlement account.
@@ -1022,6 +1068,21 @@ function callbackUrl(req: Request, provider: string): string {
   return `${new URL(req.url).origin}/api/public/rails/webhooks/${provider}?token=${encodeURIComponent(token)}`;
 }
 
+/** The account Sudo attached to a card, read in full when the card carries only its id; null when it cannot be read. */
+async function attachedAccount(card: any): Promise<any | null> {
+  const a = card?.account;
+  if (a && typeof a === "object") return a;
+  if (typeof a !== "string") return null;
+  const r = await sudo("GET", `/accounts/${encodeURIComponent(a)}`);
+  return r.ok && r.data?.data ? r.data.data : null;
+}
+
+/** One page of Safe Haven's own bill records, newest first; null when the bank did not answer. */
+export async function vasRecords(page: number): Promise<any[] | null> {
+  const r = await safeHaven("GET", `/vas/transactions?page=${page}&limit=50`);
+  return r.ok && Array.isArray(r.data?.data) ? r.data.data : null;
+}
+
 /** Reads what Safe Haven actually debited for a VAS purchase, from its VAS record matched on our reference. */
 async function vasDebitedAmount(ref: string): Promise<unknown> {
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -1091,7 +1152,7 @@ export async function nigerianBanks(): Promise<{ code: string; name: string }[] 
 }
 
 /** Moves an NGN fee from the customer's account into the platform revenue account, when one is set. */
-async function collectNgnFee(fromAccount: string, fee: bigint, ref: string): Promise<string> {
+export async function collectNgnFee(fromAccount: string, fee: bigint, ref: string): Promise<string> {
   const to = process.env["SAFEHAVEN_REVENUE_ACCOUNT"];
   if (fee <= 0n) return "none";
   if (!to) return "owed";

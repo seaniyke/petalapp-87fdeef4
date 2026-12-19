@@ -61,7 +61,7 @@ describe("periods, in Lagos time", () => {
 describe("the downloaded statement", () => {
   it("writes one line per payment and never lets a cell run as a formula", () => {
     const csv = activityCsv([{ id: "=cmd()", kind: "vas_airtime", currency: "ngn", amount: "100.00", status: "successful", earned: "1.50", created_at: "2026-12-04T20:52:36.501781+00:00" }]);
-    expect(csv.split("\r\n")).toEqual(["Date (UTC),Service,Amount,Currency,Status,You earned,Reference", "2026-12-04 20:52:36,Airtime,100.00,NGN,successful,1.50,'=cmd()", ""]);
+    expect(csv.split("\r\n")).toEqual(["Date (UTC),Service,Amount,Currency,Status,Fee,You earned,Customer,Your customer ID,Reference", "2026-12-04 20:52:36,Airtime,100.00,NGN,successful,,1.50,,,'=cmd()", ""]);
   });
   it("filters by service", () => {
     expect(inService("vas_airtime", "airtime")).toBe(true);

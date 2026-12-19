@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CardholderInput, cardRecord, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload } from "../rails/cards";
+import { CardholderInput, cardFunding, cardRecord, cardRefused, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload } from "../rails/cards";
 
 const customer = { first_name: "Chijioke", last_name: "Ugwu", email: "c@example.com", phone: "09155710603", external_ref: "u1" };
 
@@ -17,6 +17,28 @@ describe("Sudo cards", () => {
   });
   it("issues a virtual NGN card charged to the settlement account", () => {
     expect(sudoCardPayload("cus", "acc", null)).toMatchObject({ customerId: "cus", type: "virtual", currency: "NGN", debitAccountId: "acc" });
+  });
+  it("ties a new card to the customer's own bank account", () => {
+    const p = sudoCardPayload("cus", "acc", null, undefined, { accountNumber: "0123456789", bankCode: "090286" });
+    expect(p).toMatchObject({ accountNumber: "0123456789", bankCode: "090286", debitAccountId: "acc" });
+    expect(sudoCardPayload("cus", "acc", null)).not.toHaveProperty("accountNumber");
+  });
+  it("calls a card account-funded only when Sudo attached the customer's own account", () => {
+    expect(cardFunding({ accountNumber: "0123456789" }, "0123456789")).toBe("account");
+    expect(cardFunding({ accountNumber: "8016813168" }, "0123456789")).toBe("prepaid");
+    expect(cardFunding(null, "0123456789")).toBe("prepaid");
+    expect(cardFunding({ accountNumber: "0123456789" }, null)).toBe("prepaid");
+  });
+  it("shows how a card is paid for, and treats unknown as prepaid", () => {
+    expect(publicCard({ id: "1", funding: "account" }).funding).toBe("account");
+    expect(publicCard({ id: "1" }).funding).toBe("prepaid");
+  });
+  it("falls back only when Sudo refused outright, never on an unclear answer", () => {
+    expect(cardRefused({ ok: false, status: 400 })).toBe(true);
+    expect(cardRefused({ ok: false, status: 422 })).toBe(true);
+    expect(cardRefused({ ok: false, status: 500 })).toBe(false);
+    expect(cardRefused({ ok: false, status: 408 })).toBe(false);
+    expect(cardRefused({ ok: true, status: 201 })).toBe(false);
   });
   it("never exposes the full card number", () => {
     const out = publicCard({ id: "1", ...cardRecord({ _id: "s", maskedPan: "506099*******1234", number: "5060990000001234", cvv2: "123" }) });

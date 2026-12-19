@@ -5218,6 +5218,7 @@ export type Database = {
           expiry_month: string | null
           expiry_year: string | null
           frozen_reason: string | null
+          funding: string
           id: string
           idempotency_key: string
           masked_pan: string | null
@@ -5240,6 +5241,7 @@ export type Database = {
           expiry_month?: string | null
           expiry_year?: string | null
           frozen_reason?: string | null
+          funding?: string
           id?: string
           idempotency_key: string
           masked_pan?: string | null
@@ -5261,6 +5263,7 @@ export type Database = {
           expiry_month?: string | null
           expiry_year?: string | null
           frozen_reason?: string | null
+          funding?: string
           id?: string
           idempotency_key?: string
           masked_pan?: string | null

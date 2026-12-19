@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type FormEvent } from "react";
@@ -8,9 +8,9 @@ import { toast } from "@/lib/notify";
 import { field, naira, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 
 export const Route = createFileRoute("/dashboard/customers")({
-  validateSearch: (s: Record<string, unknown>): { partner?: string; q?: string; page?: number; open?: string } => {
-    const p = s["partner"], q = s["q"], page = Number(s["page"]), open = s["open"];
-    return { ...(typeof p === "string" ? { partner: p } : {}), ...(typeof q === "string" && q ? { q: q.slice(0, 80) } : {}), ...(Number.isInteger(page) && page > 1 ? { page } : {}), ...(typeof open === "string" && UUID.test(open) ? { open } : {}) };
+  validateSearch: (s: Record<string, unknown>): { partner?: string; q?: string; page?: number; open?: string; level?: number } => {
+    const p = s["partner"], q = s["q"], page = Number(s["page"]), open = s["open"], level = s["level"] === undefined || s["level"] === "" ? NaN : Number(s["level"]);
+    return { ...(typeof p === "string" ? { partner: p } : {}), ...(typeof q === "string" && q ? { q: q.slice(0, 80) } : {}), ...(Number.isInteger(page) && page > 1 ? { page } : {}), ...(typeof open === "string" && UUID.test(open) ? { open } : {}), ...(Number.isInteger(level) && level >= 0 && level <= 3 ? { level } : {}) };
   },
   component: CustomersPage,
 });
@@ -32,34 +32,44 @@ function CustomersPage() {
   const navigate = Route.useNavigate();
   const load = useServerFn(quarterCustomers);
   const [term, setTerm] = useState(search.q ?? "");
-  const page = search.page ?? 1, open = search.open ?? null;
+  const page = search.page ?? 1, open = search.open ?? null, level = search.level ?? null;
   // The search box follows the address, so a search the assistant ran shows in it too.
   useEffect(() => { setTerm(search.q ?? ""); }, [search.q]);
   const list = useQuery({
-    queryKey: ["quarter-customers", c.scope.partner ?? null, search.q ?? "", page],
-    queryFn: () => load({ data: { ...c.scope, q: search.q ?? "", offset: (page - 1) * 25 } }),
+    queryKey: ["quarter-customers", c.scope.partner ?? null, search.q ?? "", page, level],
+    queryFn: () => load({ data: { ...c.scope, q: search.q ?? "", offset: (page - 1) * 25, ...(level === null ? {} : { level }) } }),
     enabled: Boolean(c.data?.partner),
   });
   if (!c.data?.partner) return null;
   const rows = (list.data?.rows ?? []) as Customer[];
   const total = list.data?.total ?? null;
-  const go = (next: { q?: string; page?: number; open?: string | null }) => { void navigate({ to: ".", search: { ...c.scope, ...(next.q ? { q: next.q } : {}), ...(next.page && next.page > 1 ? { page: next.page } : {}), ...(next.open ? { open: next.open } : {}) }, resetScroll: false }); };
-  const here = { ...(search.q ? { q: search.q } : {}), page };
+  const go = (next: { q?: string; page?: number; open?: string | null; level?: number | null }) => { void navigate({ to: ".", search: { ...c.scope, ...(next.q ? { q: next.q } : {}), ...(next.page && next.page > 1 ? { page: next.page } : {}), ...(next.open ? { open: next.open } : {}), ...(typeof next.level === "number" ? { level: next.level } : {}) }, resetScroll: false }); };
+  // What stays when only one thing changes: the search and the level being looked at.
+  const kept = { ...(search.q ? { q: search.q } : {}), level };
+  const here = { ...kept, page };
 
-  function submit(e: FormEvent) { e.preventDefault(); go({ q: term.trim() }); }
+  function submit(e: FormEvent) { e.preventDefault(); go({ q: term.trim(), level }); }
 
   return (
     <div className="space-y-5">
       <form onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
         <label className="min-w-0"><span className="sr-only">Search customers</span>
-          <input type="search" placeholder="Search by name, email or phone" value={term} onChange={(e) => setTerm(e.target.value)} className={field} />
+          <input type="search" placeholder="Search by name, email, phone or your ID" value={term} onChange={(e) => setTerm(e.target.value)} className={field} />
         </label>
         <button type="submit" className={quietBtn}>Search</button>
       </form>
+      <div role="group" aria-label="Level" className="flex gap-2 overflow-x-auto pb-1">
+        {[null, 0, 1, 2, 3].map((l) => (
+          <button key={l ?? "all"} type="button" aria-pressed={level === l} onClick={() => go({ ...(search.q ? { q: search.q } : {}), level: l })}
+            className={`h-9 shrink-0 rounded-lg px-3 text-sm font-semibold transition-colors ${level === l ? "bg-foreground text-background" : "border border-foreground/20 text-foreground hover:border-foreground"}`}>
+            {l === null ? "Everyone" : LEVEL[l]}
+          </button>
+        ))}
+      </div>
       <section aria-label="Customers" className={panel}>
         {list.isPending ? <p role="status" className="text-sm text-muted-foreground">Loading customers…</p>
           : list.isError || list.data?.ok === false ? <p role="alert" className="text-sm text-destructive">Your customers could not be loaded. Refresh to try again.</p>
-          : rows.length === 0 ? <p className="text-sm text-muted-foreground">{search.q ? "No customer matches that search." : "No customers yet. They appear here as soon as your app registers them."}</p>
+          : rows.length === 0 ? <p className="text-sm text-muted-foreground">{search.q || level !== null ? "No customer matches that." : "No customers yet. They appear here as soon as your app registers them."}</p>
           : (
             <ul className="divide-y divide-border">
               {rows.map((r) => (
@@ -83,9 +93,9 @@ function CustomersPage() {
       </section>
       {total !== null && total > 25 ? (
         <nav aria-label="Pages" className="flex items-center justify-between text-sm text-muted-foreground">
-          <button type="button" className={quietBtn} disabled={page <= 1} onClick={() => go({ ...(search.q ? { q: search.q } : {}), page: page - 1 })}>Previous</button>
+          <button type="button" className={quietBtn} disabled={page <= 1} onClick={() => go({ ...kept, page: page - 1 })}>Previous</button>
           <p>{(page - 1) * 25 + 1}–{Math.min(page * 25, total)} of {total}</p>
-          <button type="button" className={quietBtn} disabled={page * 25 >= total} onClick={() => go({ ...(search.q ? { q: search.q } : {}), page: page + 1 })}>Next</button>
+          <button type="button" className={quietBtn} disabled={page * 25 >= total} onClick={() => go({ ...kept, page: page + 1 })}>Next</button>
         </nav>
       ) : null}
     </div>
@@ -109,10 +119,11 @@ function CustomerView({ row, scope, hasAgent }: { row: Customer; scope: { partne
     <div className="mt-4 space-y-4 rounded-2xl bg-muted p-4" data-testid="customer-view">
       <dl className="grid grid-cols-2 gap-2 text-sm">
         <div className={`${fact} col-span-2`}>
-          <dt className="text-muted-foreground">Balance</dt>
+          <dt className="text-muted-foreground">{d?.balance?.wallet ? "Wallet balance" : "Balance"}</dt>
           <dd className="mt-0.5 font-display text-2xl font-bold tracking-[-0.03em] text-foreground" data-testid="customer-balance">
             {view.isPending ? <span className="qd-wait" role="status" aria-label="Loading" /> : d?.balance ? amount(d.balance.currency, d.balance.available) : d?.balance_state === "unavailable" ? <span className="text-base font-medium text-muted-foreground">The bank did not answer. <button type="button" className="underline underline-offset-4" onClick={() => { void view.refetch(); }}>Try again</button></span> : <span className="text-base font-medium text-muted-foreground">No bank account yet</span>}
           </dd>
+          {d?.balance?.wallet && d.balance.limit ? <dd className="mt-1 text-sm text-muted-foreground">Can hold up to {naira(d.balance.limit)} until they confirm their BVN or NIN.</dd> : null}
         </div>
         <div className={`${fact} col-span-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3`}>
           <div className="min-w-0">
@@ -121,6 +132,7 @@ function CustomerView({ row, scope, hasAgent }: { row: Customer; scope: { partne
           </div>
           {account ? <button type="button" className={`${quietBtn} h-9 shrink-0 px-3`} onClick={() => { void navigator.clipboard.writeText(account).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1600); }).catch(() => undefined); }}>{copied ? "Copied" : "Copy"}</button> : null}
         </div>
+        {d?.your_id ? <div className={`${fact} col-span-2`}><dt className="text-muted-foreground">Your ID for them</dt><dd className="mt-0.5 break-all font-medium text-foreground" data-testid="customer-your-id">{d.your_id}</dd></div> : null}
         <div className={`${fact} col-span-2`}><dt className="text-muted-foreground">Phone</dt><dd className="mt-0.5 truncate font-medium text-foreground">{row.phone || "None"}</dd></div>
         <div className={`${fact} col-span-2`}><dt className="text-muted-foreground">Joined</dt><dd className="mt-0.5 truncate font-medium text-foreground">{when(row.created_at).split(",")[0]}</dd></div>
       </dl>
@@ -133,7 +145,7 @@ function CustomerView({ row, scope, hasAgent }: { row: Customer; scope: { partne
           <ul className="mt-2 divide-y divide-border rounded-xl bg-background px-3">
             {d.cards.map((k) => (
               <li key={k.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-2.5 text-sm">
-                <p className="min-w-0 truncate text-foreground">{k.currency.toUpperCase() === "USD" ? "Dollar card" : "Naira card"} <span className="tabular-nums text-muted-foreground">· {k.masked.slice(-9)}</span></p>
+                <p className="min-w-0 truncate text-foreground">{k.currency.toUpperCase() === "USD" ? "Dollar card" : "Naira card"} <span className="tabular-nums text-muted-foreground">· {k.masked.slice(-9)}{k.linked ? " · spends from their account" : ""}</span></p>
                 <p className="shrink-0 text-muted-foreground">{CARD_STATE[k.status] ?? k.status}</p>
               </li>
             ))}
@@ -153,6 +165,7 @@ function CustomerView({ row, scope, hasAgent }: { row: Customer; scope: { partne
             ))}
           </ul>
         )}
+        {d && d.activity.length > 0 ? <Link to="/dashboard/payments" search={{ ...scope, customer: row.id }} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-foreground underline underline-offset-4" data-testid="customer-all-payments">{d.more_activity ? "See all their payments" : "Open in Payments"}</Link> : null}
       </section>
 
       {row.level !== null ? (

@@ -137,7 +137,7 @@ describe("what the page tells a customer", () => {
   });
   it("says what the next level adds, from the real rules", () => {
     const up = customerInsights(base).find((x) => x.id === "upgrade");
-    expect(up?.body).toBe("Verify once to send up to ₦1,000,000 a day and get a naira card and crypto.");
+    expect(up?.body).toBe("Verify once to send up to ₦1,000,000 a day and get crypto.");
     expect(customerInsights({ ...base, canUpgrade: false }).some((x) => x.action === "upgrade")).toBe(false);
   });
   it("sums up the month only when something happened", () => {

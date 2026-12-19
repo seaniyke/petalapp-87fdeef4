@@ -52,12 +52,12 @@ export const getQuarterConsole = createServerFn({ method: "POST" })
     // A business the platform owner added with this person's email becomes theirs the first time they arrive.
     await claimInvites(supabaseAdmin, context.userId);
     const { access, partner } = await open(context.userId, data.partner);
-    if (!partner) return { access, partner: null, wallet: null, payouts: [], earnings: [], insights: [], prices: [], launch: null };
+    if (!partner) return { access, partner: null, wallet: null, payouts: [], payouts_total: null, earnings: [], insights: [], prices: [], launch: null };
     const { platformSchedule } = await import("@/server/rails/pricing.server");
     const { priceList } = await import("@/server/rails/console");
     const { launchFacts } = await import("@/server/rails/launch.server");
     const [wallet, payouts, statement, launch] = await Promise.all([
-      asPartner(partner.id, "GET", "/wallet"), asPartner(partner.id, "GET", "/payouts"), asPartner(partner.id, "GET", "/statement"),
+      asPartner(partner.id, "GET", "/wallet"), asPartner(partner.id, "GET", `/payouts?limit=${PAYOUT_PAGE}`), asPartner(partner.id, "GET", "/statement"),
       launchFacts(supabaseAdmin, partner),
     ]);
     return {
@@ -66,6 +66,7 @@ export const getQuarterConsole = createServerFn({ method: "POST" })
       insights: await insightsFor(supabaseAdmin, partner, wallet.status === 200 ? wallet.data : null),
       wallet: wallet.status === 200 ? wallet.data : null,
       payouts: payouts.status === 200 && Array.isArray(payouts.data?.data) ? payouts.data.data : [],
+      payouts_total: payouts.status === 200 && typeof payouts.data?.total === "number" ? (payouts.data.total as number) : null,
       earnings: statement.status === 200 && Array.isArray(statement.data?.data) ? statement.data.data : [],
     };
   });
@@ -85,14 +86,30 @@ export const quarterCashOut = createServerFn({ method: "POST" })
     return { ok: false as const, status: r.status, code: String(r.data?.error ?? "failed"), message };
   });
 
+/** Cash-outs shown at a time on Overview. */
+const PAYOUT_PAGE = 5;
+/** Earlier cash-outs, a page at a time. */
+export const quarterPayouts = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ offset: z.number().int().min(0).max(1_000_000) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { partner } = await open(context.userId, data.partner);
+    if (!partner) return { ok: false as const, rows: [], total: null };
+    const { asPartner } = await import("@/server/rails/console.server");
+    const r = await asPartner(partner.id, "GET", `/payouts?limit=${PAYOUT_PAGE}&offset=${data.offset}`);
+    if (r.status !== 200 || !Array.isArray(r.data?.data)) return { ok: false as const, rows: [], total: null };
+    const rows = (r.data.data as any[]).map((x) => ({ id: String(x.id), amount: String(x.amount ?? "0"), fee: String(x.fee ?? "0"), status: String(x.status ?? ""), account_number: typeof x.account_number === "string" ? (x.account_number as string) : null, created_at: String(x.created_at ?? "") }));
+    return { ok: true as const, rows, total: typeof r.data.total === "number" ? (r.data.total as number) : null };
+  });
+
 export const quarterCustomers = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => Partner.extend({ q: z.string().max(80).default(""), offset: z.number().int().min(0).max(1_000_000).default(0) }).parse(d))
+  .inputValidator((d) => Partner.extend({ q: z.string().max(80).default(""), offset: z.number().int().min(0).max(1_000_000).default(0), level: z.number().int().min(0).max(3).optional() }).parse(d))
   .handler(async ({ data, context }) => {
     const { partner } = await open(context.userId, data.partner);
     if (!partner) return { ok: false as const, rows: [], total: null, limit: 25, offset: 0 };
     const { asPartner } = await import("@/server/rails/console.server");
-    const r = await asPartner(partner.id, "GET", `/customers?limit=25&offset=${data.offset}&q=${encodeURIComponent(data.q)}`);
+    const r = await asPartner(partner.id, "GET", `/customers?limit=25&offset=${data.offset}&q=${encodeURIComponent(data.q)}${data.level === undefined ? "" : `&level=${data.level}`}`);
     if (r.status !== 200) return { ok: false as const, rows: [], total: null, limit: 25, offset: data.offset };
     return { ok: true as const, rows: Array.isArray(r.data?.data) ? r.data.data : [], total: typeof r.data?.total === "number" ? r.data.total : null, limit: 25, offset: data.offset };
   });
@@ -408,24 +425,32 @@ export const quarterCustomer = createServerFn({ method: "POST" })
     // A business in test mode has no real accounts, so the bank is only asked for a working business.
     const [who, balance, cards, activity] = await Promise.all([
       asPartner(partner.id, "GET", `/customers/${id}`), live ? asPartner(partner.id, "GET", `/customers/${id}/balance`) : none,
-      live ? asPartner(partner.id, "GET", `/customers/${id}/cards`) : none, asPartner(partner.id, "GET", `/transactions?customer_id=${id}&limit=10`),
+      live ? asPartner(partner.id, "GET", `/customers/${id}/cards`) : none, asPartner(partner.id, "GET", `/transactions?customer_id=${id}&limit=5`),
     ]);
     if (who.status !== 200 || !who.data?.customer) return { ok: false as const, code: "not_found", message: "That customer could not be loaded." };
     const b = balance.status === 200 ? balance.data?.balance : null;
     return {
       ok: true as const,
-      balance: b && typeof b.available_balance !== "undefined" ? { available: String(b.available_balance), currency: String(b.currency ?? "ngn") } : null,
+      // A wallet customer has no bank account: the balance is their wallet, with the most it may hold.
+      balance: b && typeof b.available_balance !== "undefined" ? { available: String(b.available_balance), currency: String(b.currency ?? "ngn"), wallet: b.funding === "wallet", limit: typeof b.limit === "string" ? b.limit : null } : null,
+      your_id: typeof who.data.customer.external_ref === "string" ? (who.data.customer.external_ref as string) : null,
+      state: String(who.data.customer.status ?? ""),
       // "none": no bank account yet; "unavailable": the bank did not answer.
       balance_state: b ? ("ok" as const) : balance.status === 409 || !live ? ("none" as const) : ("unavailable" as const),
-      cards: ((cards.status === 200 && Array.isArray(cards.data?.data) ? cards.data.data : []) as any[]).map((k) => ({ id: String(k.id), name: typeof k.name === "string" ? k.name : null, brand: String(k.brand ?? ""), masked: String(k.masked_pan ?? ""), status: String(k.status ?? ""), currency: String(k.currency ?? "NGN") })),
+      cards: ((cards.status === 200 && Array.isArray(cards.data?.data) ? cards.data.data : []) as any[]).map((k) => ({ id: String(k.id), linked: k.funding === "account", name: typeof k.name === "string" ? k.name : null, brand: String(k.brand ?? ""), masked: String(k.masked_pan ?? ""), status: String(k.status ?? ""), currency: String(k.currency ?? "NGN") })),
       activity: ((activity.status === 200 && Array.isArray(activity.data?.data) ? activity.data.data : []) as any[]).map(activityRow),
+      more_activity: activity.status === 200 && typeof activity.data?.next === "string",
     };
   });
 
-const activityRow = (t: any) => ({ id: String(t.id), kind: String(t.kind), currency: String(t.currency ?? "ngn"), amount: String(t.amount ?? "0"), status: String(t.status ?? ""), earned: String(t.earned ?? "0"), created_at: String(t.created_at ?? "") });
+const activityRow = (t: any) => ({
+  id: String(t.id), kind: String(t.kind), currency: String(t.currency ?? "ngn"), amount: String(t.amount ?? "0"), status: String(t.status ?? ""), earned: String(t.earned ?? "0"), created_at: String(t.created_at ?? ""),
+  fee: String(t.fee ?? "0"), customer_id: typeof t.customer_id === "string" ? (t.customer_id as string) : null,
+  customer_name: typeof t.customer?.name === "string" ? (t.customer.name as string) : "", customer_ref: typeof t.customer?.external_ref === "string" ? (t.customer.external_ref as string) : "",
+});
 /** A period, or a named month such as 2026-11. */
 const PeriodZ = z.union([z.enum(["today", "this_week", "last_week", "this_month", "last_month", "all"]), z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)]);
-const ServiceZ = z.enum(["transfers", "deposits", "airtime", "data", "tv", "electricity", "crypto", "cards", "dollars"]);
+const ServiceZ = z.enum(["transfers", "deposits", "wallet", "airtime", "data", "tv", "electricity", "crypto", "cards", "dollars"]);
 
 /** What the business earned in a period, per service, by the same rule as its cash-out balance. */
 export const quarterEarnings = createServerFn({ method: "POST" })
@@ -449,7 +474,7 @@ export const quarterActivity = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => Partner.extend({
     period: PeriodZ.default("this_month"), service: ServiceZ.optional(), status: z.enum(["successful", "pending", "failed"]).optional(),
-    customer_id: z.string().uuid().optional(),
+    customer_id: z.string().uuid().optional(), reference: z.string().regex(/^[A-Za-z0-9._:-]{4,100}$/).optional(),
     before: z.string().regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?(Z|[+-]\d\d:\d\d)\|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).optional(),
   }).parse(d))
   .handler(async ({ data, context }) => {
@@ -457,7 +482,7 @@ export const quarterActivity = createServerFn({ method: "POST" })
     if (!partner) return NOT_YOURS;
     const { asPartner } = await import("@/server/rails/console.server");
     const { periodRange, SERVICES } = await import("@/lib/quarter-earnings");
-    const q = new URLSearchParams({ limit: "50", ...(periodRange(data.period as When) as Record<string, string>), ...(data.customer_id ? { customer_id: data.customer_id } : {}), ...(data.service ? { kind: SERVICES[data.service].join(",") } : {}), ...(data.status ? { status: data.status } : {}), ...(data.before ? { before: data.before } : {}) });
+    const q = new URLSearchParams({ limit: "50", expand: "customer", ...(data.reference ? { reference: data.reference } : {}), ...(periodRange(data.period as When) as Record<string, string>), ...(data.customer_id ? { customer_id: data.customer_id } : {}), ...(data.service ? { kind: SERVICES[data.service].join(",") } : {}), ...(data.status ? { status: data.status } : {}), ...(data.before ? { before: data.before } : {}) });
     const r = await asPartner(partner.id, "GET", `/transactions?${q.toString()}`);
     if (r.status !== 200 || !Array.isArray(r.data?.data)) return { ok: false as const, code: "unavailable", message: "Your payments could not be loaded just now." };
     return { ok: true as const, rows: (r.data.data as any[]).map(activityRow), next: typeof r.data.next === "string" ? (r.data.next as string) : null };

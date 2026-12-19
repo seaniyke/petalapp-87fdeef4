@@ -14,7 +14,7 @@ export default defineConfig({
     // importing scripts that call process.exit at module scope.
     include: [
       "src/server/__tests__/rails-collections.test.ts", "src/server/__tests__/rails-credit-topup.test.ts", "src/server/__tests__/rails-earnings.test.ts",
-      "src/server/__tests__/rails-pricing.test.ts",
+      "src/server/__tests__/rails-pricing.test.ts", "src/server/__tests__/rails-vas-commission.test.ts",
       "src/server/__tests__/rails-wallet.test.ts", "src/server/__tests__/rails-wallet-flow.test.ts",
       "src/server/__tests__/rails-levels.test.ts",
       "src/server/__tests__/rails-hosted.test.ts", "src/server/__tests__/rails-console.test.ts", "src/server/__tests__/rails-bank.test.ts", "src/server/__tests__/rails-bank-sign-in.test.ts", "src/server/__tests__/rails-assistant.test.ts", "src/server/__tests__/rails-crypto-orders.test.ts", "src/server/__tests__/rails-launch.test.ts",

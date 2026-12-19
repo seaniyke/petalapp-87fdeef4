@@ -42,6 +42,11 @@ export async function handleBuildWatchdog(request: Request): Promise<Response> {
   await import("@/server/rails/wallet.server").then((m) => m.drainWalletEvents())
     .catch(() => { console.error("[cron/build-watchdog] wallet delivery unavailable"); });
 
+  // Bills paid before the bank said what it really debited get their commission filled in here.
+  const billCommissions = await Promise.all([import("@/server/rails/vas-commission.server"), import("@/server/rails/router.server"), import("@/integrations/supabase/client.server")])
+    .then(([m, r, c]) => m.reconcileVasCommissions(c.supabaseAdmin, { records: r.vasRecords, collect: r.collectNgnFee }))
+    .catch(() => { console.error("[cron/build-watchdog] bill commissions unavailable"); return null; });
+
   // Credit paid for by bank transfer whose alert never arrived is found and added here.
   const creditTopups = await Promise.all([import("@/server/rails/credit-topup.server"), import("@/integrations/supabase/client.server")])
     .then(([m, c]) => m.sweepCreditTopups(c.supabaseAdmin))
@@ -59,7 +64,7 @@ export async function handleBuildWatchdog(request: Request): Promise<Response> {
 
   const stalled = await listStalledBuilds(QUIET_MS, MAX_PER_TICK);
   if (stalled.length === 0) {
-    return Response.json({ ok: true, checked: 0, retried: 0, webhooks, collections, cryptoOrders, creditTopups, ownerNotices });
+    return Response.json({ ok: true, checked: 0, retried: 0, webhooks, collections, cryptoOrders, creditTopups, ownerNotices, billCommissions });
   }
 
   // Ask the build service what it is actually doing before assuming the worst:

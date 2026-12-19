@@ -54,12 +54,28 @@ export function sudoCardholderPayload(c: Customer, b: CardholderInput) {
   };
 }
 
-export function sudoCardPayload(sudoCustomerId: string, debitAccountId: string, fundingSourceId: string | null, brand?: string) {
+/** The customer's own bank account a card should spend from (Sudo: "map card to existing account"). */
+export type CardLink = { accountNumber: string; bankCode: string };
+
+export function sudoCardPayload(sudoCustomerId: string, debitAccountId: string, fundingSourceId: string | null, brand?: string, link?: CardLink | null) {
   return {
     customerId: sudoCustomerId, type: "virtual", currency: "NGN", status: "active", issuerCountry: "NGA",
     debitAccountId, ...(fundingSourceId ? { fundingSourceId } : {}), ...(brand ? { brand } : {}),
+    ...(link ? { accountNumber: link.accountNumber, bankCode: link.bankCode } : {}),
   };
 }
+
+/**
+ * How a card is paid for, read from the account Sudo really attached to it: "account" only when that account is the
+ * customer's own bank account, otherwise "prepaid" (the card holds its own loaded balance). Never assumed from what was asked.
+ */
+export function cardFunding(account: any, customerAccountNumber: string | null | undefined): "account" | "prepaid" {
+  const n = typeof account?.accountNumber === "string" ? account.accountNumber : null;
+  return n && customerAccountNumber && n === customerAccountNumber ? "account" : "prepaid";
+}
+
+/** Sudo refused the request outright, so no card exists and asking again differently cannot make two. */
+export const cardRefused = (r: { ok: boolean; status: number }): boolean => !r.ok && (r.status === 400 || r.status === 422);
 
 const s = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : null);
 
@@ -81,7 +97,8 @@ export function cardRecord(d: any) {
 export function publicCard(row: any) {
   const { id, customer_id, brand, masked_pan, expiry_month, expiry_year, status, currency, type, created_at } = row;
   // frozen_reason "zero_balance": the card was frozen because it is empty and is reactivated by its next load.
-  return { id, customer_id, name: row.card_name ?? null, brand, masked_pan, expiry_month, expiry_year, status, frozen_reason: row.frozen_reason ?? null, currency, type, created_at };
+  // funding "account": the card spends straight from the customer's bank account and is never loaded; "prepaid": it holds its own balance.
+  return { id, customer_id, name: row.card_name ?? null, brand, masked_pan, expiry_month, expiry_year, status, frozen_reason: row.frozen_reason ?? null, currency, type, funding: row.funding === "account" ? "account" : "prepaid", created_at };
 }
 
 /** First active NGN settlement account from GET /accounts (Sudo `data` array). */
