@@ -1,14 +1,16 @@
 import { createServerFn } from "@tanstack/react-start";
-import { getRequest } from "@tanstack/react-start/server";
-import { authOrigin, ResetInput, SignUpInput } from "@/server/rails/quarter-auth";
+import { getRequest, getRequestHeader, getRequestIP } from "@tanstack/react-start/server";
+import { askedBy, authOrigin, ResetInput, SignUpInput } from "@/server/rails/quarter-auth";
 
-/** Open to everyone, so each is capped per address and per hour on the server, and the link's address is never the caller's choice. */
+const visitor = () => getRequestHeader("cf-connecting-ip") ?? getRequestIP({ xForwardedFor: true }) ?? null;
+
+/** Open to everyone, so each is capped per address, per visitor and per hour on the server, and the link's address is never the caller's choice. */
 export const quarterRequestReset = createServerFn({ method: "POST" })
   .inputValidator((d) => ResetInput.parse(d))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { requestReset } = await import("@/server/rails/quarter-auth.server");
-    await requestReset(supabaseAdmin as any, data.email, authOrigin(getRequest().url, process.env));
+    await requestReset(supabaseAdmin as any, data.email, authOrigin(getRequest().url, process.env), await askedBy(visitor()));
     return { ok: true as const };
   });
 
@@ -17,5 +19,5 @@ export const quarterSignUp = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { signUp } = await import("@/server/rails/quarter-auth.server");
-    return signUp(supabaseAdmin as any, data.email, data.password, authOrigin(getRequest().url, process.env));
+    return signUp(supabaseAdmin as any, data.email, data.password, authOrigin(getRequest().url, process.env), await askedBy(visitor()));
   });

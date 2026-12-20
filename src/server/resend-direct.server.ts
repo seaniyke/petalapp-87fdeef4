@@ -21,3 +21,18 @@ export async function sendDirect(m: DirectMail): Promise<DirectResult> {
   if (!res.ok || typeof body.id !== "string") { console.warn("[mail] Resend refused", res.status); return { ok: false, code: "refused", status: res.status }; }
   return { ok: true, id: body.id };
 }
+
+/**
+ * Applies a Resend bounce or spam report to an email sent here: the address is held back from now on and the
+ * send record gains the outcome under the same message id. False when the email was not one of these.
+ */
+export async function recordDirectEmailEvent(sb: any, resendId: string, type: string): Promise<boolean> {
+  const { data: row, error } = await sb.from("email_send_log").select("message_id, template_name, recipient_email").eq("metadata->>resend_id", resendId).order("created_at", { ascending: true }).limit(1).maybeSingle();
+  if (error || !row) return false;
+  const status = type === "email.bounced" ? "bounced" : type === "email.complained" ? "complained" : null;
+  if (!status) return true;
+  const email = String(row.recipient_email).toLowerCase();
+  await sb.from("suppressed_emails").upsert({ email, reason: status === "bounced" ? "bounce" : "complaint", metadata: { source: "resend_webhook" } }, { onConflict: "email" });
+  await sb.from("email_send_log").insert({ message_id: row.message_id, template_name: row.template_name, recipient_email: email, status, error_message: status === "bounced" ? "The address refused this email" : "Recipient marked as spam", metadata: { source: "resend_webhook" } });
+  return true;
+}

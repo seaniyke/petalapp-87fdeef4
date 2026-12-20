@@ -5,49 +5,54 @@
 import * as React from "react";
 import { render } from "@react-email/components";
 import { QuarterAuthEmail, quarterAuthSubject } from "@/lib/email-templates/quarter-auth";
-import { authLink, mayEmail, signUpRefusal, type AuthPage, type SignUpResult } from "./quarter-auth";
+import { AUTH_ALL_HOUR, AUTH_PER_ADDRESS_HOUR, AUTH_PER_VISITOR_HOUR, authLink, signUpRefusal, type AuthPage, type SignUpResult } from "./quarter-auth";
 
-/** Whether another sign-in email may go to this address now. An unreadable count sends nothing. */
-async function allowed(sb: any, email: string): Promise<boolean> {
-  const since = new Date(Date.now() - 3_600_000).toISOString();
-  const count = (q: any) => q.eq("kind", "auth").gte("created_at", since);
-  const [mine, all] = await Promise.all([
-    count(sb.from("quarter_email_messages").select("id", { count: "exact", head: true }).eq("recipient", email)),
-    count(sb.from("quarter_email_messages").select("id", { count: "exact", head: true })),
-  ]);
-  if (mine.error || all.error) return false;
-  return mayEmail(mine.count ?? 0, all.count ?? 0);
+/** Takes this email's place under the hourly limits, or says no. A count that cannot be read sends nothing. */
+async function reserve(sb: any, email: string, visitor: string | null, reference: string): Promise<boolean> {
+  const { data, error } = await sb.rpc("quarter_auth_mail_reserve", {
+    p_email: email, p_asked_by: visitor, p_reference: reference,
+    p_per_address: AUTH_PER_ADDRESS_HOUR, p_per_visitor: AUTH_PER_VISITOR_HOUR, p_all: AUTH_ALL_HOUR,
+  });
+  return !error && data === true;
 }
 
-async function mail(type: "recovery" | "signup", to: string, origin: string, page: AuthPage, tokenHash: string): Promise<boolean> {
+async function mail(type: "recovery" | "signup", to: string, origin: string, page: AuthPage, tokenHash: string, reference: string): Promise<boolean> {
   const element = React.createElement(QuarterAuthEmail, { type, url: authLink(origin, page, tokenHash) });
   const [html, text] = await Promise.all([render(element), render(element, { plainText: true })]);
   const { sendQuarterEmail } = await import("./quarter-resend.server");
-  const sent = await sendQuarterEmail({ to, subject: quarterAuthSubject(type), html, text, reference: `quarter-${type}-${crypto.randomUUID()}`, kind: "auth" });
+  const sent = await sendQuarterEmail({ to, subject: quarterAuthSubject(type), html, text, reference, kind: "auth" });
   if (!sent.ok) console.error("[quarter-auth] email not sent", type, sent.code);
   return sent.ok;
 }
 
 /** Emails a reset link when the address has an account. The caller is told the same thing either way. */
-export async function requestReset(sb: any, email: string, origin: string): Promise<void> {
+export async function requestReset(sb: any, email: string, origin: string, visitor: string | null): Promise<void> {
   try {
-    if (!(await allowed(sb, email))) return;
+    const reference = `quarter-recovery-${crypto.randomUUID()}`;
+    if (!(await reserve(sb, email, visitor, reference))) return;
     const { data, error } = await sb.auth.admin.generateLink({ type: "recovery", email });
     const hash = data?.properties?.hashed_token;
     if (error || typeof hash !== "string" || !hash) return;
-    await mail("recovery", email, origin, "reset-password", hash);
+    await mail("recovery", email, origin, "reset-password", hash, reference);
   } catch (e) { console.error("[quarter-auth] reset failed", e instanceof Error ? e.name : "unknown"); }
 }
 
 /** Creates the account unconfirmed and emails its confirmation link. */
-export async function signUp(sb: any, email: string, password: string, origin: string): Promise<SignUpResult> {
+export async function signUp(sb: any, email: string, password: string, origin: string, visitor: string | null): Promise<SignUpResult> {
   try {
-    if (!(await allowed(sb, email))) return { ok: false, code: "busy" };
+    const reference = `quarter-signup-${crypto.randomUUID()}`;
+    if (!(await reserve(sb, email, visitor, reference))) return { ok: false, code: "busy" };
     const { data, error } = await sb.auth.admin.generateLink({ type: "signup", email, password });
     if (error) return { ok: false, code: signUpRefusal((error as { code?: unknown }).code, (error as { message?: unknown }).message) };
     const hash = data?.properties?.hashed_token;
     if (typeof hash !== "string" || !hash) return { ok: false, code: "unavailable" };
-    return (await mail("signup", email, origin, "confirm-email", hash)) ? { ok: true } : { ok: false, code: "unavailable" };
+    // An address someone else started an account for and never confirmed takes this person's password, not theirs.
+    const user = data?.user;
+    if (user?.id && !user.email_confirmed_at) {
+      const { error: notSet } = await sb.auth.admin.updateUserById(user.id, { password });
+      if (notSet) return { ok: false, code: signUpRefusal((notSet as { code?: unknown }).code, (notSet as { message?: unknown }).message) === "password" ? "password" : "unavailable" };
+    }
+    return (await mail("signup", email, origin, "confirm-email", hash, reference)) ? { ok: true } : { ok: false, code: "unavailable" };
   } catch (e) {
     console.error("[quarter-auth] sign-up failed", e instanceof Error ? e.name : "unknown");
     return { ok: false, code: "unavailable" };

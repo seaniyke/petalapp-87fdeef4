@@ -38967,7 +38967,6 @@ function detectIntents(userText, assistantText) {
 var BACKEND_ENTITY_WORDS, BACKEND_PERSIST_VERBS, ACCOUNTS_OPT_OUT, DEVICE_ONLY, SHOP_BUTTONS, AI_PROVIDER_NAMES, AI_ACTION_VERBS, RULES, BACKEND_OPT_OUT;
 var init_intent_registry = __esm({
   "src/lib/intent-registry.ts"() {
-    "use strict";
     init_define_import_meta_env();
     init_site_flags();
     BACKEND_ENTITY_WORDS = /\b(post|posts|comment|comments|order|orders|booking|bookings|invoice|invoices|task|tasks|todo|todos|note|notes|message|messages|product|products|listing|listings|review|reviews|appointment|appointments|reservation|reservations|customer|customers|client|clients|profile|profiles|account|accounts)\b/i;
@@ -65160,6 +65159,7 @@ var init_mail_sender = __esm({
 // src/server/resend-direct.server.ts
 var resend_direct_server_exports = {};
 __export(resend_direct_server_exports, {
+  recordDirectEmailEvent: () => recordDirectEmailEvent,
   sendDirect: () => sendDirect
 });
 async function sendDirect(m) {
@@ -65178,6 +65178,16 @@ async function sendDirect(m) {
     return { ok: false, code: "refused", status: res.status };
   }
   return { ok: true, id: body.id };
+}
+async function recordDirectEmailEvent(sb, resendId, type) {
+  const { data: row, error } = await sb.from("email_send_log").select("message_id, template_name, recipient_email").eq("metadata->>resend_id", resendId).order("created_at", { ascending: true }).limit(1).maybeSingle();
+  if (error || !row) return false;
+  const status = type === "email.bounced" ? "bounced" : type === "email.complained" ? "complained" : null;
+  if (!status) return true;
+  const email = String(row.recipient_email).toLowerCase();
+  await sb.from("suppressed_emails").upsert({ email, reason: status === "bounced" ? "bounce" : "complaint", metadata: { source: "resend_webhook" } }, { onConflict: "email" });
+  await sb.from("email_send_log").insert({ message_id: row.message_id, template_name: row.template_name, recipient_email: email, status, error_message: status === "bounced" ? "The address refused this email" : "Recipient marked as spam", metadata: { source: "resend_webhook" } });
+  return true;
 }
 var init_resend_direct_server = __esm({
   "src/server/resend-direct.server.ts"() {
@@ -71134,7 +71144,6 @@ function applyDesignSystem(files, pkg, accent) {
 var TOKENS_START, TOKENS_END, FONTS_START, FONTS_END, HTML_FONTS_START, HTML_FONTS_END, LEGACY, STYLE_PATHS, ROOT_PATH, HTML_PATH;
 var init_apply = __esm({
   "src/server/design-systems/apply.ts"() {
-    "use strict";
     init_define_import_meta_env();
     init_loader();
     TOKENS_START = "/* petal-design-system:start */";
@@ -143660,7 +143669,6 @@ function withRequiredPeers(names) {
 var KNOWN_PACKAGES, PACKAGE_ALIASES, COMMON_LUCIDE_ICONS, SAFE_ICON_FALLBACK, REACT_ICONS_TO_LUCIDE, REQUIRED_PEERS;
 var init_known_packages = __esm({
   "src/server/known-packages.ts"() {
-    "use strict";
     init_define_import_meta_env();
     init_dynamicIconImports2();
     KNOWN_PACKAGES = {

@@ -470,6 +470,13 @@
       "when": 1797766527540,
       "tag": "0066_rails_credit_summary_adjustments",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1797768444153,
+      "tag": "0067_quarter_auth_mail_reserve",
+      "breakpoints": true
     }
   ]
 }

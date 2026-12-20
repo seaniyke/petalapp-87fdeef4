@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { mailBrand, senderHeader } from "../mail-sender";
-import { AUTH_ALL_HOUR, AUTH_PER_ADDRESS_HOUR, authLink, authOrigin, mayEmail, ResetInput, signUpRefusal, SignUpInput } from "../rails/quarter-auth";
+import { AUTH_ALL_HOUR, AUTH_PER_ADDRESS_HOUR, AUTH_PER_VISITOR_HOUR, askedBy, authLink, authOrigin, ResetInput, signUpRefusal, SignUpInput } from "../rails/quarter-auth";
 
 const ENV = { QUARTER_RESEND_FROM_ADDRESS: "Quarter <hello@usequarter.com>", RESEND_FROM_ADDRESS: "Petal <noreply@buildwithpetal.com>" };
 
@@ -57,12 +57,16 @@ describe("Quarter's own sign-up and reset emails", () => {
     expect(authLink("https://usequarter.com", "reset-password", "a b")).toBe("https://usequarter.com/reset-password?token_hash=a%20b");
   });
 
-  it("stops at three emails to one address and at the hourly total", () => {
-    expect(mayEmail(0, 0)).toBe(true);
-    expect(mayEmail(AUTH_PER_ADDRESS_HOUR - 1, 0)).toBe(true);
-    expect(mayEmail(AUTH_PER_ADDRESS_HOUR, 0)).toBe(false);
+  it("allows three emails an hour to one address and ten from one visitor, and never keeps the visitor's address", async () => {
     expect(AUTH_PER_ADDRESS_HOUR).toBe(3);
-    expect(mayEmail(0, AUTH_ALL_HOUR)).toBe(false);
+    expect(AUTH_PER_VISITOR_HOUR).toBe(10);
+    expect(AUTH_ALL_HOUR).toBeGreaterThan(AUTH_PER_VISITOR_HOUR);
+    const who = await askedBy("203.0.113.9");
+    expect(who).toMatch(/^v:[0-9a-f]{24}$/);
+    expect(who).not.toContain("203.0.113.9");
+    expect(await askedBy("203.0.113.9")).toBe(who);
+    expect(await askedBy("203.0.113.10")).not.toBe(who);
+    expect(await askedBy(null)).toBe(null);
   });
 
   it("accepts only a real address and a password of eight characters or more", () => {

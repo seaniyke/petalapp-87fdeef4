@@ -235,6 +235,7 @@ export const Route = createFileRoute("/lovable/email/auth/webhook")({
           template_name: emailType,
           recipient_email: payload.data.email,
           status: 'sent',
+          metadata: { resend_id: sent.id, brand: 'petal' },
         })
 
         console.log('Auth email sent', {

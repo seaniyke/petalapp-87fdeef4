@@ -5050,6 +5050,7 @@ export type Database = {
       }
       quarter_email_messages: {
         Row: {
+          asked_by: string | null
           campaign_id: string | null
           created_at: string
           error_message: string | null
@@ -5064,6 +5065,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          asked_by?: string | null
           campaign_id?: string | null
           created_at?: string
           error_message?: string | null
@@ -5077,6 +5079,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          asked_by?: string | null
           campaign_id?: string | null
           created_at?: string
           error_message?: string | null
@@ -8464,6 +8467,17 @@ export type Database = {
       }
       quarter_ask_bump: {
         Args: { p_bucket: string; p_max: number }
+        Returns: boolean
+      }
+      quarter_auth_mail_reserve: {
+        Args: {
+          p_all: number
+          p_asked_by: string
+          p_email: string
+          p_per_address: number
+          p_per_visitor: number
+          p_reference: string
+        }
         Returns: boolean
       }
       rails_assistant_use: {

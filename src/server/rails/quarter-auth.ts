@@ -10,10 +10,21 @@ const Email = z.string().trim().toLowerCase().max(200).regex(/^[^\s@<>,;"']+@[^\
 export const ResetInput = z.object({ email: Email });
 export const SignUpInput = z.object({ email: Email, password: z.string().min(8).max(200) });
 
-/** At most this many sign-in emails to one address, and in all, in an hour. A ceiling on what an open form can send. */
+/**
+ * A ceiling on what an open form can send in an hour: to one address, from one visitor, and in all. The count
+ * and the place it takes are one step in the database (`quarter_auth_mail_reserve`), so requests arriving
+ * together cannot slip past it.
+ */
 export const AUTH_PER_ADDRESS_HOUR = 3;
+export const AUTH_PER_VISITOR_HOUR = 10;
 export const AUTH_ALL_HOUR = 200;
-export const mayEmail = (toAddress: number, inAll: number): boolean => toAddress < AUTH_PER_ADDRESS_HOUR && inAll < AUTH_ALL_HOUR;
+
+/** Who asked, as a value that cannot be turned back into their address. Null when the visitor is not known. */
+export async function askedBy(ip: string | null | undefined): Promise<string | null> {
+  if (!ip) return null;
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`quarter-auth:${ip}`)));
+  return `v:${Array.from(hash.slice(0, 12), (b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
 
 /**
  * The address a link in the email opens. Never the caller's choice: the page's own address when that is

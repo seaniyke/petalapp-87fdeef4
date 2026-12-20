@@ -93,6 +93,9 @@ export const Route = createFileRoute("/api/public/email/resend-webhook")({
           const { recordQuarterEmailEvent } = await import("@/server/rails/quarter-resend.server");
           const reason = evt.data?.bounce?.message ?? evt.data?.bounce?.subType ?? evt.data?.complaint?.message ?? undefined;
           if (await recordQuarterEmailEvent(messageId, type, reason)) return ok({ ok: true, type, system: "quarter" });
+          // Emails sent straight through Resend (customer codes and alerts, owner and system notices).
+          const { recordDirectEmailEvent } = await import("@/server/resend-direct.server");
+          if (await recordDirectEmailEvent(supabaseAdmin, messageId, type)) return ok({ ok: true, type, system: "direct" });
           // Send pre-dates this handler, or another tenant — ack & drop
           return ok({ ok: true, ignored: "unknown message_id" });
         }
