@@ -268,22 +268,13 @@ export async function notifyOwner(
       `A dedicated database uses your credits while it's active, and it sleeps on its own when the app is quiet.\n\n` +
       `If you'd rather stay on the starter database, open the app's settings and turn off automatic upgrades.`;
 
-    await supabaseAdmin.rpc("enqueue_email", {
-      queue_name: "transactional_emails",
-      payload: {
-        message_id: `backend-upgrade-${projectId}`,
-        to: email,
-        from: "Kimble AI <noreply@kimble.cloud>",
-        sender_domain: "notify.buildwithpetal.com",
-        subject: `${title} moved onto its own database`,
-        html: `<p>${body.replace(/\n\n/g, "</p><p>")}</p>`,
-        text: body,
-        purpose: "transactional",
-        label: "backend_auto_upgrade",
-        idempotency_key: `backend-upgrade-${projectId}`,
-        queued_at: new Date().toISOString(),
-      },
+    const { sendDirect } = await import("./resend-direct.server");
+    const sent = await sendDirect({
+      brand: "petal", fromName: "Kimble AI", to: email, subject: `${title} moved onto its own database`,
+      html: `<p>${body.replace(/\n\n/g, "</p><p>")}</p>`, text: body, reference: `backend-upgrade-${projectId}`,
     });
+    // Not sent: left unmarked so the next pass tells the owner.
+    if (!sent.ok) return false;
     await supabaseAdmin
       .from("projects")
       .update({ auto_upgrade_notified_at: new Date().toISOString() })

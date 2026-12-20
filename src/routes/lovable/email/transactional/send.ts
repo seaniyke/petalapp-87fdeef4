@@ -3,16 +3,11 @@ import { render } from '@react-email/components'
 import { createClient } from '@supabase/supabase-js'
 import { createFileRoute } from '@tanstack/react-router'
 import { TEMPLATES } from '@/lib/email-templates/registry'
+import { mailBrand } from '@/server/mail-sender'
+import { sendDirect } from '@/server/resend-direct.server'
 
-// Configuration baked in at scaffold time
+// The name emails carry when the caller gives none
 const SITE_NAME = "Petal"
-// SENDER_DOMAIN is the verified sender subdomain FQDN (e.g., "notify.example.com").
-// It MUST match the subdomain delegated to Lovable's nameservers. NEVER use the root domain.
-const SENDER_DOMAIN = "notify.buildwithpetal.com"
-// FROM_DOMAIN is the domain shown in the From: header (e.g., "example.com").
-// Can be the root domain when display_from_root is enabled — this is cosmetic only.
-const FROM_DOMAIN = "buildwithpetal.com"
-
 function redactEmail(email: string | null | undefined): string {
   if (!email) return '***'
   const [localPart, domain] = email.split('@')
@@ -281,10 +276,7 @@ export const Route = createFileRoute("/lovable/email/transactional/send")({
             ? template.subject(templateData)
             : template.subject
 
-        // 5. Enqueue the pre-rendered email for async processing by the dispatcher.
-        // The dispatcher (process-email-queue) handles sending, retries, and rate-limit backoff.
-
-        // Log pending BEFORE enqueue so we have a record even if enqueue crashes
+        // 5. Send now through Resend. The log line is written first so a crash still leaves a record.
         await supabase.from('email_send_log').insert({
           message_id: messageId,
           template_name: templateName,
@@ -292,28 +284,22 @@ export const Route = createFileRoute("/lovable/email/transactional/send")({
           status: 'pending',
         })
 
-        const { error: enqueueError } = await supabase.rpc('enqueue_email', {
-          queue_name: 'transactional_emails',
-          payload: {
-            message_id: messageId,
-            to: effectiveRecipient,
-            from: `${fromName} <noreply@${FROM_DOMAIN}>`,
-            ...(replyTo ? { reply_to: replyTo } : {}),
-            sender_domain: SENDER_DOMAIN,
-            subject: resolvedSubject,
-            html,
-            text: plainText,
-            purpose: 'transactional',
-            label: templateName,
-            idempotency_key: idempotencyKey,
-            unsubscribe_token: unsubscribeToken,
-            queued_at: new Date().toISOString(),
-          },
+        const brand = mailBrand(templateName)
+        const sent = await sendDirect({
+          brand,
+          fromName: fromName === SITE_NAME ? null : fromName,
+          to: effectiveRecipient,
+          subject: resolvedSubject,
+          html,
+          text: plainText,
+          replyTo,
+          reference: idempotencyKey,
         })
 
-        if (enqueueError) {
-          console.error('Failed to enqueue email', {
-            error: enqueueError,
+        if (!sent.ok) {
+          console.error('Email not sent', {
+            code: sent.code,
+            status: sent.status,
             templateName,
             recipient_redacted: redactEmail(effectiveRecipient),
           })
@@ -323,21 +309,29 @@ export const Route = createFileRoute("/lovable/email/transactional/send")({
             template_name: templateName,
             recipient_email: effectiveRecipient,
             status: 'failed',
-            error_message: 'Failed to enqueue email',
+            error_message: `Resend: ${sent.code}${sent.status ? ` ${sent.status}` : ''}`,
           })
 
           return Response.json(
-            { error: 'Failed to enqueue email' },
-            { status: 500 }
+            { error: 'Failed to send email' },
+            { status: 502 }
           )
         }
 
-        console.log('Transactional email enqueued', {
+        await supabase.from('email_send_log').insert({
+          message_id: messageId,
+          template_name: templateName,
+          recipient_email: effectiveRecipient,
+          status: 'sent',
+          metadata: { resend_id: sent.id, brand },
+        })
+
+        console.log('Transactional email sent', {
           templateName,
           recipient_redacted: redactEmail(effectiveRecipient),
         })
 
-        return Response.json({ success: true, queued: true, message_id: messageId })
+        return Response.json({ success: true, queued: false, message_id: messageId })
       },
     },
   },

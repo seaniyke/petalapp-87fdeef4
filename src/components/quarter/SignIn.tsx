@@ -1,4 +1,6 @@
 import { Link } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { quarterRequestReset, quarterSignUp } from "@/lib/quarter-auth.functions";
 import { GoogleLogo } from "@/components/bank/kit";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
@@ -45,6 +47,7 @@ export function QuarterSignIn() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<"signup" | "recovery" | null>(null);
+  const askReset = useServerFn(quarterRequestReset), createAccount = useServerFn(quarterSignUp);
 
   function changeMode(next: Mode) {
     setMode(next); setError(null); setSent(null); setPassword("");
@@ -54,16 +57,17 @@ export function QuarterSignIn() {
     e.preventDefault();
     setBusy(true); setError(null);
     if (mode === "recovery") {
-      const { error: failure } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset-password` });
-      if (failure) setError("The reset email could not be sent just now. Try again.");
-      else setSent("recovery");
+      try { await askReset({ data: { email: email.trim() } }); setSent("recovery"); }
+      catch { setError("The reset email could not be sent just now. Check the address and try again."); }
     } else if (mode === "signin") {
       const { error: failure } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (failure) setError("Wrong email or password.");
     } else {
-      const { data, error: failure } = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: `${window.location.origin}/dashboard` } });
-      if (failure) setError(failure.message.toLowerCase().includes("registered") ? "That email already has an account. Sign in instead." : "The account could not be created. Use a longer password and try again.");
-      else if (!data.session) setSent("signup");
+      try {
+        const made = await createAccount({ data: { email: email.trim(), password } });
+        if (made.ok) setSent("signup");
+        else setError(made.code === "registered" ? "That email already has an account. Sign in instead." : made.code === "password" ? "The account could not be created. Use a longer password and try again." : made.code === "busy" ? "Too many emails were sent to that address. Try again in an hour." : "The account could not be created just now. Try again.");
+      } catch { setError("The account could not be created. Check the email and use at least 8 characters."); }
     }
     setBusy(false);
   }

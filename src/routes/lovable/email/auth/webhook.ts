@@ -18,9 +18,7 @@ const EMAIL_SUBJECTS: Record<string, string> = {
 
 // Configuration
 const SITE_NAME = "Petal"
-const SENDER_DOMAIN = "notify.buildwithpetal.com"
 const ROOT_DOMAIN = "buildwithpetal.com"
-const FROM_DOMAIN = "buildwithpetal.com"
 
 function redactEmail(email: string | null | undefined): string {
   if (!email) return '***'
@@ -167,8 +165,8 @@ export const Route = createFileRoute("/lovable/email/auth/webhook")({
           newEmail: payload.data.new_email,
         }
 
-        // Quarter's partner auth uses its own Resend sender. Any failure falls back to the existing managed
-        // sender below, so a domain-verification or provider problem can never lock a partner out.
+        // Quarter's partner auth uses its own Resend sender. Any failure falls back to the
+        // Petal sender below (Resend too), so a problem with Quarter's domain can never lock a partner out.
         if (isQuarterAuthUrl(payload.data.url)) {
           try {
             const type = emailType as QuarterAuthType
@@ -191,7 +189,6 @@ export const Route = createFileRoute("/lovable/email/auth/webhook")({
 
         const { html, text } = renderAuthEmail(emailType, templateProps)
 
-        // Enqueue email for async processing by the dispatcher (process-email-queue).
         const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
         const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
 
@@ -206,7 +203,7 @@ export const Route = createFileRoute("/lovable/email/auth/webhook")({
         const supabase = createClient(supabaseUrl, supabaseServiceKey)
         const messageId = crypto.randomUUID()
 
-        // Log pending BEFORE enqueue so we have a record even if enqueue crashes
+        // Log pending before sending so there is a record even if the send crashes
         await supabase.from('email_send_log').insert({
           message_id: messageId,
           template_name: emailType,
@@ -214,45 +211,39 @@ export const Route = createFileRoute("/lovable/email/auth/webhook")({
           status: 'pending',
         })
 
-        const { error: enqueueError } = await supabase.rpc('enqueue_email', {
-          queue_name: 'auth_emails',
-          payload: {
-            run_id,
-            message_id: messageId,
-            to: payload.data.email,
-            from: `${SITE_NAME} <noreply@${FROM_DOMAIN}>`,
-            sender_domain: SENDER_DOMAIN,
-            subject: emailSubject,
-            html,
-            text,
-            purpose: 'transactional',
-            label: emailType,
-            queued_at: new Date().toISOString(),
-          },
-        })
+        // Everything that is not Quarter's leaves through Resend from Petal's own sender.
+        const { sendDirect } = await import('@/server/resend-direct.server')
+        const sent = await sendDirect({ brand: 'petal', to: String(payload.data.email), subject: emailSubject, html, text, reference: `auth-${run_id}` })
 
-        if (enqueueError) {
-          console.error('Failed to enqueue auth email', { error: enqueueError, run_id, emailType })
+        if (!sent.ok) {
+          console.error('Auth email not sent', { code: sent.code, status: sent.status, run_id, emailType })
           await supabase.from('email_send_log').insert({
             message_id: messageId,
             template_name: emailType,
             recipient_email: payload.data.email,
             status: 'failed',
-            error_message: 'Failed to enqueue email',
+            error_message: `Resend: ${sent.code}${sent.status ? ` ${sent.status}` : ''}`,
           })
           return Response.json(
-            { error: 'Failed to enqueue email' },
-            { status: 500 }
+            { error: 'Failed to send email' },
+            { status: 502 }
           )
         }
 
-        console.log('Auth email enqueued', {
+        await supabase.from('email_send_log').insert({
+          message_id: messageId,
+          template_name: emailType,
+          recipient_email: payload.data.email,
+          status: 'sent',
+        })
+
+        console.log('Auth email sent', {
           emailType,
           email_redacted: redactEmail(payload.data.email),
           run_id,
         })
 
-        return Response.json({ success: true, queued: true })
+        return Response.json({ success: true, queued: false })
       },
     },
   },

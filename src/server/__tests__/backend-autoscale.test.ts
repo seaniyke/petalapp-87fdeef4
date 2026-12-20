@@ -46,7 +46,8 @@ describe("automatic upgrade", () => {
 
   it("tells the owner after an upgrade", () => {
     expect(src).toContain("notifyOwner(projectId, reason)");
-    expect(src).toContain("backend_auto_upgrade");
+    expect(src).toContain("sendDirect(");
+    expect(src).toContain("backend-upgrade-${projectId}");
   });
 
   it("never throws out of the entry point", () => {

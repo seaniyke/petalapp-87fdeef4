@@ -52,23 +52,12 @@ async function warn(projectId: string, daysLeft: number): Promise<boolean> {
     `If it stays unused we'll remove it in ${daysLeft} days and the app will keep running on Kimble's shared database. ` +
     `Open the app before then and the database wakes up automatically — nothing is lost.`;
   try {
-    const { error } = await supabaseAdmin.rpc("enqueue_email", {
-      queue_name: "transactional_emails",
-      payload: {
-        message_id: `backend-reap-${projectId}`,
-        to: who.email,
-        from: "Kimble AI <noreply@kimble.cloud>",
-        sender_domain: "notify.buildwithpetal.com",
-        subject,
-        html: `<p>${body.replace(/\n\n/g, "</p><p>")}</p>`,
-        text: body,
-        purpose: "transactional",
-        label: "backend_reap_warning",
-        idempotency_key: `backend-reap-${projectId}`,
-        queued_at: new Date().toISOString(),
-      },
+    const { sendDirect } = await import("@/server/resend-direct.server");
+    const sent = await sendDirect({
+      brand: "petal", fromName: "Kimble AI", to: who.email, subject,
+      html: `<p>${body.replace(/\n\n/g, "</p><p>")}</p>`, text: body, reference: `backend-reap-${projectId}`,
     });
-    return !error;
+    return sent.ok;
   } catch {
     return false;
   }
