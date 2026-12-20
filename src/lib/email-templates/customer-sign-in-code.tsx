@@ -4,10 +4,12 @@
  */
 import * as React from "react";
 import { Body, Container, Head, Heading, Html, Preview, Text } from "@react-email/components";
+import { BusinessBrand } from "./quarter-kit";
 import type { TemplateEntry } from "./registry";
 
 interface Props {
   businessName?: string;
+  logoUrl?: string | null;
   code?: string;
   purpose?: "sign_in" | "pin" | "sign_up";
   minutes?: number;
@@ -16,13 +18,13 @@ interface Props {
 
 const title = (purpose?: string) => (purpose === "pin" ? "Your code to set your PIN" : purpose === "sign_up" ? "Confirm your email" : "Your sign-in code");
 
-const CustomerCodeEmail = ({ businessName = "Your account", code = "000000", purpose = "sign_in", minutes = 10, firstName }: Props) => (
+const CustomerCodeEmail = ({ businessName = "Your account", logoUrl, code = "000000", purpose = "sign_in", minutes = 10, firstName }: Props) => (
   <Html lang="en" dir="ltr">
     <Head />
     <Preview>{`${code} is your ${businessName} code`}</Preview>
     <Body style={main}>
       <Container style={container}>
-        <Text style={brand}>{businessName}</Text>
+        <BusinessBrand businessName={businessName} logoUrl={logoUrl} />
         <Heading style={h1}>{title(purpose)}</Heading>
         <Text style={text}>{firstName ? `Hi ${firstName},` : "Hi,"}</Text>
         <Text style={text}>
@@ -47,7 +49,6 @@ export const template = {
 
 const main = { backgroundColor: "#ffffff", fontFamily: "Arial, Helvetica, sans-serif" };
 const container = { padding: "28px 24px", maxWidth: "520px" };
-const brand = { fontSize: "15px", fontWeight: 700, color: "#18181b", margin: "0 0 20px" };
 const h1 = { fontSize: "22px", fontWeight: 700, color: "#18181b", margin: "0 0 16px" };
 const text = { fontSize: "15px", lineHeight: "24px", color: "#27272a", margin: "0 0 14px" };
 const codeStyle = { fontSize: "32px", fontWeight: 700, letterSpacing: "6px", color: "#18181b", margin: "8px 0 18px" };

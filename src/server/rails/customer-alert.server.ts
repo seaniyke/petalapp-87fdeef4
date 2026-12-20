@@ -8,7 +8,7 @@ import { DECLINE_QUIET_MINUTES, alertFor, alertKey, cardAlert, cardAlertKey, car
 import { mailOrigin, sendCustomerMail } from "./customer-mail.server";
 import { within } from "./time-box";
 
-const PARTNER = "id, name, sender_name, reply_to_email, email_from, email_key, customer_alerts_enabled";
+const PARTNER = "id, name, sender_name, reply_to_email, email_from, email_key, logo_url, customer_alerts_enabled";
 
 async function alreadySent(sb: any, reference: string): Promise<boolean> {
   const { data, error } = await sb.from("rails_email_log").select("id").eq("reference", reference).eq("accepted", true).limit(1);

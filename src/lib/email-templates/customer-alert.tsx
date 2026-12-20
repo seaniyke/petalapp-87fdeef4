@@ -9,6 +9,7 @@ import { BusinessEmail, Figure, Lead, Note, Rows, Title, type Tone } from "./qua
 
 interface Props {
   businessName?: string;
+  logoUrl?: string | null;
   firstName?: string | null;
   subject?: string;
   title?: string;
@@ -18,8 +19,8 @@ interface Props {
   note?: string | null;
 }
 
-const CustomerAlertEmail = ({ businessName = "Your account", firstName, title = "An update on your account", lead = "", figure, rows = [], note }: Props) => (
-  <BusinessEmail businessName={businessName} preview={lead || title}>
+const CustomerAlertEmail = ({ businessName = "Your account", logoUrl, firstName, title = "An update on your account", lead = "", figure, rows = [], note }: Props) => (
+  <BusinessEmail businessName={businessName} logoUrl={logoUrl} preview={lead || title}>
     {figure ? <Figure label={figure.label} value={figure.value} unit={figure.unit} tone={figure.tone} /> : null}
     <Title>{title}</Title>
     {firstName ? <Lead>{`Hi ${firstName},`}</Lead> : null}

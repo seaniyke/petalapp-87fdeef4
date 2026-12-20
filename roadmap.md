@@ -1,4 +1,9 @@
 # Execution-engine replacement roadmap
+## Customer email branding (20 Dec)
+- [x] Monex optional customer receipts switched off; removing its email key alone did not disable alerts. Mandatory PIN and delayed-payment failure notices remain.
+- [x] Business logos forwarded through both email senders into receipts and customer codes; text name remains visible when images are blocked.
+- [x] Verified both sender paths and disabled receipts (63 tests), rendered receipt/code/no-logo emails on desktop and phone, and rebuilt the agent bundle.
+- [ ] Publish logo changes for live emails.
 ## Monex handover: cards, revenue, lists (19 Dec, evening)
 - [x] Naira cards are asked for tied to the customer's own bank account (Sudo owns Safe Haven; Sudo's create-card accepts an existing account). Each card records which kind Sudo really made; a tied card refuses loading, checked live before money moves. 12 rule checks pass.
 - [ ] No real card has been issued yet (there are none in the system): the first one shows whether Sudo ties it to the account or falls back to a prepaid card. Needs one consenting Level 1 customer.

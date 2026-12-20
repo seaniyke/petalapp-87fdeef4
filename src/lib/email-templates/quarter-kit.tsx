@@ -4,7 +4,7 @@
  * Layout is tables and inline blocks only, because mail apps ignore flex and grid.
  */
 import * as React from "react";
-import { Body, Button, Column, Container, Head, Heading, Html, Link, Preview, Row, Section, Text } from "@react-email/components";
+import { Body, Button, Column, Container, Head, Heading, Html, Img, Link, Preview, Row, Section, Text } from "@react-email/components";
 
 export const Q = {
   ink: "#1d1d1f", soft: "#6e6e73", faint: "#86868b", line: "#e8e8ed", panel: "#f5f5f7", black: "#000000", white: "#ffffff",
@@ -45,7 +45,16 @@ export function QuarterEmail({ preview, children, footnote }: { preview: string;
  * The page for an email a business sends its own customers (money in and out, card, PIN): the business's name
  * on top instead of Quarter's mark, the same parts inside, and a footer that speaks for the business.
  */
-export function BusinessEmail({ businessName, preview, children }: { businessName: string; preview: string; children: React.ReactNode }) {
+export function BusinessBrand({ businessName, logoUrl }: { businessName: string; logoUrl?: string | null }) {
+  return (
+    <Section style={{ margin: "0 0 34px" }}>
+      {logoUrl ? <Img src={logoUrl} alt={businessName} height={48} style={{ display: "block", height: "48px", width: "auto", maxWidth: "180px", objectFit: "contain", marginBottom: "10px" }} /> : null}
+      <Text style={{ margin: "0", fontSize: "19px", lineHeight: "30px", fontWeight: 700, letterSpacing: "-0.4px", color: Q.ink }}>{businessName}</Text>
+    </Section>
+  );
+}
+
+export function BusinessEmail({ businessName, logoUrl, preview, children }: { businessName: string; logoUrl?: string | null; preview: string; children: React.ReactNode }) {
   return (
     <Html lang="en" dir="ltr">
       <Head>
@@ -55,7 +64,7 @@ export function BusinessEmail({ businessName, preview, children }: { businessNam
       <Preview>{preview}</Preview>
       <Body style={{ backgroundColor: Q.white, fontFamily: Q.font, margin: "0", padding: "0" }}>
         <Container style={{ maxWidth: "560px", padding: "36px 24px 44px" }}>
-          <Text style={{ margin: "0 0 34px", fontSize: "19px", lineHeight: "30px", fontWeight: 700, letterSpacing: "-0.4px", color: Q.ink }}>{businessName}</Text>
+          <BusinessBrand businessName={businessName} logoUrl={logoUrl} />
           {children}
           <Section style={{ borderTop: `1px solid ${Q.line}`, marginTop: "40px", paddingTop: "22px" }}>
             <Text style={small}>{`You are getting this because you have an account with ${businessName}. Nobody from ${businessName} will ever ask for your PIN or a code. If this was not you, reply to this email straight away.`}</Text>

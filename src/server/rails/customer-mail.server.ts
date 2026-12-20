@@ -3,10 +3,11 @@
  * tried first; Quarter's sender is the fallback, so the email goes out either way. What went out is noted
  * (sender, accepted or not, the sender's reference), never a code or the email's text.
  */
+import { brandLogo } from "./hosted";
 import { replyAddress, senderName } from "./bank";
 import { DEFAULT_PUBLIC_ORIGIN, isPrivateHost } from "@/server/public-origin";
 
-export type MailSender = { id: string; name: string; sender_name?: string | null; reply_to_email?: string | null; email_from?: string | null; email_key?: string | null };
+export type MailSender = { id: string; name: string; sender_name?: string | null; reply_to_email?: string | null; email_from?: string | null; email_key?: string | null; logo_url?: string | null };
 export type CustomerMailKind = "sign_in" | "pin" | "sign_up" | "money_in" | "money_out" | "bill" | "card" | "pin_changed" | "card_spend" | "card_declined" | "money_back" | "dollar" | "crypto" | "identity";
 type Mail = { to: string; templateName: string; templateData: Record<string, unknown>; reference: string; kind: CustomerMailKind };
 
@@ -27,7 +28,7 @@ export async function sendCustomerMail(partner: MailSender, mail: Mail, origin: 
     if (sb) await (await import("./email-log.server")).logEmail(sb, { partner_id: partner.id, recipient: mail.to, kind: mail.kind, sender, accepted, provider_id: providerId, reference: mail.reference });
   };
   const name = senderName(partner.sender_name, partner.name), reply = replyAddress(partner.reply_to_email);
-  const templateData = { ...mail.templateData, businessName: name };
+  const templateData = { ...mail.templateData, businessName: name, logoUrl: brandLogo(partner.logo_url) };
   const { hasOwnSender, sendOwn } = await import("./partner-email.server");
   if (hasOwnSender(partner)) {
     try {
