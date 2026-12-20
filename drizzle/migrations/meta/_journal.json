@@ -463,6 +463,13 @@
       "when": 1797706277445,
       "tag": "0065_rails_card_funding",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1797766527540,
+      "tag": "0066_rails_credit_summary_adjustments",
+      "breakpoints": true
     }
   ]
 }
