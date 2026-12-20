@@ -386,7 +386,7 @@ async function deliverCollectionReceipt(r: any, c: any): Promise<void> {
     try {
       const response = await fetch(p.webhook_url, {
         method: "POST",
-        redirect: "error",
+        redirect: "manual",
         signal: AbortSignal.timeout(5000),
         headers: {
           "Content-Type": "application/json",

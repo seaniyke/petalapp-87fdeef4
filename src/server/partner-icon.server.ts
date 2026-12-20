@@ -10,9 +10,9 @@ export type IconCopyResult = { ok: true; url: string } | { ok: false; error: str
 export async function copyPartnerIcon(projectId: string, sourceUrl: string): Promise<IconCopyResult> {
   let res: Response;
   try {
-    res = await fetch(sourceUrl, { redirect: "error", signal: AbortSignal.timeout(10_000) });
+    res = await fetch(sourceUrl, { redirect: "manual", signal: AbortSignal.timeout(10_000) });
   } catch {
-    return { ok: false, error: "icon_fetch_failed", message: "Could not download iconUrl (no redirects, 10s limit)." };
+    return { ok: false, error: "icon_fetch_failed", message: "Could not download iconUrl (10s limit)." };
   }
   if (!res.ok) {
     return { ok: false, error: "icon_fetch_failed", message: `Downloading iconUrl returned ${res.status}.` };

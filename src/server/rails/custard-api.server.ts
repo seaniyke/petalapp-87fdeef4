@@ -6,6 +6,7 @@
 import { chiefUrl, cofounderName, helperActivity, type HelperActivity } from "./custard";
 
 const BASE = "https://custardai.dev/api/public/v1";
+// Redirects are never followed: "manual", not "error", which the live server refuses outright and so reached nothing.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function call(method: "GET" | "POST" | "DELETE", path: string, body?: unknown, waitMs = 8000): Promise<{ status: number; data: any } | null> {
@@ -13,7 +14,7 @@ async function call(method: "GET" | "POST" | "DELETE", path: string, body?: unkn
   if (!key) return null;
   try {
     const r = await fetch(`${BASE}${path}`, {
-      method, redirect: "error", signal: AbortSignal.timeout(waitMs),
+      method, redirect: "manual", signal: AbortSignal.timeout(waitMs),
       headers: { authorization: `Bearer ${key}`, accept: "application/json", ...(body === undefined ? {} : { "content-type": "application/json" }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });

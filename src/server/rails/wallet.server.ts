@@ -171,7 +171,7 @@ export async function drainWalletEvents(limit = 20, partnerId?: string) {
       const line = r.payload.data;
       const event = transactionEvent(line, r.status, line.updated_at, line);
       const body = JSON.stringify({ id: r.id, ...event }), t = String(Math.floor(Date.now() / 1000));
-      try { delivered = (await fetch(partner.webhook_url, { method: "POST", redirect: "error", signal: AbortSignal.timeout(3000), headers: { "Content-Type": "application/json", "X-Rails-Delivery": r.id, "X-Rails-Signature": `t=${t},s=${await hmacHex(partner.webhook_secret, `${t}.${body}`)}` }, body })).ok; } catch { /* retain it */ }
+      try { delivered = (await fetch(partner.webhook_url, { method: "POST", redirect: "manual", signal: AbortSignal.timeout(3000), headers: { "Content-Type": "application/json", "X-Rails-Delivery": r.id, "X-Rails-Signature": `t=${t},s=${await hmacHex(partner.webhook_secret, `${t}.${body}`)}` }, body })).ok; } catch { /* retain it */ }
     }
     const { error: saveError } = await sb.from("rails_wallet_events").update({ attempts: r.attempts + 1, next_attempt_at: new Date(Date.now() + Math.min(86400000, 60000 * 2 ** Math.min(r.attempts, 10))).toISOString(), ...(delivered ? { delivered_at: now } : {}) }).eq("id", r.id);
     if (saveError) throw new Error("wallet_event_store_unavailable");
