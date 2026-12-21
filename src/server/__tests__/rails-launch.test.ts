@@ -56,7 +56,24 @@ describe("going live", () => {
 
 /** The database settles the fee in one call; these check the studio is told the truth about each answer. */
 describe("paying the launch fee", () => {
-  const sbReturning = (result: unknown, error: unknown = null) => ({ rpc: async () => ({ data: result, error }) });
+  /** `product` is the business's built product, when it has one; `unread` makes that lookup fail. */
+  const sbReturning = (result: unknown, error: unknown = null, product: unknown = null, unread = false) => {
+    const fees: unknown[] = [];
+    return { fees, rpc: async (_name: string, args: { p_fee: unknown }) => { fees.push(args.p_fee); return { data: result, error }; }, from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: product, error: unread ? { message: "down" } : null }) }) }) }) };
+  };
+
+  it("charges a ready built product its own price step, and everyone else the own-address fee", async () => {
+    const plain = sbReturning({ status: "paid", paid_at: "x" }), built = sbReturning({ status: "paid", paid_at: "x" }, null, { state: "ready", price_usd: "499.99" });
+    await payLaunch(plain, { id: "abc", launch_paid_at: null });
+    await payLaunch(built, { id: "abc", launch_paid_at: null });
+    expect([plain.fees, built.fees]).toEqual([["39.99"], ["499.99"]]);
+  });
+
+  it("takes nothing when the built product cannot be read", async () => {
+    const sb = sbReturning({ status: "paid", paid_at: "x" }, null, null, true);
+    await expect(payLaunch(sb, { id: "abc", launch_paid_at: null })).resolves.toMatchObject({ ok: false, code: "not_charged" });
+    expect(sb.fees).toEqual([]);
+  });
 
   it("takes the fee once and marks the business paid", async () => {
     const sb = sbReturning({ status: "paid", paid_at: "2026-12-18T18:00:00Z" });
@@ -65,7 +82,7 @@ describe("paying the launch fee", () => {
 
   it("tells a business that already paid without asking the database again", async () => {
     let called = 0;
-    const sb = { rpc: async () => { called += 1; return { data: null, error: null }; } };
+    const sb = { rpc: async () => { called += 1; return { data: null, error: null }; }, from: () => { called += 1; return {}; } };
     await expect(payLaunch(sb, { id: "abc", launch_paid_at: "2026-12-18T18:00:00Z" })).resolves.toMatchObject({ ok: true, already: true });
     expect(called).toBe(0);
   });

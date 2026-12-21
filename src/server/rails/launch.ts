@@ -10,6 +10,14 @@
 /** What Quarter charges, in credit, to put a business's bank on its own web address. */
 export const LAUNCH_FEE_USD = "39.99";
 
+/**
+ * What going live costs this business: the ready-made bank pays the own-address fee, and a business whose own
+ * product was built pays that product's price step instead (fixed when it became ready), never both.
+ */
+export function launchFeeFor(product: { state?: unknown; price_usd?: unknown } | null | undefined): string {
+  return product?.state === "ready" && typeof product.price_usd === "string" && /^\d{2,5}\.\d{2}$/.test(product.price_usd) ? product.price_usd : LAUNCH_FEE_USD;
+}
+
 /** Customer accounts a business's bank may open while it is still a preview on Quarter's own address. */
 export const PREVIEW_CUSTOMER_LIMIT = 10;
 

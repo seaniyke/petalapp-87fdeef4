@@ -22,6 +22,33 @@ export function QuarterAddressLiveEmail(d: AddressLive) {
   );
 }
 
+export type ProductReady = { businessName: string; url: string; price: string; dashboard: string };
+export const productReadySubject = (d: Pick<ProductReady, "businessName">) => `${d.businessName} is built and ready to look at`;
+export function QuarterProductReadyEmail(d: ProductReady) {
+  return (
+    <QuarterEmail preview={`${d.businessName}'s website is built. Open it and see.`} footnote={owns(d.businessName)}>
+      <Title>Your product is ready.</Title>
+      <Lead>{`We built ${d.businessName} from what you told us, around your own bank. Open it, try it, and tell us what to change.`}</Lead>
+      <Rows rows={[["Where it is", d.url.replace(/^https:\/\//, "")], ["To go live", `$${d.price} in credit`]]} />
+      <Action href={d.url}>Open your product</Action>
+      <Note>{`Nothing is charged until you choose to go live. Your studio is at ${d.dashboard.replace(/^https:\/\//, "")}.`}</Note>
+    </QuarterEmail>
+  );
+}
+
+export type ProductStuck = { businessName: string; businessId: string; reason: string; url: string };
+export const productStuckSubject = (d: Pick<ProductStuck, "businessName">) => `${d.businessName}'s build needs you`;
+export function QuarterProductStuckEmail(d: ProductStuck) {
+  return (
+    <QuarterEmail preview={`${d.businessName}'s product stopped building after three tries.`} footnote="You are getting this because you run Quarter.">
+      <Title>A build needs you.</Title>
+      <Lead>{`${d.businessName}'s product stopped after three tries. Its owner only sees that it is taking longer than usual.`}</Lead>
+      <Rows rows={[["Business", d.businessName], ["Business ID", d.businessId], ["Where it stopped", d.reason]]} />
+      <Action href={d.url}>Open businesses</Action>
+    </QuarterEmail>
+  );
+}
+
 export type CashOut = { businessName: string; amount: string; fee: string; account: string; accountName: string; date: string; reference: string; url: string };
 export const cashOutSubject = (d: Pick<CashOut, "amount" | "businessName">) => `${d.amount} cash-out sent for ${d.businessName}`;
 export function QuarterCashOutEmail(d: CashOut) {

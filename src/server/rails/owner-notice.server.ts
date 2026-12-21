@@ -5,12 +5,13 @@
  */
 import * as React from "react";
 import { kindName } from "@/lib/quarter-earnings";
-import { addressLiveSubject, cashOutFailedSubject, cashOutSubject, goLiveSubject, custardAccountSubject, QuarterCustardAccountEmail, keyChangeSubject, QuarterAddressLiveEmail, QuarterCashOutEmail, QuarterCashOutFailedEmail, QuarterGoLiveEmail, QuarterKeyEmail, QuarterStatementEmail, statementSubject } from "@/lib/email-templates/quarter-account";
+import { addressLiveSubject, cashOutFailedSubject, cashOutSubject, goLiveSubject, custardAccountSubject, QuarterCustardAccountEmail, productReadySubject, productStuckSubject, QuarterProductReadyEmail, QuarterProductStuckEmail, keyChangeSubject, QuarterAddressLiveEmail, QuarterCashOutEmail, QuarterCashOutFailedEmail, QuarterGoLiveEmail, QuarterKeyEmail, QuarterStatementEmail, statementSubject } from "@/lib/email-templates/quarter-account";
 import { lagosDate, nairaText, receiptReference } from "./credit-alert";
 import { deliver, sent } from "./credit-email.server";
 import { statementLine } from "./earnings";
 import { addressLiveKey, custardAccountKey, cashOutFailedKey, cashOutFailure, cashOutKey, goLiveKey, keyChangeKey, statementDue, statementFigures, statementKey, statementMonth } from "./owner-notice";
 import { ownerAddress } from "./owner-email.server";
+import { PRICE_STEPS, productReadyKey, productStuckKey } from "./product";
 import { maskNumber } from "./partner-wallet";
 import { within } from "./time-box";
 
@@ -64,6 +65,35 @@ export async function emailCustardAccount(sb: any, partnerId: string): Promise<b
       return await deliver(PARTNER_ALERT_RECIPIENT, partnerId, reference, custardAccountSubject(data), React.createElement(QuarterCustardAccountEmail, data), "account");
     })(), false);
   } catch (e) { quiet("custard account", e); return false; }
+}
+
+/** A business's built product is online. Its owner hears once; true when they have been told, now or before. */
+export async function emailProductReady(sb: any, partnerId: string, url: string): Promise<boolean> {
+  try {
+    return await within((async () => {
+      const reference = productReadyKey(partnerId);
+      if (await sent(sb, reference)) return true;
+      const owner = await ownerAddress(sb, partnerId);
+      if (!owner) return false;
+      const { data: product } = await sb.from("quarter_products").select("price_usd").eq("partner_id", partnerId).maybeSingle();
+      const data = { businessName: owner.name, url, price: typeof product?.price_usd === "string" ? product.price_usd : PRICE_STEPS[0], dashboard: dashboard("") };
+      return await deliver(owner.to, partnerId, reference, productReadySubject(data), React.createElement(QuarterProductReadyEmail, data), "account");
+    })(), false);
+  } catch (e) { quiet("product ready", e); return false; }
+}
+
+/** A build stopped after every try. Quarter's own owner hears, once per business; the business's owner is not alarmed. */
+export async function emailProductStuck(sb: any, partnerId: string, reason: string): Promise<boolean> {
+  try {
+    return await within((async () => {
+      const reference = productStuckKey(partnerId);
+      if (await sent(sb, reference)) return false;
+      const { PARTNER_ALERT_RECIPIENT } = await import("@/server/balance-alert.server");
+      const { data: business } = await sb.from("rails_partners").select("name").eq("id", partnerId).maybeSingle();
+      const data = { businessName: typeof business?.name === "string" && business.name.trim() ? business.name.trim() : "A business", businessId: partnerId, reason: reason.replace(/_/g, " "), url: dashboard("/businesses") };
+      return await deliver(PARTNER_ALERT_RECIPIENT, partnerId, reference, productStuckSubject(data), React.createElement(QuarterProductStuckEmail, data), "account");
+    })(), false);
+  } catch (e) { quiet("product stuck", e); return false; }
 }
 
 /** A cash-out the bank confirmed (`rails_partner_payouts` row with status "successful"). */

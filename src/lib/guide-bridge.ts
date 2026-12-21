@@ -44,6 +44,8 @@ export const TOOLS = {
       part: need(oneOf(["cards", "crypto", "dollars", "helper"])),
       state: need(z.preprocess((v) => (v === true || v === "true" || v === "on" || v === "enabled" ? "on" : v === false || v === "false" || v === "off" || v === "disabled" ? "off" : blank(v)), z.enum(["on", "off"]).optional())),
     }),
+    // The co-founder suggests building the business's own product; the owner says yes or no in the studio.
+    studio_build: z.object({}),
     partner_change: z.object({
       change: need(oneOf(["update_fee", "request_payout", "update_brand_color", "update_payout_account"])),
       fee_type: oneOf(["crypto_exchange", "transfer", "card", "bills"]), fee_percent: z.preprocess((v) => (typeof v === "string" && /^\d{1,2}(\.\d{1,2})?$/.test(v.trim()) ? Number(v.trim()) : blank(v)), z.number().min(0).max(100).optional()),

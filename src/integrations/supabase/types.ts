@@ -5128,6 +5128,69 @@ export type Database = {
         }
         Relationships: []
       }
+      quarter_products: {
+        Row: {
+          attempts: number
+          brief: string
+          build_id: string | null
+          created_at: string
+          credits: number | null
+          id: string
+          note: string | null
+          partner_id: string
+          price_usd: string | null
+          project_id: string
+          state: string
+          told_at: string | null
+          turn_id: string | null
+          updated_at: string
+          url: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          brief: string
+          build_id?: string | null
+          created_at?: string
+          credits?: number | null
+          id?: string
+          note?: string | null
+          partner_id: string
+          price_usd?: string | null
+          project_id: string
+          state?: string
+          told_at?: string | null
+          turn_id?: string | null
+          updated_at?: string
+          url?: string | null
+        }
+        Update: {
+          attempts?: number
+          brief?: string
+          build_id?: string | null
+          created_at?: string
+          credits?: number | null
+          id?: string
+          note?: string | null
+          partner_id?: string
+          price_usd?: string | null
+          project_id?: string
+          state?: string
+          told_at?: string | null
+          turn_id?: string | null
+          updated_at?: string
+          url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quarter_products_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: true
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_bank_openings: {
         Row: {
           account_id: string | null

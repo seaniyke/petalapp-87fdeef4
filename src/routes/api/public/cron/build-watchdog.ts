@@ -57,6 +57,11 @@ export async function handleBuildWatchdog(request: Request): Promise<Response> {
     .then(([m, c]) => m.sweepOwnerNotices(c.supabaseAdmin))
     .catch(() => { console.error("[cron/build-watchdog] owner notices unavailable"); return null; });
 
+  // Products being built for businesses whose owners are not watching are moved on and their owners told.
+  await Promise.all([import("@/server/rails/product.server"), import("@/integrations/supabase/client.server"), import("@/server/public-origin")])
+    .then(([m, c, o]) => m.sweepProducts(c.supabaseAdmin, o.trustedAppOrigin(request.url)))
+    .catch(() => { console.error("[cron/build-watchdog] products unavailable"); });
+
   // Crypto orders that were paid for but are still waiting for coins are completed here.
   const cryptoOrders = await Promise.all([import("@/server/rails/crypto-orders.server"), import("@/integrations/supabase/client.server")])
     .then(([m, c]) => m.settleCryptoOrders(c.supabaseAdmin, new URL(request.url).origin))

@@ -65,7 +65,7 @@ type Place = { to: (typeof TABS)[number]["to"]; hash?: string };
 /** Where the assistant's names for the screens lead. There is no cards screen on the dashboard. */
 const ASSISTANT_TAB: Record<string, Place> = { overview: { to: "/dashboard" }, customers: { to: "/dashboard/customers" }, payouts: { to: "/dashboard", hash: "payouts-h" }, integration: { to: "/dashboard/install" }, settings: { to: "/dashboard/settings" } };
 const ASSISTANT_STEP: Record<string, Place> = { copy_key: { to: "/dashboard/install", hash: "developers" }, open_custom_domain: { to: "/dashboard/install", hash: "address" }, view_payout: { to: "/dashboard", hash: "payouts-h" } };
-const ASSISTANT_CHANGE: Record<Proposal["change"], Place> = { update_fee: { to: "/dashboard/settings", hash: "fee-h" }, update_brand_color: { to: "/dashboard/settings", hash: "bank-h" }, request_payout: { to: "/dashboard", hash: "out-h" }, update_payout_account: { to: "/dashboard", hash: "acct-h" }, set_part: { to: "/dashboard" } };
+const ASSISTANT_CHANGE: Record<Proposal["change"], Place> = { update_fee: { to: "/dashboard/settings", hash: "fee-h" }, update_brand_color: { to: "/dashboard/settings", hash: "bank-h" }, request_payout: { to: "/dashboard", hash: "out-h" }, update_payout_account: { to: "/dashboard", hash: "acct-h" }, set_part: { to: "/dashboard" }, build_product: { to: "/dashboard" } };
 const SCREEN: Record<string, string> = { "/dashboard": "overview", "/dashboard/customers": "customers", "/dashboard/install": "integration", "/dashboard/settings": "settings", "/dashboard/businesses": "businesses", "/dashboard/earnings": "earnings", "/dashboard/payments": "payments", "/dashboard/credit": "credit" };
 /** Shown to the platform owner only. */
 const OWNER_TAB = { to: "/dashboard/businesses", label: "Businesses", exact: false } as const;
@@ -185,6 +185,13 @@ function DashboardLayout() {
         if (now === on) return { stage: "shown", figures: { screen: "overview", value: `${part} is already ${on ? "on" : "off"}` } };
         count.current += 1; asked.current = count.current;
         setProposal({ seq: count.current, change: "set_part", part, on });
+        await navigate({ to: "/dashboard", search: c.scope });
+        return { stage: "prepared" };
+      }
+      if (req.tool === "studio_build") {
+        // A suggestion only: the studio shows it and the owner says yes or no.
+        count.current += 1; asked.current = count.current;
+        setProposal({ seq: count.current, change: "build_product" });
         await navigate({ to: "/dashboard", search: c.scope });
         return { stage: "prepared" };
       }

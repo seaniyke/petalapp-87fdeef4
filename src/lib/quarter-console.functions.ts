@@ -380,6 +380,30 @@ export const quarterBusinesses = createServerFn({ method: "POST" })
     return { ok: true as const, rows: await listBusinesses(supabaseAdmin) };
   });
 
+/** Platform owner only: any customer or payment across every business, a page at a time. Reads only. */
+export const quarterOversee = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ kind: z.enum(["customers", "payments"]), q: z.string().max(80).optional(), page: z.number().int().min(1).max(5000).optional() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { consoleAccess } = await import("@/server/rails/console.server");
+    if (!(await consoleAccess(supabaseAdmin, context.userId)).admin) return { ok: false as const, kind: data.kind, rows: [], total: 0, page: 1 };
+    const { overseeCustomers, overseePayments } = await import("@/server/rails/oversight.server");
+    const found = data.kind === "customers" ? await overseeCustomers(supabaseAdmin, data) : await overseePayments(supabaseAdmin, data);
+    return { ...found, kind: data.kind };
+  });
+
+/** Platform owner only: each business's customer helper lately, Quarter's reserve, and every built product. */
+export const quarterOverseeService = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { consoleAccess } = await import("@/server/rails/console.server");
+    if (!(await consoleAccess(supabaseAdmin, context.userId)).admin) return { ok: false as const, reserve_usd: null, helpers: [], products: [] };
+    const [{ overseeService }, { linkedBusinesses }] = await Promise.all([import("@/server/rails/oversight.server"), import("@/server/rails/custard-api.server")]);
+    return { ok: true as const, ...(await overseeService(supabaseAdmin, await linkedBusinesses())) };
+  });
+
 /** Platform owner only: adds a business and invites its owner by email. */
 export const quarterAddBusiness = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -588,6 +612,28 @@ export const quarterPayLaunch = createServerFn({ method: "POST" })
     if (!partner) return refusal ?? NOT_YOURS;
     const { payLaunch } = await import("@/server/rails/launch.server");
     return payLaunch(sb, partner);
+  });
+
+/** The business's own built product: where the build has reached, its address and its go-live price. */
+export const quarterProduct = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner } = await open(context.userId, data.partner);
+    if (!partner) return { product: null, can_build: false };
+    const [{ productFacts }, { trustedAppOrigin }, { getRequest }] = await Promise.all([import("@/server/rails/product.server"), import("@/server/public-origin"), import("@tanstack/react-start/server")]);
+    return productFacts(sb, partner.id, trustedAppOrigin(getRequest().url));
+  });
+
+/** Starts building the business's own product from what its owner said. One per business. */
+export const quarterBuildProduct = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const [{ startProduct }, { trustedAppOrigin }, { getRequest }] = await Promise.all([import("@/server/rails/product.server"), import("@/server/public-origin"), import("@tanstack/react-start/server")]);
+    return startProduct(sb, partner.id, trustedAppOrigin(getRequest().url));
   });
 
 /** Whether this business has a co-founder of its own, and what its customers' helper has been doing. */

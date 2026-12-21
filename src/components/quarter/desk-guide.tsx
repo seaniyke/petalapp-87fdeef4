@@ -3,7 +3,7 @@ import type { Detail, Figures, Stage, Tell } from "@/lib/guide-bridge";
 
 /** A change the assistant was asked to prepare on the dashboard. The form it belongs to fills itself in; the owner saves. */
 export type Proposal = {
-  seq: number; change: "update_fee" | "request_payout" | "update_brand_color" | "update_payout_account" | "set_part"; value?: string; amount?: string; fee_percent?: number;
+  seq: number; change: "update_fee" | "request_payout" | "update_brand_color" | "update_payout_account" | "set_part" | "build_product"; value?: string; amount?: string; fee_percent?: number;
   /** For `set_part`: which part of the bank, and whether to switch it on. The owner says yes or no in the studio. */
   part?: "cards" | "crypto" | "dollars" | "helper"; on?: boolean;
 };

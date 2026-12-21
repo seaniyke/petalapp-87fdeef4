@@ -2,9 +2,10 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
-import { quarterAddBusiness, quarterBusinesses, quarterCampaigns, quarterSendCampaign } from "@/lib/quarter-console.functions";
+import { quarterAddBusiness, quarterBusinesses, quarterCampaigns, quarterOversee, quarterOverseeService, quarterSendCampaign } from "@/lib/quarter-console.functions";
 import { toast } from "@/lib/notify";
-import { field, heading, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
+import { kindName } from "@/lib/quarter-earnings";
+import { field, heading, naira, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 
 export const Route = createFileRoute("/dashboard/businesses")({ component: BusinessesPage });
 
@@ -23,6 +24,8 @@ function BusinessesPage() {
 
   return (
     <div className="space-y-6">
+      <Everyone />
+      <Service />
       <AddBusiness />
       <PartnerUpdates />
       <section aria-labelledby="all-h" className={panel}>
@@ -154,5 +157,119 @@ function AddBusiness() {
       {error ? <p role="alert" className="mt-3 text-sm text-destructive">{error}</p> : null}
       <button type="submit" className={`${primaryBtn} mt-4`} disabled={busy || name.trim().length < 2 || (share !== "" && Number(share) > 100)}>{busy ? "Adding…" : "Add business"}</button>
     </form>
+  );
+}
+
+
+const LEVEL = ["Guest", "Starter", "Verified", "Full"];
+const money = (currency: string, v: string) => (currency === "ngn" ? naira(v) : `${v} ${currency.toUpperCase()}`);
+
+/** Any customer or payment, across every business. Looking only: changes are made inside the business's own dashboard. */
+function Everyone() {
+  const find = useServerFn(quarterOversee);
+  const [kind, setKind] = useState<"customers" | "payments">("customers");
+  const [typed, setTyped] = useState("");
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
+  const found = useQuery({ queryKey: ["quarter-oversee", kind, q, page], queryFn: () => find({ data: { kind, page, ...(q ? { q } : {}) } }), placeholderData: (before) => before });
+  const total = found.data?.total ?? 0, pages = Math.max(1, Math.ceil(total / 20));
+  const tab = (k: "customers" | "payments", label: string) => (
+    <button type="button" aria-pressed={kind === k} onClick={() => { setKind(k); setPage(1); }} className={`h-10 rounded-lg px-4 text-sm font-semibold transition-colors ${kind === k ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"}`}>{label}</button>
+  );
+  return (
+    <section aria-labelledby="every-h" className={panel}>
+      <h2 id="every-h" className={heading}>Everyone on Quarter</h2>
+      <div className="mt-4 flex flex-wrap items-center gap-2">{tab("customers", "Customers")}{tab("payments", "Payments")}</div>
+      <form className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2" onSubmit={(e) => { e.preventDefault(); setQ(typed.trim()); setPage(1); }}>
+        <label className="sr-only" htmlFor="every-q">{kind === "customers" ? "Name, email, phone or account number" : "Payment reference or customer ID"}</label>
+        <input id="every-q" className={field} value={typed} maxLength={80} autoComplete="off" enterKeyHint="search" onChange={(e) => setTyped(e.target.value)} placeholder={kind === "customers" ? "Name, email, phone or account number" : "Payment reference or customer ID"} />
+        <button type="submit" className={primaryBtn}>Find</button>
+      </form>
+      {found.isPending ? <p role="status" className="mt-4 text-sm text-muted-foreground">Loading…</p>
+        : found.isError || found.data?.ok === false ? <p role="alert" className="mt-4 text-sm text-destructive">That could not be loaded. Try again.</p>
+        : total === 0 ? <p className="mt-4 text-sm text-muted-foreground">{q ? "Nothing matches that." : `No ${kind} yet.`}</p>
+        : (
+          <>
+            <p className="mt-4 text-sm text-muted-foreground" data-testid="every-total">{total.toLocaleString("en-NG")} {kind === "customers" ? (total === 1 ? "customer" : "customers") : (total === 1 ? "payment" : "payments")}</p>
+            <ul className="mt-1 divide-y divide-border">
+              {found.data?.kind === "customers" ? (found.data.rows as unknown[]).map((r) => {
+                const c = r as { id: string; partner_id: string; business: string; name: string; email: string | null; phone: string | null; level: number; status: string; created_at: string };
+                return (
+                  <li key={c.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-foreground">{c.name} <span className="font-normal text-muted-foreground">· {c.business}</span></p>
+                      <p className="truncate text-sm text-muted-foreground">{[c.email, c.phone, LEVEL[c.level] ?? `Level ${c.level}`, `joined ${when(c.created_at)}`].filter(Boolean).join(" · ")}</p>
+                    </div>
+                    <Link to="/dashboard/customers" search={{ partner: c.partner_id }} className={`${quietBtn} shrink-0`}>Open</Link>
+                  </li>
+                );
+              }) : ((found.data?.rows ?? []) as unknown[]).map((r) => {
+                const t = r as { id: string; partner_id: string; business: string; kind: string; currency: string; amount: string; fee: string; quarter_share: string; business_share: string; status: string; created_at: string };
+                return (
+                  <li key={t.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-foreground">{kindName(t.kind)} <span className="font-normal tabular-nums text-muted-foreground">· {money(t.currency, t.amount)} · {t.business}</span></p>
+                      <p className="truncate text-sm tabular-nums text-muted-foreground">{t.status} · fee {money(t.currency, t.fee)} · Quarter {money(t.currency, t.quarter_share)} · business {money(t.currency, t.business_share)} · {when(t.created_at)}</p>
+                    </div>
+                    <Link to="/dashboard/payments" search={{ partner: t.partner_id }} className={`${quietBtn} shrink-0`}>Open</Link>
+                  </li>
+                );
+              })}
+            </ul>
+            {pages > 1 ? (
+              <div className="mt-4 flex items-center justify-between gap-3">
+                <button type="button" className={quietBtn} disabled={page <= 1} onClick={() => setPage((n) => Math.max(1, n - 1))}>Previous</button>
+                <p className="text-sm tabular-nums text-muted-foreground">Page {page} of {pages}</p>
+                <button type="button" className={quietBtn} disabled={page >= pages} onClick={() => setPage((n) => Math.min(pages, n + 1))}>Next</button>
+              </div>
+            ) : null}
+          </>
+        )}
+    </section>
+  );
+}
+
+const BUILD: Record<string, string> = { building: "Being written", shipping: "Being put online", ready: "Ready", failed: "Stopped, needs you" };
+
+/** What each business's customer helper has been doing, Quarter's reserve with Custard AI, and every built product. */
+function Service() {
+  const load = useServerFn(quarterOverseeService);
+  const board = useQuery({ queryKey: ["quarter-oversee-service"], queryFn: () => load() });
+  if (board.isPending) return null;
+  if (board.isError || !board.data.ok) return <section className={panel}><p role="alert" className="text-sm text-destructive">Customer service could not be loaded. Refresh to try again.</p></section>;
+  const { reserve_usd } = board.data;
+  const helpers = board.data.helpers as { partner_id: string; business: string; activity: { conversations_week: number; conversations_month: number; open_cases: number; follow_ups: number } | null }[];
+  const products = board.data.products as { partner_id: string; business: string; state: string; url: string | null; price_usd: string | null; note: string | null; created_at: string }[];
+  return (
+    <section aria-labelledby="service-h" className={panel}>
+      <h2 id="service-h" className={heading}>Customer service and builds</h2>
+      {reserve_usd ? <p className="mt-2 text-sm text-muted-foreground">Quarter's reserve with Custard AI: <span className="font-semibold tabular-nums text-foreground">${reserve_usd}</span></p> : null}
+      {helpers.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No business has a customer helper yet.</p> : (
+        <ul className="mt-2 divide-y divide-border">
+          {helpers.map((h) => (
+            <li key={h.partner_id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-foreground">{h.business}</p>
+                <p className="truncate text-sm tabular-nums text-muted-foreground">{h.activity ? `${h.activity.conversations_week} conversations this week · ${h.activity.conversations_month} in 30 days · ${h.activity.open_cases} open cases · ${h.activity.follow_ups} follow-ups waiting` : "Custard AI did not answer for this business."}</p>
+              </div>
+              <Link to="/dashboard" search={{ partner: h.partner_id }} className={`${quietBtn} shrink-0`}>Open</Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {products.length > 0 ? (
+        <ul className="mt-4 divide-y divide-border border-t border-border">
+          {products.map((p) => (
+            <li key={p.partner_id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-foreground">{p.business} <span className="font-normal text-muted-foreground">· {BUILD[p.state] ?? p.state}</span></p>
+                <p className="truncate text-sm text-muted-foreground">{[p.price_usd ? `goes live at $${p.price_usd}` : null, p.note, `started ${when(p.created_at)}`].filter(Boolean).join(" · ")}</p>
+              </div>
+              {p.url ? <a href={p.url} target="_blank" rel="noreferrer" className={`${quietBtn} shrink-0`}>Open</a> : <Link to="/dashboard" search={{ partner: p.partner_id }} className={`${quietBtn} shrink-0`}>Open</Link>}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
   );
 }

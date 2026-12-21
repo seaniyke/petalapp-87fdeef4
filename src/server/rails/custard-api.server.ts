@@ -41,6 +41,9 @@ async function linked(): Promise<unknown> {
   return r.data;
 }
 
+/** Custard AI's list of every linked business, for the platform owner's own screen. */
+export const linkedBusinesses = (): Promise<unknown> => linked();
+
 export type CofounderFacts = { linked: false } | { linked: true; name: string; activity: HelperActivity | null };
 /** Whether this business has its own co-founder, what he is called, and what its customers' helper did lately. */
 export async function cofounderFacts(sb: any, partnerId: string): Promise<CofounderFacts> {

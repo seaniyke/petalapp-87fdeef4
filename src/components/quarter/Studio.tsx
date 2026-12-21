@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowUp, ArrowUpRight, ChevronDown, ChevronUp, Mic } from "lucide-react";
-import { quarterAskLive, quarterPayLaunch, quarterStudioSave } from "@/lib/quarter-console.functions";
+import { quarterAskLive, quarterBuildProduct, quarterPayLaunch, quarterProduct, quarterStudioSave } from "@/lib/quarter-console.functions";
 import { clearFiles, readFiles } from "@/lib/quarter-files";
 import { clearIdea, readIdea } from "@/lib/quarter-idea";
 import { BRIEF_MAX, PARTS, PART_WORDS, planFromBrief, shows, type Part } from "@/lib/quarter-plan";
@@ -89,10 +89,32 @@ export function Studio({ partner, scope, launch }: { partner: Business; scope: {
     setBusy(false);
   }
 
-  // The co-founder may suggest switching a part on or off. Nothing changes until the owner says yes here.
-  const answer = useProposal(["set_part"], (p) => { fold(false); setSuggested(p); });
+  // The business's own built product. While it is being built this asks again by itself, which also moves it on.
+  const productFn = useServerFn(quarterProduct), buildFn = useServerFn(quarterBuildProduct);
+  const built = useQuery({
+    queryKey: ["quarter-product", partner.id], queryFn: () => productFn({ data: scope }),
+    refetchInterval: (q) => (q.state.data?.product?.state === "building" ? 20_000 : false),
+  });
+  const product = built.data?.product ?? null;
+  async function build(): Promise<boolean> {
+    setBusy(true);
+    try {
+      const r = await buildFn({ data: scope });
+      if (!r.ok) { toast.error(r.message); return false; }
+      await queryClient.invalidateQueries({ queryKey: ["quarter-product", partner.id] });
+      return true;
+    } catch { toast.error("That could not be started. Try again."); return false; }
+    finally { setBusy(false); }
+  }
+
+  // The co-founder may suggest switching a part, or building the product. Nothing changes until the owner says yes here.
+  const answer = useProposal(["set_part", "build_product"], (p) => { fold(false); setSuggested(p); });
   const part = suggested?.part ?? null, partName = part === "helper" ? "Customer helper" : part ? PART_WORDS[part].name : "";
   async function agree() {
+    if (suggested?.change === "build_product") {
+      if (await build()) { answer("completed", {}, { value: "Your product is being built" }); setSuggested(null); }
+      return;
+    }
     if (!suggested || !part) return;
     const on = suggested.on === true;
     const ok = await save(part === "helper" ? { helper: on } : { parts: PARTS.filter((p) => (p === part ? on : shows(partner.parts, p))) });
@@ -151,6 +173,15 @@ export function Studio({ partner, scope, launch }: { partner: Business; scope: {
         ) : partner.cofounder_connecting ? (
           <p className="qs-said" data-testid="cofounder-connecting"><span>Your co-founder</span>You already have a Custard AI account. We are connecting it to this business.</p>
         ) : null}
+        {suggested?.change === "build_product" && !product ? (
+          <div className="qs-suggest" role="group" aria-label="A suggestion from your co-founder" data-testid="suggestion">
+            <p><small>{cofounder?.name ?? "Your co-founder"} suggests</small><b>Build your product now</b></p>
+            <div>
+              <button type="button" className="qs-quiet" disabled={busy} onClick={decline}>Not now</button>
+              <button type="button" className="qs-live" disabled={busy} onClick={() => { void agree(); }}>Build it</button>
+            </div>
+          </div>
+        ) : null}
         {suggested && part ? (
           <div className="qs-suggest" role="group" aria-label="A suggestion from your co-founder" data-testid="suggestion">
             <p><small>{cofounder?.name ?? "Your co-founder"} suggests</small><b>Turn {partName} {suggested.on ? "on" : "off"}</b></p>
@@ -158,6 +189,22 @@ export function Studio({ partner, scope, launch }: { partner: Business; scope: {
               <button type="button" className="qs-quiet" disabled={busy} onClick={decline}>Not now</button>
               <button type="button" className="qs-live" disabled={busy} onClick={() => { void agree(); }}>Turn {suggested.on ? "on" : "off"}</button>
             </div>
+          </div>
+        ) : null}
+
+        {product?.state === "ready" && product.url ? (
+          <div className="qs-launch" data-testid="product-ready">
+            <p><b>Your product is ready</b><small>Built around your bank. Goes live for ${product.price_usd} in credit.</small></p>
+            <a className="qs-live" href={product.url} target="_blank" rel="noreferrer">Open it</a>
+          </div>
+        ) : product ? (
+          <p className="qs-asked" role="status" data-testid="product-building">
+            {product.state === "delayed" ? "Your product is taking longer than usual. We are on it and will email you when it is ready." : "Your product is being built. You can close this page: we will email you when it is ready."}
+          </p>
+        ) : partner.brief && !existing && built.isSuccess ? (
+          <div className="qs-launch" data-testid="product-offer">
+            <p><b>Build your own website</b><small>Made from what you said, around your bank. Nothing to pay until it goes live.</small></p>
+            <button type="button" className="qs-live" disabled={busy} onClick={() => { void build(); }}>Build it</button>
           </div>
         ) : null}
 
@@ -179,7 +226,7 @@ export function Studio({ partner, scope, launch }: { partner: Business; scope: {
           ? launch?.paid
             ? <p className="qs-asked" role="status">Your own address is paid for. Add it where your bank's address is set.</p>
             : <div className="qs-launch">
-              <p><b>Put your bank on your own address</b><small>${launch?.fee_usd ?? "39.99"} in credit, plus your domain's own price</small></p>
+              <p><b>{product?.state === "ready" ? "Take your product live" : "Put your bank on your own address"}</b><small>${launch?.fee_usd ?? "39.99"} in credit, plus your domain's own price</small></p>
               <button type="button" className="qs-live" disabled={busy} onClick={() => { void pay(); }}>Pay to go live</button>
             </div>
           : partner.asked_live_at

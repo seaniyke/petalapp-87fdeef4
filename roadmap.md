@@ -1,18 +1,30 @@
 # Execution-engine replacement roadmap
+## Building a founder's product, and the owner's view (22 Dec)
+- [x] "Build it" in the studio: Petal builds the business's own website from what its owner said, around its bank, in the background under Quarter's own building account. One per business, at most 25 new ones a day. The co-founder can suggest it; the owner says yes. 14 rule checks pass.
+- [x] The build moves on by itself (the studio while open, the background check otherwise), tries each stage up to three times, emails the owner when it is ready, and emails Quarter's owner if it stops. The founder is never shown a fault.
+- [x] Go-live price for a built product: $199.99 up to 40 credits of work, $499.99 up to 55, $999.99 up to 70, $1,999.99 above (in use until the owner answers the open question). Fixed when the product is ready and charged in place of $39.99. 3 rule checks pass.
+- [x] Owner's view on Businesses: find any customer or payment across every business, a page at a time; each business's customer-helper activity, Quarter's reserve with Custard AI, and every built product. 5 rule checks pass.
+- [ ] Not run for real: no product has been built yet. Building only starts on the live site, so it needs publishing and one real build (it costs real AI money).
+- [ ] Not seen signed in: the build card in the studio and the owner's new sections (needs a real account).
+- [ ] The built website is not yet moved onto the business's own address when it goes live; only the bank is.
+- [ ] Phone app (link and QR code) for each built product: not built. The website-to-app service is on, but it bills Custard AI's account today and must be given Quarter's own before it is used.
+- [ ] Test mode with pretend customers and money: not built.
+- [ ] Custard AI must save the `studio_build` suggestion for each co-founder before John can offer it; until then the owner taps "Build it".
+- [ ] The build server still runs the 13 Dec bundle; it must be redeployed for the newer version.
 ## Founder journey, end to end (21 Dec, night)
 Everything discussed 21 Dec, in the order a founder meets it.
 - [x] Front page box keeps what a visitor typed and attached through sign-in (built earlier today).
 - [x] A new business is opened in Custard AI by itself once its owner has said what they are building: its own co-founder and its customers' helper, no fee. Safe to repeat; an owner who already has a Custard AI account sees "we are connecting it" and Quarter's owner is emailed once. 5 rule checks pass.
-- [ ] Not tried against Custard AI: their side is not published yet. They will say when; the first real founder after that shows it working.
+- [ ] Custard AI's opening step is live (owner confirmed 21 Dec; it answers Quarter's key). The first real founder shows it working end to end.
 - [ ] Reply to Custard AI: yes or no to giving every new business's helper the customer banking actions; whether to set a monthly ceiling per business on reserve cover.
 - [x] Reserve cover for new founders: Quarter covers, then takes it from that business's credit (owner settled 21 Dec).
 - [ ] The co-founder's Quarter-only behaviour (finance only; talks about what is being built, never unrelated parts; one useful question at a time; domain and logo asked when they matter; never asks about compliance levels; design references only as a quiet optional field; says "infrastructure", never "rails" or a provider): lives in Custard AI's settings for each co-founder. Needs a note to Custard AI or their word on how Quarter sets it per business.
 - [ ] Building the founder's own product by conversation (website, app, Quarter underneath, customer support), built in the background with "we will tell you when it is ready", continuing by itself after a fault and checked fully before the founder is told: not connected. Custard AI's venture mode must send the build to Petal and report back to Quarter.
 - [ ] Phone app with every build, as a link and a QR code for testing: the phone app engine is switched off in this project (web only). Owner's say-so needed to switch it on for Quarter builds.
-- [ ] Go-live price for a built product: four steps settled by the owner ($199.99, $499.99, $999.99, $1,999.99, phone app included at every step, by how much was built). Not built: there are no built products to price yet, and which amount of work lands on which step is still to settle. Today's only charge is $39.99 for an own address.
+- [x] Go-live price for a built product: built 22 Dec (see above).
 - [ ] Edits: free before going live and paid feature additions afterwards were discussed, not settled.
 - [ ] Three ways in (build my own, the ready-made bank, add Quarter to an existing product) shown as clear separate paths: discussed, not built.
-- [ ] One place for the owner to oversee every business, its customers and its customer-service conversations: discussed, not built.
+- [x] One place for the owner to oversee every business, its customers, payments and customer-helper activity: built 22 Dec on Businesses. Reading the conversations themselves is not there: Custard AI gives counts only.
 ## Front page box (21 Dec)
 - [x] Headline is "Build intelligent financial products."; the box has round plus, mic and send buttons, a Camera / Photos / Files panel, and writes product ideas by itself until touched. Tried on a phone size: typing, panel, attaching, refusing a wrong file, sending to sign in with the words and file kept.
 - [x] Share picture retaken with the new headline.
