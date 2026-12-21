@@ -47,16 +47,16 @@ type CardKind = keyof typeof CARD_COPY;
 
 // What every business stands on, and what each one chooses to add.
 const CORE = [
-  ["Sign in", "Safe sign in and payment PINs."],
-  ["Identity checks", "BVN, NIN and ID checks. AML screening as part of verification."],
-  ["Accounts & transfers", "An account number in each customer’s name. Naira in and out."],
-  ["Bills", "Airtime, data, electricity and TV."],
-  ["Customer support", "A helper inside your app, by voice and chat."],
+  ["Sign in", "Safe customer sign in with payment PINs."],
+  ["Identity checks", "Tier 0–3 compliance. BVN, NIN, document, liveness and AML checks wired in."],
+  ["Accounts & transfers", "An account number in each customer’s name. Send and receive naira."],
+  ["Bills", "Your customers pay for airtime, data, electricity and TV inside your app."],
+  ["Customer support", "A voice and chat helper inside your app to answer questions and help resolve problems."],
 ] as const;
 const EXTRAS = [
-  ["Cards", "Naira and dollar cards."],
-  ["Crypto", "Buy, hold and send."],
-  ["Dollar accounts", "Receive dollars. Withdraw naira."],
+  ["Cards", "Naira cards that spend from the account balance, and dollar cards for paying abroad."],
+  ["Crypto", "Your customers buy, hold and send crypto with naira. You add your fee and keep all of it."],
+  ["Dollar accounts", "Your customers receive payments in dollars and withdraw in naira."],
 ] as const;
 
 const STARTERS = [
@@ -427,18 +427,18 @@ export function QuarterHome() {
     <main id="main">
       <Hero/>
 
-      <section className="q-partners q-dark" aria-label="Businesses using Quarter"><div className="q-wrap"><p>Already building with Quarter</p><div className="q-partner-marks"><span className="q-keshpay">KeshPay</span><span className="q-monex">monex</span><span className="q-paynaija">PayNaija</span></div></div></section>
+      <section className="q-partners q-dark" aria-label="Businesses using Quarter"><div className="q-wrap"><p>Products built on regulated infrastructure</p><div className="q-partner-marks"><span className="q-keshpay">KeshPay</span><span className="q-monex">monex</span><span className="q-paynaija">PayNaija</span></div></div></section>
 
       <section className="q-band q-paper" id="for"><div className="q-wrap">
-        <Reveal><h2>Built for what<br/>you’re building.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">New or already running. Say what you need and see how it comes together for you.</p></Reveal>
+        <Reveal><h2>Regulated infrastructure.<br/>Built into your product.</h2></Reveal>
+        <Reveal delay={90}><p className="q-lead">Describe what you need. Quarter builds the software and plugs in licensed accounts, cards, crypto, identity, and liquidity to match.</p></Reveal>
         <Reveal delay={140}><Sectors/></Reveal>
       </div></section>
 
       <section className="q-band q-dark" id="run"><div className="q-wrap q-run">
         <div>
           <Reveal><h2>It doesn’t wait<br/>to be asked.</h2></Reveal>
-          <Reveal delay={90}><p className="q-lead">A cofounder that knows your business. It spots what needs doing, gets it ready and waits for your yes.</p></Reveal>
+          <Reveal delay={90}><p className="q-lead">A cofounder that knows your business. It spots what needs attention, gets the next step ready and waits for your yes.</p></Reveal>
         </div>
         <Reveal delay={140}><Desk/></Reveal>
       </div></section>
