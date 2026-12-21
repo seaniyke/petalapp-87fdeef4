@@ -88,17 +88,30 @@ function DashboardLayout() {
   // A business that has said what it is building, and has no co-founder yet, is given its own in the background.
   const setupFn = useServerFn(quarterCofounderSetup);
   const setupAsked = useRef<string | null>(null);
+  const greet = useRef<string | null>(null);
   const wantsCofounder = business && !linked && business.brief && business.has_owner ? business.id : null;
   useEffect(() => {
     if (!wantsCofounder || setupAsked.current === wantsCofounder) return;
     setupAsked.current = wantsCofounder;
-    void setupFn({ data: c.scope }).then((r) => { if (r.state === "linked" || r.state === "connecting") void queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }).catch(() => undefined);
+    void setupFn({ data: c.scope }).then((r) => {
+      // The visit that gave this business its co-founder is the one he opens on, by himself and once.
+      if (r.state === "linked") greet.current = wantsCofounder;
+      if (r.state === "linked" || r.state === "connecting") void queryClient.invalidateQueries({ queryKey: ["quarter-console"] });
+    }).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantsCofounder]);
   const [withCofounder, setWithCofounder] = useState(false);
   const chief = useRef<Window | null>(null);
   const openCofounder = useCallback(() => setWithCofounder(true), []);
   const closeCofounder = useCallback(() => setWithCofounder(false), []);
+  // A founder who has just said what they are building meets their co-founder straight away: he already holds
+  // their words, so the conversation carries on from the front page. Closing him is respected; he never reopens.
+  const greetable = cofounder && business ? business.id : null;
+  useEffect(() => {
+    if (!greetable || greet.current !== greetable) return;
+    greet.current = null;
+    setWithCofounder(true);
+  }, [greetable]);
   const path = useRouterState({ select: (s) => s.location.pathname });
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const count = useRef(0), asked = useRef<number | null>(null);
