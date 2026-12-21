@@ -18,9 +18,9 @@ export const DAILY_BUILDS = 25;
 /** How long a build that never started, or stopped, is left before it is sent again. */
 export const RESEND_MINUTES = 10;
 
-export function priceFor(credits: unknown): string {
+export function priceFor(credits: unknown): string | null {
   const work = typeof credits === "number" ? credits : typeof credits === "string" ? Number(credits) : Number.NaN;
-  if (!Number.isFinite(work) || work < 0) return PRICE_STEPS[0];
+  if (!Number.isFinite(work) || work < 0) return null;
   const step = STEP_CEILINGS.findIndex((ceiling) => work <= ceiling);
   return PRICE_STEPS[step === -1 ? PRICE_STEPS.length - 1 : step] ?? PRICE_STEPS[0];
 }
@@ -79,8 +79,8 @@ export function nextStep(row: ProductRow, turn: { status: string; committed: boo
 /** What a business's owner is shown. A fault is never shown as one: Quarter is told and finishes it. */
 export function publicProduct(row: { state: string; url: string | null; price_usd: string | null; created_at: string } | null) {
   if (!row) return null;
-  const ready = row.state === "ready" && typeof row.url === "string" && /^https:\/\//.test(row.url);
-  return { state: ready ? ("ready" as const) : row.state === "failed" ? ("delayed" as const) : ("building" as const), url: ready ? row.url : null, price_usd: ready ? (row.price_usd ?? PRICE_STEPS[0]) : null, started_at: row.created_at };
+  const ready = row.state === "ready" && typeof row.url === "string" && /^https:\/\//.test(row.url) && PRICE_STEPS.some((price) => price === row.price_usd);
+  return { state: ready ? ("ready" as const) : row.state === "failed" ? ("delayed" as const) : ("building" as const), url: ready ? row.url : null, price_usd: ready ? row.price_usd : null, started_at: row.created_at };
 }
 
 export const productReadyKey = (partnerId: string) => `quarter-product-ready-${partnerId}`;

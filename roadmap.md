@@ -1,8 +1,9 @@
 # Execution-engine replacement roadmap
 ## Building a founder's product, and the owner's view (22 Dec)
+- [x] Fixed both independent-review pricing findings: no premature lower-fee launch, no ready state before a valid price is saved.
 - [x] "Build it" in the studio: Petal builds the business's own website from what its owner said, around its bank, in the background under Quarter's own building account. One per business, at most 25 new ones a day. The co-founder can suggest it; the owner says yes. 14 rule checks pass.
 - [x] The build moves on by itself (the studio while open, the background check otherwise), tries each stage up to three times, emails the owner when it is ready, and emails Quarter's owner if it stops. The founder is never shown a fault.
-- [x] Go-live price for a built product: $199.99 up to 40 credits of work, $499.99 up to 55, $999.99 up to 70, $1,999.99 above (in use until the owner answers the open question). Fixed when the product is ready and charged in place of $39.99. 3 rule checks pass.
+- [x] Go-live price: a typical built product starts at $199.99 (owner confirmed); larger products step up to $499.99, $999.99 and $1,999.99. Price and readiness are saved together; missing work or price refuses payment. A product has its own once-only launch payment even when its bank address was paid earlier. Review regressions pass in embedded PostgreSQL.
 - [x] Owner's view on Businesses: find any customer or payment across every business, a page at a time; each business's customer-helper activity, Quarter's reserve with Custard AI, and every built product. 5 rule checks pass.
 - [ ] Not run for real: no product has been built yet. Building only starts on the live site, so it needs publishing and one real build (it costs real AI money).
 - [ ] Not seen signed in: the build card in the studio and the owner's new sections (needs a real account).

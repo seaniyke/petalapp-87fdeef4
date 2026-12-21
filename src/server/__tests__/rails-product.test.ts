@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { advance } from "@/server/rails/product.server";
 import { launchFeeFor, LAUNCH_FEE_USD } from "@/server/rails/launch";
 import { MAX_ATTEMPTS, RESEND_MINUTES, bankAddress, nextStep, priceFor, productPrompt, publicProduct } from "@/server/rails/product";
 
@@ -10,14 +11,14 @@ describe("a built product's go-live price", () => {
   it("has four steps, chosen by how much was built", () => {
     expect([0, 40, 40.01, 55, 55.01, 70, 70.01, 400].map(priceFor)).toEqual(["199.99", "199.99", "499.99", "499.99", "999.99", "999.99", "1999.99", "1999.99"]);
   });
-  it("falls to the lowest step when the amount of work is not known", () => {
-    expect([null, undefined, "abc", -3, Number.NaN].map(priceFor)).toEqual(Array(5).fill("199.99"));
+  it("refuses a price when the amount of work is not known", () => {
+    expect([null, undefined, "abc", -3, Number.NaN].map(priceFor)).toEqual(Array(5).fill(null));
   });
   it("replaces the own-address fee only for a product that is ready", () => {
     expect(launchFeeFor(null)).toBe(LAUNCH_FEE_USD);
-    expect(launchFeeFor({ state: "building", price_usd: "499.99" })).toBe("39.99");
+    expect(launchFeeFor({ state: "building", price_usd: "499.99" })).toBeNull();
     expect(launchFeeFor({ state: "ready", price_usd: "499.99" })).toBe("499.99");
-    expect(launchFeeFor({ state: "ready", price_usd: "0" })).toBe("39.99");
+    expect(launchFeeFor({ state: "ready", price_usd: "0" })).toBeNull();
   });
 });
 
@@ -79,5 +80,44 @@ describe("what the owner sees", () => {
     expect(publicProduct({ ...base, state: "shipping" })?.state).toBe("building");
     expect(publicProduct({ ...base, state: "ready" })).toMatchObject({ state: "building", url: null, price_usd: null });
     expect(publicProduct({ ...base, state: "ready", url: "https://a.example", price_usd: "499.99" })).toMatchObject({ state: "ready", url: "https://a.example", price_usd: "499.99" });
+  });
+});
+
+
+vi.mock("@/server/rails/owner-notice.server", () => ({ emailProductReady: vi.fn(async () => false) }));
+describe("atomic product readiness", () => {
+  const fake = (work: unknown, error: unknown = null, claim = true) => {
+    const writes: Record<string, unknown>[] = [];
+    const sb = {
+      rpc: async () => ({ data: work, error }),
+      from: (table: string) => {
+        const q: any = { select: () => q, eq: () => q, order: () => q, limit: () => q,
+          maybeSingle: async () => ({ data: table === "project_builds" ? { status: "ready", dist_path: "https://product.example" } : table === "turns" ? null : claim ? { id: "p" } : null }),
+          update: (v: Record<string, unknown>) => { writes.push(v); return q; } };
+        return q;
+      },
+    };
+    return { sb, writes };
+  };
+  const shipping = { ...row({ state: "shipping", build_id: "b" }), id: "p", partner_id: "partner", project_id: "project" };
+  it("writes the price, work and ready state together", async () => {
+    const { sb, writes } = fake("65");
+    await advance(sb, shipping, "https://usequarter.com");
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({ state: "ready", url: "https://product.example", credits: 65, price_usd: "999.99" });
+  });
+  it("does not claim readiness after a failed or absent economics read", async () => {
+    for (const [work, error] of [[null, null], [0, { message: "down" }], ["NaN", null]]) {
+      const { sb, writes } = fake(work, error);
+      await advance(sb, shipping, "https://usequarter.com");
+      expect(writes).toEqual([]);
+    }
+  });
+  it("does not email readiness when its atomic claim fails", async () => {
+    const { emailProductReady } = await import("@/server/rails/owner-notice.server");
+    vi.mocked(emailProductReady).mockClear();
+    const { sb } = fake("65", null, false);
+    await advance(sb, shipping, "https://usequarter.com");
+    expect(emailProductReady).not.toHaveBeenCalled();
   });
 });

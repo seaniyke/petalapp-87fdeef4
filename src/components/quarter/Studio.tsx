@@ -13,7 +13,7 @@ import { when } from "./use-console";
 
 type Business = { id: string; name: string; status: string; site_slug: string | null; brief: string | null; parts: Part[] | null; assistant_enabled: boolean; asked_live_at: string | null; launch_paid_at: string | null; cofounder_connecting?: boolean };
 /** What going live costs and how far a preview bank may still go, as the server worked it out. */
-type Launch = { fee_usd: string; paid: boolean; paid_at: string | null; customers: number; slots_left: number | null };
+type Launch = { fee_usd: string | null; available: boolean; paid: boolean; paid_at: string | null; customers: number; slots_left: number | null };
 const FOLD_KEY = "quarter-talk-small";
 
 /**
@@ -81,7 +81,7 @@ export function Studio({ partner, scope, launch }: { partner: Business; scope: {
     catch { toast.error("That could not be sent. Try again."); }
     setBusy(false);
   }
-  // The launch fee is one per business, ever: paying twice takes the credit only once.
+  // The database settles each launch once, including a product built after the bank address was paid.
   async function pay() {
     setBusy(true);
     try { const r = await payFn({ data: scope }); if (r.ok) await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); else toast.error(r.message); }
@@ -96,6 +96,9 @@ export function Studio({ partner, scope, launch }: { partner: Business; scope: {
     refetchInterval: (q) => (q.state.data?.product?.state === "building" ? 20_000 : false),
   });
   const product = built.data?.product ?? null;
+  useEffect(() => {
+    if (built.isSuccess) void queryClient.invalidateQueries({ queryKey: ["quarter-console"] });
+  }, [built.isSuccess, product?.state, queryClient]);
   async function build(): Promise<boolean> {
     setBusy(true);
     try {
@@ -223,10 +226,14 @@ export function Studio({ partner, scope, launch }: { partner: Business; scope: {
 
         {existing ? <Link to="/dashboard/install" search={scope} className="qs-next">Add it to your own product <ArrowUpRight size={17} aria-hidden="true" /></Link> : null}
         {live
-          ? launch?.paid
+          ? product && product.state !== "ready"
+            ? <p className="qs-asked" role="status">You can pay to go live once your product and its price are ready.</p>
+            : !launch?.available
+              ? <p className="qs-asked" role="status">Getting your go-live price ready. Nothing has been charged.</p>
+          : launch.paid
             ? <p className="qs-asked" role="status">Your own address is paid for. Add it where your bank's address is set.</p>
             : <div className="qs-launch">
-              <p><b>{product?.state === "ready" ? "Take your product live" : "Put your bank on your own address"}</b><small>${launch?.fee_usd ?? "39.99"} in credit, plus your domain's own price</small></p>
+              <p><b>{product?.state === "ready" ? "Take your product live" : "Put your bank on your own address"}</b><small>${launch.fee_usd} in credit, plus your domain's own price</small></p>
               <button type="button" className="qs-live" disabled={busy} onClick={() => { void pay(); }}>Pay to go live</button>
             </div>
           : partner.asked_live_at

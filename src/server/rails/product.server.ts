@@ -82,13 +82,19 @@ export async function advance(sb: any, row: any, origin: string): Promise<void> 
   // One mover at a time: the row is claimed as it was read, so a second caller finds it already moved.
   // Every send after the first, and every second try at putting it online, counts towards the limit.
   const retry = step.do === "send" || (step.do === "ship" && row.build_id !== null);
-  const change = step.do === "ready" ? { state: "ready", url: step.url } : step.do === "fail" ? { state: "failed", note: step.note } : retry ? { attempts: row.attempts + 1 } : {};
+  let pricing: { credits: number; price_usd: string } | null = null;
+  if (step.do === "ready") {
+    // Aggregate every writing run in the database; an unread or absent bill must not become a zero-cost build.
+    const { data: work, error } = await sb.rpc("quarter_product_work", { p_project: row.project_id });
+    if (error || work === null || work === undefined) return;
+    const credits = Number(work), price = priceFor(credits);
+    if (price === null) return;
+    pricing = { credits, price_usd: price };
+  }
+  const change = step.do === "ready" ? { state: "ready", url: step.url, ...pricing } : step.do === "fail" ? { state: "failed", note: step.note } : retry ? { attempts: row.attempts + 1 } : {};
   const { data: mine } = await sb.from("quarter_products").update({ ...change, updated_at: new Date().toISOString() }).eq("id", row.id).eq("updated_at", row.updated_at).select("id").maybeSingle();
   if (!mine) return;
   if (step.do === "ready") {
-    const { data: work } = await sb.from("turn_economics").select("credits_charged, credits_refunded").eq("project_id", row.project_id);
-    const credits = (work ?? []).reduce((sum: number, w: any) => sum + Number(w.credits_charged ?? 0) - Number(w.credits_refunded ?? 0), 0);
-    await sb.from("quarter_products").update({ credits, price_usd: priceFor(credits) }).eq("id", row.id);
     const notice = await import("./owner-notice.server");
     if (await notice.emailProductReady(sb, row.partner_id, step.url)) await sb.from("quarter_products").update({ told_at: new Date().toISOString() }).eq("id", row.id);
     return;

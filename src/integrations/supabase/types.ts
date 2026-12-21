@@ -5137,6 +5137,7 @@ export type Database = {
           credits: number | null
           id: string
           note: string | null
+          paid_at: string | null
           partner_id: string
           price_usd: string | null
           project_id: string
@@ -5155,6 +5156,7 @@ export type Database = {
           credits?: number | null
           id?: string
           note?: string | null
+          paid_at?: string | null
           partner_id: string
           price_usd?: string | null
           project_id: string
@@ -5172,6 +5174,7 @@ export type Database = {
           credits?: number | null
           id?: string
           note?: string | null
+          paid_at?: string | null
           partner_id?: string
           price_usd?: string | null
           project_id?: string
@@ -8549,6 +8552,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      quarter_product_work: { Args: { p_project: string }; Returns: number }
       rails_assistant_use: {
         Args: { p_max: number; p_session: string }
         Returns: boolean
