@@ -13,7 +13,7 @@ import { Sectors } from "./Sectors";
 
 export const QUARTER_TITLE = "Quarter | Launch financial services in Nigeria";
 export const QUARTER_DESCRIPTION = "Launch financial services in Nigeria with founder assistance and customer support built in. Identity checks, accounts, cards, crypto, bills and dollar accounts, all under your brand.";
-export { QUARTER_LINKS };
+export { QUARTER_LINKS, QUARTER_SHARE_META } from "./brand";
 
 const PROMPT = quarterPrompt();
 

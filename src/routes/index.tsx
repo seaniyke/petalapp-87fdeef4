@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { QUARTER_DESCRIPTION, QUARTER_LINKS, QUARTER_TITLE, QuarterHome } from "@/components/quarter/Home";
+import { QUARTER_DESCRIPTION, QUARTER_LINKS, QUARTER_SHARE_META, QUARTER_TITLE, QuarterHome } from "@/components/quarter/Home";
 import { quarterFrontDoor } from "@/lib/quarter-console.functions";
 
 export const Route = createFileRoute("/")({
@@ -10,7 +10,9 @@ export const Route = createFileRoute("/")({
     meta: [
       { title: QUARTER_TITLE }, { name: "description", content: QUARTER_DESCRIPTION },
       { property: "og:title", content: QUARTER_TITLE }, { property: "og:description", content: QUARTER_DESCRIPTION },
-      { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:title", content: QUARTER_TITLE }, { name: "twitter:description", content: QUARTER_DESCRIPTION },
+      ...QUARTER_SHARE_META,
     ],
   } : {
     meta: [
