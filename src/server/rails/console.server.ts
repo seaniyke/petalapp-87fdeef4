@@ -11,7 +11,7 @@ import { SettlementInput, publicSettlement } from "./partner-wallet";
 import { partnerFeeCapBps, partnerFeeCapUsdt } from "./economics";
 import { partnerInsights } from "./insights";
 
-const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, customer_alerts_enabled, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in, brief, parts, go_live_requested_at, launch_paid_at, custard_workspace_id";
+const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, customer_alerts_enabled, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in, brief, parts, go_live_requested_at, launch_paid_at, custard_workspace_id, custard_link_state";
 export type Fail = { ok: false; code: string; message: string };
 const fail = (code: string, message: string): Fail => ({ ok: false, code, message });
 

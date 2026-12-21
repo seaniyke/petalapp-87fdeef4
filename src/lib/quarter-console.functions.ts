@@ -601,6 +601,17 @@ export const quarterCofounder = createServerFn({ method: "POST" })
     return cofounderFacts(sb, partner.id);
   });
 
+/** Gives a new business its own co-founder once its owner has said what they are building. Safe to ask again. */
+export const quarterCofounderSetup = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner } = await manage(context.userId, data.partner);
+    if (!partner) return { state: "none" as const };
+    const { openBusiness } = await import("@/server/rails/custard-api.server");
+    return openBusiness(sb, partner.id);
+  });
+
 /** Opens this business's own co-founder for the signed-in owner. The address works once and only for a few minutes. */
 export const quarterCofounderOpen = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

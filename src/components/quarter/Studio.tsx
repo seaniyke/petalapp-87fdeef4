@@ -11,7 +11,7 @@ import { toast } from "@/lib/notify";
 import { useDeskTalk, useProposal, type Proposal } from "./desk-guide";
 import { when } from "./use-console";
 
-type Business = { id: string; name: string; status: string; site_slug: string | null; brief: string | null; parts: Part[] | null; assistant_enabled: boolean; asked_live_at: string | null; launch_paid_at: string | null };
+type Business = { id: string; name: string; status: string; site_slug: string | null; brief: string | null; parts: Part[] | null; assistant_enabled: boolean; asked_live_at: string | null; launch_paid_at: string | null; cofounder_connecting?: boolean };
 /** What going live costs and how far a preview bank may still go, as the server worked it out. */
 type Launch = { fee_usd: string; paid: boolean; paid_at: string | null; customers: number; slots_left: number | null };
 const FOLD_KEY = "quarter-talk-small";
@@ -148,6 +148,8 @@ export function Studio({ partner, scope, launch }: { partner: Business; scope: {
             <span><b>Talk to {cofounder.name}</b><small>Your co-founder. Knows this business only.</small></span>
             <ArrowUpRight size={18} aria-hidden="true" />
           </button>
+        ) : partner.cofounder_connecting ? (
+          <p className="qs-said" data-testid="cofounder-connecting"><span>Your co-founder</span>You already have a Custard AI account. We are connecting it to this business.</p>
         ) : null}
         {suggested && part ? (
           <div className="qs-suggest" role="group" aria-label="A suggestion from your co-founder" data-testid="suggestion">

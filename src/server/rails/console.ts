@@ -171,6 +171,8 @@ export function publicConsolePartner(p: any) {
     webhook_url: typeof p?.webhook_url === "string" ? p.webhook_url : null, level_enforcement: String(p?.level_enforcement ?? "off"),
     // Whether Custard AI has linked this business, which is what gives it a co-founder of its own.
     cofounder: typeof p?.custard_workspace_id === "string" && p.custard_workspace_id.length > 0,
+    // The owner already has their own Custard AI account, which Custard AI is linking to this business.
+    cofounder_connecting: !p?.custard_workspace_id && p?.custard_link_state === "owner_has_account",
     has_owner: Boolean(p?.owner_user_id), invited_email: p?.owner_user_id ? null : inviteEmail(p?.owner_email),
     site_slug: siteSlug(p?.site_slug), site_host: siteHost(p?.site_host), site_host_status: typeof p?.site_host_status === "string" ? p.site_host_status : null,
     exchange_fee_pct: Number(p?.exchange_fee_bps ?? 0) / 100, exchange_fee_usdt: Number(p?.exchange_fee_usdt ?? 0) || 0, assistant_enabled: p?.assistant_enabled === true,

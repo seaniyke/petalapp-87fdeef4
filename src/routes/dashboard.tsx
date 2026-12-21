@@ -1,10 +1,10 @@
 import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
-import { quarterActivity, quarterCofounder, quarterCredit, quarterCustomer, quarterCustomers, quarterEarnings, quarterEmailReport, quarterSignUp } from "@/lib/quarter-console.functions";
+import { quarterActivity, quarterCofounder, quarterCofounderSetup, quarterCredit, quarterCustomer, quarterCustomers, quarterEarnings, quarterEmailReport, quarterSignUp } from "@/lib/quarter-console.functions";
 import { isMonth, isPeriod, isService, type When } from "@/lib/quarter-earnings";
 import { customerFigures, customerName, earningsFigures, paymentsFigures, type Customer } from "@/lib/quarter-report";
 import { AuthFrame, QuarterSignIn } from "@/components/quarter/SignIn";
@@ -85,6 +85,16 @@ function DashboardLayout() {
   const cofounderFn = useServerFn(quarterCofounder);
   const who = useQuery({ queryKey: ["quarter-cofounder", business?.id ?? null], queryFn: () => cofounderFn({ data: c.scope }), enabled: linked, staleTime: 120_000 });
   const cofounder = linked && who.data?.linked ? who.data : null;
+  // A business that has said what it is building, and has no co-founder yet, is given its own in the background.
+  const setupFn = useServerFn(quarterCofounderSetup);
+  const setupAsked = useRef<string | null>(null);
+  const wantsCofounder = business && !linked && business.brief && business.has_owner ? business.id : null;
+  useEffect(() => {
+    if (!wantsCofounder || setupAsked.current === wantsCofounder) return;
+    setupAsked.current = wantsCofounder;
+    void setupFn({ data: c.scope }).then((r) => { if (r.state === "linked" || r.state === "connecting") void queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantsCofounder]);
   const [withCofounder, setWithCofounder] = useState(false);
   const chief = useRef<Window | null>(null);
   const openCofounder = useCallback(() => setWithCofounder(true), []);

@@ -85,6 +85,20 @@ export function QuarterStatementEmail(d: Statement) {
   );
 }
 
+export type CustardAccount = { businessName: string; ownerEmail: string; businessId: string; url: string };
+export const custardAccountSubject = (d: Pick<CustardAccount, "businessName">) => `${d.businessName} needs its co-founder linked`;
+export function QuarterCustardAccountEmail(d: CustardAccount) {
+  return (
+    <QuarterEmail preview={`${d.businessName}'s owner already has a Custard AI account.`} footnote={owns(d.businessName)}>
+      <Title>{d.businessName} needs its co-founder linked.</Title>
+      <Lead>{`The owner of ${d.businessName} already has their own Custard AI account, so Custard AI did not open a new one. Pass these details to Custard AI and they will link it with the owner's agreement.`}</Lead>
+      <Rows rows={[["Business", d.businessName], ["Owner", d.ownerEmail], ["Quarter reference", d.businessId]]} />
+      <Action href={d.url}>Open Businesses</Action>
+      <Note>Their dashboard keeps working with Quarter's own assistant until the link is made.</Note>
+    </QuarterEmail>
+  );
+}
+
 export type GoLive = { businessName: string; askedAt: string; url: string };
 export const goLiveSubject = (d: Pick<GoLive, "businessName">) => `${d.businessName} asked to go live`;
 export function QuarterGoLiveEmail(d: GoLive) {

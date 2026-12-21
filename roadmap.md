@@ -1,4 +1,18 @@
 # Execution-engine replacement roadmap
+## Founder journey, end to end (21 Dec, night)
+Everything discussed 21 Dec, in the order a founder meets it.
+- [x] Front page box keeps what a visitor typed and attached through sign-in (built earlier today).
+- [x] A new business is opened in Custard AI by itself once its owner has said what they are building: its own co-founder and its customers' helper, no fee. Safe to repeat; an owner who already has a Custard AI account sees "we are connecting it" and Quarter's owner is emailed once. 5 rule checks pass.
+- [ ] Not tried against Custard AI: their side is not published yet. They will say when; the first real founder after that shows it working.
+- [ ] Reply to Custard AI: yes or no to giving every new business's helper the customer banking actions; whether to set a monthly ceiling per business on reserve cover.
+- [ ] Reserve cover for new founders: built as "Quarter covers" until the owner answers the question in chat.
+- [ ] The co-founder's Quarter-only behaviour (finance only; talks about what is being built, never unrelated parts; one useful question at a time; domain and logo asked when they matter; never asks about compliance levels; design references only as a quiet optional field; says "infrastructure", never "rails" or a provider): lives in Custard AI's settings for each co-founder. Needs a note to Custard AI or their word on how Quarter sets it per business.
+- [ ] Building the founder's own product by conversation (website, app, Quarter underneath, customer support), built in the background with "we will tell you when it is ready", continuing by itself after a fault and checked fully before the founder is told: not connected. Custard AI's venture mode must send the build to Petal and report back to Quarter.
+- [ ] Phone app with every build, as a link and a QR code for testing: the phone app engine is switched off in this project (web only). Owner's say-so needed to switch it on for Quarter builds.
+- [ ] Go-live price by how much was built ($199.99 lowest, up to $1,999.99, phone app included at every step), shown when the founder taps go live: waits on the owner's answer on the steps, and on builds existing. Today's only charge is $39.99 for an own address.
+- [ ] Edits: free before going live and paid feature additions afterwards were discussed, not settled.
+- [ ] Three ways in (build my own, the ready-made bank, add Quarter to an existing product) shown as clear separate paths: discussed, not built.
+- [ ] One place for the owner to oversee every business, its customers and its customer-service conversations: discussed, not built.
 ## Front page box (21 Dec)
 - [x] Headline is "Build intelligent financial products."; the box has round plus, mic and send buttons, a Camera / Photos / Files panel, and writes product ideas by itself until touched. Tried on a phone size: typing, panel, attaching, refusing a wrong file, sending to sign in with the words and file kept.
 - [x] Share picture retaken with the new headline.

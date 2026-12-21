@@ -140,3 +140,49 @@ export function cofounderName(list: unknown, workspaceId: string): string {
   const name = isRecord(e) && typeof e["name"] === "string" ? e["name"].replace(/[^\p{L}\p{N} .'-]/gu, "").trim().slice(0, 30) : "";
   return name || "Your co-founder";
 }
+
+/** How long Quarter waits before asking Custard AI again to open a business it could not open. */
+export const OPENING_RETRY_MINUTES = 10;
+/** A founder who already has a Custard AI account is linked by Custard AI itself, so Quarter re-asks only now and then. */
+export const OPENING_WAIT_HOURS = 6;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * What Quarter sends Custard AI to open a new founder's own business there (its letter of 21 Dec 2026). Null when
+ * the business has no name, no owner email Quarter has confirmed, or has not yet said what it is building: the
+ * account is opened on Quarter's word, and the co-founder should know the business before the first hello.
+ */
+export function openingRequest(b: { id: string; name: unknown; brief: unknown; email: unknown; emailConfirmed: boolean; ownerName?: unknown }): Record<string, unknown> | null {
+  const name = typeof b.name === "string" ? b.name.trim().slice(0, 120) : "";
+  const brief = typeof b.brief === "string" ? b.brief.trim().slice(0, 2000) : "";
+  const email = typeof b.email === "string" ? b.email.trim().toLowerCase() : "";
+  if (!UUID_RE.test(b.id) || name.length < 2 || brief.length < 2 || !b.emailConfirmed || !/^[^\s@]{1,64}@[^\s@]{1,180}\.[^\s@]{2,}$/.test(email)) return null;
+  const ownerName = typeof b.ownerName === "string" ? b.ownerName.replace(/[^\p{L}\p{N} .'-]/gu, "").trim().slice(0, 80) : "";
+  return {
+    name, owner: { email, ...(ownerName ? { name: ownerName } : {}) }, external_id: b.id, brief,
+    country: "NG", timezone: "Africa/Lagos", language: "en", websites: ["usequarter.com"], reserve: true,
+  };
+}
+
+export type Opening =
+  | { kind: "opened"; workspace: string; staff: string | null }
+  /** The owner already has their own Custard AI account: Custard AI links it with their agreement, nothing is created. */
+  | { kind: "has_account" }
+  /** Not opened this time (not switched on yet, busy, or an answer Quarter cannot trust): ask again later. */
+  | { kind: "later"; code: string };
+
+/**
+ * Reads Custard AI's answer to an opening request. A business counts as opened only when the answer names this
+ * very business (`external_id`) and a well-formed workspace; anything else is never saved.
+ */
+export function readOpening(status: number | null, data: unknown, partnerId: string): Opening {
+  const d = isRecord(data) ? data : {};
+  const code = typeof d["error"] === "string" ? d["error"].replace(/[^a-z_]/g, "").slice(0, 40) : "";
+  if (status === 409 && code === "owner_has_account") return { kind: "has_account" };
+  if ((status !== 200 && status !== 201) || d["ok"] !== true) return { kind: "later", code: code || (status === null ? "unreached" : `status_${status}`) };
+  const p = isRecord(d["partner"]) ? d["partner"] : {};
+  const workspace = typeof p["workspace_id"] === "string" && UUID_RE.test(p["workspace_id"]) ? p["workspace_id"].toLowerCase() : null;
+  if (!workspace || p["external_id"] !== partnerId) return { kind: "later", code: "unreadable" };
+  const staff = (Array.isArray(d["staff"]) ? d["staff"] : []).find((s) => isRecord(s) && s["role"] === "receptionist" && typeof s["id"] === "string" && UUID_RE.test(s["id"]));
+  return { kind: "opened", workspace, staff: isRecord(staff) ? String(staff["id"]).toLowerCase() : null };
+}

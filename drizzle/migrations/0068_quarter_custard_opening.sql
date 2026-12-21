@@ -1,0 +1,3 @@
+ALTER TABLE public.rails_partners ADD COLUMN IF NOT EXISTS custard_link_state text, ADD COLUMN IF NOT EXISTS custard_link_checked_at timestamptz;
+COMMENT ON COLUMN public.rails_partners.custard_link_state IS 'Why this business has no Custard AI co-founder yet (owner_has_account), null otherwise';
+COMMENT ON COLUMN public.rails_partners.custard_link_checked_at IS 'When Quarter last asked Custard AI to open this business';

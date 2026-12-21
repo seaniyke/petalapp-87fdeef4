@@ -5,11 +5,11 @@
  */
 import * as React from "react";
 import { kindName } from "@/lib/quarter-earnings";
-import { addressLiveSubject, cashOutFailedSubject, cashOutSubject, goLiveSubject, keyChangeSubject, QuarterAddressLiveEmail, QuarterCashOutEmail, QuarterCashOutFailedEmail, QuarterGoLiveEmail, QuarterKeyEmail, QuarterStatementEmail, statementSubject } from "@/lib/email-templates/quarter-account";
+import { addressLiveSubject, cashOutFailedSubject, cashOutSubject, goLiveSubject, custardAccountSubject, QuarterCustardAccountEmail, keyChangeSubject, QuarterAddressLiveEmail, QuarterCashOutEmail, QuarterCashOutFailedEmail, QuarterGoLiveEmail, QuarterKeyEmail, QuarterStatementEmail, statementSubject } from "@/lib/email-templates/quarter-account";
 import { lagosDate, nairaText, receiptReference } from "./credit-alert";
 import { deliver, sent } from "./credit-email.server";
 import { statementLine } from "./earnings";
-import { addressLiveKey, cashOutFailedKey, cashOutFailure, cashOutKey, goLiveKey, keyChangeKey, statementDue, statementFigures, statementKey, statementMonth } from "./owner-notice";
+import { addressLiveKey, custardAccountKey, cashOutFailedKey, cashOutFailure, cashOutKey, goLiveKey, keyChangeKey, statementDue, statementFigures, statementKey, statementMonth } from "./owner-notice";
 import { ownerAddress } from "./owner-email.server";
 import { maskNumber } from "./partner-wallet";
 import { within } from "./time-box";
@@ -48,6 +48,22 @@ export async function emailGoLiveRequest(sb: any, partnerId: string, askedAt: st
       return await deliver(PARTNER_ALERT_RECIPIENT, partnerId, reference, goLiveSubject(data), React.createElement(QuarterGoLiveEmail, data), "account");
     })(), false);
   } catch (e) { quiet("go-live", e); return false; }
+}
+
+/** A new founder already has a Custard AI account, so Custard AI must link it. Quarter's own owner hears once per business. */
+export async function emailCustardAccount(sb: any, partnerId: string): Promise<boolean> {
+  // Time-boxed: a slow mail service never holds up the dashboard; the key stops a repeat sending twice.
+  try {
+    return await within((async () => {
+      const reference = custardAccountKey(partnerId);
+      if (await sent(sb, reference)) return false;
+      const { PARTNER_ALERT_RECIPIENT } = await import("@/server/balance-alert.server");
+      const owner = await ownerAddress(sb, partnerId);
+      if (!owner) return false;
+      const data = { businessName: owner.name, ownerEmail: owner.to, businessId: partnerId, url: dashboard("/businesses") };
+      return await deliver(PARTNER_ALERT_RECIPIENT, partnerId, reference, custardAccountSubject(data), React.createElement(QuarterCustardAccountEmail, data), "account");
+    })(), false);
+  } catch (e) { quiet("custard account", e); return false; }
 }
 
 /** A cash-out the bank confirmed (`rails_partner_payouts` row with status "successful"). */

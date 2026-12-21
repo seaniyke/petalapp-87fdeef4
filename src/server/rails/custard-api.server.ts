@@ -3,7 +3,7 @@
  * customers' helper has been doing, and telling Custard AI a bank's own web address. Quarter's key stays here and is
  * never logged or returned. A business Custard AI has not linked to Quarter has no co-founder; nothing is made up.
  */
-import { chiefUrl, cofounderName, helperActivity, type HelperActivity } from "./custard";
+import { chiefUrl, cofounderName, helperActivity, openingRequest, readOpening, OPENING_RETRY_MINUTES, OPENING_WAIT_HOURS, type HelperActivity } from "./custard";
 
 const BASE = "https://custardai.dev/api/public/v1";
 // Redirects are never followed: "manual", not "error", which the live server refuses outright and so reached nothing.
@@ -81,4 +81,47 @@ export async function syncBankAddress(sb: any, partnerId: string, before: string
       after ? call("POST", `/partners/${workspace}/websites`, { host: after, ...(staff ? { staff_id: staff } : {}) }, 3000).then((r) => { if (!r || r.status >= 400) console.error("custard address not added", r?.status ?? "unreached"); }) : null,
     ]);
   } catch { console.error("custard address not synced"); }
+}
+
+export type CofounderSetup = { state: "linked" | "connecting" | "waiting" | "none" };
+/**
+ * Opens a new founder's own business in Custard AI (its letter of 21 Dec 2026): their own co-founder and their
+ * customers' helper, in one request that is safe to repeat (Quarter's business id names it). It runs once the
+ * owner has said what they are building, only for an email the sign-in service confirmed, and at most once per
+ * wait per business however many screens ask. Opening costs nothing; nothing here ever fails the owner's page.
+ */
+export async function openBusiness(sb: any, partnerId: string): Promise<CofounderSetup> {
+  try {
+    const { data: p } = await sb.from("rails_partners").select("id, name, status, brief, owner_user_id, custard_workspace_id, support_agent_id, custard_link_state").eq("id", partnerId).maybeSingle();
+    if (!p) return { state: "none" };
+    if (typeof p.custard_workspace_id === "string" && p.custard_workspace_id) return { state: "linked" };
+    const held: CofounderSetup = { state: p.custard_link_state === "owner_has_account" ? "connecting" : "waiting" };
+    if (!p.owner_user_id || (p.status !== "testing" && p.status !== "active")) return { state: "none" };
+    const { data: account } = await sb.auth.admin.getUserById(p.owner_user_id);
+    const user = account?.user, meta = (user?.user_metadata ?? {}) as Record<string, unknown>;
+    const body = openingRequest({ id: p.id, name: p.name, brief: p.brief, email: user?.email, emailConfirmed: Boolean(user?.email_confirmed_at), ownerName: meta["full_name"] ?? meta["name"] });
+    if (!body) return { state: "none" };
+    // One asker at a time: the row is claimed before Custard AI is called, so two open screens send one request.
+    const wait = p.custard_link_state === "owner_has_account" ? OPENING_WAIT_HOURS * 60 : OPENING_RETRY_MINUTES;
+    const now = Date.now(), before = new Date(now - wait * 60_000).toISOString();
+    const { data: claimed } = await sb.from("rails_partners").update({ custard_link_checked_at: new Date(now).toISOString() }).eq("id", p.id).is("custard_workspace_id", null)
+      .or(`custard_link_checked_at.is.null,custard_link_checked_at.lt.${before}`).select("id").maybeSingle();
+    if (!claimed) return held;
+    const r = await call("POST", "/partners", body, 12_000);
+    const answer = readOpening(r?.status ?? null, r?.data, p.id);
+    if (answer.kind === "has_account") {
+      await sb.from("rails_partners").update({ custard_link_state: "owner_has_account" }).eq("id", p.id).is("custard_workspace_id", null);
+      // Custard AI links an existing account itself, with its owner's agreement, once Quarter tells it.
+      await (await import("./owner-notice.server")).emailCustardAccount(sb, p.id);
+      return { state: "connecting" };
+    }
+    if (answer.kind === "later") { console.error("custard business not opened", answer.code); return held; }
+    const { data: saved, error } = await sb.from("rails_partners").update({
+      custard_workspace_id: answer.workspace, custard_link_state: null, updated_at: new Date().toISOString(),
+      ...(answer.staff && !p.support_agent_id ? { support_agent_id: answer.staff } : {}),
+    }).eq("id", p.id).is("custard_workspace_id", null).select("id").maybeSingle();
+    if (error) { console.error("custard business not saved", String(error.code ?? "unknown")); return held; }
+    if (saved) listed = null;
+    return { state: "linked" };
+  } catch (e) { console.error("custard business not opened", e instanceof Error ? e.name : "unknown"); return { state: "none" }; }
 }

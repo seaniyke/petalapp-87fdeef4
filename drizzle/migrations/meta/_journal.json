@@ -477,6 +477,13 @@
       "when": 1797768444153,
       "tag": "0067_quarter_auth_mail_reserve",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1797892653393,
+      "tag": "0068_quarter_custard_opening",
+      "breakpoints": true
     }
   ]
 }
