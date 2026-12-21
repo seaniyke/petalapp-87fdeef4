@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowUp, ArrowUpRight, ChevronDown, ChevronUp, Mic } from "lucide-react";
 import { quarterAskLive, quarterPayLaunch, quarterStudioSave } from "@/lib/quarter-console.functions";
+import { clearFiles, readFiles } from "@/lib/quarter-files";
 import { clearIdea, readIdea } from "@/lib/quarter-idea";
 import { BRIEF_MAX, PARTS, PART_WORDS, planFromBrief, shows, type Part } from "@/lib/quarter-plan";
 import { toast } from "@/lib/notify";
@@ -33,6 +34,10 @@ export function Studio({ partner, scope, launch }: { partner: Business; scope: {
   const [busy, setBusy] = useState(false);
   // The bank beside the box is drawn again after each change, so it always shows what was just saved.
   const [stamp, setStamp] = useState(0);
+
+  // Pictures and files attached on the front page before signing in. They are kept in this browser only.
+  const [kept, setKept] = useState<File[]>([]);
+  useEffect(() => { let here = true; void readFiles().then((f) => { if (here) setKept(f); }); return () => { here = false; }; }, []);
 
   async function save(change: { brief?: string; parts?: Part[]; helper?: boolean }): Promise<boolean> {
     setBusy(true);
@@ -118,6 +123,13 @@ export function Studio({ partner, scope, launch }: { partner: Business; scope: {
         <h2>{partner.brief ? "Here is your bank." : "What are you building?"}</h2>
         {partner.brief ? (
           <p className="qs-said" data-testid="kept-idea"><span>You said</span>{partner.brief} <button type="button" onClick={() => { setRewrite(true); setText(partner.brief ?? ""); document.getElementById("qs-say")?.focus(); }}>Change</button></p>
+        ) : null}
+        {kept.length > 0 ? (
+          <div className="qs-files" data-testid="kept-files">
+            <span>You attached</span>
+            <ul>{kept.map((f) => <li key={`${f.name}-${f.size}`}>{f.name}</li>)}</ul>
+            <button type="button" onClick={() => { setKept([]); void clearFiles(); }}>Remove</button>
+          </div>
         ) : null}
         <form className="qs-box" onSubmit={(e) => { void send(e); }}>
           <label className="sr-only" htmlFor="qs-say">{!partner.brief || rewrite ? "Describe what you want to build" : "Say what you want done"}</label>

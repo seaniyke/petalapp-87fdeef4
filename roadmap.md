@@ -1,4 +1,9 @@
 # Execution-engine replacement roadmap
+## Front page box (21 Dec)
+- [x] Headline is "Build intelligent financial products."; the box has round plus, mic and send buttons, a Camera / Photos / Files panel, and writes product ideas by itself until touched. Tried on a phone size: typing, panel, attaching, refusing a wrong file, sending to sign in with the words and file kept.
+- [x] Share picture retaken with the new headline.
+- [ ] Not seen signed in: the attached files listed in the studio after sign in (needs a real account).
+- [ ] Publish for the live site.
 ## Customer email branding (20 Dec)
 - [x] Monex optional customer receipts switched off; removing its email key alone did not disable alerts. Mandatory PIN and delayed-payment failure notices remain.
 - [x] Business logos forwarded through both email senders into receipts and customer codes; text name remains visible when images are blocked.

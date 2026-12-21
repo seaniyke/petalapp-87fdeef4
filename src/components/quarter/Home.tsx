@@ -1,8 +1,9 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { quarterPrompt } from "./prompt";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowUp, ArrowUpRight, BatteryFull, Bell, Bitcoin, Check, Clock, Copy, CreditCard, Home, Mic, Pause, Play, Plus, Send, Signal, Wifi, X, Zap } from "lucide-react";
+import { ArrowUp, ArrowUpRight, BatteryFull, Bell, Bitcoin, Camera, Check, Clock, Copy, CreditCard, Home, Image as Picture, Mic, Paperclip, Pause, Play, Plus, Send, Signal, Wifi, X, Zap } from "lucide-react";
 import { toolNames } from "@/lib/guide-bridge";
+import { FILE_ACCEPT, fileRefusal, keepFiles } from "@/lib/quarter-files";
 import { keepIdea } from "@/lib/quarter-idea";
 import { heardText, speechListener, type Listener } from "@/lib/speech";
 import { useGuideBridge } from "@/lib/use-guide-bridge";
@@ -65,6 +66,19 @@ const STARTERS = [
   { label: "My own idea", idea: "I want to add financial services to my business. Help me shape the experience for my customers." },
 ] as const;
 
+// What the box writes by itself while it is empty: the products people in Nigeria ask for most.
+const TYPED = [
+  "A neobank with an account number in every customer’s name",
+  "A crypto app to buy and sell USDT with naira",
+  "Dollar cards that work on Netflix, Spotify and Apple",
+  "A savings app where people put money aside every week",
+  "A bills app for airtime, data, electricity and TV",
+  "A payroll app that pays every staff salary on the 25th",
+  "A dollar account for freelancers who get paid from abroad",
+  "A school fees wallet that parents top up by transfer",
+  "A wallet inside my delivery app so riders get paid at once",
+] as const;
+
 function reducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
@@ -109,6 +123,29 @@ function showPart(go: string): boolean {
   return el !== null;
 }
 
+/** Writes each line a letter at a time, holds it, rubs it out and moves to the next, for as long as `on` is true. */
+function useTyped(lines: readonly string[], on: boolean): string {
+  const [text, setText] = useState("");
+  useEffect(() => {
+    if (!on) { setText(""); return; }
+    let line = 0, at = 0, back = false;
+    let id: ReturnType<typeof setTimeout>;
+    const step = () => {
+      const full = lines[line] ?? "";
+      if (!back) {
+        at += 1; setText(full.slice(0, at));
+        if (at >= full.length) { back = true; id = setTimeout(step, 1900); } else id = setTimeout(step, 30 + Math.random() * 38);
+      } else {
+        at = Math.max(0, at - 2); setText(full.slice(0, at));
+        if (at === 0) { back = false; line = (line + 1) % lines.length; id = setTimeout(step, 420); } else id = setTimeout(step, 13);
+      }
+    };
+    id = setTimeout(step, 900);
+    return () => clearTimeout(id);
+  }, [on, lines]);
+  return text;
+}
+
 function Hero() {
   const navigate = useNavigate();
   const [idea, setIdea] = useState("");
@@ -131,21 +168,74 @@ function Hero() {
     ear.current = l; setHearing(true);
     try { l.start(); } catch { over(); }
   }
-  // What they typed goes with them to sign up, and is waiting in their dashboard afterwards.
-  function go() { ear.current?.abort(); keepIdea(idea); void navigate({ to: "/dashboard" }); }
+  // The box writes ideas by itself until the visitor touches it. Touching the box is what stops it.
+  const [auto, setAuto] = useState(false);
+  useEffect(() => { setAuto(!reducedMotion()); }, []);
+  const typed = useTyped(TYPED, auto && idea === "" && !hearing);
+  const writing = auto && idea === "" && !hearing;
+
+  // Pictures and files chosen here stay in this browser and go with the visitor to their dashboard.
+  const [files, setFiles] = useState<File[]>([]);
+  const [note, setNote] = useState<string | null>(null);
+  const [menu, setMenu] = useState(false);
+  const box = useRef<HTMLFormElement>(null);
+  const camera = useRef<HTMLInputElement>(null), photos = useRef<HTMLInputElement>(null), docs = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const away = (e: PointerEvent) => { if (e.target instanceof Node && !box.current?.contains(e.target)) setMenu(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(false); };
+    document.addEventListener("pointerdown", away); document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", key); };
+  }, [menu]);
+  function add(input: HTMLInputElement) {
+    const next = [...files];
+    let refused: string | null = null;
+    for (const f of Array.from(input.files ?? [])) {
+      if (next.some((x) => x.name === f.name && x.size === f.size)) continue;
+      const no = fileRefusal(f, next.length);
+      if (no) refused = no; else next.push(f);
+    }
+    input.value = "";
+    setFiles(next); setNote(refused); setMenu(false); setAuto(false);
+  }
+  const SOURCES = [["Camera", Camera, camera], ["Photos", Picture, photos], ["Files", Paperclip, docs]] as const;
+
+  // What they typed and attached goes with them to sign up, and is waiting in their dashboard afterwards.
+  const leaving = useRef(false);
+  function go() {
+    if (leaving.current) return;
+    leaving.current = true;
+    ear.current?.abort(); keepIdea(idea);
+    void keepFiles(files).finally(() => { void navigate({ to: "/dashboard" }); });
+  }
   function start(e: FormEvent) { e.preventDefault(); go(); }
+  const ready = idea.trim().length > 1 || files.length > 0;
   return <section className="q-hero">
     <div className="q-hero-sky" aria-hidden="true"><i/><i/></div>
     <div className="q-hero-copy q-wrap">
-      <h1>Your fintech. Run by intelligence.</h1>
-      <form className="q-console" onSubmit={start}>
-        <label className="q-co-sr" htmlFor="q-idea">Describe what you want to build</label>
-        <textarea id="q-idea" rows={2} value={idea} maxLength={600} autoComplete="off" enterKeyHint="go" placeholder={hearing ? "Listening. Say what you want to build" : "Describe what you want to build"} onChange={(e) => setIdea(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); go(); } }}/>
-        <div className="q-console-row">
-          {canHear && <button type="button" className="q-console-round" aria-pressed={hearing} aria-label={hearing ? "Stop listening" : "Speak your idea"} onClick={listen}>{hearing ? <span className="q-co-bars" aria-hidden="true"><i/><i/><i/><i/><i/></span> : <Mic size={19}/>}</button>}
-          <button type="submit" className="q-console-round q-console-go" aria-label="Start building"><ArrowUp size={20} strokeWidth={2.5}/></button>
+      <h1>Build intelligent financial products.</h1>
+      <form className="q-console" onSubmit={start} ref={box}>
+        {menu && <div className="q-console-menu" role="menu" aria-label="Attach">
+          {SOURCES.map(([label, Icon, input]) => <button key={label} type="button" role="menuitem" onClick={() => input.current?.click()}><i><Icon size={21} strokeWidth={1.8}/></i>{label}</button>)}
+        </div>}
+        <div className="q-console-field">
+          <label className="q-co-sr" htmlFor="q-idea">Describe what you want to build</label>
+          <textarea id="q-idea" rows={2} value={idea} maxLength={600} autoComplete="off" enterKeyHint="go" placeholder={hearing ? "Listening. Say what you want to build" : writing ? "" : "Describe what you want to build"} onChange={(e) => setIdea(e.target.value)} onFocus={() => setAuto(false)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); go(); } }}/>
+          {writing && <span className="q-console-typed" aria-hidden="true">{typed}<i/></span>}
         </div>
+        {files.length > 0 && <ul className="q-console-files" aria-label="Attached">
+          {files.map((f) => <li key={`${f.name}-${f.size}`}><Paperclip size={14}/><span>{f.name}</span><button type="button" aria-label={`Remove ${f.name}`} onClick={() => { setFiles(files.filter((x) => x !== f)); setNote(null); }}><X size={14}/></button></li>)}
+        </ul>}
+        {note && <p className="q-console-note" role="status">{note}</p>}
+        <div className="q-console-row">
+          <button type="button" className="q-console-round q-console-add" aria-haspopup="menu" aria-expanded={menu} aria-label={menu ? "Close" : "Attach a picture or a file"} onClick={() => setMenu((m) => !m)}><Plus size={22} strokeWidth={1.9}/></button>
+          {canHear && <button type="button" className="q-console-round" aria-pressed={hearing} aria-label={hearing ? "Stop listening" : "Speak your idea"} onClick={listen}>{hearing ? <span className="q-co-bars" aria-hidden="true"><i/><i/><i/><i/><i/></span> : <Mic size={19}/>}</button>}
+          <button type="submit" className="q-console-round q-console-go" data-ready={ready} aria-label="Start building"><ArrowUp size={20} strokeWidth={2.5}/></button>
+        </div>
+        <input ref={camera} className="q-co-sr" type="file" accept="image/*" capture="environment" tabIndex={-1} aria-hidden="true" onChange={(e) => add(e.currentTarget)}/>
+        <input ref={photos} className="q-co-sr" type="file" accept="image/png,image/jpeg,image/webp,image/heic,image/gif" multiple tabIndex={-1} aria-hidden="true" onChange={(e) => add(e.currentTarget)}/>
+        <input ref={docs} className="q-co-sr" type="file" accept={FILE_ACCEPT} multiple tabIndex={-1} aria-hidden="true" onChange={(e) => add(e.currentTarget)}/>
       </form>
       <div className="q-starters" role="group" aria-label="Ideas to start with">{STARTERS.map(x => <button key={x.label} type="button" onClick={() => { setIdea(x.idea); document.getElementById("q-idea")?.focus(); }}>{x.label}</button>)}</div>
       <Link to="/dashboard" className="q-hero-free">Or use the ready made bank</Link>
