@@ -5,6 +5,7 @@
  * Money never lives in the built website. Accounts, transfers, bills and cards stay in the business's bank,
  * and every button that touches money opens that bank, so nothing on the website can pretend to hold a balance.
  */
+import { trialOf } from "./trial";
 import { PARTS, PART_WORDS, shows, type Part } from "@/lib/quarter-plan";
 
 /** What a built product pays to go live (owner, 21 Dec 2026), smallest first. The phone app is in every step. */
@@ -47,7 +48,7 @@ export function productPrompt(b: { name: string; brief: string; parts: Part[] | 
     on.length ? `The banking app also has: ${on.map((p) => PART_WORDS[p].name.toLowerCase()).join(", ")}. You may describe these.` : "",
     off.length ? `It does not have: ${off.map((p) => PART_WORDS[p].name.toLowerCase()).join(", ")}. Never mention these.` : "",
     "",
-    'Never name a bank, a card company, a crypto exchange or any other provider. Say "infrastructure", never "rails". Make no claim about licences, returns or interest. No demo or sample notices. Put a small "Powered by Quarter" link to https://usequarter.com in the footer.',
+    'Never name a bank, a card company, a crypto exchange or any other provider. Say "infrastructure", never "rails". Make no claim about licences, returns or interest. No demo or sample notices. Do not add any platform badge: Quarter adds its own unpaid-preview branding at delivery and removes it after payment.',
     "Do not ask questions. Decide what is sensible and build it.",
   ].filter((line, i, all) => line !== "" || all[i - 1] !== "").join("\n");
 }
@@ -77,10 +78,10 @@ export function nextStep(row: ProductRow, turn: { status: string; committed: boo
 }
 
 /** What a business's owner is shown. A fault is never shown as one: Quarter is told and finishes it. */
-export function publicProduct(row: { state: string; url: string | null; price_usd: string | null; created_at: string } | null) {
+export function publicProduct(row: { state: string; url: string | null; price_usd: string | null; created_at: string; paid_at?: string | null; trial_started_at?: string | null } | null) {
   if (!row) return null;
   const ready = row.state === "ready" && typeof row.url === "string" && /^https:\/\//.test(row.url) && PRICE_STEPS.some((price) => price === row.price_usd);
-  return { state: ready ? ("ready" as const) : row.state === "failed" ? ("delayed" as const) : ("building" as const), url: ready ? row.url : null, price_usd: ready ? row.price_usd : null, started_at: row.created_at };
+  return { state: ready ? ("ready" as const) : row.state === "failed" ? ("delayed" as const) : ("building" as const), url: ready ? row.url : null, price_usd: ready ? row.price_usd : null, started_at: row.created_at, paid: Boolean(row.paid_at), trial: trialOf(row) };
 }
 
 export const productReadyKey = (partnerId: string) => `quarter-product-ready-${partnerId}`;

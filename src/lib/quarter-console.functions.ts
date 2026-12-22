@@ -1,12 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { StoreDetails } from "./quarter-store";
 import type { When } from "@/lib/quarter-earnings";
 
 /**
  * The Quarter partner dashboard. Every function checks who is signed in and which business they may open
  * (`consolePartner`); nothing here trusts a business id sent by the page.
  */
+const StoreSave = StoreDetails.extend({ partner: z.string().uuid().optional() });
 const Partner = z.object({ partner: z.string().uuid().optional() });
 const NOT_YOURS = { ok: false as const, code: "no_access", message: "This account is not linked to that business." };
 
@@ -717,4 +719,25 @@ export const quarterCofounderOpen = createServerFn({ method: "POST" })
     const { cofounderOpen } = await import("@/server/rails/custard-api.server");
     const email = typeof context.claims["email"] === "string" ? context.claims["email"] : null;
     return cofounderOpen(sb, partner.id, email);
+  });
+
+/** Store progress is private to the same business access authority as the dashboard. No store credentials. */
+export const quarterStore = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner } = await open(context.userId, data.partner);
+    if (!partner) return { ok: false as const, details: null };
+    const { data: details, error } = await sb.from("quarter_store_submissions").select("platform, app_name, description, support_email, privacy_url, account_ready").eq("partner_id", partner.id).maybeSingle();
+    return { ok: !error, details: error ? null : details as import("./quarter-store").StoreInput | null };
+  });
+export const quarterStoreSave = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => StoreSave.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { partner: _scope, ...details } = data;
+    const { error } = await sb.from("quarter_store_submissions").upsert({ ...details, partner_id: partner.id, updated_at: new Date().toISOString() }, { onConflict: "partner_id" });
+    return error ? { ok: false as const, message: "Your store details could not be saved. Try again." } : { ok: true as const };
   });

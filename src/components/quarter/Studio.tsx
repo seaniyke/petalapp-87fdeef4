@@ -197,7 +197,7 @@ export function Studio({ partner, scope, launch }: { partner: Business; scope: {
 
         {product?.state === "ready" && product.url ? (
           <div className="qs-launch" data-testid="product-ready">
-            <p><b>Your product is ready</b><small>Built around your bank. Goes live for ${product.price_usd} in credit.</small></p>
+            <p><b>{product.trial.state === "expired" ? "Your preview is paused" : "Your product is ready"}</b><small>{product.paid ? "Your product is paid for." : product.trial.state === "expired" ? `Your work is saved. Pay $${product.price_usd} in credit to reactivate it.` : `Built around your bank. ${product.trial.days_left ?? 14} days left to try it · $${product.price_usd} in credit to launch.`}</small></p>
             <a className="qs-live" href={product.url} target="_blank" rel="noreferrer">Open it</a>
           </div>
         ) : product ? (
@@ -239,7 +239,7 @@ export function Studio({ partner, scope, launch }: { partner: Business; scope: {
           : partner.asked_live_at
             ? <p className="qs-asked" role="status">You asked to go live on {when(partner.asked_live_at)}. Quarter is looking at it.</p>
             : <button type="button" className="qs-live" disabled={busy} onClick={() => { void goLive(); }}>Ask to go live</button>}
-        {launch?.slots_left !== null && launch !== null ? <p className="qs-slots">{launch.customers} of {launch.customers + launch.slots_left} customer accounts opened while your bank is on Quarter's address.</p> : null}
+        {launch?.slots_left !== null && launch !== null ? <p className="qs-slots">{launch.customers} of {launch.customers + launch.slots_left} customer accounts opened while your product is an unpaid preview.</p> : null}
       </div>
 
       <div className="qs-view">

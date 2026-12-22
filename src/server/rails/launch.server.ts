@@ -13,10 +13,10 @@ import { launchFeeFor, previewSlots } from "./launch";
  * Null when the product could not be read: a built product must never slip through at the smaller fee.
  */
 async function launchOf(sb: any, partner: { id: string; launch_paid_at?: string | null }) {
-  const { data, error } = await sb.from("quarter_products").select("state, price_usd, paid_at").eq("partner_id", partner.id).maybeSingle();
+  const { data, error } = await sb.from("quarter_products").select("state, price_usd, paid_at, trial_started_at").eq("partner_id", partner.id).maybeSingle();
   const fee = error ? null : launchFeeFor(data);
   const paidAt = error ? null : data ? data.paid_at : partner.launch_paid_at;
-  return { fee, paid: typeof paidAt === "string" && paidAt.length > 0, paid_at: typeof paidAt === "string" ? paidAt : null };
+  return { fee, paid: typeof paidAt === "string" && paidAt.length > 0, paid_at: typeof paidAt === "string" ? paidAt : null, product: data };
 }
 
 /** What the studio shows about going live, refusing a payment while the product or price is not ready. */
@@ -30,7 +30,7 @@ export async function launchFacts(sb: any, partner: { id: string; status: string
     paid: launch.paid,
     paid_at: launch.paid_at,
     customers,
-    slots_left: previewSlots(partner.status, customers),
+    slots_left: launch.product && !launch.paid ? Math.max(0, 10 - customers) : previewSlots(partner.status, customers),
   };
 }
 

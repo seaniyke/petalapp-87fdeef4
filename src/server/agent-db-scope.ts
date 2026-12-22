@@ -17,6 +17,7 @@ export const TABLE_RULES: Record<string, { pin: Pin; actions: Action[]; userCol?
   // Per-step execution telemetry. Without this every insert from the build
   // server was refused (table_not_allowed) and the table stayed empty.
   tool_loop_calls: { pin: { col: "turn_id", from: "turn" }, actions: ["insert"], userCol: true, projectCol: true },
+  quarter_products: { pin: { col: "project_id", from: "project" }, actions: ["select"] },
   project_files: { pin: { col: "project_id", from: "project" }, actions: ["select"] },
   project_memory: { pin: { col: "project_id", from: "project" }, actions: ["select", "insert", "upsert", "update", "delete"] },
   project_blueprints: { pin: { col: "project_id", from: "project" }, actions: ["select", "upsert", "update"] },

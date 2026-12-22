@@ -10,7 +10,7 @@ import { cleanParts } from "@/lib/quarter-plan";
 import { DAILY_BUILDS, bankAddress, nextStep, priceFor, productPrompt, publicProduct, type Step } from "./product";
 
 const BUILDER_EMAIL = "builds@usequarter.com";
-const COLS = "id, partner_id, project_id, turn_id, build_id, state, url, brief, credits, price_usd, attempts, note, told_at, created_at, updated_at";
+const COLS = "id, partner_id, project_id, turn_id, build_id, state, url, brief, credits, price_usd, attempts, note, told_at, created_at, updated_at, paid_at, trial_started_at";
 let builderId: string | null = null;
 
 /** Quarter's own building account. It owns every built product, apart from any other customer of the builder. */

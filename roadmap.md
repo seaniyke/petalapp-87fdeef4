@@ -1,4 +1,12 @@
-# Execution-engine replacement roadmap
+# Quarter trial and store journey (22 Dec)
+- [x] Ready product starts a durable 14-day trial; new deliveries include a Pages worker that enforces expiry on stable and immutable addresses. Unpaid branding is injected there and payment removes it. No older products existed at migration time.
+- [x] Unpaid built products have a ten-customer guard before providers and a serialized database insert guard; existing customers and money are preserved. Ready-made banks are unchanged.
+- [x] Day-12 and expiry reminders use the existing Resend sender and watchdog with durable completion and retry windows. WhatsApp is untouched. Actual delivery of a trial email was not exercised.
+- [x] Connect → Publish your phone app: six calm steps, saved owner details and account confirmation, explicit undelivered package/artwork states, store-policy links and update limitations. Phone and desktop checks passed as a temporary test business, including reload retention.
+- [x] Automated trial, cap, worker, payment and reminder checks pass. The running public gate and Studio were checked expired and reactivated with a test fixture; no actual payment or build was sent. Agent bundle regenerated and version bumped.
+- [ ] A real gated Pages deployment and a real trial email have not been exercised. The app must be published for the new access endpoint; the builder must run the current bundle before any real-build proof.
+- [ ] The guide is not an automatic phone/store delivery: Quarter's own wrapper billing connection, signed packages and generated store artwork still need a separate delivery integration; no credentials or store approvals were supplied for that.
+
 ## Banking motion polish (22 Dec)
 - [x] Existing bank: brief non-blocking brand launch, spring-style auth entrance, one-time card entrance, floating rectangular dock, glass action sheets, desktop card tilt and PIN-gated detail reveal. Reduced-motion mode supported; money and identity rules unchanged.
 - [x] Phone and desktop browser: launch dismisses, auth form stays usable. No email or payment sent.

@@ -151,7 +151,18 @@ export async function postBuildToRailway(args: {
   // Replacing it here guarantees the exact payload sent to the builder always
   // contains one current, parse-safe guard.
   const guarded = pinLooseDeps(injectPreviewGuard(ensureNativeFeel(brandWired.files), { projectId: args.projectId }).files);
-  const badged = args.hideBadge ? guarded : injectPetalBadge(guarded);
+  // Quarter products have a server-enforced Pages gate, including immutable deployment URLs.
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data: quarterProduct, error: quarterRead } = await supabaseAdmin.from("quarter_products").select("id").eq("project_id", args.projectId).maybeSingle();
+  if (quarterRead) throw new Error("Quarter product delivery state could not be checked");
+  let delivery = guarded;
+  if (quarterProduct) {
+    const { trialWorker } = await import("./rails/trial-worker");
+    delivery = [...guarded.filter((f) => f.path !== "public/_worker.js" && f.path !== "public/_routes.json"),
+      { path: "public/_worker.js", content: trialWorker(args.projectId, process.env["QUARTER_DASHBOARD_ORIGIN"] || "https://usequarter.com") },
+      { path: "public/_routes.json", content: JSON.stringify({ version: 1, include: ["/*"], exclude: [] }) }];
+  }
+  const badged = quarterProduct || args.hideBadge ? delivery : injectPetalBadge(delivery);
   const filesToShip = args.custardWidget ? injectCustardWidget(badged, args.custardWidgetTag) : badged;
 
   const body = JSON.stringify({

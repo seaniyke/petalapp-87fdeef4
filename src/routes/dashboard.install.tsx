@@ -4,12 +4,17 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type FormEvent } from "react";
 import { quarterCreateKey, quarterInstall, quarterKeys, quarterRevokeKey, quarterSaveSettings } from "@/lib/quarter-console.functions";
 import { toast } from "@/lib/notify";
+import { StoreGuide } from "@/components/quarter/StoreGuide";
 import { BankAddress } from "@/components/quarter/BankAddress";
 import { Code, CopyButton, More } from "@/components/quarter/console-ui";
 import { quarterPrompt, toolList } from "@/components/quarter/prompt";
 import { field, heading, hint, label, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 
-export const Route = createFileRoute("/dashboard/install")({ component: ConnectPage });
+export const Route = createFileRoute("/dashboard/install")({ component: ConnectPage, head: () => ({ meta: [
+  { title: "Connect your product · Quarter" }, { name: "description", content: "Connect your bank and prepare your app store submission, one step at a time." },
+  { property: "og:title", content: "Connect your product · Quarter" }, { property: "og:description", content: "Prepare your app store submission with Quarter." },
+  { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
+] }) });
 
 type Scope = { partner?: string };
 type Facts = { own_url: string | null; short_url: string | null; point_to: string | null; api_base: string };
@@ -49,6 +54,9 @@ function ConnectPage() {
         <h2 id="more-h" className={heading}>Optional extras</h2>
         <p className={hint}>The prompt or your address is all you need. Open one only if you want it.</p>
         <div className="mt-4 divide-y divide-border border-y border-border">
+          <More title="Publish your phone app" hint="Your own store account, one calm step at a time.">
+            <StoreGuide name={partner.name} scope={c.scope} />
+          </More>
           {bank ? (
             <>
               <More title="A button for your website" hint="Opens your bank in your colour.">

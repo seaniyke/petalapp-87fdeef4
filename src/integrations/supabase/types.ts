@@ -5174,6 +5174,10 @@ export type Database = {
           project_id: string
           state: string
           told_at: string | null
+          trial_expired_notice_at: string | null
+          trial_notice_after: string
+          trial_started_at: string | null
+          trial_warning_at: string | null
           turn_id: string | null
           updated_at: string
           url: string | null
@@ -5193,6 +5197,10 @@ export type Database = {
           project_id: string
           state?: string
           told_at?: string | null
+          trial_expired_notice_at?: string | null
+          trial_notice_after?: string
+          trial_started_at?: string | null
+          trial_warning_at?: string | null
           turn_id?: string | null
           updated_at?: string
           url?: string | null
@@ -5211,6 +5219,10 @@ export type Database = {
           project_id?: string
           state?: string
           told_at?: string | null
+          trial_expired_notice_at?: string | null
+          trial_notice_after?: string
+          trial_started_at?: string | null
+          trial_warning_at?: string | null
           turn_id?: string | null
           updated_at?: string
           url?: string | null
@@ -5218,6 +5230,48 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "quarter_products_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: true
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quarter_store_submissions: {
+        Row: {
+          account_ready: boolean
+          app_name: string
+          description: string
+          partner_id: string
+          platform: string
+          privacy_url: string
+          support_email: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_ready?: boolean
+          app_name: string
+          description?: string
+          partner_id: string
+          platform: string
+          privacy_url?: string
+          support_email?: string
+          updated_at?: string
+        }
+        Update: {
+          account_ready?: boolean
+          app_name?: string
+          description?: string
+          partner_id?: string
+          platform?: string
+          privacy_url?: string
+          support_email?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quarter_store_submissions_partner_id_fkey"
             columns: ["partner_id"]
             isOneToOne: true
             referencedRelation: "rails_partners"

@@ -6,6 +6,7 @@
  */
 import { CODES_PER_HOUR, CODE_MAX_ATTEMPTS, CODE_MINUTES, SIGNUPS_PER_EMAIL_PER_DAY, SIGNUP_CODES_PER_PARTNER_HOUR, SIGNUP_IDENTITY_CHECKS, SIGNUP_MINUTES, SIGNUP_OTP_ATTEMPTS, SignupDetails, SignupFinish, intlPhone, usernameOf } from "./bank";
 import { call, deliver, maySignUp, openCustomerSession, secret, sixDigits, type Site } from "./bank.server";
+import { customerTrialRefusal } from "./trial.server";
 import { isPreview, mayOpenCustomer } from "./launch";
 import { hmacHex, randomToken, safeEqual, sha256Hex } from "./providers.server";
 
@@ -17,6 +18,7 @@ const iso = (ms: number) => new Date(ms).toISOString();
  * business has no cap, so this is always false for one.
  */
 async function previewFull(sb: any, site: Site): Promise<boolean> {
+  if (await customerTrialRefusal(sb, site.id)) return true;
   if (!isPreview(site.status)) return false;
   const { count } = await sb.from("rails_customers").select("id", { count: "exact", head: true }).eq("partner_id", site.id).neq("account_type", "business");
   return !mayOpenCustomer(site.status, count ?? 0);

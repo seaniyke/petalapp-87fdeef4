@@ -480,6 +480,11 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     }
     const { data: existing } = await sb.from("rails_customers").select("*").eq("partner_id", p.id).eq("external_ref", b.external_ref).maybeSingle();
     if (existing) return json({ customer: publicCustomer(existing), replayed: true });
+    if (b.account_type !== "business") {
+      const { customerTrialRefusal } = await import("./trial.server");
+      const trialRefusal = await customerTrialRefusal(sb, p.id);
+      if (trialRefusal) return err(trialRefusal === "trial_unavailable" ? 503 : 403, trialRefusal, trialRefusal === "trial_expired" ? "The product preview has ended. Its owner can reactivate it from Quarter." : trialRefusal === "preview_full" ? "This product preview has reached ten customer accounts." : "Preview access could not be checked. Try again shortly.");
+    }
     // When levels block for this partner, a new person gets only what their starting level allows: 1 if the bank
     // opens their account, 0 otherwise. Checked before any provider is called.
     const person = b.account_type !== "business";
