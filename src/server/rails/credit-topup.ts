@@ -31,6 +31,12 @@ export function topupNaira(usd: number, rate: string): string | null {
   return `${whole.toString()}.00`;
 }
 
+/** A transfer that pays an invoice: the whole dollars still missing, which may be more than a single top-up allows. */
+export const InvoiceTopupInput = z.object({
+  amount_usd: z.number().int().min(1).max(2000),
+  key: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
+});
+
 export type TopupState = "opening" | "waiting" | "paid" | "checking" | "expired" | "failed";
 /** What the business is shown. A payment of the wrong amount is "checking": Quarter looks at it by hand. */
 export function topupState(row: { status?: unknown; expires_at?: unknown; created_at?: unknown }, now: number): TopupState {

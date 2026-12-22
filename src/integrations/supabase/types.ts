@@ -5031,6 +5031,57 @@ export type Database = {
           },
         ]
       }
+      quarter_applications: {
+        Row: {
+          answers: NonNullable<Json>
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          id: string
+          note: string | null
+          partner_id: string
+          share: number | null
+          status: string
+          submitted_at: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          answers?: NonNullable<Json>
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          id?: string
+          note?: string | null
+          partner_id: string
+          share?: number | null
+          status?: string
+          submitted_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          answers?: NonNullable<Json>
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          id?: string
+          note?: string | null
+          partner_id?: string
+          share?: number | null
+          status?: string
+          submitted_at?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quarter_applications_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: true
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       quarter_ask_usage: {
         Row: {
           bucket: string
@@ -5229,6 +5280,57 @@ export type Database = {
           reason?: string
         }
         Relationships: []
+      }
+      quarter_invoices: {
+        Row: {
+          amount_usd: number
+          billed_to: NonNullable<Json>
+          created_at: string
+          description: string
+          id: string
+          issued_at: string
+          number: string
+          paid_at: string | null
+          partner_id: string
+          ref: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_usd: number
+          billed_to?: NonNullable<Json>
+          created_at?: string
+          description: string
+          id?: string
+          issued_at?: string
+          number: string
+          paid_at?: string | null
+          partner_id: string
+          ref: string
+          status?: string
+        }
+        Update: {
+          amount_usd?: number
+          billed_to?: NonNullable<Json>
+          created_at?: string
+          description?: string
+          id?: string
+          issued_at?: string
+          number?: string
+          paid_at?: string | null
+          partner_id?: string
+          ref?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quarter_invoices_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       quarter_owner_actions: {
         Row: {
@@ -5812,6 +5914,7 @@ export type Database = {
           expires_at: string | null
           id: string
           idempotency_key: string
+          invoice_id: string | null
           paid_amount: number | null
           paid_at: string | null
           partner_id: string
@@ -5833,6 +5936,7 @@ export type Database = {
           expires_at?: string | null
           id?: string
           idempotency_key: string
+          invoice_id?: string | null
           paid_amount?: number | null
           paid_at?: string | null
           partner_id: string
@@ -5853,6 +5957,7 @@ export type Database = {
           expires_at?: string | null
           id?: string
           idempotency_key?: string
+          invoice_id?: string | null
           paid_amount?: number | null
           paid_at?: string | null
           partner_id?: string
@@ -5864,6 +5969,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "rails_credit_topups_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "quarter_invoices"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "rails_credit_topups_partner_id_fkey"
             columns: ["partner_id"]
@@ -8677,6 +8789,7 @@ export type Database = {
           expires_at: string | null
           id: string
           idempotency_key: string
+          invoice_id: string | null
           paid_amount: number | null
           paid_at: string | null
           partner_id: string
@@ -9019,6 +9132,16 @@ export type Database = {
         }
         Returns: boolean
       }
+      quarter_decide_application: {
+        Args: {
+          p_actor: string
+          p_decision: string
+          p_note?: string
+          p_partner: string
+          p_share?: number
+        }
+        Returns: Json
+      }
       quarter_hold_customer: {
         Args: {
           p_actor: string
@@ -9308,6 +9431,7 @@ export type Database = {
           shortfall: number
         }[]
       }
+      settle_quarter_invoice: { Args: { p_invoice: string }; Returns: Json }
       settle_quarter_launch: {
         Args: { p_fee: number; p_partner: string }
         Returns: Json

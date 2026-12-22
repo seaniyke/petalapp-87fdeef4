@@ -3,17 +3,18 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowUp, ArrowUpRight, ChevronDown, ChevronUp, Landmark, Mic } from "lucide-react";
-import { quarterAskLive, quarterBuildProduct, quarterPayLaunch, quarterProduct, quarterStudioSave } from "@/lib/quarter-console.functions";
+import { quarterBuildProduct, quarterPayLaunch, quarterProduct, quarterStudioSave } from "@/lib/quarter-console.functions";
 import { clearFiles, readFiles } from "@/lib/quarter-files";
 import { clearIdea, readIdea } from "@/lib/quarter-idea";
 import { BRIEF_MAX, PARTS, PART_WORDS, planFromBrief, shows, type Part } from "@/lib/quarter-plan";
 import { toast } from "@/lib/notify";
 import { useDeskTalk, useProposal, type Proposal } from "./desk-guide";
-import { when } from "./use-console";
 
 type Business = { id: string; name: string; status: string; site_slug: string | null; brief: string | null; parts: Part[] | null; assistant_enabled: boolean; asked_live_at: string | null; launch_paid_at: string | null; cofounder_connecting?: boolean };
 /** What going live costs and how far a preview bank may still go, as the server worked it out. */
 type Launch = { fee_usd: string | null; available: boolean; paid: boolean; paid_at: string | null; customers: number; slots_left: number | null };
+/** Where the go-live application stands, and the invoice that follows approval of a built product. */
+export type GoLiveFacts = { status: string; note: string | null; submitted_at: string | null; invoice: { id: string; number: string; status: string } | null };
 const FOLD_KEY = "quarter-talk-small";
 
 /**
@@ -21,12 +22,12 @@ const FOLD_KEY = "quarter-talk-small";
  * live there is nothing left to set up: the same card is only its assistant and a way into its bank. What
  * customers get is switched in Set up, and a price is shown only when the owner taps to launch.
  */
-export function Studio({ partner, scope, launch }: { partner: Business; scope: { partner?: string }; launch: Launch | null }) {
+export function Studio({ partner, scope, launch, golive }: { partner: Business; scope: { partner?: string }; launch: Launch | null; golive: GoLiveFacts | null }) {
   const queryClient = useQueryClient();
   const { talk, chat, ask, cofounder } = useDeskTalk();
   // What the co-founder suggested switching, waiting for the owner's yes or no.
   const [suggested, setSuggested] = useState<Proposal | null>(null);
-  const saveFn = useServerFn(quarterStudioSave), askFn = useServerFn(quarterAskLive), payFn = useServerFn(quarterPayLaunch);
+  const saveFn = useServerFn(quarterStudioSave), payFn = useServerFn(quarterPayLaunch);
   // This screen is only drawn in the browser, after sign-in, so the saved choice can be read straight away.
   const [small, setSmall] = useState(() => { try { return typeof window !== "undefined" && window.localStorage.getItem(FOLD_KEY) === "1"; } catch { return false; } });
   const fold = (on: boolean) => { setSmall(on); try { if (on) window.localStorage.setItem(FOLD_KEY, "1"); else window.localStorage.removeItem(FOLD_KEY); } catch { /* private browsing: not remembered */ } };
@@ -77,12 +78,6 @@ export function Studio({ partner, scope, launch }: { partner: Business; scope: {
     // The first words, or a change of mind, are kept as what this business is building. Anything after goes to the helper.
     if (!live && (!partner.brief || rewrite)) { if (await save({ brief: said })) { setText(""); setRewrite(false); } return; }
     if (ask(said)) setText(""); else toast.error("One moment. The last answer is still on its way.");
-  }
-  async function goLive() {
-    setBusy(true);
-    try { const r = await askFn({ data: scope }); if (r.ok) await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); else toast.error(r.message); }
-    catch { toast.error("That could not be sent. Try again."); }
-    setBusy(false);
   }
   // The database settles each launch once, including a product built after the bank address was paid.
   async function pay() {
@@ -146,6 +141,7 @@ export function Studio({ partner, scope, launch }: { partner: Business; scope: {
   const writing = !live && (!partner.brief || rewrite);
   const ready = product?.state === "ready" && product.url ? product : null;
   const paused = ready?.trial.state === "expired";
+  const stage = golive?.status ?? "none", owes = golive?.invoice && golive.invoice.status === "open" ? golive.invoice : null;
   const mayLaunch = live && ready !== null && !ready.paid && launch?.available === true && !launch.paid;
   return (
     <section aria-label={live ? "Your assistant" : "Your studio"} className="qs" data-live={live} data-testid="talk-card">
@@ -254,9 +250,14 @@ export function Studio({ partner, scope, launch }: { partner: Business; scope: {
               {existing ? <Link to="/dashboard/install" search={scope} className="qs-next">Add Quarter to your product <ArrowUpRight size={17} aria-hidden="true" /></Link> : null}
               <Link to="/dashboard/settings" search={scope} className="qs-next">Choose what customers get <ArrowUpRight size={17} aria-hidden="true" /></Link>
             </div>
-            {partner.asked_live_at
-              ? <p className="qs-asked" role="status">Go-live requested {when(partner.asked_live_at)}. We're reviewing it.</p>
-              : <button type="button" className="qs-live" disabled={busy} onClick={() => { void goLive(); }}>Ask to go live</button>}
+            {stage === "submitted" ? <p className="qs-asked" role="status" data-testid="golive-state">In review. We'll email you within 48 hours.</p>
+              : stage === "approved" && owes ? (
+                <div className="qs-approved" data-testid="golive-state">
+                  <p className="qs-asked" role="status">You're approved.</p>
+                  <Link to="/dashboard/pay" search={{ ...scope, invoice: owes.id }} className="qs-live">Pay and go live</Link>
+                </div>
+              ) : stage === "declined" ? <p className="qs-asked" role="status" data-testid="golive-state">We couldn't approve this yet. Check your email.</p>
+              : <Link to="/dashboard/go-live" search={scope} className="qs-live" data-testid="golive-state">{stage === "changes" ? "One more thing needed" : stage === "draft" ? "Finish going live" : "Go live"}</Link>}
           </div>
         )}
         {launch?.slots_left !== null && launch !== null ? <p className="qs-slots">{launch.customers} of {launch.customers + launch.slots_left} preview accounts used.</p> : null}

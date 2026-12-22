@@ -25,10 +25,10 @@ export async function sent(sb: any, reference: string): Promise<boolean> {
   return Number.isFinite(at) && Date.now() - at < RETRY_AFTER_MS;
 }
 
-export async function deliver(to: string, partnerId: string, reference: string, subject: string, element: React.ReactElement, kind: "billing" | "account" = "billing"): Promise<boolean> {
+export async function deliver(to: string, partnerId: string, reference: string, subject: string, element: React.ReactElement, kind: "billing" | "account" = "billing", attachments?: { filename: string; content: string }[]): Promise<boolean> {
   const [html, text] = await Promise.all([render(element), render(element, { plainText: true })]);
   const { sendQuarterEmail } = await import("./quarter-resend.server");
-  const result = await sendQuarterEmail({ to, subject, html, text, reference, kind, partnerId });
+  const result = await sendQuarterEmail({ to, subject, html, text, reference, kind, partnerId, ...(attachments?.length ? { attachments } : {}) });
   if (!result.ok) console.warn("quarter email not sent", kind, result.code);
   return result.ok;
 }

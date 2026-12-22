@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import { Answers, REVIEW_HOURS, answered, approvalOutcome, cleanDraft, firstOpen, shortfallUsd, usd } from "@/lib/quarter-golive";
+import { invoicePdf, plain } from "../rails/invoice-pdf";
+
+const full = { legal_name: "Acme Technologies Limited", reg_number: "RC 1234567", about: "We lend to market traders in Enugu.", address_line: "12 Allen Avenue", city: "Ikeja", state: "Lagos", director_name: "Ada Okafor", phone: "0803 000 0000", customers: "100_1000", confirmed: true };
+
+describe("going live", () => {
+  it("promises a review within 48 hours", () => { expect(REVIEW_HOURS).toBe(48); });
+
+  it("only a built product is invoiced after approval; a ready-made bank goes live free", () => {
+    expect(approvalOutcome(null)).toEqual({ kind: "free" });
+    expect(approvalOutcome({ state: "ready", price_usd: "199.99", paid_at: null })).toEqual({ kind: "invoice", amount: "199.99" });
+    expect(approvalOutcome({ state: "ready", price_usd: "1999.99", paid_at: null })).toEqual({ kind: "invoice", amount: "1999.99" });
+    // Already paid for: nothing more to invoice.
+    expect(approvalOutcome({ state: "ready", price_usd: "199.99", paid_at: "2026-12-22T10:00:00Z" })).toEqual({ kind: "free" });
+  });
+
+  it("does not approve a product that is still being built or has no known price", () => {
+    expect(approvalOutcome({ state: "building", price_usd: null })).toEqual({ kind: "wait" });
+    expect(approvalOutcome({ state: "ready", price_usd: "39.99" })).toEqual({ kind: "wait" });
+  });
+
+  it("asks only for what the credit does not already cover, in whole dollars", () => {
+    expect(shortfallUsd("199.99", 0)).toBe(200);
+    expect(shortfallUsd("199.99", 150)).toBe(50);
+    expect(shortfallUsd("199.99", 199.99)).toBe(0);
+    expect(shortfallUsd("199.99", 250)).toBe(0);
+    // Credit that is owed never makes the transfer smaller than the invoice.
+    expect(shortfallUsd("199.99", -5)).toBe(200);
+    expect(shortfallUsd("1999.99", 0.5)).toBe(2000);
+  });
+
+  it("sends an application only when every answer is there and confirmed", () => {
+    expect(Answers.safeParse(full).success).toBe(true);
+    expect(Answers.safeParse({ ...full, confirmed: false }).success).toBe(false);
+    expect(Answers.safeParse({ ...full, reg_number: "none" }).success).toBe(false);
+    expect(Answers.safeParse({ ...full, phone: "call me" }).success).toBe(false);
+    const { legal_name: _gone, ...rest } = full;
+    expect(Answers.safeParse(rest).success).toBe(false);
+  });
+
+  it("opens at the first unanswered question and treats the website as optional", () => {
+    expect(firstOpen({})).toBe("name");
+    expect(firstOpen(cleanDraft({ legal_name: "Acme Ltd", reg_number: "BN 445566" }))).toBe("about");
+    expect(answered("website", {})).toBe(true);
+    expect(firstOpen(cleanDraft(full))).toBeNull();
+  });
+
+  it("keeps only known answers from what a page sends", () => {
+    expect(cleanDraft({ legal_name: "  Acme  ", status: "approved", share: 100, confirmed: "yes" })).toEqual({ legal_name: "Acme" });
+  });
+});
+
+describe("the invoice", () => {
+  const doc = { number: "QTR-2026-01001", issued: "22 December 2026", status: "open" as const, billedTo: { name: "Acme Technologies Limited", lines: ["12 Allen Avenue", "Ikeja, Lagos"] }, items: [{ title: "Product launch", amount: usd("199.99") }], total: usd("199.99"), payUrl: "https://usequarter.com/dashboard/pay?invoice=3a8c2f0e-1b1a-4a51-9c55-0d6a0a1b2c3d" };
+  const text = (bytes: Uint8Array) => String.fromCharCode(...bytes);
+
+  it("is a PDF carrying Quarter's name, the number, the amount and a link straight to the payment", () => {
+    const pdf = text(invoicePdf(doc));
+    expect(pdf.startsWith("%PDF-1.4")).toBe(true);
+    expect(pdf.trimEnd().endsWith("%%EOF")).toBe(true);
+    for (const part of ["(Quarter)", "(QTR-2026-01001)", "($199.99)", "(HashIT App Limited)", "(TOTAL DUE)", "/URI (https://usequarter.com/dashboard/pay?invoice=3a8c2f0e-1b1a-4a51-9c55-0d6a0a1b2c3d)"]) expect(pdf).toContain(part);
+  });
+
+  it("points every object at where it really is, so any reader opens it", () => {
+    const pdf = text(invoicePdf(doc));
+    const start = Number(/startxref\n(\d+)/.exec(pdf)?.[1]);
+    expect(pdf.slice(start, start + 4)).toBe("xref");
+    const offsets = [...pdf.slice(start).matchAll(/(\d{10}) 00000 n /g)].map((m) => Number(m[1]));
+    offsets.forEach((at, i) => expect(pdf.slice(at, at + `${i + 1} 0 obj`.length)).toBe(`${i + 1} 0 obj`));
+  });
+
+  it("shows a paid invoice as paid, with no payment link", () => {
+    const pdf = text(invoicePdf({ ...doc, status: "paid", paidOn: "23 December 2026" }));
+    expect(pdf).toContain("(PAID)");
+    expect(pdf).not.toContain("/URI");
+    expect(pdf).not.toContain("(TOTAL DUE)");
+  });
+
+  it("never breaks on a name with accents, brackets or naira signs", () => {
+    expect(plain("Café (Ọja) ₦")).toBe("Cafe (Oja) ?");
+    expect(() => invoicePdf({ ...doc, billedTo: { name: "Ọja & Sons (Nig.) Ltd \\ Co", lines: [] } })).not.toThrow();
+    expect(usd("1999.99")).toBe("$1,999.99");
+  });
+});

@@ -636,3 +636,13 @@ Everything discussed 21 Dec, in the order a founder meets it.
 - [x] "Address" reworded to "domain name" in the dashboard, its messages and the "domain name is live" email
 - [x] Tried on phone and computer as a temporary live business (removed): Home, the switches, paying $199.99 from test credit once, the domain form; then in test mode
 - [ ] Not seen: the "Launch" price step for a built product (no built product exists yet); a real domain name being added after paying
+
+## Quarter: go-live application, owner review and invoice (22 Dec, 12:30)
+- [x] "Go live" in the studio opens a seven-question form, one at a time, saved as it goes; nothing is paid; sent applications are promised a review within 48 hours
+- [x] Owner reviews under Businesses → Applications: approve with a share, ask for more, or decline; the business is emailed each time
+- [x] Ready-made bank: live at once and free on approval. Built product: numbered invoice (PDF attached to the email), stays in test mode until paid, then live at the agreed share
+- [x] The email's button opens the payment itself; credit pays in one tap, otherwise the bank account for exactly what is missing opens by itself and the invoice is paid when the money arrives
+- [x] Tried as two temporary businesses (removed) on a phone-sized screen and a computer: the form, ask for more and resend, both approvals, the invoice email accepted with its attachment, the invoice download, the bank account opening, paying from pretend credit and going live
+- [ ] Not tried: a real bank transfer paying an invoice; an invoice above $500 (a single transfer that large); how the emails look in a real inbox
+- [ ] Not built: a PDF invoice for the $199.99 own domain name (still paid under Set up → Connect); documents or a BVN check inside the application
+- [ ] Owner: publish so the live site has all of this

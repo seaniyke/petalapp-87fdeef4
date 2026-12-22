@@ -1,0 +1,333 @@
+/**
+ * Going live with I/O: a business's application, Quarter's review of it, and the invoice a built product pays.
+ * The database decides an application (`quarter_decide_application`) and pays an invoice
+ * (`settle_quarter_invoice`) in one step each, so a double tap or two people at once can never approve twice,
+ * charge twice, or open real money without the payment. Emails follow and never undo the step they follow.
+ */
+import * as React from "react";
+import { Answers, REVIEW_HOURS, approvalOutcome, cleanDraft, invoiceFile, shortfallUsd, usd, type GoLiveStatus } from "@/lib/quarter-golive";
+import { QuarterApplicationReceivedEmail, QuarterApplicationReplyEmail, QuarterInvoiceEmail, QuarterInvoicePaidEmail, invoiceSubject, paidSubject, receivedSubject, replySubject } from "@/lib/email-templates/quarter-golive";
+import { QuarterGoLiveEmail, goLiveSubject } from "@/lib/email-templates/quarter-account";
+import { lagosDate } from "./credit-alert";
+import { deliver, sent } from "./credit-email.server";
+import { publicTopup, resumable } from "./credit-topup";
+import { invoicePdf, toBase64, type InvoiceDoc } from "./invoice-pdf";
+import { ownerAddress } from "./owner-email.server";
+import { within } from "./time-box";
+
+type Fail = { ok: false; code: string; message: string };
+const fail = (code: string, message: string): Fail => ({ ok: false, code, message });
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const origin = () => (process.env["QUARTER_DASHBOARD_ORIGIN"] || "https://usequarter.com").replace(/\/+$/, "");
+const quiet = (what: string, e: unknown) => console.warn(`quarter ${what} email failed`, e instanceof Error ? e.message : "unknown");
+const day = (iso: unknown) => new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos", day: "numeric", month: "long", year: "numeric" }).format(new Date(typeof iso === "string" ? iso : Date.now()));
+/** Where an invoice is paid: the one link the email, the PDF and the dashboard all use. */
+export const payUrl = (invoiceId: string) => `${origin()}/dashboard/pay?invoice=${invoiceId}`;
+
+type Partner = { id: string; name: string; status: string; brief?: string | null };
+const STATUS = (s: unknown): GoLiveStatus | "none" => (s === "draft" || s === "submitted" || s === "changes" || s === "approved" || s === "declined" ? s : "none");
+
+export function publicInvoice(row: any) {
+  return {
+    id: String(row.id), number: String(row.number), description: String(row.description ?? "Product launch"),
+    amount_usd: Number(row.amount_usd ?? 0).toFixed(2), status: row.status === "paid" ? ("paid" as const) : row.status === "void" ? ("void" as const) : ("open" as const),
+    issued_at: String(row.issued_at ?? ""), paid_at: typeof row.paid_at === "string" ? row.paid_at : null,
+  };
+}
+export type PublicInvoice = ReturnType<typeof publicInvoice>;
+
+async function latestInvoice(sb: any, partnerId: string, id?: string | null) {
+  let q = sb.from("quarter_invoices").select("*").eq("partner_id", partnerId).neq("status", "void");
+  if (id) { if (!UUID.test(id)) return null; q = q.eq("id", id); }
+  const { data } = await q.order("issued_at", { ascending: false }).limit(1).maybeSingle();
+  return data ?? null;
+}
+
+/** Where a business's go-live stands, for its first screen: the review, Quarter's note, and its invoice. */
+export async function goLiveFacts(sb: any, partnerId: string) {
+  const [{ data: app }, invoice] = await Promise.all([
+    sb.from("quarter_applications").select("status, note, submitted_at").eq("partner_id", partnerId).maybeSingle(),
+    latestInvoice(sb, partnerId),
+  ]);
+  return {
+    status: STATUS(app?.status), note: typeof app?.note === "string" ? app.note : null,
+    submitted_at: typeof app?.submitted_at === "string" ? app.submitted_at : null,
+    invoice: invoice ? publicInvoice(invoice) : null,
+  };
+}
+
+/** The application as its owner fills it in: what was typed so far, with what the business already told Quarter filled in. */
+export async function applicationOf(sb: any, partner: Partner) {
+  const { data } = await sb.from("quarter_applications").select("status, answers, note, submitted_at").eq("partner_id", partner.id).maybeSingle();
+  const draft = cleanDraft(data?.answers);
+  if (!draft.about && partner.brief && partner.brief.length >= 10) draft.about = partner.brief.slice(0, 600);
+  return { ok: true as const, status: STATUS(data?.status), answers: draft, note: typeof data?.note === "string" ? data.note : null, submitted_at: typeof data?.submitted_at === "string" ? data.submitted_at : null, hours: REVIEW_HOURS };
+}
+
+/** Keeps what was typed so far. An application already with Quarter, or already decided, is not changed. */
+export async function saveDraft(sb: any, partner: Partner, input: unknown) {
+  if (partner.status !== "testing") return fail("not_testing", "This business is already live.");
+  const answers = cleanDraft(input), now = new Date().toISOString();
+  const { data: cur, error } = await sb.from("quarter_applications").select("id, status").eq("partner_id", partner.id).maybeSingle();
+  if (error) return fail("not_saved", "That could not be saved. Try again.");
+  if (cur && cur.status !== "draft" && cur.status !== "changes") return fail("locked", "Your application is already with Quarter.");
+  const { error: failed } = cur
+    ? await sb.from("quarter_applications").update({ answers, updated_at: now }).eq("id", cur.id).in("status", ["draft", "changes"])
+    : await sb.from("quarter_applications").insert({ partner_id: partner.id, answers });
+  // Two tabs opening the first draft at once: the other one's row is there now, so the next save lands on it.
+  if (failed && String(failed.code) !== "23505") return fail("not_saved", "That could not be saved. Try again.");
+  return { ok: true as const };
+}
+
+/** Sends the application to Quarter. Every answer must be complete; sending twice changes nothing. */
+export async function submitApplication(sb: any, partner: Partner, input: unknown) {
+  if (partner.status !== "testing") return fail("not_testing", "This business is already live.");
+  const parsed = Answers.safeParse(cleanDraft(input));
+  if (!parsed.success) return fail("incomplete", "Some answers are missing. Go back and fill them in.");
+  const now = new Date().toISOString();
+  const { data: cur, error } = await sb.from("quarter_applications").select("id, status, submitted_at").eq("partner_id", partner.id).maybeSingle();
+  if (error) return fail("not_sent", "That could not be sent. Try again.");
+  if (cur?.status === "submitted") return { ok: true as const, submitted_at: String(cur.submitted_at ?? now), hours: REVIEW_HOURS };
+  if (cur && cur.status !== "draft" && cur.status !== "changes") return fail("locked", "Your application has already been decided.");
+  const row = { answers: parsed.data, status: "submitted", submitted_at: now, note: null, updated_at: now };
+  const { data: saved, error: failed } = cur
+    ? await sb.from("quarter_applications").update(row).eq("id", cur.id).in("status", ["draft", "changes"]).select("id").maybeSingle()
+    : await sb.from("quarter_applications").insert({ partner_id: partner.id, ...row }).select("id").maybeSingle();
+  if (failed || !saved) return fail("not_sent", "That could not be sent. Try again.");
+  await sb.from("rails_partners").update({ go_live_requested_at: now, updated_at: now }).eq("id", partner.id).eq("status", "testing");
+  await Promise.all([emailReceived(sb, partner.id, String(saved.id), now), emailQuarter(sb, partner, String(saved.id), now)]);
+  return { ok: true as const, submitted_at: now, hours: REVIEW_HOURS };
+}
+
+async function emailReceived(sb: any, partnerId: string, appId: string, at: string): Promise<boolean> {
+  try {
+    return await within((async () => {
+      const reference = `quarter-application-received-${appId}-${Date.parse(at)}`;
+      if (await sent(sb, reference)) return false;
+      const owner = await ownerAddress(sb, partnerId);
+      if (!owner) return false;
+      const data = { businessName: owner.name, hours: REVIEW_HOURS, url: `${origin()}/dashboard` };
+      return await deliver(owner.to, partnerId, reference, receivedSubject(data), React.createElement(QuarterApplicationReceivedEmail, data), "account");
+    })(), false);
+  } catch (e) { quiet("application", e); return false; }
+}
+
+/** Quarter's own owner hears about each application once, whether or not they are watching the dashboard. */
+async function emailQuarter(sb: any, partner: Partner, appId: string, at: string): Promise<boolean> {
+  try {
+    return await within((async () => {
+      const reference = `quarter-application-new-${appId}-${Date.parse(at)}`;
+      if (await sent(sb, reference)) return false;
+      const { PARTNER_ALERT_RECIPIENT } = await import("@/server/balance-alert.server");
+      const data = { businessName: partner.name, askedAt: lagosDate(at), url: `${origin()}/dashboard/businesses?view=applications` };
+      return await deliver(PARTNER_ALERT_RECIPIENT, partner.id, reference, goLiveSubject(data), React.createElement(QuarterGoLiveEmail, data), "account");
+    })(), false);
+  } catch (e) { quiet("application notice", e); return false; }
+}
+
+/** Platform owner only: every application waiting for a decision, then the latest decided ones. */
+export async function listApplications(sb: any) {
+  const [{ data: waiting, error }, { data: decided }] = await Promise.all([
+    sb.from("quarter_applications").select("*").eq("status", "submitted").order("submitted_at", { ascending: true }).limit(100),
+    sb.from("quarter_applications").select("*").in("status", ["approved", "changes", "declined"]).order("decided_at", { ascending: false }).limit(20),
+  ]);
+  if (error) return fail("not_read", "The applications could not be loaded. Refresh to try again.");
+  const rows: any[] = [...(waiting ?? []), ...(decided ?? [])];
+  const ids = rows.map((r) => r.partner_id);
+  if (ids.length === 0) return { ok: true as const, rows: [] };
+  const [{ data: partners }, { data: products }, { data: invoices }] = await Promise.all([
+    sb.from("rails_partners").select("id, name, status").in("id", ids),
+    sb.from("quarter_products").select("partner_id, state, price_usd, paid_at, url").in("partner_id", ids),
+    sb.from("quarter_invoices").select("*").in("partner_id", ids).neq("status", "void"),
+  ]);
+  const owners = await Promise.all((waiting ?? []).map((r: any) => ownerAddress(sb, r.partner_id).then((o) => o?.to ?? null, () => null)));
+  return {
+    ok: true as const,
+    rows: rows.map((r, i) => {
+      const partner = (partners ?? []).find((p: any) => p.id === r.partner_id), product = (products ?? []).find((p: any) => p.partner_id === r.partner_id) ?? null;
+      const invoice = (invoices ?? []).find((v: any) => v.partner_id === r.partner_id) ?? null;
+      return {
+        partner_id: String(r.partner_id), business: String(partner?.name ?? "A business"), business_status: String(partner?.status ?? ""),
+        status: STATUS(r.status), answers: cleanDraft(r.answers), note: typeof r.note === "string" ? r.note : null,
+        submitted_at: typeof r.submitted_at === "string" ? r.submitted_at : null, decided_at: typeof r.decided_at === "string" ? r.decided_at : null,
+        owner_email: i < owners.length ? owners[i] ?? null : null, outcome: approvalOutcome(product),
+        product_url: typeof product?.url === "string" ? product.url : null, invoice: invoice ? publicInvoice(invoice) : null,
+      };
+    }),
+  };
+}
+
+/** Platform owner only: approves an application, asks for more, or declines it, then tells the business. */
+export async function decideApplication(sb: any, actor: string, partnerId: string, input: { decision: "approved" | "changes" | "declined"; share?: number | undefined; note?: string | undefined }) {
+  const { data, error } = await sb.rpc("quarter_decide_application", { p_actor: actor, p_partner: partnerId, p_decision: input.decision, p_share: input.share ?? null, p_note: input.note ?? null });
+  if (error || !data || typeof data !== "object") return fail("not_saved", "That could not be saved. Nothing changed.");
+  const done = data as { status?: string; invoice_id?: string; application_id?: string; decided_at?: string; went_live?: boolean };
+  switch (done.status) {
+    case "not_found": return fail("not_found", "That business no longer exists.");
+    case "not_waiting": return fail("not_waiting", "This application is not waiting for a decision. Refresh to see where it stands.");
+    case "note_needed": return fail("note_needed", "Write a short note so the business knows what to do.");
+    case "share_needed": return fail("share_needed", "Enter the share of fees this business keeps, from 0 to 100.");
+    case "off": return fail("off", "This business is switched off. Turn it back on first.");
+    case "product_not_ready": return fail("product_not_ready", "Its product is still being built, so there is no price to invoice yet. Approve it once the product is ready.");
+    case "invalid": return fail("invalid", "Choose approve, ask for more, or decline.");
+  }
+  const stamp = Date.parse(done.decided_at ?? "") || Date.now();
+  if (done.status === "live") {
+    if (done.went_live) await within((await import("./owner-email.server")).emailOwner(sb, partnerId, "live", origin()), false);
+    return { ok: true as const, result: "live" as const };
+  }
+  if (done.status === "invoiced" && done.invoice_id) {
+    const told = await emailInvoice(sb, partnerId, done.invoice_id);
+    return { ok: true as const, result: "invoiced" as const, emailed: told };
+  }
+  if (done.status === "changes" || done.status === "declined") {
+    const told = await emailReply(sb, partnerId, `${done.application_id ?? partnerId}-${stamp}`, input.note ?? "", done.status === "declined");
+    return { ok: true as const, result: done.status, emailed: told };
+  }
+  return fail("not_saved", "That could not be saved. Nothing changed.");
+}
+
+async function emailReply(sb: any, partnerId: string, key: string, note: string, declined: boolean): Promise<boolean> {
+  try {
+    return await within((async () => {
+      const reference = `quarter-application-${declined ? "declined" : "changes"}-${key}`;
+      if (await sent(sb, reference)) return false;
+      const owner = await ownerAddress(sb, partnerId);
+      if (!owner) return false;
+      const data = { businessName: owner.name, note: note.trim().slice(0, 600), url: `${origin()}/dashboard/go-live`, declined };
+      return await deliver(owner.to, partnerId, reference, replySubject(data), React.createElement(QuarterApplicationReplyEmail, data), "account");
+    })(), false);
+  } catch (e) { quiet("application reply", e); return false; }
+}
+
+/** The invoice as the page it prints on. */
+function invoiceDoc(row: any, business: string): InvoiceDoc {
+  const to = row.billed_to && typeof row.billed_to === "object" ? (row.billed_to as Record<string, unknown>) : {};
+  const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+  const place = [text(to["city"]), text(to["state"])].filter(Boolean).join(", ");
+  const amount = usd(row.amount_usd);
+  return {
+    number: String(row.number), issued: day(row.issued_at), status: row.status === "paid" ? "paid" : "open", paidOn: row.status === "paid" ? day(row.paid_at) : null,
+    billedTo: { name: text(to["name"]) ?? business, lines: [text(to["address_line"]), place || null, "Nigeria"].filter((x): x is string => Boolean(x)) },
+    items: [{ title: String(row.description ?? "Product launch"), detail: "Your website and bank, live for real customers. Phone app included.", amount }],
+    total: amount, payUrl: payUrl(String(row.id)),
+  };
+}
+
+/** The invoice's PDF for the business that owns it, as base64. Null when it is not theirs. */
+export async function invoiceFileFor(sb: any, partner: Partner, id: string) {
+  const row = await latestInvoice(sb, partner.id, id);
+  if (!row) return fail("not_found", "That invoice could not be found.");
+  return { ok: true as const, filename: invoiceFile(String(row.number)), base64: toBase64(invoicePdf(invoiceDoc(row, partner.name))) };
+}
+
+/** "You're approved", with the invoice attached and a button that opens the payment itself. Once per invoice. */
+async function emailInvoice(sb: any, partnerId: string, invoiceId: string): Promise<boolean> {
+  try {
+    return await within((async () => {
+      const reference = `quarter-invoice-${invoiceId}`;
+      if (await sent(sb, reference)) return false;
+      const [owner, { data: row }] = await Promise.all([ownerAddress(sb, partnerId), sb.from("quarter_invoices").select("*").eq("id", invoiceId).maybeSingle()]);
+      if (!owner || !row) return false;
+      const data = { businessName: owner.name, amount: usd(row.amount_usd), number: String(row.number), issued: day(row.issued_at), payUrl: payUrl(invoiceId) };
+      const file = { filename: invoiceFile(data.number), content: toBase64(invoicePdf(invoiceDoc(row, owner.name))) };
+      return await deliver(owner.to, partnerId, reference, invoiceSubject(data), React.createElement(QuarterInvoiceEmail, data), "billing", [file]);
+    })(), false, 10_000);
+  } catch (e) { quiet("invoice", e); return false; }
+}
+
+async function emailPaid(sb: any, partnerId: string, invoiceId: string, live: boolean): Promise<boolean> {
+  try {
+    return await within((async () => {
+      const reference = `quarter-invoice-paid-${invoiceId}`;
+      if (await sent(sb, reference)) return false;
+      const [owner, { data: row }] = await Promise.all([ownerAddress(sb, partnerId), sb.from("quarter_invoices").select("*").eq("id", invoiceId).maybeSingle()]);
+      if (!owner || !row || row.status !== "paid") return false;
+      const data = { businessName: owner.name, amount: usd(row.amount_usd), number: String(row.number), paidOn: day(row.paid_at), url: `${origin()}/dashboard`, live };
+      const file = { filename: invoiceFile(data.number), content: toBase64(invoicePdf(invoiceDoc(row, owner.name))) };
+      return await deliver(owner.to, partnerId, reference, paidSubject(data), React.createElement(QuarterInvoicePaidEmail, data), "billing", [file]);
+    })(), false, 10_000);
+  } catch (e) { quiet("invoice receipt", e); return false; }
+}
+
+const balanceOf = async (sb: any, partnerId: string): Promise<number | null> => {
+  const { data, error } = await sb.rpc("rails_partner_credit_balance", { p_partner: partnerId });
+  const n = Number(data);
+  return error || !Number.isFinite(n) ? null : n;
+};
+
+/** Pays an invoice from the business's credit, once. Nothing is written when the credit cannot cover it. */
+async function settle(sb: any, row: any) {
+  const { data, error } = await sb.rpc("settle_quarter_invoice", { p_invoice: row.id });
+  if (error || !data || typeof data !== "object") return fail("not_charged", "The payment could not be taken just now. Nothing was changed. Try again.");
+  const done = data as { status?: string; balance?: unknown; went_live?: boolean };
+  if (done.status === "paid" || done.status === "already") {
+    if (done.status === "paid") await emailPaid(sb, String(row.partner_id), String(row.id), done.went_live === true);
+    return { ok: true as const, state: "paid" as const, went_live: done.went_live === true };
+  }
+  if (done.status === "insufficient") return fail("insufficient_credit", "Your credit does not cover this invoice yet.");
+  if (done.status === "not_ready" || done.status === "fee_changed") return fail("not_ready", "Your product or its price changed. Nothing was charged. Write to Quarter and we'll send a new invoice.");
+  return fail("not_found", "That invoice could not be found.");
+}
+
+/** A bank transfer opened for an invoice has arrived: the invoice is paid from it. Called wherever the payment is first seen. */
+export async function settleFromTopup(sb: any, topup: { invoice_id?: unknown; partner_id?: unknown }): Promise<void> {
+  if (typeof topup.invoice_id !== "string" || typeof topup.partner_id !== "string") return;
+  const row = await latestInvoice(sb, topup.partner_id, topup.invoice_id);
+  if (row && row.status === "open") await settle(sb, row);
+}
+
+/** What the payment screen shows: the invoice, whether the credit already covers it, and a transfer still waiting. */
+export async function invoiceView(sb: any, partner: Partner, id?: string | null) {
+  const row = await latestInvoice(sb, partner.id, id ?? null);
+  if (!row) return fail("not_found", "There is no invoice to pay.");
+  const balance = await balanceOf(sb, partner.id);
+  const { data: open } = row.status === "open"
+    ? await sb.from("rails_credit_topups").select("*").eq("partner_id", partner.id).eq("invoice_id", row.id).order("created_at", { ascending: false }).limit(1).maybeSingle()
+    : { data: null };
+  const now = Date.now();
+  return {
+    ok: true as const, invoice: publicInvoice(row), business: partner.name, live: partner.status === "active",
+    /** Null when the credit could not be read: the screen then offers the transfer, which works either way. */
+    covered: balance === null ? null : shortfallUsd(row.amount_usd, balance) === 0,
+    // Once the credit covers the invoice the transfer is not offered again, so nobody pays twice.
+    topup: balance !== null && shortfallUsd(row.amount_usd, balance) === 0 ? null : open && resumable(open, now) ? publicTopup(open, now) : null,
+  };
+}
+
+/**
+ * Pays an invoice. "credit" takes it from the business's credit at the owner's tap; "transfer" opens the bank
+ * account for exactly what is missing and never touches the credit by itself.
+ */
+export async function payInvoice(sb: any, partner: Partner, input: { invoice: string; from: "credit" | "transfer"; key: string }) {
+  const row = await latestInvoice(sb, partner.id, input.invoice);
+  if (!row) return fail("not_found", "That invoice could not be found.");
+  if (row.status === "paid") return { ok: true as const, state: "paid" as const, went_live: false };
+  if (input.from === "credit") return settle(sb, row);
+  const balance = await balanceOf(sb, partner.id);
+  if (balance === null) return fail("unavailable", "Payments can't be taken right now. Try again in a little while.");
+  const gap = shortfallUsd(row.amount_usd, balance);
+  if (gap === 0) return { ok: true as const, state: "covered" as const };
+  const { startTopup } = await import("./credit-topup.server");
+  const opened = await startTopup(sb, partner.id, { amount_usd: gap, key: input.key }, { id: String(row.id) });
+  return opened.ok ? { ok: true as const, state: "transfer" as const, topup: opened.topup } : opened;
+}
+
+/** Whether the money has arrived. The bank is asked while the transfer is waiting, and the invoice is paid when it has. */
+export async function checkInvoice(sb: any, partner: Partner, input: { invoice: string; topup?: string | undefined }) {
+  let topup = null;
+  if (input.topup) {
+    const { checkTopup } = await import("./credit-topup.server");
+    const seen = await checkTopup(sb, partner.id, input.topup);
+    if (seen.ok) topup = seen.topup;
+  }
+  let row = await latestInvoice(sb, partner.id, input.invoice);
+  if (!row) return fail("not_found", "That invoice could not be found.");
+  // The transfer arrived but the invoice is still open: an earlier settle was missed, so it is done now.
+  if (row.status === "open" && topup?.state === "paid") {
+    const { data: tied } = await sb.from("rails_credit_topups").select("invoice_id, partner_id").eq("id", topup.id).eq("partner_id", partner.id).maybeSingle();
+    if (tied?.invoice_id === row.id) { await settleFromTopup(sb, tied); row = (await latestInvoice(sb, partner.id, input.invoice)) ?? row; }
+  }
+  const { data: now } = await sb.from("rails_partners").select("status").eq("id", partner.id).maybeSingle();
+  return { ok: true as const, invoice: publicInvoice(row), topup, live: now?.status === "active" };
+}

@@ -63,7 +63,7 @@ export const getQuarterConsole = createServerFn({ method: "POST" })
     await claimInvites(supabaseAdmin, context.userId);
     const { consolePartner } = await import("@/server/rails/console.server");
     const { access, partner, role } = await consolePartner(supabaseAdmin, context.userId, data.partner ?? null);
-    const none = { wallet: null, payouts: [], payouts_total: null, earnings: [], insights: [], prices: [], launch: null };
+    const none = { wallet: null, payouts: [], payouts_total: null, earnings: [], insights: [], prices: [], launch: null, golive: null };
     if (!partner) return { access, partner: null, role: null, inbox_waiting: null, ...none };
     const { waitingCount } = await import("@/server/rails/support.server");
     const { priceList, staffPartner, mayCall } = await import("@/server/rails/console");
@@ -71,12 +71,15 @@ export const getQuarterConsole = createServerFn({ method: "POST" })
     if (isStaff(role)) return { access, partner: staffPartner(partner), role, inbox_waiting: mayCall(partner.status) ? await waitingCount(supabaseAdmin, partner.id) : null, ...none };
     const { platformSchedule } = await import("@/server/rails/pricing.server");
     const { launchFacts } = await import("@/server/rails/launch.server");
-    const [wallet, payouts, statement, launch] = await Promise.all([
+    const { goLiveFacts } = await import("@/server/rails/golive.server");
+    const [wallet, payouts, statement, launch, golive] = await Promise.all([
       asPartner(partner.id, "GET", "/wallet"), asPartner(partner.id, "GET", `/payouts?limit=${PAYOUT_PAGE}`), asPartner(partner.id, "GET", "/statement"),
       launchFacts(supabaseAdmin, partner),
+      // Only a business still in test mode, or one with an invoice, has anything to show here.
+      goLiveFacts(supabaseAdmin, partner.id).catch(() => null),
     ]);
     return {
-      access, partner, launch, role, inbox_waiting: await waitingCount(supabaseAdmin, partner.id),
+      access, partner, launch, golive, role, inbox_waiting: await waitingCount(supabaseAdmin, partner.id),
       prices: priceList(await platformSchedule(supabaseAdmin)),
       insights: await insightsFor(supabaseAdmin, partner, wallet.status === 200 ? wallet.data : null),
       wallet: wallet.status === 200 ? wallet.data : null,
@@ -942,4 +945,111 @@ export const quarterInboxClose = createServerFn({ method: "POST" })
     if (!partner) return refusal ?? NOT_YOURS;
     const { inboxClose } = await import("@/server/rails/support.server");
     return inboxClose(sb, partner.id, data.thread);
+  });
+
+/** Answers typed into the go-live application. Lengths are capped here; whether they are complete is judged on sending. */
+const GoLiveDraft = z.object({
+  legal_name: z.string().max(600), reg_number: z.string().max(600), about: z.string().max(600), address_line: z.string().max(600), city: z.string().max(600),
+  state: z.string().max(600), director_name: z.string().max(600), phone: z.string().max(600), customers: z.string().max(40), website: z.string().max(600), confirmed: z.boolean(),
+}).partial();
+
+/** A business's go-live application: what it has told Quarter so far and where the review stands. */
+export const quarterApplication = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { applicationOf } = await import("@/server/rails/golive.server");
+    return applicationOf(sb, partner);
+  });
+
+/** Keeps the answers typed so far, so the application can be finished later. */
+export const quarterApplicationSave = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ answers: GoLiveDraft }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { saveDraft } = await import("@/server/rails/golive.server");
+    return saveDraft(sb, partner, data.answers);
+  });
+
+/** Sends the application to Quarter for review. */
+export const quarterApplicationSubmit = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ answers: GoLiveDraft }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { submitApplication } = await import("@/server/rails/golive.server");
+    return submitApplication(sb, partner, data.answers);
+  });
+
+/** Platform owner only: the applications waiting for a decision, and the latest decided ones. */
+export const quarterOwnerApplications = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { consoleAccess } = await import("@/server/rails/console.server");
+    if (!(await consoleAccess(supabaseAdmin, context.userId)).admin) return NOT_YOURS;
+    const { listApplications } = await import("@/server/rails/golive.server");
+    return listApplications(supabaseAdmin);
+  });
+
+/** Platform owner only: approves an application, asks for one more thing, or declines it. */
+export const quarterOwnerDecide = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ partner: z.string().uuid(), decision: z.enum(["approved", "changes", "declined"]), share: z.number().min(0).max(100).optional(), note: z.string().trim().max(600).optional() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { consoleAccess } = await import("@/server/rails/console.server");
+    if (!(await consoleAccess(supabaseAdmin, context.userId)).admin) return NOT_YOURS;
+    const { decideApplication } = await import("@/server/rails/golive.server");
+    return decideApplication(supabaseAdmin, context.userId, data.partner, { decision: data.decision, share: data.share, note: data.note });
+  });
+
+const InvoiceRef = Partner.extend({ invoice: z.string().uuid() });
+/** The invoice a business has to pay, whether its credit already covers it, and a transfer still waiting. */
+export const quarterInvoice = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ invoice: z.string().uuid().optional() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { invoiceView } = await import("@/server/rails/golive.server");
+    return invoiceView(sb, partner, data.invoice ?? null);
+  });
+
+/** Pays an invoice from credit, or opens the bank account for exactly what is missing. */
+export const quarterInvoicePay = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => InvoiceRef.extend({ from: z.enum(["credit", "transfer"]), key: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { payInvoice } = await import("@/server/rails/golive.server");
+    return payInvoice(sb, partner, { invoice: data.invoice, from: data.from, key: data.key });
+  });
+
+/** Whether an invoice's payment has arrived; the bank is asked while the transfer is still waiting. */
+export const quarterInvoiceCheck = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => InvoiceRef.extend({ topup: z.string().uuid().optional() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { checkInvoice } = await import("@/server/rails/golive.server");
+    return checkInvoice(sb, partner, { invoice: data.invoice, topup: data.topup });
+  });
+
+/** The invoice as a PDF to download. */
+export const quarterInvoiceFile = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => InvoiceRef.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { invoiceFileFor } = await import("@/server/rails/golive.server");
+    return invoiceFileFor(sb, partner, data.invoice);
   });

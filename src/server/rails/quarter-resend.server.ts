@@ -14,6 +14,8 @@ type Send = {
   kind: QuarterEmailKind;
   partnerId?: string;
   campaignId?: string;
+  /** Files sent with the email, each as base64. */
+  attachments?: { filename: string; content: string }[];
 };
 
 function configuredSender(): string | null {
@@ -75,7 +77,7 @@ export async function sendQuarterEmail(input: Send): Promise<QuarterEmailResult>
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": input.reference.slice(0, 256) },
     body: JSON.stringify({
       from: fromHeader("Quarter", bareAddress(sender)), to: [recipient], subject: input.subject, html: input.html, text: input.text,
-      reply_to: "hello@usequarter.com", ...(headers ? { headers } : {}),
+      reply_to: "hello@usequarter.com", ...(headers ? { headers } : {}), ...(input.attachments?.length ? { attachments: input.attachments } : {}),
       tags: [{ name: "system", value: "quarter" }, { name: "kind", value: input.kind }],
     }),
     signal: AbortSignal.timeout(12_000),

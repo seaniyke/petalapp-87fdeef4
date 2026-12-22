@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import { showCredits } from "@/lib/credit-units";
 import { naira, useQuarterConsole } from "@/components/quarter/use-console";
-import { Studio } from "@/components/quarter/Studio";
+import { Studio, type GoLiveFacts } from "@/components/quarter/Studio";
 import { Notes, type Note } from "@/components/quarter/Notes";
 import { PageHead } from "@/components/quarter/Shell";
 
@@ -35,7 +35,7 @@ function HomePage() {
   const live = partner.status === "active";
   const waiting = c.data?.inbox_waiting ?? 0;
   const owes = credit ? Number(credit.owed) > 0 : false;
-  const studio = <Studio partner={partner} scope={c.scope} launch={launch} />;
+  const studio = <Studio partner={partner} scope={c.scope} launch={launch} golive={(c.data?.golive ?? null) as GoLiveFacts | null} />;
 
   return (
     <div className="space-y-5">

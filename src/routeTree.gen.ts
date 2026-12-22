@@ -60,8 +60,10 @@ import { Route as DashboardCreditRouteImport } from './routes/dashboard.credit'
 import { Route as DashboardCustomersRouteImport } from './routes/dashboard.customers'
 import { Route as DashboardDevelopersRouteImport } from './routes/dashboard.developers'
 import { Route as DashboardEarningsRouteImport } from './routes/dashboard.earnings'
+import { Route as DashboardGoLiveRouteImport } from './routes/dashboard.go-live'
 import { Route as DashboardInboxRouteImport } from './routes/dashboard.inbox'
 import { Route as DashboardInstallRouteImport } from './routes/dashboard.install'
+import { Route as DashboardPayRouteImport } from './routes/dashboard.pay'
 import { Route as DashboardPaymentsRouteImport } from './routes/dashboard.payments'
 import { Route as DashboardPricesRouteImport } from './routes/dashboard.prices'
 import { Route as DashboardSettingsRouteImport } from './routes/dashboard.settings'
@@ -427,6 +429,11 @@ const DashboardEarningsRoute = DashboardEarningsRouteImport.update({
   path: '/earnings',
   getParentRoute: () => DashboardRoute,
 } as any)
+const DashboardGoLiveRoute = DashboardGoLiveRouteImport.update({
+  id: '/go-live',
+  path: '/go-live',
+  getParentRoute: () => DashboardRoute,
+} as any)
 const DashboardInboxRoute = DashboardInboxRouteImport.update({
   id: '/inbox',
   path: '/inbox',
@@ -435,6 +442,11 @@ const DashboardInboxRoute = DashboardInboxRouteImport.update({
 const DashboardInstallRoute = DashboardInstallRouteImport.update({
   id: '/install',
   path: '/install',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const DashboardPayRoute = DashboardPayRouteImport.update({
+  id: '/pay',
+  path: '/pay',
   getParentRoute: () => DashboardRoute,
 } as any)
 const DashboardPaymentsRoute = DashboardPaymentsRouteImport.update({
@@ -1090,8 +1102,10 @@ export interface FileRoutesByFullPath {
   '/dashboard/customers': typeof DashboardCustomersRoute
   '/dashboard/developers': typeof DashboardDevelopersRoute
   '/dashboard/earnings': typeof DashboardEarningsRoute
+  '/dashboard/go-live': typeof DashboardGoLiveRoute
   '/dashboard/inbox': typeof DashboardInboxRoute
   '/dashboard/install': typeof DashboardInstallRoute
+  '/dashboard/pay': typeof DashboardPayRoute
   '/dashboard/payments': typeof DashboardPaymentsRoute
   '/dashboard/prices': typeof DashboardPricesRoute
   '/dashboard/settings': typeof DashboardSettingsRoute
@@ -1253,8 +1267,10 @@ export interface FileRoutesByTo {
   '/dashboard/customers': typeof DashboardCustomersRoute
   '/dashboard/developers': typeof DashboardDevelopersRoute
   '/dashboard/earnings': typeof DashboardEarningsRoute
+  '/dashboard/go-live': typeof DashboardGoLiveRoute
   '/dashboard/inbox': typeof DashboardInboxRoute
   '/dashboard/install': typeof DashboardInstallRoute
+  '/dashboard/pay': typeof DashboardPayRoute
   '/dashboard/payments': typeof DashboardPaymentsRoute
   '/dashboard/prices': typeof DashboardPricesRoute
   '/dashboard/settings': typeof DashboardSettingsRoute
@@ -1418,8 +1434,10 @@ export interface FileRoutesById {
   '/dashboard/customers': typeof DashboardCustomersRoute
   '/dashboard/developers': typeof DashboardDevelopersRoute
   '/dashboard/earnings': typeof DashboardEarningsRoute
+  '/dashboard/go-live': typeof DashboardGoLiveRoute
   '/dashboard/inbox': typeof DashboardInboxRoute
   '/dashboard/install': typeof DashboardInstallRoute
+  '/dashboard/pay': typeof DashboardPayRoute
   '/dashboard/payments': typeof DashboardPaymentsRoute
   '/dashboard/prices': typeof DashboardPricesRoute
   '/dashboard/settings': typeof DashboardSettingsRoute
@@ -1584,8 +1602,10 @@ export interface FileRouteTypes {
     | '/dashboard/customers'
     | '/dashboard/developers'
     | '/dashboard/earnings'
+    | '/dashboard/go-live'
     | '/dashboard/inbox'
     | '/dashboard/install'
+    | '/dashboard/pay'
     | '/dashboard/payments'
     | '/dashboard/prices'
     | '/dashboard/settings'
@@ -1747,8 +1767,10 @@ export interface FileRouteTypes {
     | '/dashboard/customers'
     | '/dashboard/developers'
     | '/dashboard/earnings'
+    | '/dashboard/go-live'
     | '/dashboard/inbox'
     | '/dashboard/install'
+    | '/dashboard/pay'
     | '/dashboard/payments'
     | '/dashboard/prices'
     | '/dashboard/settings'
@@ -1911,8 +1933,10 @@ export interface FileRouteTypes {
     | '/dashboard/customers'
     | '/dashboard/developers'
     | '/dashboard/earnings'
+    | '/dashboard/go-live'
     | '/dashboard/inbox'
     | '/dashboard/install'
+    | '/dashboard/pay'
     | '/dashboard/payments'
     | '/dashboard/prices'
     | '/dashboard/settings'
@@ -2514,6 +2538,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardEarningsRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/dashboard/go-live': {
+      id: '/dashboard/go-live'
+      path: '/go-live'
+      fullPath: '/dashboard/go-live'
+      preLoaderRoute: typeof DashboardGoLiveRouteImport
+      parentRoute: typeof DashboardRoute
+    }
     '/dashboard/inbox': {
       id: '/dashboard/inbox'
       path: '/inbox'
@@ -2526,6 +2557,13 @@ declare module '@tanstack/react-router' {
       path: '/install'
       fullPath: '/dashboard/install'
       preLoaderRoute: typeof DashboardInstallRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/pay': {
+      id: '/dashboard/pay'
+      path: '/pay'
+      fullPath: '/dashboard/pay'
+      preLoaderRoute: typeof DashboardPayRouteImport
       parentRoute: typeof DashboardRoute
     }
     '/dashboard/payments': {
@@ -3301,8 +3339,10 @@ interface DashboardRouteChildren {
   DashboardCustomersRoute: typeof DashboardCustomersRoute
   DashboardDevelopersRoute: typeof DashboardDevelopersRoute
   DashboardEarningsRoute: typeof DashboardEarningsRoute
+  DashboardGoLiveRoute: typeof DashboardGoLiveRoute
   DashboardInboxRoute: typeof DashboardInboxRoute
   DashboardInstallRoute: typeof DashboardInstallRoute
+  DashboardPayRoute: typeof DashboardPayRoute
   DashboardPaymentsRoute: typeof DashboardPaymentsRoute
   DashboardPricesRoute: typeof DashboardPricesRoute
   DashboardSettingsRoute: typeof DashboardSettingsRoute
@@ -3316,8 +3356,10 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardCustomersRoute: DashboardCustomersRoute,
   DashboardDevelopersRoute: DashboardDevelopersRoute,
   DashboardEarningsRoute: DashboardEarningsRoute,
+  DashboardGoLiveRoute: DashboardGoLiveRoute,
   DashboardInboxRoute: DashboardInboxRoute,
   DashboardInstallRoute: DashboardInstallRoute,
+  DashboardPayRoute: DashboardPayRoute,
   DashboardPaymentsRoute: DashboardPaymentsRoute,
   DashboardPricesRoute: DashboardPricesRoute,
   DashboardSettingsRoute: DashboardSettingsRoute,

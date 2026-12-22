@@ -547,6 +547,13 @@
       "when": 1797937032907,
       "tag": "0077_quarter_domain_price_and_helper_default",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1797938017033,
+      "tag": "0078_quarter_go_live_applications_and_invoices",
+      "breakpoints": true
     }
   ]
 }

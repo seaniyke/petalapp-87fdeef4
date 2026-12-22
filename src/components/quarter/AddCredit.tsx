@@ -12,7 +12,7 @@ type Topup = PublicTopup;
 const SENT_KEY = "quarter-topup-sent";
 
 /** Puts text on the clipboard, with the older way as a fallback for browsers that refuse the new one. */
-async function toClipboard(text: string): Promise<boolean> {
+export async function toClipboard(text: string): Promise<boolean> {
   try { await navigator.clipboard.writeText(text); return true; } catch { /* fall through */ }
   try {
     const t = document.createElement("textarea");
@@ -25,7 +25,7 @@ async function toClipboard(text: string): Promise<boolean> {
 }
 
 /** One line of the payment details with its own copy button. */
-function PayRow({ label, value, big, copyText, copyLabel, copied, onCopy }: { label: string; value: string; big?: boolean; copyText?: string; copyLabel?: string; copied: boolean; onCopy: (text: string) => void }) {
+export function PayRow({ label, value, big, copyText, copyLabel, copied, onCopy }: { label: string; value: string; big?: boolean; copyText?: string; copyLabel?: string; copied: boolean; onCopy: (text: string) => void }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3.5">
       <div className="min-w-0">
@@ -43,11 +43,11 @@ function PayRow({ label, value, big, copyText, copyLabel, copied, onCopy }: { la
 }
 
 /** The three steps shown while Quarter waits for the bank. */
-function PaySteps({ done }: { done: boolean }) {
+export function PaySteps({ done, last = "Credit added" }: { done: boolean; last?: string }) {
   const steps = [
     { label: "You sent the transfer", state: "done" },
     { label: done ? "The bank confirmed it" : "Waiting for the bank to confirm", state: done ? "done" : "now" },
-    { label: "Credit added", state: done ? "done" : "next" },
+    { label: last, state: done ? "done" : "next" },
   ];
   return (
     <ol className="space-y-3">
