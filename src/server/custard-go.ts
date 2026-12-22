@@ -33,6 +33,35 @@ export function isAllowedPreviewUrl(raw: string): boolean {
   }
 }
 
+/** Quarter's own addresses. A business's bank on one of them is the only other thing Custard Go opens. */
+const QUARTER_HOSTS = new Set(["usequarter.com", "www.usequarter.com"]);
+const BANK_PATH = /^\/bank\/[a-z0-9-]{2,60}\/?$/;
+
+/** A business's bank on Quarter's own address, by its short name. Null without a usable short name. */
+export function quarterBankGoUrl(slug: unknown): string | null {
+  return typeof slug === "string" && /^[a-z0-9-]{2,60}$/.test(slug) ? `https://usequarter.com/bank/${slug}` : null;
+}
+
+export function isQuarterBankUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    return u.protocol === "https:" && !u.username && !u.password && !u.port && QUARTER_HOSTS.has(u.hostname) && BANK_PATH.test(u.pathname);
+  } catch {
+    return false;
+  }
+}
+
+/** Everything Custard Go may load: a Custard preview address or a bank on Quarter's own address. Keep `mobile/custard-go/public/index.html` in step. */
+export const isAllowedGoUrl = (raw: string): boolean => isAllowedPreviewUrl(raw) || isQuarterBankUrl(raw);
+
+/** Deep link that opens an address straight inside Custard Go. */
+export const goLink = (url: string): string => `${CUSTARD_GO_SCHEME}://open?url=${encodeURIComponent(url)}`;
+
+/** Apple's public invitation link for the test app. Anything else is treated as not set. */
+export function testflightLink(raw: unknown): string | null {
+  return typeof raw === "string" && /^https:\/\/testflight\.apple\.com\/join\/[A-Za-z0-9]{6,12}$/.test(raw.trim()) ? raw.trim() : null;
+}
+
 export function qrImageUrl(data: string, size = 320): string {
   return `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&margin=8&data=${encodeURIComponent(data)}`;
 }

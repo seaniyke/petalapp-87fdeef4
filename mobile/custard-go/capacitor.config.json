@@ -3,5 +3,5 @@
   "appName": "Custard Go",
   "webDir": "dist",
   "backgroundColor": "#0c1411",
-  "server": { "allowNavigation": ["*.sites.custardai.dev"] }
+  "server": { "allowNavigation": ["*.sites.custardai.dev", "usequarter.com", "www.usequarter.com"] }
 }

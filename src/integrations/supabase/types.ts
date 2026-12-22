@@ -4946,6 +4946,7 @@ export type Database = {
           started_by: string | null
           status: string
           updated_at: string
+          version_code: number | null
         }
         ComputedFields: never
         Insert: {
@@ -4964,6 +4965,7 @@ export type Database = {
           started_by?: string | null
           status?: string
           updated_at?: string
+          version_code?: number | null
         }
         Update: {
           app_url?: string
@@ -4981,6 +4983,7 @@ export type Database = {
           started_by?: string | null
           status?: string
           updated_at?: string
+          version_code?: number | null
         }
         Relationships: [
           {

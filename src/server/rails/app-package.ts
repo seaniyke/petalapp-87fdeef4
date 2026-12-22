@@ -53,6 +53,11 @@ export function packageRequest(a: { kind: PackageKind; paid: boolean; appName: s
   };
 }
 
+/** The Play version a store package carries. Google refuses an upload that is not above every earlier one. */
+export function versionEnv(version: unknown): { PETAL_VERSION_CODE: string } | null {
+  return typeof version === "number" && Number.isInteger(version) && version > 0 && version < 2_000_000_000 ? { PETAL_VERSION_CODE: String(version) } : null;
+}
+
 export type PackageRow = { id: string; kind: string; status: string; marked: boolean; failure: string | null; download_url: string | null; download_expires_at: string | null; created_at: string };
 
 /** One package as the owner sees it. A download is offered only while its link is still good. */

@@ -519,6 +519,13 @@
       "when": 1797901846537,
       "tag": "0073_quarter_app_packages",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1797919384005,
+      "tag": "0074_quarter_app_build_versions",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Download, Globe, Smartphone } from "lucide-react";
@@ -6,6 +6,9 @@ import { quarterAppPackage, quarterAppPackageStart, quarterStore, quarterStoreSa
 import { StoreDetails, storeNext, type StoreInput } from "@/lib/quarter-store";
 import { CopyButton } from "./console-ui";
 import { StoreArt } from "./StoreArt";
+
+// The bank's own screens are only loaded when the pictures step is opened.
+const StoreShots = lazy(() => import("./StoreShots"));
 import { field, label, primaryBtn, quietBtn, hint } from "./use-console";
 
 const steps = ["Your store account", "Your app details", "Your app package", "Your store images", "Privacy and testing", "Send for review"];
@@ -38,6 +41,40 @@ function WebFirst({ web, url }: { web: "live" | "preview" | "paused"; url: strin
       </div>
     </div>
   </section>;
+}
+
+/** A code a phone camera can read, drawn on this device. */
+function Code({ text }: { text: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void import("qrcode").then((m) => m.toDataURL(text, { margin: 1, width: 360 })).then((url) => { if (live) setSrc(url); }, () => undefined);
+    return () => { live = false; };
+  }, [text]);
+  return src ? <img src={src} alt="Code to open your app on an iPhone" width={132} height={132} className="h-[132px] w-[132px] shrink-0 rounded-lg border border-border bg-white p-1.5" /> : null;
+}
+
+/** Trying the app on an iPhone today, without Apple's review: the product opens inside Quarter's own test app. */
+function IphoneTest({ test }: { test: { join_url: string | null; open_link: string | null } }) {
+  if (!test.join_url) return <div className={card} data-testid="iphone-test">
+    <p className="text-sm font-semibold">Try it on an iPhone · Waiting for Apple</p>
+    <p className={hint}>Quarter’s iPhone test app is with Apple. Its link will appear here as soon as Apple releases it, and your product will open inside it with Face ID and the feel of a real app.</p>
+    <p className={hint}>Until then, open your product in Safari on an iPhone and choose Add to Home Screen from the share menu.</p>
+  </div>;
+  if (!test.open_link) return <div className={card} data-testid="iphone-test">
+    <p className="text-sm font-semibold">Try it on an iPhone · Needs your short name</p>
+    <p className={hint}>Give your bank a short name under Connect first. The test app opens your product at that address.</p>
+  </div>;
+  return <div className={card} data-testid="iphone-test">
+    <p className="text-sm font-semibold">Try it on an iPhone · Ready</p>
+    <p className={hint}>Your real product in a real iPhone app, today. It is for trying and showing people, not for the App Store.</p>
+    <ol className="mt-3 space-y-3 text-sm">
+      <li><span className="font-medium">1. Get the test app.</span> On your iPhone, install Custard Go, Quarter’s free test app. Apple asks you to install TestFlight first.
+        <div className="mt-2"><a href={test.join_url} target="_blank" rel="noreferrer" className={`${primaryBtn} gap-2`}>Get Custard Go<ArrowUpRight size={14} aria-hidden="true" /></a></div></li>
+      <li><span className="font-medium">2. Open your app in it.</span> On that iPhone, tap the button. On a computer, point the iPhone’s camera at the code.
+        <div className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4"><Code text={test.open_link} /><a href={test.open_link} className={quietBtn}>Open my app</a></div></li>
+    </ol>
+  </div>;
 }
 
 /** One package: what it is, what the builder last said about it, and the one thing to do next. */
@@ -126,7 +163,8 @@ export function StoreGuide({ name, scope }: { name: string; scope: { partner?: s
         <h4 className="text-xl font-semibold tracking-tight">One product, web and phone.</h4>
         <p className={hint}>Your installed app opens the same live product. What you change on the web shows in the app without a new package or a new review; only new phone features need one.</p>
         {!info ? <p className={hint} role="status">{app.isPending ? "Checking your packages…" : "Your packages could not be read just now. Close and reopen this guide."}</p> : ios ? <>
-          <div className={card}><p className="text-sm font-semibold">iPhone package · Not connected yet</p><p className={hint}>Apple only accepts an app sent from your own Apple developer account, and Quarter cannot yet send it for you. Nothing is made or submitted for iPhone from here today.</p></div>
+          <IphoneTest test={info.iphone_test} />
+          <div className={card}><p className="text-sm font-semibold">App Store package · Not connected yet</p><p className={hint}>Apple only accepts an app sent from your own Apple developer account, and Quarter cannot yet send it for you. Nothing is made or submitted to the App Store from here today.</p></div>
           <p className={hint}>Until then, iPhone customers use your web product, and they can add it to their home screen from Safari’s share menu. Your Android package does not wait for this: choose Google Play above.</p>
         </> : <>
           <PackageCard title="Test app" file=".apk" pack={info.packages.test} busy={starting.isPending} blocked={needsDetails} start={() => { setPackNote(""); starting.mutate("test"); }}
@@ -140,9 +178,12 @@ export function StoreGuide({ name, scope }: { name: string; scope: { partner?: s
       </> : null}
       {step === 3 ? <>
         <h4 className="text-xl font-semibold tracking-tight">A recognisable app, inside and out.</h4>
-        <p className={hint}>Your phone package already carries your icon and opening screen. These are the same look for your store page.</p>
+        <p className={hint}>Your phone package already carries your icon and opening screen. These are the same look for your store page, made here from your own brand and screens.</p>
         {info ? <StoreArt brand={{ name: details.app_name || info.name, color: info.brand_color, logo: info.logo_url }} /> : null}
-        <div className={card}><p className="text-sm font-semibold">Screenshots · Yours to take</p><p className={hint}>{ios ? "Apple asks for screenshots from a large iPhone. Open your product on an iPhone and capture your real screens: home, sending money, cards." : "Google asks for at least two phone screenshots. Install your test app, then capture your real screens: home, sending money, cards."} Quarter does not make these for you yet.</p></div>
+        {info ? <Suspense fallback={<p role="status" className={hint}>Getting your screens ready…</p>}>
+          <StoreShots platform={details.platform} brand={{ name: details.app_name || info.name, color: info.brand_color, onColor: info.on_color, logo: info.logo_url, parts: info.parts }} />
+        </Suspense> : null}
+        <p className={hint}>{ios ? "Apple needs at least one screenshot." : "Google Play needs at least two."} If you would rather show other screens, take your own on a phone and upload those instead.</p>
       </> : null}
       {step === 4 ? <>
         <h4 className="text-xl font-semibold tracking-tight">Review the real app.</h4>

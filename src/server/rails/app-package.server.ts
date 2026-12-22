@@ -5,7 +5,10 @@
  * The upload key is made once per business and never leaves the server: Google Play ties every later update to
  * it, so it is sealed with its own secret, never regenerated when it cannot be read, and never returned to a page.
  */
-import { PACKAGE_CAPS, linkStale, packageRefusal, packageRequest, packageView, suggestBundleId, type PackageKind, type PackageRow } from "./app-package";
+import { PACKAGE_CAPS, linkStale, packageRefusal, packageRequest, packageView, suggestBundleId, versionEnv, type PackageKind, type PackageRow } from "./app-package";
+import { goLink, quarterBankGoUrl, testflightLink } from "@/server/custard-go";
+import { brandColor, onColor } from "./hosted";
+import { cleanParts, shows } from "@/lib/quarter-plan";
 import { bankAddress } from "./product";
 import { trialOf } from "./trial";
 
@@ -88,7 +91,7 @@ async function uploadKey(sb: any, partnerId: string, bundleId: string, name: str
   } catch { return null; }
 }
 
-type Business = { id: string; name: string; status?: string | null; site_slug: string | null; site_host: string | null; site_host_status?: string | null; brand_color?: string | null; logo_url?: string | null; launch_paid_at?: string | null };
+type Business = { id: string; name: string; status?: string | null; site_slug: string | null; site_host: string | null; site_host_status?: string | null; brand_color?: string | null; logo_url?: string | null; launch_paid_at?: string | null; parts?: unknown };
 
 async function storeRow(sb: any, partnerId: string) {
   const { data } = await sb.from("quarter_store_submissions").select("app_name, bundle_id").eq("partner_id", partnerId).maybeSingle();
@@ -121,6 +124,9 @@ export async function startPackage(sb: any, partner: Business, kind: PackageKind
   if (status === "bundle_locked") return fail("store_id_fixed", "Your app's store ID is already fixed by your first store package and cannot change.");
   if (status !== "reserved") return LATER;
   const id = String((held as { id?: unknown }).id);
+  // A store package without its own version would be refused by Google Play as a repeat, so none is sent.
+  const version = kind === "store" ? versionEnv((held as { version?: unknown }).version) : null;
+  if (kind === "store" && !version) { await closed(sb, id, "no_version"); return LATER; }
 
   try {
     const { WrapperBuildSchema, signWrapperSourceLink, signingEnvFor, workflowFor } = await import("@/server/mobile-wrapper.server");
@@ -142,7 +148,7 @@ export async function startPackage(sb: any, partner: Business, kind: PackageKind
     const started = await codemagicProvider.startBuild({
       projectId: input.bundleId, platform: "android", kind: kind === "store" ? "signed" : "unsigned", bundleId: input.bundleId, codemagicAppId: runner,
       workflowId: workflowFor(input), branch: process.env["CODEMAGIC_BRANCH"] || "main", sourceUrl,
-      ...(signingEnv ? { signingEnv } : {}), ...(input.iconUrl ? { extraEnv: { PETAL_ICON_URL: input.iconUrl } } : {}),
+      ...(signingEnv ? { signingEnv } : {}), ...(input.iconUrl || version ? { extraEnv: { ...(input.iconUrl ? { PETAL_ICON_URL: input.iconUrl } : {}), ...(version ?? {}) } } : {}),
     });
     if (!started.id) { await closed(sb, id, "not_started"); return LATER; }
     await sb.from("quarter_app_builds").update({ status: "queued", runner_id: started.id, updated_at: new Date().toISOString() }).eq("id", id).eq("status", "reserved");
@@ -196,6 +202,7 @@ export async function packageFacts(sb: any, partner: Business) {
   const rows = (builds.data ?? []) as Array<PackageRow & { runner_id: string | null }>;
   const latest = async (kind: PackageKind) => { const row = rows.find((r) => r.kind === kind); return packageView(row ? await refresh(sb, row) : null); };
   const [test, shop] = await Promise.all([latest("test"), latest("store")]);
+  const color = brandColor(partner.brand_color), parts = cleanParts(partner.parts), goUrl = quarterBankGoUrl(partner.site_slug);
   return {
     ok: true as const,
     live_url: bankAddress(partner),
@@ -203,6 +210,12 @@ export async function packageFacts(sb: any, partner: Business) {
     paid: paid === true,
     name: partner.name,
     brand_color: typeof partner.brand_color === "string" ? partner.brand_color : null,
+    // The readable writing colour on the brand colour, worked out here as the bank itself does.
+    on_color: color ? onColor(color) : null,
+    // The added screens this business's customers really have, so a store picture never shows one they lack.
+    parts: { cards: shows(parts, "cards"), crypto: shows(parts, "crypto"), dollars: shows(parts, "dollars") },
+    // Trying the app on an iPhone: Quarter's test app opens the bank on Quarter's own address only.
+    iphone_test: { join_url: testflightLink(process.env["CUSTARD_GO_TESTFLIGHT_URL"]), open_link: goUrl ? goLink(goUrl) : null },
     logo_url: typeof partner.logo_url === "string" ? partner.logo_url : null,
     bundle_id: store?.bundle_id ?? null,
     suggested_bundle_id: suggestBundleId(partner.site_slug, partner.name),

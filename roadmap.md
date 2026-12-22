@@ -5,7 +5,12 @@
 - [x] Connect → Publish your phone app: six calm steps, saved owner details and account confirmation, explicit undelivered package/artwork states, store-policy links and update limitations. Phone and desktop checks passed as a temporary test business, including reload retention.
 - [x] Automated trial, cap, worker, payment and reminder checks pass. The running public gate and Studio were checked expired and reactivated with a test fixture; no actual payment or build was sent. Agent bundle regenerated and version bumped.
 - [ ] A real gated Pages deployment and a real trial email have not been exercised. The app must be published for the new access endpoint; the builder must run the current bundle before any real-build proof.
-- [ ] The guide is not an automatic phone/store delivery: Quarter's own wrapper billing connection, signed packages and generated store artwork still need a separate delivery integration; no credentials or store approvals were supplied for that.
+- [x] Store screenshots: Quarter makes three from the bank's own real screens with an example customer, at Apple's and Google Play's sizes, each with an editable line. Drawn and saved in Chrome-type and Safari-type browsers as a temporary test business.
+- [x] Play updates: every store package takes the next version number, so a second upload is accepted. Database rule, sample build file and recipe match checked; no signed package was built with it.
+- [x] iPhone testing: the guide's iPhone step opens the product in Custard Go; Custard Go now also opens a bank on Quarter's own address.
+- [ ] Custard Go's public TestFlight link: waits on the owner getting it from Apple; the build sent to Apple must be made after 22 Dec so it opens Quarter banks. The "ready" state of the iPhone step has not been seen on screen.
+- [ ] App Store package (sending a business's own app to Apple): not connected; needs the owner's decision on founders giving Quarter access to their Apple account.
+- [ ] Signed Play package end to end: needs a business that has paid for launch.
 
 ## Banking motion polish (22 Dec)
 - [x] Existing bank: brief non-blocking brand launch, spring-style auth entrance, one-time card entrance, floating rectangular dock, glass action sheets, desktop card tilt and PIN-gated detail reveal. Reduced-motion mode supported; money and identity rules unchanged.

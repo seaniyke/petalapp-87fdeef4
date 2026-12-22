@@ -14,7 +14,7 @@ Errors: `409 no_ready_build` (wait for the build), `502 preview_address_unavaila
 
 ## The Custard Go app
 - Capacitor 8 shell with the store-safe set: biometrics, haptics, share, push, preferences, app, browser, camera (for scanning). No location, ads, billing or tracking.
-- Loads only `https://preview--*.sites.custardai.dev` (`isAllowedPreviewUrl`), opens `custardgo://open?url=` links, remembers recent projects.
+- Loads only `https://preview--*.sites.custardai.dev` and Quarter banks at `https://usequarter.com/bank/<short name>` (`isAllowedGoUrl`), opens `custardgo://open?url=` links, remembers recent projects.
 - Built by the same Codemagic pipeline; published once to TestFlight / Play (internal testing first).
 
 ## Suggested user copy (Custard)

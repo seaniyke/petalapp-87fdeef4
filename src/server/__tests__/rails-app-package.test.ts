@@ -1,7 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { PACKAGE_CAPS, linkStale, packageRefusal, packageRequest, packageView, suggestBundleId } from "@/server/rails/app-package";
+import { PACKAGE_CAPS, linkStale, packageRefusal, packageRequest, packageView, suggestBundleId, versionEnv } from "@/server/rails/app-package";
 import { makeUploadKey, seal, unseal } from "@/server/rails/app-package.server";
 import { WrapperBuildSchema } from "@/server/mobile-wrapper.server";
 import { StoreDetails, storeNext } from "@/lib/quarter-store";
@@ -103,6 +103,19 @@ describe("the Android upload key", () => {
   });
 });
 
+describe("the version a store package carries", () => {
+  it("is sent to the builder only as a whole number above zero", () => {
+    expect(versionEnv(2)).toEqual({ PETAL_VERSION_CODE: "2" });
+    for (const bad of [0, -1, 1.5, "2", null, undefined, 3_000_000_000]) expect(versionEnv(bad)).toBeNull();
+  });
+  it("is written into the Play package by the builder's recipe", () => {
+    const y = readFileSync("codemagic.yaml", "utf8");
+    expect(y).toContain("VC=$(printenv PETAL_VERSION_CODE || true)");
+    expect(y.indexOf("versionCode '\"$VC\"'")).toBeGreaterThan(-1);
+    expect(y.indexOf("versionCode '\"$VC\"'")).toBeLessThan(y.indexOf("./gradlew bundleRelease"));
+  });
+});
+
 describe("reserving a package in the database", () => {
   let db: PGlite;
   const P = "11111111-1111-1111-1111-111111111111";
@@ -111,6 +124,7 @@ describe("reserving a package in the database", () => {
     db = new PGlite();
     await db.exec("create role service_role; create role anon; create role authenticated; create table rails_partners (id uuid primary key); create table quarter_store_submissions (partner_id uuid primary key);");
     await db.exec(readFileSync("drizzle/migrations/0073_quarter_app_packages.sql", "utf8"));
+    await db.exec(readFileSync("drizzle/migrations/0074_quarter_app_build_versions.sql", "utf8"));
     await db.query("insert into rails_partners values ($1)", [P]);
   });
   afterAll(async () => { await db.close(); });
@@ -136,6 +150,15 @@ describe("reserving a package in the database", () => {
     await db.query("insert into quarter_app_keys (partner_id, bundle_id, sealed, fingerprint) values ($1,'com.monex.app','x','y')", [P]);
     expect((await reserve("store", "com.other.app")).status).toBe("bundle_locked");
     expect((await reserve("store", "com.monex.app")).status).toBe("reserved");
+  });
+  it("gives every store package a version above the last, so Google Play accepts a later upload", async () => {
+    const version = async (kind: string) => { const r = (await reserve(kind, "com.monex.app", 9)) as { status: string; id?: string; version?: number | null }; await db.query("update quarter_app_builds set status='failed' where id=$1", [r.id]); return r.version ?? null; };
+    expect(await version("store")).toBe(1);
+    // A test app is never uploaded, so it takes no number and does not move the count.
+    expect(await version("test")).toBeNull();
+    // A store package that failed still used its number: the next one is above it.
+    expect(await version("store")).toBe(2);
+    expect(await version("store")).toBe(3);
   });
   it("refuses a business that does not exist", async () => {
     expect((await db.query<{ r: { status: string } }>("select quarter_reserve_app_build('22222222-2222-2222-2222-222222222222','test','com.a.b','https://x',false,null,2) as r")).rows[0]!.r.status).toBe("not_found");

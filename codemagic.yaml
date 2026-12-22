@@ -714,6 +714,12 @@ workflows:
             mv build/ios/ipa/App.ipa ../../petal-release.ipa
           else
             cd android
+            # Google Play refuses an upload whose version is not above every earlier one.
+            VC=$(printenv PETAL_VERSION_CODE || true)
+            if echo "$VC" | grep -Eq '^[1-9][0-9]{0,8}$'; then
+              sed -i.bak -E 's/versionCode [0-9]+/versionCode '"$VC"'/; s/versionName "[^"]*"/versionName "1.'"$((VC - 1))"'"/' app/build.gradle
+              grep -q "versionCode $VC" app/build.gradle || { echo "The package version could not be set"; exit 1; }
+            fi
             ./gradlew bundleRelease \
               -Pandroid.injected.signing.store.file=/tmp/release.keystore \
               -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
