@@ -132,7 +132,7 @@ describe("Petal native bridge (mobile kit)", () => {
 
   it("phone builds run on Node 22 with one Capacitor major so every add-on matches", () => {
     expect(CODEMAGIC_YAML).not.toContain("node: 20");
-    expect(CODEMAGIC_YAML.match(/node: 22/g)?.length).toBe(3);
+    expect(CODEMAGIC_YAML.match(/node: 22/g)?.length).toBe(4);
     for (const m of CODEMAGIC_YAML.matchAll(/@capacitor\/[a-z-]+(@\S+)?/g)) expect(m[1]).toBe("@^8");
   });
 
@@ -187,7 +187,7 @@ describe("store build: phone features are registered", () => {
 describe("store build: per-app phone settings", () => {
   it("adds microphone, app links and launch colour only from the app's own settings", () => {
     const step = CODEMAGIC_YAML.split("- name: Apply app settings")[1].split("- name:")[0];
-    expect(CODEMAGIC_YAML.match(/- name: Apply app settings/g)?.length).toBe(3);
+    expect(CODEMAGIC_YAML.match(/- name: Apply app settings/g)?.length).toBe(4);
     expect(step).toContain("petal.native.json");
     expect(step).toContain("android.permission.RECORD_AUDIO");
     expect(step).toContain("android.permission.MODIFY_AUDIO_SETTINGS");
@@ -235,9 +235,10 @@ describe("native scroll polish", () => {
 
 describe("iPhone push token callbacks", () => {
   it("every iPhone workflow forwards Apple's device token to Capacitor when push is on", () => {
-    for (const y of [__rf("codemagic.yaml", "utf8"), CODEMAGIC_YAML_SRC()]) {
-      expect(y.split("capacitorDidRegisterForRemoteNotifications, object: deviceToken").length - 1).toBe(3);
-      expect(y.split("capacitorDidFailToRegisterForRemoteNotifications, object: error").length - 1).toBe(3);
+    // The committed recipe has four workflows; the template writes three and derives the owner's iPhone one from them.
+    for (const [y, n] of [[__rf("codemagic.yaml", "utf8"), 4], [CODEMAGIC_YAML_SRC(), 3]] as const) {
+      expect(y.split("capacitorDidRegisterForRemoteNotifications, object: deviceToken").length - 1).toBe(n);
+      expect(y.split("capacitorDidFailToRegisterForRemoteNotifications, object: error").length - 1).toBe(n);
     }
   });
 });
@@ -245,17 +246,17 @@ function CODEMAGIC_YAML_SRC() { return __rf("src/server/mobile-codemagic-templat
 
 describe("sign-in add-ons: Google (GoogleAuth) and Apple (SignInWithApple)", () => {
   it("installs each add-on only when the app's settings ask for it", () => {
-    expect(CODEMAGIC_YAML.match(/grep -q '"apple-signin"' petal\.native\.json 2>\/dev\/null; then npm install @capacitor-community\/apple-sign-in@\^7 --save/g)?.length).toBe(3);
-    expect(CODEMAGIC_YAML.match(/grep -q '"google-signin"' petal\.native\.json 2>\/dev\/null; then npm install @codetrix-studio\/capacitor-google-auth@3\.4\.0-rc\.4 --save --legacy-peer-deps/g)?.length).toBe(3);
+    expect(CODEMAGIC_YAML.match(/grep -q '"apple-signin"' petal\.native\.json 2>\/dev\/null; then npm install @capacitor-community\/apple-sign-in@\^7 --save/g)?.length).toBe(4);
+    expect(CODEMAGIC_YAML.match(/grep -q '"google-signin"' petal\.native\.json 2>\/dev\/null; then npm install @codetrix-studio\/capacitor-google-auth@3\.4\.0-rc\.4 --save --legacy-peer-deps/g)?.length).toBe(4);
     // Its Android build file still points at the retired jcenter repository.
     expect(CODEMAGIC_YAML).toContain("s/jcenter()/mavenCentral()/g");
   });
 
   it("uses CocoaPods on iPhone for Google sign-in (the add-on has no Swift package) and builds either project type", () => {
-    expect(CODEMAGIC_YAML.match(/grep -q '"google-signin"' petal\.native\.json 2>\/dev\/null; then PM="--packagemanager CocoaPods"; fi/g)?.length).toBe(3);
-    expect(CODEMAGIC_YAML.match(/npx cap add "\$PETAL_PLATFORM" \$PM/g)?.length).toBe(3);
+    expect(CODEMAGIC_YAML.match(/grep -q '"google-signin"' petal\.native\.json 2>\/dev\/null; then PM="--packagemanager CocoaPods"; fi/g)?.length).toBe(4);
+    expect(CODEMAGIC_YAML.match(/npx cap add "\$PETAL_PLATFORM" \$PM/g)?.length).toBe(4);
     expect(CODEMAGIC_YAML).not.toMatch(/xcodebuild -workspace App\.xcworkspace/);
-    expect(CODEMAGIC_YAML.match(/build-ipa --project App\.xcodeproj/g)?.length).toBe(2);
+    expect(CODEMAGIC_YAML.match(/build-ipa --project App\.xcodeproj/g)?.length).toBe(3);
   });
 
   it("writes the Google client IDs into the Android app, using the Web client ID for sign-in", async () => {
@@ -326,7 +327,7 @@ describe("Apple App Store checks", () => {
   });
 
   it("keeps the app name from the project's capacitor.config.json instead of the project ID", () => {
-    expect(CODEMAGIC_YAML.match(/npx cap init "\$APP_NAME" "\$PETAL_BUNDLE_ID"/g)?.length).toBe(3);
+    expect(CODEMAGIC_YAML.match(/npx cap init "\$APP_NAME" "\$PETAL_BUNDLE_ID"/g)?.length).toBe(4);
     expect(CODEMAGIC_YAML).not.toContain('npx cap init "$PETAL_PROJECT_ID"');
     expect(CODEMAGIC_YAML).toContain('[ -n "$APP_NAME" ] || APP_NAME="$PETAL_PROJECT_ID"');
   });

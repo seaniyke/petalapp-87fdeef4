@@ -13,7 +13,9 @@ import { bankAddress } from "./product";
 import { trialOf } from "./trial";
 
 const enc = new TextEncoder();
-const ROW = "id, kind, status, marked, failure, download_url, download_expires_at, created_at, runner_id";
+/** The builder recipe that signs with the business's own Apple key instead of Quarter's. */
+export const IPHONE_WORKFLOW = "petal-ios-owner";
+const ROW = "id, kind, platform, status, marked, failure, download_url, download_expires_at, created_at, runner_id";
 const fail = (code: string, message: string) => ({ ok: false as const, code, message });
 const LATER = fail("not_started", "Your package could not be started just now. Nothing was changed. Try again in a moment.");
 
@@ -161,10 +163,64 @@ export async function startPackage(sb: any, partner: Business, kind: PackageKind
   }
 }
 
+/** Starts the iPhone package: signed as the business with its own Apple key and sent to its own TestFlight. */
+export async function startIphone(sb: any, partner: Business, userId: string) {
+  const { launchPaid } = await import("./launch.server");
+  const [store, paid] = await Promise.all([storeRow(sb, partner.id), launchPaid(sb, partner)]);
+  if (paid === null) return LATER;
+  const url = bankAddress(partner);
+  const { iphoneGate, iphoneSigning } = await import("./store-accounts.server");
+  const refusal = await iphoneGate(sb, partner, { paid, url, bundleId: store?.bundle_id ?? null, appName: store?.app_name ?? null });
+  if (refusal) return refusal;
+  const secret = process.env["MOBILE_CODEMAGIC_WEBHOOK_SECRET"];
+  const runner = process.env["MOBILE_WRAPPER_CODEMAGIC_APP_ID"] || process.env["CODEMAGIC_APP_ID"];
+  const base = process.env["PETAL_PUBLIC_BASE_URL"];
+  if (!secret || !runner || !base || !process.env["CODEMAGIC_API_TOKEN"]) return LATER;
+  const want = { ...packageRequest({ kind: "store", paid, appName: store!.app_name!, url: url!, bundleId: store!.bundle_id!, color: partner.brand_color, logo: partner.logo_url }), platform: "ios" as const, delivery: "testflight" as const };
+
+  const { data: held, error } = await sb.rpc("quarter_reserve_app_build", { p_partner: partner.id, p_kind: "store", p_bundle: want.bundleId, p_url: want.url, p_marked: false, p_by: userId, p_cap: PACKAGE_CAPS.store });
+  const status = held && typeof held === "object" ? (held as { status?: unknown }).status : null;
+  if (error || !status) return LATER;
+  if (status === "busy") return fail("busy", "A package is already being made. It will show here when it is ready.");
+  if (status === "capped") return fail("capped", "You have made today's packages. One package keeps working as your product changes, so you rarely need another.");
+  if (status === "bundle_locked") return fail("store_id_fixed", "Your app's store ID is already fixed by your first store package and cannot change.");
+  if (status !== "reserved") return LATER;
+  const id = String((held as { id?: unknown }).id);
+  await sb.from("quarter_app_builds").update({ platform: "ios" }).eq("id", id);
+
+  try {
+    const signing = await iphoneSigning(sb, partner.id);
+    if (!signing) { await closed(sb, id, "no_key"); return fail("no_key", "Your Apple key or your app's signing key could not be read, so no package was made. Connect your Apple account again in step 1."); }
+    const { WrapperBuildSchema, signWrapperSourceLink } = await import("@/server/mobile-wrapper.server");
+    const parsed = WrapperBuildSchema.safeParse(want);
+    if (!parsed.success) { await closed(sb, id, "invalid"); return fail("invalid", "Your app details were not accepted. Check your app name and store ID in step 2."); }
+    const input = parsed.data;
+    const sourceUrl = await signWrapperSourceLink({ baseUrl: base, secret, config: {
+      appName: input.appName, url: input.url, bundleId: input.bundleId, backgroundColor: input.backgroundColor, features: input.features, allowedHosts: input.allowedHosts,
+      watermark: false, delivery: input.delivery, associatedDomains: input.associatedDomains, statusBarTheme: input.statusBarTheme,
+    } });
+    const { codemagicProvider } = await import("@/server/mobile-service.server");
+    const started = await codemagicProvider.startBuild({
+      projectId: input.bundleId, platform: "ios", kind: "signed", bundleId: input.bundleId, codemagicAppId: runner,
+      workflowId: IPHONE_WORKFLOW, branch: process.env["CODEMAGIC_BRANCH"] || "main", sourceUrl, signingEnv: signing,
+      ...(input.iconUrl ? { extraEnv: { PETAL_ICON_URL: input.iconUrl } } : {}),
+    });
+    if (!started.id) { await closed(sb, id, "not_started"); return LATER; }
+    await sb.from("quarter_app_builds").update({ status: "queued", runner_id: started.id, updated_at: new Date().toISOString() }).eq("id", id).eq("status", "reserved");
+    return { ok: true as const, id };
+  } catch {
+    // The builder's own words can carry signing material, so nothing of them is logged or shown.
+    console.error("[quarter-app] iphone package start failed", id);
+    await closed(sb, id, "not_started");
+    return LATER;
+  }
+}
+
 /** Re-reads one unfinished or link-less package from the builder and saves what it found. */
 async function refresh(sb: any, row: PackageRow & { runner_id: string | null }): Promise<PackageRow> {
   const live = row.status === "queued" || row.status === "running";
-  if (!row.runner_id || !(live || (row.status === "succeeded" && linkStale(row)))) return row;
+  // An iPhone package goes straight to the owner's TestFlight, so it has no download to renew.
+  if (!row.runner_id || !(live || (row.platform !== "ios" && row.status === "succeeded" && linkStale(row)))) return row;
   try {
     const { codemagicProvider, publicArtifactUrl } = await import("@/server/mobile-service.server");
     const build = await codemagicProvider.getBuild(row.runner_id);
@@ -200,8 +256,8 @@ export async function packageFacts(sb: any, partner: Business) {
   const stopped = product.data?.state === "ready" && trialOf(product.data).state === "expired";
   const web = stopped ? ("paused" as const) : partner.status === "active" ? ("live" as const) : ("preview" as const);
   const rows = (builds.data ?? []) as Array<PackageRow & { runner_id: string | null }>;
-  const latest = async (kind: PackageKind) => { const row = rows.find((r) => r.kind === kind); return packageView(row ? await refresh(sb, row) : null); };
-  const [test, shop] = await Promise.all([latest("test"), latest("store")]);
+  const latest = async (kind: PackageKind, platform: "android" | "ios" = "android") => { const row = rows.find((r) => r.kind === kind && (r.platform === "ios") === (platform === "ios")); return packageView(row ? await refresh(sb, row) : null); };
+  const [test, shop, iphone] = await Promise.all([latest("test"), latest("store"), latest("store", "ios")]);
   const color = brandColor(partner.brand_color), parts = cleanParts(partner.parts), goUrl = quarterBankGoUrl(partner.site_slug);
   return {
     ok: true as const,
@@ -220,7 +276,7 @@ export async function packageFacts(sb: any, partner: Business) {
     bundle_id: store?.bundle_id ?? null,
     suggested_bundle_id: suggestBundleId(partner.site_slug, partner.name),
     store_id_fixed: Boolean(key.data),
-    packages: { test, store: shop },
+    packages: { test, store: shop, iphone },
   };
 }
 

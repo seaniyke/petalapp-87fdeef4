@@ -584,8 +584,16 @@ Everything discussed 21 Dec, in the order a founder meets it.
 - [x] Store guide opens with where the product already works on the web (live / awaiting approval / paused), with copy and open; the studio shows web and stores as two separate tracks
 - [x] Android: a real test app was made and downloaded through the guide (22 Dec, 7.4 MB). Test app and signed Play Store package can be started from the guide; one at a time, a few a day; Play package only after launch payment; the app's signing key is made once and kept sealed
 - [x] Store pictures (app icon 1024, Play icon 512, Play banner 1024×500) drawn from the logo and colour and saved from the browser
-- [ ] iPhone package: Apple needs the app sent from the founder's own Apple account; Quarter has no way yet to receive a founder's Apple access and send for them. Owner decision needed on collecting it
-- [ ] Screenshots are the founder's to take; not made by Quarter
-- [ ] A second Play upload for the same app needs a higher version number, which the package builder does not set yet (web changes never need a second upload)
+- [x] iPhone package: built with the founder's own Apple key once they connect their account (see the section below); not tried with a real account
+- [x] Screenshots: Quarter makes five or six from the app's own screens
+- [x] Each Play package carries the next version number
 - [ ] Not seen in a browser: the studio's two-track notice (needs a ready built product); a signed Play package end to end (needs a paid business)
 - [ ] Owner: publish so the live site has all of this
+
+## Quarter: store accounts connected to Quarter (22 Dec, later)
+- [x] A founder connects their own Google Play or Apple account once in the store guide (step 1); the key is checked with the store, kept sealed, never shown again. Tried on screen with made-up keys: Google and Apple each refused them and nothing was kept
+- [x] Google Play: "Send to Google Play" puts the signed package in the founder's Play Console as a draft internal test with their app name and description; "Send all to Google Play" puts the screenshots on their store page
+- [x] iPhone: "App Store package" is signed with the founder's own Apple key and sent to their TestFlight by a new builder recipe
+- [ ] Not tried with a real account: a real Google key, a real package send, a real picture send, a real Apple key, a real iPhone package (needs a paid business, and Codemagic billing switched on for Mac builds)
+- [ ] Not built: Apple's store page words and screenshots sent from Quarter; pressing "submit for review" from Quarter (the founder does both in their store account)
+- [ ] Owner: switch on billing for the Custard team in Codemagic, then run the Custard Go build and paste its public TestFlight link here

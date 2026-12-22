@@ -4942,6 +4942,7 @@ export type Database = {
           kind: string
           marked: boolean
           partner_id: string
+          platform: string
           runner_id: string | null
           started_by: string | null
           status: string
@@ -4961,6 +4962,7 @@ export type Database = {
           kind: string
           marked: boolean
           partner_id: string
+          platform?: string
           runner_id?: string | null
           started_by?: string | null
           status?: string
@@ -4979,6 +4981,7 @@ export type Database = {
           kind?: string
           marked?: boolean
           partner_id?: string
+          platform?: string
           runner_id?: string | null
           started_by?: string | null
           status?: string
@@ -5331,6 +5334,112 @@ export type Database = {
             foreignKeyName: "quarter_products_partner_id_fkey"
             columns: ["partner_id"]
             isOneToOne: true
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quarter_store_accounts: {
+        Row: {
+          app_found: boolean
+          checked_at: string
+          connected_by: string | null
+          created_at: string
+          label: string
+          partner_id: string
+          sealed: string | null
+          signing_sealed: string | null
+          store: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          app_found?: boolean
+          checked_at?: string
+          connected_by?: string | null
+          created_at?: string
+          label?: string
+          partner_id: string
+          sealed?: string | null
+          signing_sealed?: string | null
+          store: string
+          updated_at?: string
+        }
+        Update: {
+          app_found?: boolean
+          checked_at?: string
+          connected_by?: string | null
+          created_at?: string
+          label?: string
+          partner_id?: string
+          sealed?: string | null
+          signing_sealed?: string | null
+          store?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quarter_store_accounts_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quarter_store_sends: {
+        Row: {
+          build_id: string | null
+          created_at: string
+          failure: string | null
+          finished_at: string | null
+          id: string
+          partner_id: string
+          sent_by: string | null
+          status: string
+          store: string
+          version_code: number | null
+          what: string
+        }
+        ComputedFields: never
+        Insert: {
+          build_id?: string | null
+          created_at?: string
+          failure?: string | null
+          finished_at?: string | null
+          id?: string
+          partner_id: string
+          sent_by?: string | null
+          status?: string
+          store: string
+          version_code?: number | null
+          what: string
+        }
+        Update: {
+          build_id?: string | null
+          created_at?: string
+          failure?: string | null
+          finished_at?: string | null
+          id?: string
+          partner_id?: string
+          sent_by?: string | null
+          status?: string
+          store?: string
+          version_code?: number | null
+          what?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quarter_store_sends_build_id_fkey"
+            columns: ["build_id"]
+            isOneToOne: false
+            referencedRelation: "quarter_app_builds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quarter_store_sends_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
             referencedRelation: "rails_partners"
             referencedColumns: ["id"]
           },

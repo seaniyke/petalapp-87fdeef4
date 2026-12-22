@@ -58,7 +58,7 @@ export function versionEnv(version: unknown): { PETAL_VERSION_CODE: string } | n
   return typeof version === "number" && Number.isInteger(version) && version > 0 && version < 2_000_000_000 ? { PETAL_VERSION_CODE: String(version) } : null;
 }
 
-export type PackageRow = { id: string; kind: string; status: string; marked: boolean; failure: string | null; download_url: string | null; download_expires_at: string | null; created_at: string };
+export type PackageRow = { id: string; kind: string; platform?: string | null; status: string; marked: boolean; failure: string | null; download_url: string | null; download_expires_at: string | null; created_at: string };
 
 /** One package as the owner sees it. A download is offered only while its link is still good. */
 export function packageView(row: PackageRow | null | undefined, now = Date.now()) {

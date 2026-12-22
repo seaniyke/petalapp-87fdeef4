@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Download } from "lucide-react";
+import { Download, Send } from "lucide-react";
 import type { HostedWallet as Wallet } from "@/server/rails/hosted.server";
 import { BankPage } from "@/components/embed/BankPage";
 import { HostedWallet } from "@/components/embed/HostedWallet";
 import { storePictures, type PictureId } from "@/lib/store-pictures";
-import { field, hint, quietBtn } from "./use-console";
+import { field, hint, primaryBtn, quietBtn } from "./use-console";
 
 /**
  * Store screenshots made from the business's own bank screens.
  *
  * The real bank is drawn, off screen, at a large iPhone's size with an example customer, photographed on this
- * device, and set in a phone on the business's colour with one line of writing. Nothing is uploaded, no customer's
+ * device, and set in a phone on the business's colour with one line of writing. Nothing leaves this device unless the owner sends the pictures to their own store page, no customer's
  * details are used, and nothing here can reach the bank: the example customer has no session.
  */
 export type ShotBrand = { name: string; color: string | null; onColor: string | null; logo: string | null; parts: { cards: boolean; crypto: boolean; dollars: boolean } };
@@ -221,7 +221,7 @@ function compose(out: HTMLCanvasElement, screen: HTMLCanvasElement, o: { line: s
   ctx.restore();
 }
 
-export default function StoreShots({ brand, platform }: { brand: ShotBrand; platform: "ios" | "android" }) {
+export default function StoreShots({ brand, platform, send }: { brand: ShotBrand; platform: "ios" | "android"; send?: (pictures: string[]) => Promise<string> }) {
   const wallet = useMemo(() => example(brand), [brand.name, brand.color, brand.onColor, brand.logo, brand.parts.cards, brand.parts.crypto, brand.parts.dollars]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Recent payments on their own, as a customer sees them where the balance is not shown. */
   const listed = useMemo(() => { const { account: _balance, ...rest } = wallet; return rest; }, [wallet]);
@@ -288,6 +288,19 @@ export default function StoreShots({ brand, platform }: { brand: ShotBrand; plat
     } catch { setNote("That picture could not be saved from this browser. Try another browser."); }
   }, [brand.name, platform]);
 
+  const [sending, setSending] = useState(false);
+  /** Hands every picture, in order, to the store connection. Nothing leaves this device unless this is pressed. */
+  const sendAll = useCallback(async () => {
+    if (!send) return;
+    try {
+      const list = ids.map((id) => outs.current[id]?.toDataURL("image/jpeg", 0.9) ?? "");
+      if (list.some((p) => !p.startsWith("data:image/jpeg"))) { setNote("Those pictures could not be read from this browser. Try another browser."); return; }
+      setSending(true); setNote("");
+      setNote(await send(list.slice(0, 8)));
+    } catch { setNote("Those pictures could not be read from this browser. Try another browser."); }
+    finally { setSending(false); }
+  }, [send, ids]);
+
   return <div className="space-y-4" data-testid="store-shots" data-state={state}>
     <div>
       <p className="text-sm font-semibold">Screenshots</p>
@@ -307,6 +320,10 @@ export default function StoreShots({ brand, platform }: { brand: ShotBrand; plat
         </div>
       </li>)}
     </ul>
+    {send && state === "ready" ? <div>
+      <button type="button" className={`${primaryBtn} gap-2`} disabled={sending} onClick={() => { void sendAll(); }}><Send size={14} aria-hidden="true" />{sending ? "Sending to Google…" : "Send all to Google Play"}</button>
+      <p className={hint}>This replaces the phone screenshots on your Play store page with these, in this order.</p>
+    </div> : null}
     {note ? <p role="status" className={hint}>{note}</p> : null}
     {views.map((v) => <PhonePage key={v} onMount={(el) => { pages.current[v] = el; }}>
       {v === "welcome" ? <BankPage data={{ site: { id: "store-pictures", live: true, name: brand.name, color: brand.color, on_color: brand.onColor, logo: brand.logo, signup: false, agent: null }, wallet: null }} returned={false} />

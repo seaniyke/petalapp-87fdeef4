@@ -721,7 +721,7 @@ export const quarterCofounderOpen = createServerFn({ method: "POST" })
     return cofounderOpen(sb, partner.id, email);
   });
 
-/** Store progress is private to the same business access authority as the dashboard. No store credentials. */
+/** Store progress is private to the same business access authority as the dashboard. */
 export const quarterStore = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => Partner.parse(d))
@@ -760,10 +760,78 @@ export const quarterAppPackage = createServerFn({ method: "POST" })
 /** Starts the test app or the signed store package for this business. One at a time, a few a day. */
 export const quarterAppPackageStart = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => Partner.extend({ kind: z.enum(["test", "store"]) }).parse(d))
+  .inputValidator((d) => Partner.extend({ kind: z.enum(["test", "store", "iphone"]) }).parse(d))
   .handler(async ({ data, context }) => {
     const { sb, partner, refusal } = await manage(context.userId, data.partner);
     if (!partner) return refusal ?? NOT_YOURS;
-    const { startPackage } = await import("@/server/rails/app-package.server");
-    return startPackage(sb, partner, data.kind, context.userId);
+    const { startPackage, startIphone } = await import("@/server/rails/app-package.server");
+    return data.kind === "iphone" ? startIphone(sb, partner, context.userId) : startPackage(sb, partner, data.kind, context.userId);
+  });
+
+const StoreName = z.enum(["apple", "google"]);
+/** Which of its own store accounts this business has connected, and what was last sent there. Never a key. */
+export const quarterStoreAccounts = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner } = await open(context.userId, data.partner);
+    if (!partner) return { ok: false as const, ready: false, apple: null, google: null, play: { package: null, pictures: null } };
+    const { storeFacts } = await import("@/server/rails/store-accounts.server");
+    return storeFacts(sb, partner.id);
+  });
+
+/** Connects the business's own Apple or Google account. The key is checked with the store, then kept sealed. */
+export const quarterStoreConnect = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ store: StoreName, google_key: z.string().max(20_000).optional(), issuer_id: z.string().max(64).optional(), key_id: z.string().max(32).optional(), key: z.string().max(5000).optional() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { connectStore } = await import("@/server/rails/store-accounts.server");
+    const { partner: _scope, ...input } = data;
+    return connectStore(sb, partner, context.userId, input);
+  });
+
+/** Asks the store again whether the key still works and whether the app exists there yet. */
+export const quarterStoreCheck = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ store: StoreName }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { checkStore } = await import("@/server/rails/store-accounts.server");
+    return checkStore(sb, partner, data.store);
+  });
+
+/** Forgets a connected store key. */
+export const quarterStoreDisconnect = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ store: StoreName }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { disconnectStore } = await import("@/server/rails/store-accounts.server");
+    return disconnectStore(sb, partner.id, data.store);
+  });
+
+/** Sends the newest Play Store package to the business's own Play Console, as a draft the owner releases. */
+export const quarterStoreSend = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { sendPackage } = await import("@/server/rails/store-accounts.server");
+    return sendPackage(sb, partner, context.userId);
+  });
+
+/** Puts the screenshots drawn in the guide on the business's own Play store page. */
+export const quarterStorePictures = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ pictures: z.array(z.string().max(2_400_000)).min(2).max(8) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { sendPictures } = await import("@/server/rails/store-accounts.server");
+    return sendPictures(sb, partner, context.userId, data.pictures);
   });
