@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { CREDIT_LOW_USD, creditLevel, creditNoticeKey, nairaText, noticeDue, noticeFigures } from "../rails/credit-alert";
 
 describe("Quarter credit notices", () => {
-  it("warns under 10 credits and says used up at zero or below", () => {
-    expect(CREDIT_LOW_USD).toBe(1);
+  it("warns under 20 credits and says used up at zero or below", () => {
+    expect(CREDIT_LOW_USD).toBe(2);
     expect(creditLevel("2.00")).toBe(null);
-    expect(creditLevel("1.00")).toBe(null);
+    expect(creditLevel("1.99")).toBe("low");
     expect(creditLevel("0.99")).toBe("low");
     expect(creditLevel("0.01")).toBe("low");
     expect(creditLevel("0")).toBe("out");

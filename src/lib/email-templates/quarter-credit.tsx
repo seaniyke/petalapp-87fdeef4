@@ -18,7 +18,7 @@ export function QuarterCreditNoticeEmail(d: CreditNotice) {
       <Title>{out ? "You are out of credits." : "Time to top up."}</Title>
       <Lead>{out
         ? `${d.businessName} has used all its credits. Nothing has stopped for your customers. What is used from here is counted as owed and comes out of your next top-up.`
-        : `${d.businessName} is running low on credits. Credits cover what Quarter pays for on your behalf, such as identity checks and your assistant.`}</Lead>
+        : `${d.businessName} is running low on credits. Credits cover what Quarter pays for on your behalf, such as running your app, identity checks and your assistant.`}</Lead>
       {out ? null : <Lead>Nothing stops for your customers if you run out. What is used after that is counted as owed and comes out of your next top-up.</Lead>}
       <Action href={d.url}>Add credits</Action>
       <Note>You pay by bank transfer and the credits arrive as soon as the bank confirms it, usually within a minute.</Note>

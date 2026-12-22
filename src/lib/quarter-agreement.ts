@@ -8,7 +8,7 @@
  */
 import { z } from "zod";
 
-export const AGREEMENT_VERSION = "2026.1";
+export const AGREEMENT_VERSION = "2026.2";
 export const QUARTER_PARTY = {
   company: "HashIT App Limited",
   trading: "Quarter",
@@ -17,6 +17,12 @@ export const QUARTER_PARTY = {
 } as const;
 /** Who signs for Quarter on every agreement (owner, 22 Dec 2026). No job title was given, so none is printed. */
 export const QUARTER_SIGNER = { name: "Dr. Ike Madu", title: "For HashIT App Limited" } as const;
+
+/**
+ * What credits are used for, in the figures the agreement and the handover page print. They repeat Quarter's
+ * price rules (a test keeps the two equal), so a price change here needs a new AGREEMENT_VERSION.
+ */
+export const CREDIT_USE = { app_day: "0.7", lookup_naira: "100", id_check: "7.5", assistant_free: 5 } as const;
 
 const text = (min: number, max: number) => z.string().trim().min(min).max(max);
 export const REG_NUMBER = /^[A-Za-z]{0,3}[\s-]?\d{4,10}$/;
@@ -107,8 +113,17 @@ export function agreementBody(party: AgreementParty): AgreementBody {
         "Our price for each service is shown in your dashboard. You may add your own price on top where the dashboard lets you, and you keep all of what you add.",
         "Where we share a fee or a commission with you, your share is shown in your dashboard.",
         "What you earn is yours to cash out to your registered bank account.",
-        "Anything you buy from Quarter is invoiced and paid by bank transfer. Identity checks and assistant use are paid from your credits.",
+        "Anything you buy from Quarter, credits included, is invoiced and paid by bank transfer.",
         "We will email you before any of our prices change.",
+      ] },
+      { heading: "Credits", clauses: [
+        "Your app runs on systems that Quarter pays for and looks after. Credits are how you pay for that, and for the checks and help we provide for you. You buy credits by bank transfer.",
+        `Running your app uses ${CREDIT_USE.app_day} credits for each day your customers use it. A day when nobody signs in and no money moves costs nothing.`,
+        `Looking up a customer's BVN or NIN uses ${CREDIT_USE.lookup_naira} naira worth of credits. A full check of an ID and a selfie uses ${CREDIT_USE.id_check} credits.`,
+        `Your customer assistant is free for the first ${CREDIT_USE.assistant_free} times it helps a customer each month. After that it uses credits for the work it does.`,
+        "Your customers' everyday banking, such as deposits, transfers, card payments and bills, never uses your credits.",
+        "Credits are never taken from your customers' money. That money stays apart from anything you owe Quarter.",
+        "Your dashboard shows every credit you use and what it was for. We tell you when your credits run low. If they run out, your customers are not cut off, and what you owe comes out of the next credits you buy.",
       ] },
       { heading: "How well the service runs", clauses: [
         "We keep the service working for at least 96% of every month, not counting planned maintenance.",

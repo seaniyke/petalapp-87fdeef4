@@ -1,14 +1,14 @@
 /**
  * Partner credit — pure rules, no I/O. Credit is held in dollars and shown to a business as credits
  * (`CREDITS_PER_USD` to the dollar). A business starts with a free amount and is charged from it for services
- * Quarter pays a provider for on its behalf (identity lookups and checks, assistant conversations). The balance
+ * Quarter pays for on its behalf (running its app on the days it is used, identity lookups and checks, assistant conversations). The balance
  * may go below zero: that is what the business owes, and no customer is ever refused because of it.
  */
 import { z } from "zod";
 import { creditsFromUsd } from "@/lib/credit-units";
 import { fromUnits, toUnits, type FeeRule } from "./economics";
 
-export const CREDIT_KINDS = ["grant", "kyc_lookup", "kyc_verification", "support", "adjustment", "topup", "launch"] as const;
+export const CREDIT_KINDS = ["grant", "kyc_lookup", "kyc_verification", "support", "cloud", "adjustment", "topup", "launch"] as const;
 export type CreditKind = (typeof CREDIT_KINDS)[number];
 
 /** The owner adding to or taking from a business's credit. `ref` makes a repeat of the same request harmless. */
@@ -52,7 +52,7 @@ export function dollars(v: unknown): string {
 
 const LINE: Record<string, string> = {
   grant: "Starting credits from Quarter", topup: "Credits bought by bank transfer", kyc_lookup: "BVN or NIN lookup",
-  kyc_verification: "ID and selfie check", support: "Assistant",
+  kyc_verification: "ID and selfie check", support: "Assistant", cloud: "Running your app",
 };
 /** One line of a business's credit history, in words: what it was, whether it added or used credit, and how many credits. */
 export function creditLine(r: any) {

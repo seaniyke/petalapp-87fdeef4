@@ -37,6 +37,7 @@ export const OPERATIONS = [
   "kyc_verification",
   "support_resolution",
   "starting_credit",
+  "cloud_day",
   "wallet_funding",
   "wallet_transfer",
   "wallet_receipt",
@@ -140,6 +141,8 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   support_resolution: { flat: "0", cost_markup_pct: 50, free_per_month: 5 },
   // Free credit, in dollars, every new partner starts with.
   starting_credit: { flat: "2" },
+  // Running a live business's app: dollars of credit for each day its customers use it; a quiet day is free (22 Dec 2026).
+  cloud_day: { flat: "0.07" },
   // Wallet deposits (19 Dec 2026): owner's flat customer price, not an estimate of Safe Haven's cost.
   wallet_funding: { flat: "100", partner_pct: 0 },
   // Sending to another customer of the same business: the platform charges nothing; the business adds its own price and keeps all of it.

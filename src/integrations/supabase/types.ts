@@ -9201,6 +9201,13 @@ export type Database = {
         }
         Returns: boolean
       }
+      quarter_cloud_days_due: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          day: string
+          partner_id: string
+        }[]
+      }
       quarter_decide_application: {
         Args: {
           p_actor: string

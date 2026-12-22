@@ -57,6 +57,11 @@ export async function handleBuildWatchdog(request: Request): Promise<Response> {
     .then(([m, c]) => m.sweepOwnerNotices(c.supabaseAdmin))
     .catch(() => { console.error("[cron/build-watchdog] owner notices unavailable"); return null; });
 
+  // Live businesses pay a little credit for each day their customers used the app.
+  await Promise.all([import("@/server/rails/cloud-day.server"), import("@/integrations/supabase/client.server")])
+    .then(([m, c]) => m.sweepCloudDays(c.supabaseAdmin))
+    .catch(() => { console.error("[cron/build-watchdog] app days unavailable"); });
+
   // Products being built for businesses whose owners are not watching are moved on and their owners told.
   await Promise.all([import("@/server/rails/product.server"), import("@/integrations/supabase/client.server"), import("@/server/public-origin")])
     .then(([m, c, o]) => m.sweepProducts(c.supabaseAdmin, o.trustedAppOrigin(request.url)))

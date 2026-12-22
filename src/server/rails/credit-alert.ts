@@ -5,8 +5,8 @@
  */
 import { creditsFromUsd, showCredits } from "@/lib/credit-units";
 
-/** Dollars of credit under which the "running low" notice goes out (10 credits). */
-export const CREDIT_LOW_USD = 1;
+/** Dollars of credit under which the "running low" notice goes out (20 credits, about a month of running an app). */
+export const CREDIT_LOW_USD = 2;
 export type CreditLevel = "low" | "out";
 
 export function creditLevel(balanceUsd: unknown): CreditLevel | null {

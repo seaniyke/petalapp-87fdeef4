@@ -13,10 +13,10 @@ export const PRICE_NAME: Record<string, string> = {
   usd_card_issuance: "Dollar card", usd_card_topup: "Dollar card load", usd_card_withdrawal: "Dollar card withdrawal",
   usd_account_opening: "Opening a dollar account", usd_deposit: "Dollars received", usd_conversion: "Dollars paid out",
   partner_payout: "Business cash-out", kyc_lookup: "BVN or NIN lookup", kyc_verification: "Identity check",
-  support_resolution: "Customer helper use", starting_credit: "Free starting credit",
+  support_resolution: "Customer helper use", starting_credit: "Free starting credit", cloud_day: "Running a business's app, per day used",
   wallet_funding: "Wallet deposit", wallet_transfer: "In-app transfer", wallet_receipt: "In-app money received", wallet_withdrawal: "Wallet to bank",
 };
-const DOLLAR = new Set(["usd_card_issuance", "usd_card_topup", "usd_card_withdrawal", "usd_account_opening", "usd_deposit", "usd_conversion", "kyc_verification", "starting_credit", "support_resolution"]);
+const DOLLAR = new Set(["usd_card_issuance", "usd_card_topup", "usd_card_withdrawal", "usd_account_opening", "usd_deposit", "usd_conversion", "kyc_verification", "starting_credit", "support_resolution", "cloud_day"]);
 /** The sign in front of this price's amounts. */
 export const priceSign = (operation: string): string => (DOLLAR.has(operation) ? "$" : operation === "conversion" || operation === "crypto_buy" ? "USDT " : "₦");
 

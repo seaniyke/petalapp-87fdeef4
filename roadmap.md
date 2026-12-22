@@ -1,3 +1,9 @@
+# Credits power the app (22 Dec, afternoon)
+- [x] Agreement has a Credits part (version 2026.2) and the Monex handover page has "What credits power"; fresh PDFs in Files.
+- [x] Running a live business's app takes 0.7 credits for each day its customers use it, once per day; quiet days and test mode are free. Rules tested in real PostgreSQL. Starts when the app is next published.
+- [x] Low credit notice now goes out under 20 credits.
+- [ ] Not seen: a real day's charge on the Credits screen (needs publishing and a day of use).
+
 # Agreement, signing step and Monex handover (22 Dec)
 - [x] Monex handover page (PDF in Files) with both logos and its sign-in. The sign-in itself was not tried.
 - [x] Service agreement in plain words, for a company or an individual, signed by Dr. Ike Madu for Quarter. Two sample copies in Files. Not read by a lawyer.
