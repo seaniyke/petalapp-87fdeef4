@@ -47,9 +47,9 @@ function paint(canvas: HTMLCanvasElement, kind: "icon" | "banner", brand: Brand,
 }
 
 const PIECES = [
-  { id: "icon-1024", kind: "icon", w: 1024, h: 1024, type: "image/png", title: "App icon", note: "1024 × 1024. Apple and your phone package use this size.", look: "h-24 w-24 rounded-2xl" },
-  { id: "icon-512", kind: "icon", w: 512, h: 512, type: "image/png", title: "Play Store icon", note: "512 × 512, for your Google Play listing.", look: "h-24 w-24 rounded-2xl" },
-  { id: "feature-1024x500", kind: "banner", w: 1024, h: 500, type: "image/jpeg", title: "Play Store banner", note: "1024 × 500. Google calls it the feature graphic.", look: "aspect-[1024/500] w-full max-w-sm rounded-lg" },
+  { id: "icon-1024", kind: "icon", w: 1024, h: 1024, type: "image/png", title: "App icon", note: "1024 × 1024 · Apple and your phone package", look: "h-24 w-24 rounded-2xl" },
+  { id: "icon-512", kind: "icon", w: 512, h: 512, type: "image/png", title: "Play Store icon", note: "512 × 512 · Google Play", look: "h-24 w-24 rounded-2xl" },
+  { id: "feature-1024x500", kind: "banner", w: 1024, h: 500, type: "image/jpeg", title: "Play Store banner", note: "1024 × 500 · Google Play feature graphic", look: "aspect-[1024/500] w-full max-w-sm rounded-lg" },
 ] as const;
 
 /** Store images made here, on this device, from the business's own logo and colour. Nothing is uploaded. */
@@ -92,15 +92,15 @@ export function StoreArt({ brand }: { brand: Brand }) {
     } catch { setNote("That picture could not be saved from this browser. Try another browser."); }
   }
 
-  return <div className="space-y-4" data-testid="store-art">
-    <p className={hint}>{usesLogo ? "Made from your logo and colour." : "Made from your colour and first letter. Add your logo in Settings and these redraw with it."}</p>
-    <ul className="space-y-4">
-      {PIECES.map((p) => <li key={p.id} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4 rounded-lg border border-border p-4">
-        <canvas ref={(el) => { refs.current[p.id] = el; }} width={p.w} height={p.h} className={`${p.kind === "icon" ? p.look : "h-24 w-24 rounded-lg object-cover"}`} style={p.kind === "banner" ? { width: "9.5rem", height: "auto" } : undefined} role="img" aria-label={`${p.title} for ${brand.name}`} />
+  return <div className="qd-art" data-testid="store-art">
+    <p className={hint}>{usesLogo ? "Made from your logo and colour." : "Using your first letter. Add a logo in Set up → Brand to redraw these."}</p>
+    <ul className="qd-art-list">
+      {PIECES.map((p) => <li key={p.id} className="qd-art-row">
+        <canvas ref={(el) => { refs.current[p.id] = el; }} width={p.w} height={p.h} className={`${p.kind === "icon" ? p.look : "h-24 w-24 rounded-xl object-cover"}`} style={p.kind === "banner" ? { width: "9.5rem", height: "auto" } : undefined} role="img" aria-label={`${p.title} for ${brand.name}`} />
         <div className="min-w-0">
           <p className="text-sm font-semibold">{p.title}</p>
           <p className={hint}>{p.note}</p>
-          <button type="button" className={`${quietBtn} mt-3 h-9 gap-2 px-3`} onClick={() => save(p.id, p.type)}><Download size={14} aria-hidden="true" />Save picture</button>
+          <button type="button" className={`${quietBtn} mt-3 h-9 gap-2 px-3`} onClick={() => save(p.id, p.type)}><Download size={14} aria-hidden="true" />Save</button>
         </div>
       </li>)}
     </ul>

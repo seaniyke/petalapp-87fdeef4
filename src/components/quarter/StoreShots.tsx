@@ -301,28 +301,28 @@ export default function StoreShots({ brand, platform, send }: { brand: ShotBrand
     finally { setSending(false); }
   }, [send, ids]);
 
-  return <div className="space-y-4" data-testid="store-shots" data-state={state}>
+  return <div className="qd-shots" data-testid="store-shots" data-state={state}>
     <div>
       <p className="text-sm font-semibold">Screenshots</p>
-      <p className={hint}>{ids.length} pictures of your app’s own screens, chosen from what your app offers, with an example customer so nobody’s details are shown. {size.note} Change the line on any of them, and upload them in this order.</p>
+      <p className={hint}>{ids.length} real screens with an example customer. {size.note} Edit any caption; keep this upload order.</p>
     </div>
-    {state === "drawing" ? <p role="status" className={hint}>Taking pictures of your screens… {Math.min(taken + 1, views.length)} of {views.length}</p> : null}
-    {state === "failed" ? <p role="alert" className={hint}>These could not be made in this browser. Open this page in Chrome or Safari on a computer and they will be drawn there.</p> : null}
-    <ul className={state === "ready" ? "space-y-4" : "hidden"}>
-      {ids.map((id, i) => <li key={id} className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-4 rounded-lg border border-border p-4">
-        <canvas ref={(el) => { outs.current[id] = el; }} width={size.w} height={size.h} className="rounded-lg" style={{ width: "6.5rem", height: "auto" }} role="img" aria-label={`Store screenshot ${i + 1}: ${PICTURES[id].title}`} />
+    {state === "drawing" ? <p role="status" className={hint}>Taking pictures… {Math.min(taken + 1, views.length)} of {views.length}</p> : null}
+    {state === "failed" ? <p role="alert" className={hint}>Open this page in Chrome or Safari on a computer to make them.</p> : null}
+    <ul className={state === "ready" ? "qd-shot-list" : "hidden"}>
+      {ids.map((id, i) => <li key={id} className="qd-shot-row">
+        <canvas ref={(el) => { outs.current[id] = el; }} width={size.w} height={size.h} className="rounded-xl" style={{ width: "6.5rem", height: "auto" }} role="img" aria-label={`Store screenshot ${i + 1}: ${PICTURES[id].title}`} />
         <div className="min-w-0">
           <p className="text-sm font-semibold">{i + 1}. {PICTURES[id].title}</p>
-          <label className="mt-2 block text-sm font-medium text-foreground">Line on the picture
+          <label className="mt-2 block text-sm font-medium text-foreground">Caption
             <input className={`${field} mt-1`} maxLength={44} value={lines[id] ?? ""} onChange={(e) => setLines((now) => ({ ...now, [id]: e.target.value }))} />
           </label>
-          <button type="button" className={`${quietBtn} mt-3 h-9 gap-2 px-3`} onClick={() => save(id, i + 1)}><Download size={14} aria-hidden="true" />Save picture</button>
+          <button type="button" className={`${quietBtn} mt-3 h-9 gap-2 px-3`} onClick={() => save(id, i + 1)}><Download size={14} aria-hidden="true" />Save</button>
         </div>
       </li>)}
     </ul>
     {send && state === "ready" ? <div>
-      <button type="button" className={`${primaryBtn} gap-2`} disabled={sending} onClick={() => { void sendAll(); }}><Send size={14} aria-hidden="true" />{sending ? "Sending to Google…" : "Send all to Google Play"}</button>
-      <p className={hint}>This replaces the phone screenshots on your Play store page with these, in this order.</p>
+      <button type="button" className={`${primaryBtn} gap-2`} disabled={sending} onClick={() => { void sendAll(); }}><Send size={14} aria-hidden="true" />{sending ? "Sending…" : "Send all to Google Play"}</button>
+      <p className={hint}>Replaces your Play phone screenshots in this order.</p>
     </div> : null}
     {note ? <p role="status" className={hint}>{note}</p> : null}
     {views.map((v) => <PhonePage key={v} onMount={(el) => { pages.current[v] = el; }}>

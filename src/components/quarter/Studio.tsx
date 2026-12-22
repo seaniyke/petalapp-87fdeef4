@@ -15,6 +15,7 @@ type Business = { id: string; name: string; status: string; site_slug: string | 
 /** What going live costs and how far a preview bank may still go, as the server worked it out. */
 type Launch = { fee_usd: string | null; available: boolean; paid: boolean; paid_at: string | null; customers: number; slots_left: number | null };
 const FOLD_KEY = "quarter-talk-small";
+const PART_SHORT: Record<Part, string> = { cards: "Pay by card", crypto: "Buy, hold and send", dollars: "Receive and hold" };
 
 /**
  * The first thing a business sees: say what you are building, and your own bank is beside it. The parts your
@@ -142,26 +143,32 @@ export function Studio({ partner, scope, launch }: { partner: Business; scope: {
   return (
     <section aria-label="Your studio" className="qs" data-testid="talk-card">
       <div className="qs-sky" aria-hidden="true" />
-      <button type="button" className="qs-fold" onClick={() => fold(true)} aria-expanded aria-label="Make your studio smaller"><ChevronUp size={20} aria-hidden="true" /></button>
+      <div className="qs-top">
+        <span className="qs-label">Studio</span>
+        <div className="qs-top-actions">
+          <p className="qs-pill" data-live={live}><i aria-hidden="true" />{live ? "Live" : "Test mode"}</p>
+          <button type="button" className="qs-fold" onClick={() => fold(true)} aria-expanded aria-label="Make your studio smaller"><ChevronUp size={19} aria-hidden="true" /></button>
+        </div>
+      </div>
       <div className="qs-desk">
-        <p className="qs-pill" data-live={live}><i aria-hidden="true" />{live ? "Live" : "Test mode"}</p>
-        <h2>{partner.brief ? "Here is your bank." : "What are you building?"}</h2>
+        <h2>{partner.brief ? "Shape your product." : "Start with an idea."}</h2>
+        <p className="qs-intro">{partner.brief ? "Tell Quarter what to change." : "Describe it. Your bank is already here."}</p>
         {partner.brief ? (
-          <p className="qs-said" data-testid="kept-idea"><span>You said</span>{partner.brief} <button type="button" onClick={() => { setRewrite(true); setText(partner.brief ?? ""); document.getElementById("qs-say")?.focus(); }}>Change</button></p>
+          <p className="qs-said" data-testid="kept-idea"><span>Your idea</span>{partner.brief} <button type="button" onClick={() => { setRewrite(true); setText(partner.brief ?? ""); document.getElementById("qs-say")?.focus(); }}>Change</button></p>
         ) : null}
         {kept.length > 0 ? (
           <div className="qs-files" data-testid="kept-files">
-            <span>You attached</span>
+            <span>Your attachments</span>
             <ul>{kept.map((f) => <li key={`${f.name}-${f.size}`}>{f.name}</li>)}</ul>
             <button type="button" onClick={() => { setKept([]); void clearFiles(); }}>Remove</button>
           </div>
         ) : null}
         <form className="qs-box" onSubmit={(e) => { void send(e); }}>
           <label className="sr-only" htmlFor="qs-say">{!partner.brief || rewrite ? "Describe what you want to build" : "Say what you want done"}</label>
-          <textarea id="qs-say" rows={2} value={text} maxLength={BRIEF_MAX} autoComplete="off" enterKeyHint="send" placeholder={!partner.brief || rewrite ? "Describe what you want to build" : "Say what you want done"}
+          <textarea id="qs-say" rows={2} value={text} maxLength={BRIEF_MAX} autoComplete="off" enterKeyHint="send" placeholder={!partner.brief || rewrite ? "Describe what you want to build" : "What should Quarter change?"}
             onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
           <div className="qs-box-row">
-            {rewrite ? <button type="button" className="qs-quiet" onClick={() => { setRewrite(false); setText(""); }}>Keep what I said</button> : null}
+            {rewrite ? <button type="button" className="qs-quiet" onClick={() => { setRewrite(false); setText(""); }}>Keep my idea</button> : null}
             <button type="button" className="qs-round" onClick={talk} aria-label="Start talking"><Mic size={19} aria-hidden="true" /></button>
             <button type="submit" className="qs-round qs-go" disabled={busy || text.trim().length < 2} aria-label={!partner.brief || rewrite ? "Save what I am building" : "Send"}><ArrowUp size={20} strokeWidth={2.5} aria-hidden="true" /></button>
           </div>
@@ -170,11 +177,11 @@ export function Studio({ partner, scope, launch }: { partner: Business; scope: {
         {cofounder ? (
           <button type="button" className="qs-chief" onClick={cofounder.open} data-testid="open-cofounder">
             <i aria-hidden="true">{cofounder.name.slice(0, 1)}</i>
-            <span><b>Talk to {cofounder.name}</b><small>Your co-founder. Knows this business only.</small></span>
+            <span><b>Talk to {cofounder.name}</b><small>Your co-founder</small></span>
             <ArrowUpRight size={18} aria-hidden="true" />
           </button>
         ) : partner.cofounder_connecting ? (
-          <p className="qs-said" data-testid="cofounder-connecting"><span>Your co-founder</span>You already have a Custard AI account. We are connecting it to this business.</p>
+          <p className="qs-said" data-testid="cofounder-connecting"><span>Your co-founder</span>We're connecting your Custard AI account.</p>
         ) : null}
         {suggested?.change === "build_product" && !product ? (
           <div className="qs-suggest" role="group" aria-label="A suggestion from your co-founder" data-testid="suggestion">
@@ -197,67 +204,70 @@ export function Studio({ partner, scope, launch }: { partner: Business; scope: {
 
         {product?.state === "ready" && product.url ? (
           <div className="qs-launch" data-testid="product-ready">
-            <p><b>{product.trial.state === "expired" ? "Your preview is paused" : "Your product is ready"}</b><small>{product.paid ? "Your product is paid for." : product.trial.state === "expired" ? `Your work is saved. Pay $${product.price_usd} in credit to reactivate it.` : `Built around your bank. ${product.trial.days_left ?? 14} days left to try it · $${product.price_usd} in credit to launch.`}</small></p>
-            <a className="qs-live" href={product.url} target="_blank" rel="noreferrer">Open it</a>
+            <p><b>{product.trial.state === "expired" ? "Preview paused" : "Your product is ready"}</b><small>{product.paid ? "Launched and paid for." : product.trial.state === "expired" ? `Pay $${product.price_usd} to bring it back.` : `${product.trial.days_left ?? 14} days left · $${product.price_usd} to launch.`}</small></p>
+            <a className="qs-live" href={product.url} target="_blank" rel="noreferrer">Open</a>
           </div>
         ) : null}
         {product?.state === "ready" && product.url && product.trial.state !== "expired" ? (
           <div className="qs-tracks" data-testid="launch-tracks">
-            <p><b>On the web</b><small>Working now. Share your address today; no store has to approve it.</small></p>
-            <p><b>In the app stores</b><small>Optional, at your own pace. Your web product keeps running while they review. <Link to="/dashboard/install" hash="phone-app">Prepare your phone app</Link></small></p>
+            <p><b>Ready on the web</b><small>No store approval needed. Share it today.</small></p>
+            <p><b>Your phone app</b><small>Optional. Same customer accounts. <Link to="/dashboard/install" hash="phone-app">Prepare app</Link></small></p>
           </div>
         ) : null}
         {product?.state === "ready" && product.url ? null : product ? (
           <p className="qs-asked" role="status" data-testid="product-building">
-            {product.state === "delayed" ? "Your product is taking longer than usual. We are on it and will email you when it is ready." : "Your product is being built. You can close this page: we will email you when it is ready."}
+            {product.state === "delayed" ? "Taking longer than usual. We'll email you when it's ready." : "Building now. We'll email you when it's ready."}
           </p>
         ) : partner.brief && !existing && built.isSuccess ? (
           <div className="qs-launch" data-testid="product-offer">
-            <p><b>Build your own website</b><small>Made from what you said, around your bank. Nothing to pay until it goes live.</small></p>
+            <p><b>Your own website</b><small>Built around your bank. Pay only when you launch.</small></p>
             <button type="button" className="qs-live" disabled={busy} onClick={() => { void build(); }}>Build it</button>
           </div>
         ) : null}
 
         <div className="qs-parts" role="group" aria-labelledby="qs-parts-h">
-          <h3 id="qs-parts-h">Your customers get</h3>
-          <p className="qs-always">Accounts, transfers, bills and identity checks, always.</p>
-          {PARTS.map((p) => <Switch key={p} name={PART_WORDS[p].name} does={PART_WORDS[p].does} on={shows(partner.parts, p)} busy={busy} onFlip={() => flip(p)} />)}
-          <Switch name="Customer helper" does="Answers them and fills in the form" on={partner.assistant_enabled} busy={busy} onFlip={() => { void save({ helper: !partner.assistant_enabled }); }} />
+          <div className="qs-parts-head"><h3 id="qs-parts-h">Customer features</h3><p>Accounts, transfers, bills and identity included.</p></div>
+          <div className="qs-switch-grid">
+            {PARTS.map((p) => <Switch key={p} name={PART_WORDS[p].name} does={PART_SHORT[p]} on={shows(partner.parts, p)} busy={busy} onFlip={() => flip(p)} />)}
+            <Switch name="Customer helper" does="Answers questions" on={partner.assistant_enabled} busy={busy} onFlip={() => { void save({ helper: !partner.assistant_enabled }); }} />
+          </div>
           {helped && helped.conversations_month > 0 ? (
             <p className="qs-helped" data-testid="helper-activity">
-              {helped.conversations_month} {helped.conversations_month === 1 ? "conversation" : "conversations"} with your customers in the last 30 days
-              {helped.follow_ups > 0 ? `, ${helped.follow_ups} waiting for a follow-up` : ""}{helped.open_cases > 0 ? `, ${helped.open_cases} open ${helped.open_cases === 1 ? "case" : "cases"}` : ""}.
+              {helped.conversations_month} {helped.conversations_month === 1 ? "conversation" : "conversations"} in 30 days
+              {helped.follow_ups > 0 ? ` · ${helped.follow_ups} to follow up` : ""}{helped.open_cases > 0 ? ` · ${helped.open_cases} open` : ""}
             </p>
           ) : null}
         </div>
 
-        {existing ? <Link to="/dashboard/install" search={scope} className="qs-next">Add it to your own product <ArrowUpRight size={17} aria-hidden="true" /></Link> : null}
-        {live
-          ? product && product.state !== "ready"
-            ? <p className="qs-asked" role="status">You can pay to go live once your product and its price are ready.</p>
-            : !launch?.available
-              ? <p className="qs-asked" role="status">Getting your go-live price ready. Nothing has been charged.</p>
-          : launch.paid
-            ? <p className="qs-asked" role="status">Your own address is paid for. Add it where your bank's address is set.</p>
-            : <div className="qs-launch">
-              <p><b>{product?.state === "ready" ? "Take your product live" : "Put your bank on your own address"}</b><small>${launch.fee_usd} in credit, plus your domain's own price</small></p>
-              <button type="button" className="qs-live" disabled={busy} onClick={() => { void pay(); }}>Pay to go live</button>
-            </div>
-          : partner.asked_live_at
-            ? <p className="qs-asked" role="status">You asked to go live on {when(partner.asked_live_at)}. Quarter is looking at it.</p>
-            : <button type="button" className="qs-live" disabled={busy} onClick={() => { void goLive(); }}>Ask to go live</button>}
-        {launch?.slots_left !== null && launch !== null ? <p className="qs-slots">{launch.customers} of {launch.customers + launch.slots_left} customer accounts opened while your product is an unpaid preview.</p> : null}
+        {existing ? <Link to="/dashboard/install" search={scope} className="qs-next">Add Quarter to your product <ArrowUpRight size={17} aria-hidden="true" /></Link> : null}
+        <div className="qs-go-live">
+          {live
+            ? product && product.state !== "ready"
+              ? <p className="qs-asked" role="status">Your launch price appears when your product is ready.</p>
+              : !launch?.available
+                ? <p className="qs-asked" role="status">Getting your launch price. Nothing charged.</p>
+                : launch.paid
+                  ? <p className="qs-asked" role="status">Your own address is paid for.</p>
+                  : <div className="qs-launch">
+                    <p><b>{product?.state === "ready" ? "Launch your product" : "Use your own address"}</b><small>${launch.fee_usd} in credit + your domain</small></p>
+                    <button type="button" className="qs-live" disabled={busy} onClick={() => { void pay(); }}>Launch</button>
+                  </div>
+            : partner.asked_live_at
+              ? <p className="qs-asked" role="status">Go-live requested {when(partner.asked_live_at)}. We're reviewing it.</p>
+              : <button type="button" className="qs-live" disabled={busy} onClick={() => { void goLive(); }}>Ask to go live</button>}
+          {launch?.slots_left !== null && launch !== null ? <p className="qs-slots">{launch.customers} of {launch.customers + launch.slots_left} preview accounts used.</p> : null}
+        </div>
       </div>
 
-      <div className="qs-view">
+      <aside className="qs-view" aria-label="Your bank preview">
+        <div className="qs-preview-head"><span>Your bank</span>{partner.site_slug ? <Link to="/bank/$slug" params={{ slug: partner.site_slug }} target="_blank" rel="noreferrer" className="qs-open">Open <ArrowUpRight size={15} aria-hidden="true" /></Link> : null}</div>
         <div className="qs-phone">
           <div className="qs-screen">
             {partner.site_slug ? <iframe key={stamp} title={`${partner.name} as your customers see it`} src={`/bank/${partner.site_slug}`} loading="lazy" />
               : <p role="status">Getting your bank ready</p>}
           </div>
         </div>
-        {partner.site_slug ? <Link to="/bank/$slug" params={{ slug: partner.site_slug }} target="_blank" rel="noreferrer" className="qs-open">Open your bank <ArrowUpRight size={16} aria-hidden="true" /></Link> : null}
-      </div>
+      </aside>
     </section>
   );
 }

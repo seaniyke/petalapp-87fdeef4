@@ -70,6 +70,18 @@ export function SetupTabs({ scope, on }: { scope: Scope; on: SetupTab | "connect
   );
 }
 
+/** The platform owner's two areas: the businesses on Quarter and Quarter's own prices. */
+export function OwnerTabs({ scope, on }: { scope: Scope; on: "businesses" | "prices" }) {
+  const ref = useSlider<HTMLElement>(on);
+  const mark = (id: "businesses" | "prices") => ({ "data-on": on === id, ...(on === id ? { "aria-current": "page" as const } : {}) });
+  return (
+    <nav aria-label="Owner tools" className="qd-seg" ref={ref}>
+      <Link to="/dashboard/businesses" search={scope} {...mark("businesses")}>Businesses</Link>
+      <Link to="/dashboard/prices" search={scope} {...mark("prices")}>Prices</Link>
+    </nav>
+  );
+}
+
 /** A row of choices where one is picked, such as which customers or conversations to show. */
 export function Choices<T extends string | number>({ label, value, options, onPick }: { label: string; value: T; options: readonly { id: T; label: string }[]; onPick: (id: T) => void }) {
   const ref = useSlider<HTMLDivElement>(String(value));

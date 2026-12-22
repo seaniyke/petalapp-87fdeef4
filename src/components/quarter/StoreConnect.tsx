@@ -8,7 +8,7 @@ import { field, hint, label, primaryBtn, quietBtn } from "./use-console";
 export type StoreAccount = { label: string; app_found: boolean; checked_at: string } | null;
 export type PlaySent = { state: "sent" | "sending"; version: number | null; build_id: string | null; at: string } | null;
 type Scope = { partner?: string };
-const card = "rounded-lg border border-border p-4";
+const card = "qd-store-card";
 const accountsKey = (scope: Scope) => ["quarter-store-accounts", scope.partner ?? null];
 
 /** Reads a small key file on this device into the box, so nothing has to be copied by hand. */
@@ -27,9 +27,9 @@ export function StoreConnection({ store, account, ready, bundle, scope }: { stor
   const ios = store === "apple", who = ios ? "Apple" : "Google Play";
   const again = () => client.invalidateQueries({ queryKey: accountsKey(scope) });
   const missing = (found: boolean) => found ? `Connected. ${who} has your app, so Quarter can send to it.`
-    : !bundle ? "Connected. Save your store ID in step 2, then check again here."
-    : ios ? `Connected. Now create the app once: in App Store Connect choose New App and pick ${bundle}, then check again.`
-    : `Connected. Now create the app once in Play Console with the ID ${bundle}, and invite the key's email under Users and permissions, then check again.`;
+    : !bundle ? "Connected. Save your store ID in Details, then check again."
+    : ios ? `Connected. Create the app once in App Store Connect with ${bundle}, then check again.`
+    : `Connected. Create the app once in Play Console with ${bundle}, invite the key's email under Users and permissions, then check again.`;
   const saving = useMutation({
     mutationFn: () => connect({ data: { ...scope, store, ...(ios ? { issuer_id: issuer, key_id: keyId, key } : { google_key: key }) } }),
     onSuccess: (r) => { setNote(r.ok ? missing(r.app_found) : r.message); if (r.ok) { setKey(""); setIssuer(""); setKeyId(""); void again(); } },
@@ -48,8 +48,8 @@ export function StoreConnection({ store, account, ready, bundle, scope }: { stor
   const busy = saving.isPending || checking.isPending || removing.isPending;
 
   if (account) return <div className={card} data-testid={`store-connection-${store}`}>
-    <p className="flex items-center gap-2 text-sm font-semibold"><Check size={16} aria-hidden="true" />{who} · Connected</p>
-    <p className={hint}>{account.label}. {account.app_found ? "Your app is there, so Quarter sends your packages straight to it." : "Your app is not there yet. Create it in your store account once, then check again."}</p>
+    <p className="qd-store-card-title"><span className="inline-flex items-center gap-2"><Check size={16} aria-hidden="true" />{who}</span><span data-ready="true">Connected</span></p>
+    <p className={hint}>{account.label}. {account.app_found ? "Quarter can send straight to your app." : "Create the app once in your store account, then check again."}</p>
     <div className="mt-3 flex flex-wrap gap-2">
       <button type="button" className={quietBtn} disabled={busy} onClick={() => { setNote(""); checking.mutate(); }}>{checking.isPending ? "Checking…" : "Check again"}</button>
       <button type="button" className={quietBtn} disabled={busy} onClick={() => { setNote(""); removing.mutate(); }}>{removing.isPending ? "Disconnecting…" : "Disconnect"}</button>
@@ -58,26 +58,26 @@ export function StoreConnection({ store, account, ready, bundle, scope }: { stor
   </div>;
 
   return <div className={card} data-testid={`store-connection-${store}`}>
-    <p className="flex items-center gap-2 text-sm font-semibold"><Link2 size={16} aria-hidden="true" />Let Quarter send for you</p>
-    <p className={hint}>Give Quarter a key from your {who} account once. Quarter then sends your packages{ios ? "" : " and pictures"} there, and you only press release. Quarter checks the key with {ios ? "Apple" : "Google"}, keeps it sealed, and never shows it again.</p>
+    <p className="qd-store-card-title"><span className="inline-flex items-center gap-2"><Link2 size={16} aria-hidden="true" />Let Quarter send for you</span></p>
+    <p className={hint}>Add a key from your {who} account once. Quarter checks it, seals it and never shows it again.</p>
     {!ready ? <p role="status" className={hint}>Connecting is not switched on yet. Ask Quarter for help.</p> : <>
-      <details className="mt-3 text-sm">
-        <summary className="cursor-pointer font-medium underline underline-offset-4">Where to get the key</summary>
-        {ios ? <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted-foreground">
-          <li>In App Store Connect open Users and Access, then Integrations, then App Store Connect API.</li>
+      <details className="qd-store-details">
+        <summary>Where to get the key</summary>
+        {ios ? <ol>
+          <li>In App Store Connect open Users and Access → Integrations → App Store Connect API.</li>
           <li>Make a Team key with the App Manager role.</li>
-          <li>Copy the Issuer ID and the Key ID, and download the .p8 file. Apple lets you download it once.</li>
-        </ol> : <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted-foreground">
-          <li>In Google Cloud, make a service account, switch on the Google Play Android Developer API, and download a JSON key for it.</li>
-          <li>In Play Console open Users and permissions, invite the service account’s email, and allow it to release your app to testing.</li>
-          <li>Paste or choose that JSON file here.</li>
+          <li>Copy the Issuer ID and Key ID, then download the .p8 file.</li>
+        </ol> : <ol>
+          <li>In Google Cloud, make a service account, enable the Google Play Android Developer API and download a JSON key.</li>
+          <li>In Play Console, invite its email under Users and permissions and allow testing releases.</li>
+          <li>Choose or paste that JSON file here.</li>
         </ol>}
       </details>
       <div className="mt-3 space-y-3">
-        {ios ? <>
+        {ios ? <div className="qd-form-grid">
           <label className={label}>Issuer ID<input className={field} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="00000000-0000-0000-0000-000000000000" value={issuer} onChange={(e) => setIssuer(e.target.value.trim())} /></label>
           <label className={label}>Key ID<input className={field} autoCapitalize="characters" autoCorrect="off" spellCheck={false} maxLength={14} value={keyId} onChange={(e) => setKeyId(e.target.value.trim())} /></label>
-        </> : null}
+        </div> : null}
         <label className={label}>{ios ? "Your .p8 key file" : "Your JSON key file"}
           <input type="file" accept={ios ? ".p8,text/plain" : ".json,application/json"} className="mt-1 block w-full text-sm" onChange={(e) => readFile(e, setKey)} />
         </label>
@@ -96,17 +96,17 @@ export function PlaySend({ connected, packageId, sent, scope }: { connected: boo
   const [note, setNote] = useState("");
   const sending = useMutation({
     mutationFn: () => send({ data: scope }),
-    onSuccess: (r) => { setNote(r.ok ? `Sent. Version ${r.version} is in your Play Console as a draft internal test.${r.listed ? " Your app name and description were filled in too." : ""} Open Play Console and press release when you are ready.` : r.message); void client.invalidateQueries({ queryKey: accountsKey(scope) }); },
+    onSuccess: (r) => { setNote(r.ok ? `Sent. Version ${r.version} is a draft internal test in Play Console.${r.listed ? " Your app details were filled in too." : ""} Press release there when ready.` : r.message); void client.invalidateQueries({ queryKey: accountsKey(scope) }); },
     onError: () => setNote("That could not be sent. Nothing was published. Try again."),
   });
   const thisOne = Boolean(sent && packageId && sent.build_id === packageId);
   return <div className={card} data-testid="play-send">
-    <p className="text-sm font-semibold">Send to Google Play · {!connected ? "Not connected" : !packageId ? "Waiting for your package" : thisOne ? (sent?.state === "sent" ? "Sent" : "On its way") : "Ready to send"}</p>
-    <p className={hint}>{!connected ? "Connect your Google Play account in step 1 and Quarter uploads the package for you. Until then, download it above and upload it in Play Console."
-      : !packageId ? "Make your Play Store package above. When it is ready, send it from here."
-      : thisOne && sent?.state === "sent" ? "This package is in your Play Console as a draft internal test. Press release there when you are ready. To send an update, make a new package above."
-      : "Quarter puts this package in your Play Console as a draft internal test, with your app name and description. Nothing reaches testers or customers until you press release there."}</p>
-    {connected && packageId && !(thisOne && sent) ? <div className="mt-3"><button type="button" className={`${primaryBtn} gap-2`} disabled={sending.isPending} onClick={() => { setNote(""); sending.mutate(); }}><Send size={14} aria-hidden="true" />{sending.isPending ? "Sending to Google…" : "Send to Google Play"}</button></div> : null}
+    <p className="qd-store-card-title">Send to Google Play<span>{!connected ? "Not connected" : !packageId ? "Waiting" : thisOne ? (sent?.state === "sent" ? "Sent" : "Sending") : "Ready"}</span></p>
+    <p className={hint}>{!connected ? "Connect Google Play in Account, or download the package and upload it yourself."
+      : !packageId ? "Make your Play Store package first."
+      : thisOne && sent?.state === "sent" ? "It's a draft internal test. Press release in Play Console when ready."
+      : "Quarter sends a draft internal test with your app details. Nothing goes public until you press release."}</p>
+    {connected && packageId && !(thisOne && sent) ? <div className="mt-3"><button type="button" className={`${primaryBtn} gap-2`} disabled={sending.isPending} onClick={() => { setNote(""); sending.mutate(); }}><Send size={14} aria-hidden="true" />{sending.isPending ? "Sending…" : "Send to Google Play"}</button></div> : null}
     {note ? <p role="status" className={hint}>{note}</p> : null}
   </div>;
 }
