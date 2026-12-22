@@ -1070,7 +1070,7 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
 @keyframes q-press { 0% { transform: scale(.94); } 100% { transform: none; } }
 
 /* Cards and crypto: the objects fill the width */
-.q-cards,.q-crypto { padding-bottom: 0; }
+.q-cards { padding-bottom: 0; }
 .q-lead-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; flex-wrap: wrap; }
 .q-lead-row .q-lead { animation: q-fade .5s both; }
 .q-segment { display: inline-flex; padding: 5px; gap: 4px; border: 2px solid var(--q-rule); border-radius: 10px; }
@@ -1112,10 +1112,6 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
 .q-card-chip { position: absolute; left: 7cqw; top: 29cqw; width: 12.5cqw; height: 9.6cqw; border-radius: 1.8cqw; background: linear-gradient(90deg, transparent 32%, oklch(.5 .08 85 / .7) 32% 34%, transparent 34% 66%, oklch(.5 .08 85 / .7) 66% 68%, transparent 68%), linear-gradient(0deg, transparent 48%, oklch(.5 .08 85 / .7) 48% 52%, transparent 52%), linear-gradient(135deg, oklch(.86 .1 90), oklch(.7 .11 80) 55%, oklch(.82 .1 88)); box-shadow: inset 0 0 0 1px oklch(.5 .08 85 / .6); }
 .q-card-name { left: 7cqw; bottom: 6cqw; font-size: 4.2cqw; font-weight: 700; letter-spacing: .02em; }
 .q-card-digits { right: 7cqw; bottom: 6cqw; font-size: 4.2cqw; font-weight: 700; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
-.q-trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding-block: clamp(40px, 5vw, 72px) clamp(88px, 11vw, 168px); }
-.q-trio article { height: 100%; padding-top: 22px; border-top: 2px solid var(--q-fg); }
-.q-trio p { margin-top: 12px; font-size: 20px; line-height: 1.4; color: var(--q-soft); max-width: 340px; }
-.q-trio-flat { width: 100%; padding-block: clamp(48px, 6vw, 88px) 0; }
 
 /* Wallets: frosted passes, with the same physical motion as the card deck. */
 .q-coming { display: inline-block; padding: 6px 10px; border: 1px solid var(--q-rule); border-radius: 5px; font-size: 12px; line-height: 1.2; font-weight: 700; letter-spacing: .02em; vertical-align: middle; }
@@ -1124,36 +1120,33 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
 .q-cards[data-paused=true] .q-deck-stack, .q-cards[data-paused=true] .q-card::after { animation-play-state: paused; }
 .q-wallets { --w-shadow: oklch(.12 .015 265 / .55); --w-edge: oklch(.9 .012 260 / .35); --w-ink: oklch(.98 .005 85); --w-body: oklch(.2 .01 265); --w-body-hi: oklch(.32 .015 265); overflow: clip; }
 .q-wallets h2 { margin-top: 22px; }
-.q-wallet-stage { --w-width: clamp(300px, 48vw, 650px); display: grid; place-items: center; padding: calc(var(--w-width) * .32) 0 calc(var(--w-width) * .15); margin-top: clamp(36px, 5vw, 70px); perspective: 1800px; }
+.q-wallet-stage { --w-width: clamp(300px, 48vw, 650px); display: grid; place-items: center; padding: calc(var(--w-width) * .44) 0 calc(var(--w-width) * .15); margin-top: clamp(36px, 5vw, 70px); perspective: 1800px; }
 .q-wallet-object { position: relative; width: var(--w-width); aspect-ratio: 1.25; transform-style: preserve-3d; transform: rotateX(16deg) rotateY(-20deg) rotateZ(5deg); }
 .q-wallet-stage[data-playing=true] .q-wallet-object { animation: q-float 7s ease-in-out infinite alternate; }
 .q-wallet-lining { position: absolute; inset: 0; border-radius: 8% / 10%; background: linear-gradient(135deg, var(--w-body-hi), var(--w-body)); box-shadow: inset 0 0 0 2px var(--w-edge), 0 55px 70px -30px var(--w-shadow); }
-.q-wallet-stack { position: absolute; inset: 0 5% 12%; transform-style: preserve-3d; }
-.q-wallet-pass { position: absolute; inset: 0; container-type: inline-size; padding: 0; border: 0; border-radius: 6% / 7%; text-align: left; color: var(--w-ink); background: linear-gradient(125deg, var(--w-pass-hi), var(--w-pass)); box-shadow: inset 0 0 0 1px var(--w-edge), inset 0 3px 0 var(--w-edge), 0 24px 30px -18px var(--w-shadow); transition: transform 1.25s var(--q-ease), opacity .6s, visibility .6s; opacity: 0; visibility: hidden; transform: translate3d(18%, -66%, -240px); overflow: hidden; }
-.q-wallet-pass[data-tone="0"] { --w-pass: oklch(.4 .055 255); --w-pass-hi: oklch(.63 .055 245); }
-.q-wallet-pass[data-tone="1"] { --w-pass: oklch(.42 .07 300); --w-pass-hi: oklch(.65 .07 300); }
-.q-wallet-pass[data-tone="2"] { --w-pass: oklch(.42 .05 55); --w-pass-hi: oklch(.66 .06 70); }
-.q-wallet-pass[data-tone="3"] { --w-pass: oklch(.35 .016 265); --w-pass-hi: oklch(.61 .022 260); }
-.q-wallet-pass::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 38%, var(--w-edge) 50%, transparent 62%) 130% 0 / 260% 100% no-repeat; animation: q-sheen 6.8s ease-in-out infinite; }
-.q-wallet-pass[data-slot="0"] { opacity: 1; visibility: visible; transform: translate3d(0,-10%,40px); }
-.q-wallet-pass[data-slot="1"] { opacity: 1; visibility: visible; transform: translate3d(6%,-32%,-40px); }
-.q-wallet-pass[data-slot="2"] { opacity: 1; visibility: visible; transform: translate3d(12%,-54%,-120px); }
-.q-wallet-pass[data-slot="3"] { opacity: 1; visibility: visible; transform: translate3d(18%,-76%,-200px); }
-.q-wallet-pass[data-moved=true] { animation: q-wallet-back 1.5s var(--q-ease) both; }
-.q-wallet-top { display: flex; justify-content: space-between; align-items: center; padding: 5cqw 6cqw; gap: 3cqw; }
-.q-wallet-top b { font-size: 7cqw; font-weight: 850; letter-spacing: -.04em; }
-.q-wallet-top>span { font-size: 3.5cqw; font-weight: 600; }
-.q-wallet-symbol { position: absolute; top: 12cqw; left: 6cqw; display: block; font-size: 24cqw; font-weight: 850; line-height: 1; letter-spacing: -.07em; text-shadow: 0 2px 0 var(--w-edge), 0 12px 24px var(--w-shadow); }
-.q-wallet-symbol[data-long=true] { font-size: 18cqw; top: 15cqw; }
+.q-wallet-stack { position: absolute; inset: 0 5% 49%; transform-style: preserve-3d; }
+/* Money, not cards: each currency is a paper note that drops into the wallet when its turn is over. */
+.q-bill { --n-paper: oklch(.9 .05 var(--n-hue)); --n-paper-lo: oklch(.8 .07 var(--n-hue)); --n-ink: oklch(.3 .07 var(--n-hue)); --n-line: oklch(.3 .07 var(--n-hue) / .22); position: absolute; inset: 0; container-type: inline-size; padding: 0; border: 0; border-radius: 1.2cqw; text-align: left; color: var(--n-ink); background: repeating-radial-gradient(circle at 78% 55%, transparent 0 1.1cqw, var(--n-line) 1.1cqw 1.3cqw), repeating-linear-gradient(100deg, transparent 0 .9cqw, oklch(1 0 0 / .16) .9cqw 1cqw), linear-gradient(120deg, var(--n-paper), var(--n-paper-lo)); box-shadow: inset 0 0 0 1px oklch(1 0 0 / .45), 0 18px 26px -16px var(--w-shadow); transition: transform 1.1s var(--q-ease), opacity .6s, visibility .6s; opacity: 0; visibility: hidden; transform: translate3d(24%, -140%, -260px); overflow: hidden; }
+.q-bill::before { content: ""; position: absolute; inset: 2.2cqw; border: .45cqw solid var(--n-ink); border-radius: .8cqw; opacity: .55; pointer-events: none; }
+.q-bill::after { content: ""; position: absolute; right: 8cqw; top: 23cqw; width: 19cqw; aspect-ratio: 1; translate: 0 -50%; border-radius: 50%; border: .5cqw solid var(--n-ink); background: repeating-conic-gradient(var(--n-line) 0 6deg, transparent 6deg 12deg), var(--n-paper); opacity: .8; pointer-events: none; }
+.q-bill[data-slot="0"] { opacity: 1; visibility: visible; transform: translate3d(0, 18%, 40px); }
+.q-bill[data-slot="1"] { opacity: 1; visibility: visible; transform: translate3d(5%, -42%, -40px); }
+.q-bill[data-slot="2"] { opacity: 1; visibility: visible; transform: translate3d(10%, -68%, -120px); }
+.q-bill[data-slot="3"] { opacity: 1; visibility: visible; transform: translate3d(15%, -94%, -200px); }
+.q-bill[data-in=true] { animation: q-bill-in 1.2s var(--q-ease) both; }
+.q-bill-top { position: absolute; inset: 4.4cqw 5.5cqw auto; display: flex; justify-content: space-between; align-items: baseline; gap: 3cqw; }
+.q-bill-top b { font-size: 5.6cqw; font-weight: 850; letter-spacing: -.03em; line-height: 1; }
+.q-bill-top>span { font-size: 2.7cqw; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.q-bill-symbol { position: absolute; left: 5.5cqw; top: 12cqw; font-size: 20cqw; font-weight: 850; line-height: 1; letter-spacing: -.06em; }
+.q-bill-symbol[data-long=true] { font-size: 13cqw; top: 15.5cqw; }
 .q-wallet-pocket { position: absolute; inset: 50% 0 0; transform: translateZ(65px); container-type: inline-size; border-radius: 3% 3% 8% 8% / 6% 6% 16% 16%; background: repeating-linear-gradient(95deg, transparent 0 2px, oklch(1 0 0 / .025) 2px 3px), linear-gradient(125deg, var(--w-body-hi), var(--w-body)); box-shadow: inset 0 2px 0 var(--w-edge), 0 -12px 24px -15px var(--w-shadow); color: var(--w-ink); display: flex; justify-content: space-between; align-items: flex-end; padding: 7%; pointer-events: none; }
 .q-wallet-pocket::after { content: ""; position: absolute; inset: 8px; border: 1px dashed var(--w-edge); border-top: 0; border-radius: inherit; opacity: .45; }
 .q-wallet-pocket>span:first-child { font-size: 13cqw; font-weight: 900; letter-spacing: -.07em; }
 .q-wallet-pocket>span:last-child { font-size: 3.5cqw; line-height: 1.35; font-weight: 600; }
-.q-wallet-stage[data-playing=false] .q-wallet-pass::after { animation-play-state: paused; }
 .q-wallet-caption { display: flex; align-items: center; justify-content: center; gap: 16px; color: var(--q-fg); font-size: 18px; margin-top: 24px; font-weight: 650; }
 .q-wallet-caption span { color: var(--q-soft); font-size: 13px; font-weight: 500; }
-@keyframes q-wallet-back { 0% { transform: translate3d(0,-10%,40px); } 38% { transform: translate3d(-112%,6%,60px) rotateZ(-7deg); } 56% { transform: translate3d(-104%,-40%,-260px) rotateZ(-4deg); } 100% { transform: translate3d(18%,-76%,-200px); } }
-@media (max-width: 640px) { .q-wallet-stage { --w-width: 72vw; margin-top: 40px; padding-top: calc(var(--w-width) * .4); } .q-wallet-caption { font-size: 16px; } }
+@keyframes q-bill-in { 0% { opacity: 1; visibility: visible; transform: translate3d(0, 18%, 40px); } 80% { opacity: 1; visibility: visible; transform: translate3d(0, 98%, 40px); } 100% { opacity: 0; visibility: hidden; transform: translate3d(0, 98%, 40px); } }
+@media (max-width: 640px) { .q-wallet-stage { --w-width: 72vw; margin-top: 40px; padding-top: calc(var(--w-width) * .5); } .q-wallet-caption { font-size: 16px; } }
 
 /* Everyday */
 .q-everyday { margin-top: clamp(48px, 6vw, 88px); border-bottom: 2px solid var(--q-fg); }
@@ -1285,13 +1278,8 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
 .q-chart span[data-on=true] { color: var(--q-white); }.q-chart span[data-on=true] i { background: var(--q-white); }
 .q-desk .q-run-card p { min-height: 2.7em; }
 /* Crypto: the customer's exchange screen, with what the business keeps beside it */
-.q-swap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); grid-template-areas: "pick sheet" "earn sheet"; align-items: center; gap: 28px clamp(24px, 5vw, 80px); margin-top: clamp(24px, 3vw, 48px); }
-.q-swap-pick { grid-area: pick; align-self: end; }.q-swap-earn { grid-area: earn; align-self: start; }
-.q-swap-earn { display: grid; justify-items: start; gap: 2px; padding-top: 22px; border-top: 2px solid var(--q-rule); }
-.q-swap-earn small { font-size: 17px; font-weight: 600; color: var(--q-soft); }
-.q-swap-earn strong { font-size: clamp(40px, 4.6vw, 64px); font-weight: 800; line-height: 1.05; letter-spacing: -.045em; animation: q-fade .45s both; }
-.q-swap-earn span { font-size: 16.5px; font-weight: 700; color: var(--q-soft); animation: q-fade .5s var(--q-ease) both; }
-.q-swap-earn span[data-on=true] { color: var(--q-fg); }
+.q-swap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); grid-template-areas: "pick sheet"; align-items: center; gap: 28px clamp(24px, 5vw, 80px); margin-top: clamp(24px, 3vw, 48px); }
+.q-swap-pick { grid-area: pick; }
 .q-xs { grid-area: sheet; justify-self: center; width: min(100%, 520px); padding: clamp(16px, 2vw, 24px); }
 .q-xs-top { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 .q-xs-top strong { font-size: 19px; font-weight: 800; letter-spacing: -.03em; }
@@ -1347,9 +1335,9 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
 @media (max-width: 960px) {
   .q-wrap { width: calc(100% - 48px); }
   .q-nav,.q-signin { display: none; }.q-menu { display: flex; }
-  .q-for,.q-trio,.q-swap,.q-run { grid-template-columns: 1fr; }
+  .q-for,.q-swap,.q-run { grid-template-columns: 1fr; }
   .q-for { grid-template-areas: "wheel" "built" "go"; }
-  .q-swap { grid-template-areas: "pick" "sheet" "earn"; }
+  .q-swap { grid-template-areas: "pick" "sheet"; }
   .q-wheel { --q-f: clamp(42px, 11.4vw, 84px); }
   .q-demo { grid-template-columns: 1fr; justify-items: center; }.q-demo-list { width: 100%; order: 2; }
   .q-everyday-row { grid-template-columns: 1fr; gap: 8px; }

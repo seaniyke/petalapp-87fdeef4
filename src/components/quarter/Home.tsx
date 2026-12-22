@@ -440,14 +440,9 @@ export function QuarterHome() {
       <section className="q-band q-dark q-crypto" id="crypto">
         <div className="q-wrap">
           <Reveal><h2>Crypto, inside<br/>your app.</h2></Reveal>
-          <Reveal delay={90}><p className="q-lead">Your customers buy, hold and send without leaving you. You add your fee and keep all of it.</p></Reveal>
+          <Reveal delay={90}><p className="q-lead">Your customers buy, hold and send from their naira balance without leaving your app. You add your own fee and keep all of it.</p></Reveal>
         </div>
         <CryptoStage ask={coinAsk}/>
-        <div className="q-wrap q-trio">
-          <Reveal><article><h3>In your app</h3><p>No second app and no exchange to send them to.</p></article></Reveal>
-          <Reveal delay={90}><article><h3>Paid in naira</h3><p>Straight from their balance, at the price they were shown.</p></article></Reveal>
-          <Reveal delay={180}><article><h3>You earn on it</h3><p>Add your own fee to every exchange. It is all yours.</p></article></Reveal>
-        </div>
       </section>
 
       <Wallets/>

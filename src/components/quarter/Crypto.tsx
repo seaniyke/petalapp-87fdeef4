@@ -12,8 +12,6 @@ const COINS = {
 } as const;
 type CoinKey = keyof typeof COINS;
 const AMOUNTS = [20_000, 50_000, 200_000] as const;
-/** The business’s own fee in this example. Each business sets its own. */
-const FEE = .01;
 const ROW = [
   { key: "Bitcoin", image: btc.url, label: "Bitcoin" },
   { key: "USDT", image: usdt.url, label: "USDT" },
@@ -127,6 +125,7 @@ export function CryptoStage({ ask = null }: { ask?: CoinAsk | null }) {
         <p className="q-swap-kicker">Try it as your customer</p>
         <div className="q-segment" aria-label="Coin to buy">{(Object.keys(COINS) as CoinKey[]).map((k) => <button key={k} type="button" aria-pressed={coin === k} onClick={() => pick(k)}>{k}</button>)}</div>
         <div className="q-swap-amounts" aria-label="Amount to pay">{AMOUNTS.map((a) => <button key={a} type="button" aria-pressed={amount === a} disabled={!idle} onClick={() => { played.current = true; setAmount(a); }}>{naira(a)}</button>)}</div>
+        <p className="q-swap-note">Example amounts. Your customers see the live price.</p>
       </div>
 
       <div className="q-xs q-stage" ref={panel}>
@@ -150,13 +149,6 @@ export function CryptoStage({ ask = null }: { ask?: CoinAsk | null }) {
           : step === 2 ? <button type="button" className="q-button q-button-white" onClick={() => setStep(3)}>Send it to a wallet <ArrowRight size={20}/></button>
           : step === 4 ? <button type="button" className="q-button q-button-line" onClick={() => setStep(0)}><RotateCcw size={18}/> Go again</button>
           : <button type="button" className="q-button q-button-white" disabled>{step === 1 ? "Buying…" : "Sending…"}</button>}
-      </div>
-
-      <div className="q-swap-earn">
-        <small>You keep</small>
-        <strong key={`fee-${amount}`}>{naira(amount * FEE)}</strong>
-        <span data-on={step >= 2} key={step >= 2 ? "in" : "wait"}>{step >= 2 ? "Added to your earnings" : "Each time they buy"}</span>
-        <p className="q-swap-note">Example amounts and fee. Your customers see the live price.</p>
       </div>
     </div></div>
   </>;

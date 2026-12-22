@@ -679,3 +679,8 @@ Everything discussed 21 Dec, in the order a founder meets it.
 - [ ] Not tried: a real bank transfer paying an invoice; an invoice above $500 (a single transfer that large); how the emails look in a real inbox
 - [ ] Not built: a PDF invoice for the $199.99 own domain name (still paid under Set up → Connect); documents or a BVN check inside the application
 - [ ] Owner: publish so the live site has all of this
+
+## Quarter landing: money into the wallet, shorter crypto (22 Dec, 14:16)
+- [x] Naira removed from the wallet currencies
+- [x] Wallet shows paper notes dropping into the wallet instead of cards
+- [x] Crypto: the "You keep" figure and the three part list removed, story folded into the heading line
