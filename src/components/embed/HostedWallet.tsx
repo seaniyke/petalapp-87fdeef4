@@ -221,10 +221,10 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab }: { to
 
         {tabs.length > 2 ? (
           <nav aria-label="Sections" className="fixed inset-x-0 bottom-0 z-40 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-            <div className="qb-glass relative mx-auto grid w-full max-w-md rounded-[26px] border border-border/60 p-1.5 shadow-(--qb-shadow)" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
-              <span aria-hidden="true" className="absolute inset-y-1.5 left-1.5 rounded-[20px] bg-primary/10 transition-transform duration-500 ease-[cubic-bezier(0.2,0.9,0.2,1)]" style={{ width: `calc((100% - 0.75rem) / ${tabs.length})`, transform: `translateX(${tabs.findIndex((t) => t.id === current) * 100}%)` }} />
+            <div className="qb-glass qb-dock relative mx-auto grid w-full max-w-md rounded-2xl border border-border/60 p-1.5 shadow-(--qb-shadow)" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+              <span aria-hidden="true" className="absolute inset-y-1.5 left-1.5 rounded-lg bg-primary/10 transition-transform duration-500 ease-[cubic-bezier(0.22,1.15,0.36,1)]" style={{ width: `calc((100% - 0.75rem) / ${tabs.length})`, transform: `translateX(${tabs.findIndex((t) => t.id === current) * 100}%)` }} />
               {tabs.map((t) => (
-                <button key={t.id} type="button" aria-current={t.id === current ? "page" : undefined} onClick={() => go(t.id)} className={cx("qb-press relative z-10 flex h-14 flex-col items-center justify-center gap-0.5 rounded-[20px] text-[11px] font-semibold transition-colors", t.id === current ? "text-primary" : "text-muted-foreground")}>
+                <button key={t.id} type="button" aria-current={t.id === current ? "page" : undefined} onClick={() => go(t.id)} className={cx("qb-press relative z-10 flex h-14 flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-semibold transition-colors", t.id === current ? "text-primary" : "text-muted-foreground")}>
                   <t.icon className="h-[22px] w-[22px]" strokeWidth={t.id === current ? 2.4 : 1.9} />{t.label}
                 </button>
               ))}

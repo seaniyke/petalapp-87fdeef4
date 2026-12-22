@@ -1,4 +1,9 @@
 # Execution-engine replacement roadmap
+## Banking motion polish (22 Dec)
+- [x] Existing bank: brief non-blocking brand launch, spring-style auth entrance, one-time card entrance, floating rectangular dock, glass action sheets, desktop card tilt and PIN-gated detail reveal. Reduced-motion mode supported; money and identity rules unchanged.
+- [x] Phone and desktop browser: launch dismisses, auth form stays usable. No email or payment sent.
+- [ ] Signed-in card tilt, secure reveal, navigation and sheets: not exercised with a customer's session. No native-device frame-rate verification.
+- [ ] Native generation remains paused; this change does not connect Quarter product builds to phone delivery or change Custard AI hand-offs.
 ## Owner controls on Businesses (22 Dec)
 - [x] Each business: Manage switches it Live, Test mode or Switched off and sets the share it keeps (second tap confirms; going live from test mode needs the share and emails its owner). Approving moved here from the business's Settings.
 - [x] Any customer: Put on hold / Release. On hold = signed out everywhere, cannot sign in, send, spend or change anything through the bank or the business's own app; money sent to them still arrives. The business sees "On hold by Quarter".

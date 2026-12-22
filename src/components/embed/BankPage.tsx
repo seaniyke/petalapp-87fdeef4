@@ -26,8 +26,22 @@ export function BankPage({ data, slug, returned, tab, onTab }: { data: BankData;
       </main>
     );
   }
-  if (data.wallet) return <HostedWallet token={null} {...(slug ? { slug } : {})} wallet={data.wallet} returned={returned} tab={tab} {...(onTab ? { onTab } : {})} />;
-  return <Welcome site={data.site} {...(slug ? { slug } : {})} />;
+  return <>
+    {data.wallet ? <HostedWallet token={null} {...(slug ? { slug } : {})} wallet={data.wallet} returned={returned} tab={tab} {...(onTab ? { onTab } : {})} /> : <Welcome site={data.site} {...(slug ? { slug } : {})} />}
+    <Launch site={data.site} />
+  </>;
+}
+
+/** A brief brand introduction, never a loading gate: the real screen is already usable beneath it. */
+function Launch({ site }: { site: Site }) {
+  const [show, setShow] = useState(true);
+  if (!show) return null;
+  return <div aria-hidden="true" className="qb qb-launch" style={brandStyle(site.color, site.on_color)} onAnimationEnd={(e) => { if (e.target === e.currentTarget) setShow(false); }}>
+    <div className="qb-launch-mark">
+      {site.logo ? <img src={site.logo} alt="" className="h-16 w-auto max-w-[180px] object-contain" /> : <span className="text-[52px] font-bold tracking-tight">{site.name.slice(0, 1)}</span>}
+      <span className="mt-4 text-[19px] font-semibold tracking-tight">{site.name}</span>
+    </div>
+  </div>;
 }
 
 type Step = "email" | "code" | "details" | "bank_code";
@@ -188,7 +202,7 @@ function Welcome({ site, slug }: { site: Site; slug?: string }) {
     bank_code: `Your bank has texted a code to the phone number linked to your ${idType}.`,
   };
   const nameOk = !username || usernameOf(username) !== null;
-  const round = "qb-press flex h-10 w-10 items-center justify-center rounded-full bg-card text-foreground shadow-(--qb-shadow)";
+  const round = "qb-press flex h-10 w-10 items-center justify-center rounded-lg bg-card text-foreground shadow-(--qb-shadow)";
 
   return (
     <main className="qb min-h-dvh bg-background" style={brandStyle(site.color, site.on_color)}>
@@ -205,7 +219,7 @@ function Welcome({ site, slug }: { site: Site; slug?: string }) {
 
         <section key={step} className={step === "email" ? "flex flex-1 flex-col sm:my-auto sm:flex-none" : "flex flex-1 flex-col"}>
           {step === "email" ? <Stage site={site} /> : null}
-          <div className={step === "email" ? "qb-rise mt-auto" : "qb-rise mt-5"}>
+          <div className={step === "email" ? "qb-auth mt-auto" : "qb-rise mt-5"}>
             <h1 className="text-[30px] font-bold leading-[1.08] tracking-[-0.04em] text-foreground">{heading[step]}</h1>
             <p className="mt-2 text-[16px] leading-snug text-muted-foreground">{sub[step]}</p>
 

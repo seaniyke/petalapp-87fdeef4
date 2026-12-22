@@ -173,12 +173,12 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   return (
     <Drawer.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }} shouldScaleBackground={false}>
       <Drawer.Portal>
-        <Drawer.Overlay className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px]" />
-        <Drawer.Content style={style} aria-describedby={undefined} className="qb fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[94dvh] w-full max-w-md flex-col rounded-t-[28px] bg-background outline-hidden">
+        <Drawer.Overlay className="fixed inset-0 z-50 bg-foreground/40 backdrop-blur-[4px]" />
+        <Drawer.Content style={style} aria-describedby={undefined} className="qb qb-action-sheet fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[94dvh] w-full max-w-md flex-col rounded-t-[28px] bg-background outline-hidden">
           <div aria-hidden="true" className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-foreground/15" />
           <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-5 pb-2 pt-3">
             <Drawer.Title className="truncate font-display text-[26px] font-extrabold tracking-[-0.04em] text-foreground">{title}</Drawer.Title>
-            <button type="button" aria-label="Close" onClick={onClose} className="qb-press flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><X className="h-4 w-4" strokeWidth={2.5} /></button>
+            <button type="button" aria-label="Close" onClick={onClose} className="qb-press flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"><X className="h-4 w-4" strokeWidth={2.5} /></button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2">{children}</div>
         </Drawer.Content>

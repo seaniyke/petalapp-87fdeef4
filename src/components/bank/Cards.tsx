@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { CreditCard, Eye, Plus, Snowflake, Wallet } from "lucide-react";
 import type { Explained } from "@/server/rails/insights";
 import { Confirm } from "./Pay";
@@ -12,7 +12,12 @@ const cash = (c: Card, v: string | null) => (v === null ? "—" : c.currency ===
 function Face({ card, holder, active }: { card: Card; holder: string; active: boolean }) {
   const frozen = card.status !== "active";
   return (
-    <div className={cx("relative flex aspect-[1.586] w-full flex-col justify-between overflow-hidden rounded-[24px] p-5 shadow-(--qb-shadow) transition-[transform,opacity] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)]", card.currency === "usd" ? "qb-card-ink" : "qb-card-face", active ? "scale-100 opacity-100" : "scale-[0.94] opacity-60")}>
+    <div onPointerMove={(e) => {
+      if (!active || e.pointerType !== "mouse" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const el = e.currentTarget, box = el.getBoundingClientRect();
+      el.style.setProperty("--qb-tilt-x", `${(0.5 - (e.clientY - box.top) / box.height) * 8}deg`);
+      el.style.setProperty("--qb-tilt-y", `${((e.clientX - box.left) / box.width - 0.5) * 10}deg`);
+    }} onPointerLeave={(e) => { e.currentTarget.style.setProperty("--qb-tilt-x", "0deg"); e.currentTarget.style.setProperty("--qb-tilt-y", "0deg"); }} className={cx("qb-card-physical relative flex aspect-[1.586] w-full flex-col justify-between overflow-hidden rounded-[24px] p-5 shadow-(--qb-shadow) transition-[transform,opacity] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)]", card.currency === "usd" ? "qb-card-ink" : "qb-card-face", active ? "opacity-100" : "opacity-60")} style={{ "--qb-card-scale": active ? 1 : 0.94 } as CSSProperties}>
       <div className="flex items-start justify-between">
         <div>
           <p className="text-[12px] font-semibold uppercase tracking-[0.14em] opacity-70">{card.currency === "usd" ? "Dollar card" : "Naira card"}</p>
@@ -312,10 +317,10 @@ function Details({ card, tell = quiet }: { card: Card; tell?: Tell }) {
       </form>
     );
   }
-  if (secret.kind === "vault") return <Vault secret={secret} expiry={card.expiry} />;
+  if (secret.kind === "vault") return <div className="qb-card-reveal"><Vault secret={secret} expiry={card.expiry} /></div>;
   const a = secret.address;
   return (
-    <div className="qb-rise flex flex-col gap-3">
+    <div className="qb-card-reveal flex flex-col gap-3">
       <Line label="Card number" value={secret.number.replace(/(\d{4})(?=\d)/g, "$1 ")} copy={secret.number} />
       <div className="grid grid-cols-2 gap-3"><Line label="Expires" value={secret.expiry ?? card.expiry ?? "—"} /><Line label="Security code" value={secret.cvv} copy={secret.cvv} /></div>
       {secret.name ? <Line label="Name on card" value={secret.name} copy={secret.name} /> : null}
