@@ -1,9 +1,9 @@
 /**
- * Quarter's go-live emails to a business owner: application received, more needed, declined, approved with an
- * invoice, and paid. Figures arrive already formatted; sent by src/server/rails/golive.server.ts.
+ * Quarter's go-live emails to a business owner: application received, more needed and declined. The invoice
+ * that follows an approval is in quarter-invoice.tsx. Sent by src/server/rails/golive.server.ts.
  */
 import * as React from "react";
-import { Action, Figure, Lead, Note, QuarterEmail, Rows, Title } from "./quarter-kit";
+import { Action, Lead, Note, QuarterEmail, Title } from "./quarter-kit";
 
 const owns = (name: string) => `You are getting this because you own the ${name} account on Quarter.`;
 
@@ -28,35 +28,6 @@ export function QuarterApplicationReplyEmail(d: Reply) {
       <Lead>{d.note}</Lead>
       {d.declined ? <Note>Your test bank stays as it is. Reply to this email if you'd like to talk it through.</Note> : <Action href={d.url}>Update your application</Action>}
       {d.declined ? null : <Note>Everything else you told us is saved. Change what's needed and send it again.</Note>}
-    </QuarterEmail>
-  );
-}
-
-export type Invoice = { businessName: string; amount: string; number: string; issued: string; payUrl: string };
-export const invoiceSubject = (d: Pick<Invoice, "businessName" | "number">) => `${d.businessName} is approved. Invoice ${d.number}`;
-export function QuarterInvoiceEmail(d: Invoice) {
-  return (
-    <QuarterEmail preview={`${d.businessName} is approved. Pay ${d.amount} and you're live.`} footnote={`${owns(d.businessName)} Your invoice is attached.`}>
-      <Figure label={`Invoice ${d.number}`} value={d.amount} unit={`to launch ${d.businessName}`} tone="warn" />
-      <Title>You're approved.</Title>
-      <Lead>{`Pay your invoice and ${d.businessName} goes live straight away, with real customers and real money.`}</Lead>
-      <Rows rows={[["Invoice", d.number], ["For", "Product launch"], ["Issued", d.issued], ["Due", "On receipt"]]} />
-      <Action href={d.payUrl}>{`Pay ${d.amount}`}</Action>
-      <Note>The button opens your payment straight away. Your invoice is attached to this email as a PDF.</Note>
-    </QuarterEmail>
-  );
-}
-
-export type Paid = { businessName: string; amount: string; number: string; paidOn: string; url: string; live: boolean };
-export const paidSubject = (d: Pick<Paid, "businessName" | "live">) => (d.live ? `${d.businessName} is live` : `Payment received for ${d.businessName}`);
-export function QuarterInvoicePaidEmail(d: Paid) {
-  return (
-    <QuarterEmail preview={`We received ${d.amount}. ${d.live ? `${d.businessName} is live.` : "Thank you."}`} footnote={`${owns(d.businessName)} Your paid invoice is attached.`}>
-      <Figure label="Paid" value={d.amount} unit={`invoice ${d.number}`} tone="good" />
-      <Title>{d.live ? "You're live." : "Payment received."}</Title>
-      <Lead>{d.live ? `${d.businessName} is open to real customers and real money. Your product no longer carries the preview mark or its limits.` : `Thank you. ${d.businessName}'s product is launched.`}</Lead>
-      <Rows rows={[["Invoice", d.number], ["Paid", d.amount], ["Date", d.paidOn]]} />
-      <Action href={d.url}>Open your dashboard</Action>
     </QuarterEmail>
   );
 }

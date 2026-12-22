@@ -5289,11 +5289,13 @@ export type Database = {
           description: string
           id: string
           issued_at: string
+          kind: string
           number: string
           paid_at: string | null
           partner_id: string
           ref: string
           status: string
+          went_live: boolean
         }
         ComputedFields: never
         Insert: {
@@ -5303,11 +5305,13 @@ export type Database = {
           description: string
           id?: string
           issued_at?: string
+          kind?: string
           number: string
           paid_at?: string | null
           partner_id: string
           ref: string
           status?: string
+          went_live?: boolean
         }
         Update: {
           amount_usd?: number
@@ -5316,11 +5320,13 @@ export type Database = {
           description?: string
           id?: string
           issued_at?: string
+          kind?: string
           number?: string
           paid_at?: string | null
           partner_id?: string
           ref?: string
           status?: string
+          went_live?: boolean
         }
         Relationships: [
           {
@@ -9151,6 +9157,10 @@ export type Database = {
         }
         Returns: Json
       }
+      quarter_open_invoice: {
+        Args: { p_amount?: number; p_kind: string; p_partner: string }
+        Returns: Json
+      }
       quarter_product_work: { Args: { p_project: string }; Returns: number }
       quarter_reserve_app_build: {
         Args: {
@@ -9430,11 +9440,6 @@ export type Database = {
           ledger_id: string
           shortfall: number
         }[]
-      }
-      settle_quarter_invoice: { Args: { p_invoice: string }; Returns: Json }
-      settle_quarter_launch: {
-        Args: { p_fee: number; p_partner: string }
-        Returns: Json
       }
       spend_credit:
         | {

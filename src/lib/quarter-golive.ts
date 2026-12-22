@@ -84,20 +84,3 @@ export function approvalOutcome(product: { state?: unknown; price_usd?: unknown;
   const price = PRODUCT_PRICES.find((p) => p === product.price_usd);
   return product.state === "ready" && price ? { kind: "invoice", amount: price } : { kind: "wait" };
 }
-
-/** Whole dollars to send by bank transfer so the business's credit covers an invoice. Zero when it already does. */
-export function shortfallUsd(amount: unknown, balance: unknown): number {
-  const need = Math.round(Number(amount) * 100), have = Math.round(Number(balance) * 100);
-  if (!Number.isFinite(need) || need <= 0) return 0;
-  // Credit that is owed is added on, so the transfer shown is always enough to pay the invoice.
-  const gap = need - (Number.isFinite(have) ? have : 0);
-  return gap <= 0 ? 0 : Math.ceil(gap / 100);
-}
-
-/** An amount in dollars as an invoice shows it: "$1,999.99". */
-export function usd(value: unknown): string {
-  const n = Number(value);
-  return Number.isFinite(n) ? `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "$0.00";
-}
-
-export const invoiceFile = (number: string) => `Quarter-Invoice-${number.replace(/[^A-Za-z0-9-]/g, "")}.pdf`;

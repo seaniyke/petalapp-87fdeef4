@@ -1,25 +1,9 @@
 /**
- * Quarter's credit emails to a business owner: a receipt when bought credits arrive, and a notice when the
- * balance runs low or is used up. Figures arrive already formatted; sent by src/server/rails/credit-email.server.ts.
+ * Quarter's credit emails to a business owner: a notice when the balance runs low or is used up. The receipt
+ * for bought credits is the paid invoice (quarter-invoice.tsx). Figures arrive already formatted; sent by src/server/rails/credit-email.server.ts.
  */
 import * as React from "react";
 import { Action, Figure, Lead, Note, QuarterEmail, Rows, Title } from "./quarter-kit";
-
-export type CreditReceipt = { businessName: string; credits: string; paid: string; balance: string; date: string; reference: string; url: string };
-export const creditReceiptSubject = (d: Pick<CreditReceipt, "credits" | "businessName">) => `${d.credits} credits added to ${d.businessName}`;
-
-export function QuarterCreditReceiptEmail(d: CreditReceipt) {
-  return (
-    <QuarterEmail preview={`Your payment of ${d.paid} arrived. ${d.businessName} now has ${d.balance} credits.`}
-      footnote={`You are getting this because you own the ${d.businessName} account on Quarter. Keep it as your receipt.`}>
-      <Figure label="Credits added" value={`+${d.credits}`} unit="credits" tone="good" />
-      <Title>Your payment arrived.</Title>
-      <Lead>{`We received your bank transfer and added the credits to ${d.businessName}. They are ready to use now.`}</Lead>
-      <Rows rows={[["You paid", d.paid], ["Credits added", d.credits], ["Balance now", `${d.balance} credits`], ["Date", d.date], ["Reference", d.reference]]} />
-      <Action href={d.url}>View your credits</Action>
-    </QuarterEmail>
-  );
-}
 
 export type CreditNotice = { businessName: string; level: "low" | "out"; left: string; owed: string; url: string };
 export const creditNoticeSubject = (d: Pick<CreditNotice, "level" | "left" | "businessName">) =>
