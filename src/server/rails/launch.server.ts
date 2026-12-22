@@ -35,6 +35,8 @@ export async function launchFacts(sb: any, partner: { id: string; status: string
     available: launch.fee !== null,
     paid: launch.paid,
     paid_at: launch.paid_at,
+    /** Whether this business has a built product, which is launched from the studio rather than by domain name. */
+    built: Boolean(launch.product),
     customers,
     slots_left: launch.product && !launch.paid ? Math.max(0, 10 - customers) : previewSlots(partner.status, customers),
   };
@@ -63,7 +65,7 @@ export async function payLaunch(sb: any, partner: { id: string; launch_paid_at?:
   if (settled.status === "already") return { ok: true as const, already: true, paid_at: String(settled.paid_at ?? "") };
   if (settled.status === "not_ready" || settled.status === "fee_changed") return { ok: false as const, code: "not_charged", message: "Your product or its price is not ready yet. Nothing was charged. Try again in a moment." };
   if (settled.status === "insufficient") {
-    return { ok: false as const, code: "insufficient_credit", message: `Going live costs $${fee} in credit and you have $${dollars(settled.balance)}. Add credit and try again.` };
+    return { ok: false as const, code: "insufficient_credit", message: `That costs $${fee} in credit and you have $${dollars(settled.balance)}. Add credit and try again.` };
   }
   return { ok: false as const, code: "not_found", message: "Your business could not be found. Nothing was changed." };
 }

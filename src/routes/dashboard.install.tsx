@@ -52,7 +52,7 @@ function ConnectPage() {
       <SetupTabs scope={c.scope} on="connect" />
       <div className="space-y-5">
       {bank ? <PromptCard prompt={quarterPrompt({ name: partner.name, bank, color: partner.brand_color })} /> : null}
-      <BankAddress key={partner.id} partner={partner} scope={c.scope} facts={f} />
+      <BankAddress key={partner.id} partner={partner} scope={c.scope} facts={f} launch={c.data?.launch ?? null} free={c.data?.role === "admin"} />
 
       <section aria-labelledby="more-h" className={panel}>
         <h2 id="more-h" className={heading}>More, if you need it</h2>

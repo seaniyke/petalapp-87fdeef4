@@ -10,7 +10,7 @@ const STEPS: Record<string, Step> = {
   level1: { label: "Open Customers", to: "/dashboard/customers" },
   checks: { label: "Open Customers", to: "/dashboard/customers" },
   "exchange-fee": { label: "Set your fee", to: "/dashboard/settings", tab: "prices" },
-  site: { label: "Pick your address", to: "/dashboard/install" },
+  site: { label: "Name your bank", to: "/dashboard/install" },
   payout: { label: "Add your account", to: "/dashboard/cashout" },
 };
 

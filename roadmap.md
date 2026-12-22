@@ -626,3 +626,13 @@ Everything discussed 21 Dec, in the order a founder meets it.
 - [ ] PayNaija: create its live key, save its alert address, and repoint its app to Quarter (its app still calls the providers directly; it can only be changed from its own project)
 - [ ] PayNaija: say whether existing customers hold money or accounts in its current setup, before any are moved
 - [ ] Not built: a business swapping in its own bank and crypto keys from its dashboard (agreed for PayNaija for later)
+
+## Quarter: studio by stage, $199.99 own domain name, helper on by default (22 Dec, 11:00)
+- [x] $39.99 removed: a ready-made bank's own domain name costs $199.99 in credit (owner confirmed), in the page, the server and the database's own charge check
+- [x] Price is shown only on tap: the studio no longer shows any price; "Use your own domain name" on Set up → Connect shows it and takes it once; a built product's price shows after "Launch"
+- [x] A live business sees only an Assistant card on Home (ask box, co-founder, open your bank); a business in test mode keeps the studio (idea, try your bank, ask to go live)
+- [x] Customer switches (cards, crypto, dollars, customer helper) moved to Set up → Brand, "What customers get"
+- [x] Customer helper on by default for new businesses and switched on for PayNaija, Custard AI and the two test businesses
+- [x] "Address" reworded to "domain name" in the dashboard, its messages and the "domain name is live" email
+- [x] Tried on phone and computer as a temporary live business (removed): Home, the switches, paying $199.99 from test credit once, the domain form; then in test mode
+- [ ] Not seen: the "Launch" price step for a built product (no built product exists yet); a real domain name being added after paying

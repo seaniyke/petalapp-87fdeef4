@@ -8,8 +8,12 @@
  */
 import { PRICE_STEPS } from "./product";
 
-/** What Quarter charges, in credit, to put a business's bank on its own web address. */
-export const LAUNCH_FEE_USD = "39.99";
+/**
+ * What Quarter charges, in credit, to put a ready-made bank on the business's own domain name: the starting
+ * price, the same as a built product's first step (owner, 22 Dec 2026, replacing $39.99). The database's
+ * `settle_quarter_launch` holds the same figure and refuses any other.
+ */
+export const LAUNCH_FEE_USD: string = PRICE_STEPS[0];
 
 /**
  * What going live costs this business: the ready-made bank pays the own-address fee, and a business whose own
@@ -48,5 +52,5 @@ export const launchPaid = (partner: { launch_paid_at?: unknown }): boolean =>
 
 /** The launch fee as the business sees it: the credit it costs, with the domain's own price named as separate. */
 export function launchFeeWords(fee = LAUNCH_FEE_USD): string {
-  return `$${fee} in credit, plus your domain's own price`;
+  return `$${fee} in credit, plus the domain's own price`;
 }

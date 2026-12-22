@@ -1400,6 +1400,10 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
 /* Quarter dashboard studio: a calm dark workspace with a live bank preview. */
 .qs { position: relative; isolation: isolate; display: grid; gap: 24px; padding: clamp(18px, 3vw, 28px); border: 1px solid oklch(1 0 0 / .1); border-radius: 28px; overflow: clip; color: var(--q-white); background: radial-gradient(80% 70% at 8% 100%, oklch(.34 .1 264 / .45), transparent 68%), linear-gradient(155deg, oklch(.18 .012 262), oklch(.105 .006 262) 62%); box-shadow: 0 1px 0 oklch(1 0 0 / .1) inset, 0 30px 56px -38px oklch(.1 .02 262 / .8); animation: qs-in .55s var(--q-ease) both; }
 @media (min-width: 900px) { .qs { grid-template-columns: minmax(0, 1fr) 292px; align-items: start; } .qs-top { grid-column: 1 / -1; } }
+/* Once a business is live the card is only its assistant: one calm column, no preview beside it. */
+@media (min-width: 900px) { .qs[data-live="true"] { grid-template-columns: minmax(0, 1fr); } .qs[data-live="true"] .qs-desk { max-width: 720px; } }
+.qs-wide { display: flex; width: 100%; margin-top: 14px; }
+.qs-links { display: flex; flex-wrap: wrap; gap: 0 22px; }
 .qs-sky { position: absolute; inset: 0; z-index: -1; background: radial-gradient(50% 35% at 90% 0%, oklch(.58 .1 50 / .16), transparent 75%); }
 .qs-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .qs-label { font-size: 12px; font-weight: 650; letter-spacing: .14em; text-transform: uppercase; color: oklch(1 0 0 / .48); }

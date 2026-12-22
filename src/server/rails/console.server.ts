@@ -117,15 +117,15 @@ export async function saveLogo(sb: any, partnerId: string, bytes: Uint8Array | n
 async function registerHost(sb: any, partner: { status: string; site_host: string | null; launch_paid_at?: string | null }, host: string | null, admin = false) {
   if (!host) return { ok: true as const, status: null };
   if (host === partner.site_host) return { ok: true as const, status: undefined };
-  if (partner.status !== "active") return fail("approval_required", "Your own web address opens once Quarter approves this business. Your short name works now.");
+  if (partner.status !== "active") return fail("approval_required", "Your own domain name opens once Quarter approves this business. Your link works now.");
   // Putting the bank on its own address is the paid step: the fee is one per business, ever, and the domain's own price is paid separately where the domain is bought.
-  if (!admin && !launchPaid(partner)) return fail("launch_fee_due", `Your own web address costs ${launchFeeWords()}. Pay it from your studio, then add the address here.`);
+  if (!admin && !launchPaid(partner)) return fail("launch_fee_due", `Your own domain name costs ${launchFeeWords()}. Pay it here first, then add your domain name.`);
   const { data: taken } = await sb.from("project_domains").select("id").eq("hostname", host).limit(1);
-  if (taken?.length) return fail("address_taken", "That address is already connected to something else.");
+  if (taken?.length) return fail("address_taken", "That domain name is already connected to something else.");
   try {
     const { ensureCustomHostname } = await import("@/server/cloudflare-saas.server");
     await ensureCustomHostname(host);
-  } catch { return fail("address_not_registered", "We couldn't register that address just now. Nothing was saved; try again in a moment."); }
+  } catch { return fail("address_not_registered", "We couldn't register that domain name just now. Nothing was saved; try again in a moment."); }
   return { ok: true as const, status: "waiting" };
 }
 
@@ -257,7 +257,7 @@ export async function siteHostCheck(sb: any, partner: { id: string; site_host: s
   try {
     const { findCustomHostnameByName } = await import("@/server/cloudflare-saas.server");
     step = siteHostStep(await findCustomHostnameByName(partner.site_host));
-  } catch { return fail("unavailable", "We couldn't check your address just now. Try again in a moment."); }
+  } catch { return fail("unavailable", "We couldn't check your domain name just now. Try again in a moment."); }
   if (step === "live") {
     const { data: marked } = await sb.from("rails_partners").update({ site_host_status: "active", updated_at: new Date().toISOString() }).eq("id", partner.id).eq("site_host", partner.site_host).select("id").maybeSingle();
     // Only the address that is still saved is announced, once.

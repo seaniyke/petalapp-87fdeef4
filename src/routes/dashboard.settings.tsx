@@ -8,12 +8,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/notify";
 import { More, Toggle } from "@/components/quarter/console-ui";
 import { PageHead, SetupTabs, isSetupTab, type SetupTab } from "@/components/quarter/Shell";
+import { Features } from "@/components/quarter/Features";
 import { Team } from "@/components/quarter/Team";
 import { field, heading, hint, label, panel, primaryBtn, quietBtn, useQuarterConsole } from "@/components/quarter/use-console";
 
 const TITLE = "Set up | Quarter";
 const DESCRIPTION = "Your bank's look, your prices, your team and your own account on Quarter.";
-const HASH_TAB: Record<string, SetupTab> = { "fee-h": "prices", "bank-h": "brand", "mail-h": "brand", "own-mail-h": "account", "team-h": "team", "pass-h": "account" };
+const HASH_TAB: Record<string, SetupTab> = { "fee-h": "prices", "features-h": "brand", "bank-h": "brand", "mail-h": "brand", "own-mail-h": "account", "team-h": "team", "pass-h": "account" };
 
 export const Route = createFileRoute("/dashboard/settings")({
   head: () => ({
@@ -45,6 +46,7 @@ function SettingsPage() {
       <PageHead title="Set up" />
       <SetupTabs scope={c.scope} on={tab} />
       {/* The look and the prices are one form with one save, so it stays in place while the other tabs show. */}
+      {tab === "brand" ? <div className="mb-5"><Features partner={partner} scope={c.scope} /></div> : null}
       <div hidden={!form}><BankSettings key={partner.id} partner={partner} scope={c.scope} prices={c.data?.prices ?? []} show={tab === "prices" ? "prices" : "brand"} /></div>
       {tab === "team" ? <Team key={`t-${partner.id}`} scope={c.scope} /> : null}
       {tab === "account" ? (
@@ -84,7 +86,7 @@ function OwnSender({ from, hasKey, scope }: { from: string | null; hasKey: boole
 
   return (
     <form aria-labelledby="own-mail-h" className={panel} onSubmit={(e) => { e.preventDefault(); void run(() => save({ data: { ...scope, from: address.trim(), ...(key.trim() ? { key: key.trim() } : {}) } }), (r) => `Connected. A test email went to ${r.sent_to ?? "you"}.`); }}>
-      <h2 id="own-mail-h" className={heading}>Send from your own address</h2>
+      <h2 id="own-mail-h" className={heading}>Send from your own email</h2>
       <p className={hint}>{on ? `Your customers' emails come from ${from}.` : "Optional. Connect Resend and customer emails come from you."}</p>
       <div className="mt-5 grid gap-4 sm:grid-cols-2">
         <label className={label}>Send from
@@ -196,7 +198,7 @@ function BankSettings({ partner, scope, prices, show }: { partner: B; scope: { p
   const saveLook = useServerFn(quarterSaveSettings);
   const [feeUnit, setFeeUnit] = useState<"percent" | "usdt">(partner.exchange_fee_usdt > 0 ? "usdt" : "percent");
   const [fee, setFee] = useState(String(partner.exchange_fee_usdt > 0 ? partner.exchange_fee_usdt : partner.exchange_fee_pct));
-  // The customer helper is switched on the first screen, with the other parts customers see; it is sent back as it is.
+  // The customer helper is switched under "What customers get", with the other parts; it is sent back as it is.
   const assistant = partner.assistant_enabled;
   const [signup, setSignup] = useState(partner.signup_enabled);
   const [alerts, setAlerts] = useState(partner.customer_alerts_enabled);

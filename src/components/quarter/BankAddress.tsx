@@ -1,16 +1,19 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { Link } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowUpRight, Check, Copy } from "lucide-react";
-import { quarterSaveAddress, quarterSiteHostCheck } from "@/lib/quarter-console.functions";
+import { quarterPayLaunch, quarterSaveAddress, quarterSiteHostCheck } from "@/lib/quarter-console.functions";
 import { toast } from "@/lib/notify";
 import { recordName } from "@/lib/quarter-address";
 import { field, heading, hint, panel, primaryBtn, quietBtn } from "./use-console";
 
 type Scope = { partner?: string };
 type Business = {
-  id: string; status: string; site_slug: string | null; site_host: string | null; site_host_status: string | null;
+  id: string; status: string; site_slug: string | null; site_host: string | null; site_host_status: string | null; launch_paid_at: string | null;
 };
+/** What the one-time charge for an own domain name is, as the server worked it out. */
+type Launch = { fee_usd: string | null; available: boolean; built?: boolean };
 type Facts = { own_url: string | null; short_url: string | null; point_to: string | null };
 type Step = "record" | "certificate" | "live" | null;
 
@@ -42,7 +45,7 @@ function Address({ url, title, state, live }: { url: string; title: string; stat
         <span className={live ? "qd-dot" : "qd-dot qd-dot-wait"} aria-hidden="true" />{title} · {state}
       </p>
       <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1">
-        <Tap value={url} shown={url.replace(/^https:\/\//, "")} name="this address" big />
+        <Tap value={url} shown={url.replace(/^https:\/\//, "")} name="this link" big />
         <a href={url} target="_blank" rel="noreferrer" aria-label={`Open ${url}`} className="qd-addr-go"><ArrowUpRight size={18} aria-hidden="true" /></a>
       </div>
     </div>
@@ -50,13 +53,14 @@ function Address({ url, title, state, live }: { url: string; title: string; stat
 }
 
 /**
- * The one place a business sets where its bank lives: its short name, its own address, the single record to add
- * for it and whether it is live yet. While the address waits, the card asks by itself for a few minutes.
+ * The one place a business sets where its bank lives: its short name, its own domain name, the single record to
+ * add for it and whether it is live yet. The price of an own domain name is shown only when the owner asks for
+ * one, and paid here. While the domain name waits, the card asks by itself for a few minutes.
  */
-export function BankAddress({ partner, scope, facts }: { partner: Business; scope: Scope; facts: Facts }) {
+export function BankAddress({ partner, scope, facts, launch, free }: { partner: Business; scope: Scope; facts: Facts; launch: Launch | null; free?: boolean }) {
   const queryClient = useQueryClient();
-  const save = useServerFn(quarterSaveAddress), check = useServerFn(quarterSiteHostCheck);
-  const [editing, setEditing] = useState<"name" | "host" | "remove" | null>(partner.site_slug ? null : "name");
+  const save = useServerFn(quarterSaveAddress), check = useServerFn(quarterSiteHostCheck), payFn = useServerFn(quarterPayLaunch);
+  const [editing, setEditing] = useState<"name" | "host" | "remove" | "pay" | null>(partner.site_slug ? null : "name");
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,6 +75,18 @@ export function BankAddress({ partner, scope, facts }: { partner: Business; scop
   const step: Step = !host ? null : !waiting ? "live" : status.data?.ok ? status.data.step : null;
   useEffect(() => { if (waiting && step === "live") void queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }, [waiting, step, queryClient]);
 
+  // An own domain name is paid for once, before it is typed. Quarter's owner adds one without the charge.
+  const paid = Boolean(partner.launch_paid_at) || free === true;
+  function wantHost() { if (paid || host) start("host"); else { setError(null); setEditing("pay"); } }
+  async function payNow() {
+    setBusy(true); setError(null);
+    try {
+      const r = await payFn({ data: scope });
+      if (r.ok) { await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); start("host"); }
+      else setError(r.message);
+    } catch { setError("That could not be paid just now. Nothing was taken. Try again."); }
+    setBusy(false);
+  }
   function start(what: "name" | "host") { setValue(what === "name" ? partner.site_slug ?? "" : host ?? ""); setError(null); setEditing(what); }
 
   // Only the name or the address is sent; nothing else about the bank is touched.
@@ -94,11 +110,11 @@ export function BankAddress({ partner, scope, facts }: { partner: Business; scop
   const short = recordName(host);
   return (
     <section id="address" aria-labelledby="address-h" className={`${panel} scroll-mt-28`}>
-      <h2 id="address-h" className={heading}>{partner.site_slug ? "Your bank's address" : "Name your bank"}</h2>
-      <p className={hint}>{partner.site_slug ? "Share it anywhere. Tap an address to copy it." : "A short name gives your bank its link straight away."}</p>
+      <h2 id="address-h" className={heading}>{partner.site_slug ? "Your bank's link" : "Name your bank"}</h2>
+      <p className={hint}>{partner.site_slug ? "Share it anywhere. Tap to copy." : "A short name gives your bank its link straight away."}</p>
 
       <div className="mt-4 space-y-2">
-        {host ? <Address url={`https://${host}`} title="Your own address" live={step === "live"} state={step === "live" ? "Live" : step === "certificate" ? "Securing it" : "Waiting for your record"} /> : null}
+        {host ? <Address url={`https://${host}`} title="Your domain name" live={step === "live"} state={step === "live" ? "Live" : step === "certificate" ? "Securing it" : "Waiting for your record"} /> : null}
         {facts.short_url ? <Address url={facts.short_url} title={host ? "Always works" : "Your link"} state="Live" live /> : null}
       </div>
 
@@ -113,10 +129,10 @@ export function BankAddress({ partner, scope, facts }: { partner: Business; scop
           </dl>
           <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-sm" data-testid="host-status">
             <p role="status" className="text-muted-foreground">
-              {step === "certificate" ? "Record found. Securing your address, usually a few minutes."
+              {step === "certificate" ? "Record found. Securing your domain name, usually a few minutes."
                 : step === "record" ? "Not seen yet. It can take up to an hour after you add it."
                 : status.data && !status.data.ok ? status.data.message
-                : status.isError ? "We couldn't check your address just now."
+                : status.isError ? "We couldn't check your domain name just now."
                 : "Checking…"}
             </p>
             <button type="button" className={quiet} disabled={status.isFetching} onClick={() => { setSince(Date.now()); void status.refetch(); }}>{status.isFetching ? "Checking…" : "Check now"}</button>
@@ -126,7 +142,7 @@ export function BankAddress({ partner, scope, facts }: { partner: Business; scop
 
       {editing === "name" || editing === "host" ? (
         <form onSubmit={submit} className="mt-5">
-          <label className="block text-sm font-medium text-foreground" htmlFor="address-field">{editing === "name" ? "Short name" : "Your own address"}</label>
+          <label className="block text-sm font-medium text-foreground" htmlFor="address-field">{editing === "name" ? "Short name" : "Your domain name"}</label>
           <div className="mt-1.5 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
             <input id="address-field" autoFocus autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode={editing === "host" ? "url" : "text"} placeholder={editing === "name" ? "yourbusiness" : "banking.yourbusiness.com"} maxLength={editing === "name" ? 40 : 253} required={editing === "name"} value={value} onChange={(e) => setValue(e.target.value)} className={field} />
             <button type="submit" className={primaryBtn} disabled={busy}>{busy ? "Saving…" : "Save"}</button>
@@ -134,6 +150,34 @@ export function BankAddress({ partner, scope, facts }: { partner: Business; scop
           </div>
           {editing === "host" ? <p className={hint}>The record to add appears here as soon as you save.</p> : null}
         </form>
+      ) : null}
+      {editing === "pay" ? (
+        <div className="mt-5 rounded-2xl border border-border p-4" data-testid="domain-price">
+          {launch?.built ? (
+            <>
+              <p className="text-[15px] font-semibold text-foreground">Launch your product first</p>
+              <p className={hint}>Your domain name comes with it.</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Link to="/dashboard" search={scope} className={primaryBtn}>Go to Home</Link>
+                <button type="button" className={quietBtn} onClick={() => setEditing(null)}>Not now</button>
+              </div>
+            </>
+          ) : launch?.available && launch.fee_usd ? (
+            <>
+              <p className="text-[15px] font-semibold text-foreground">Your own domain name</p>
+              <p className={hint}>${launch.fee_usd} from your credit, once. The domain itself is paid where you buy it.</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button type="button" className={primaryBtn} disabled={busy} onClick={() => { void payNow(); }}>{busy ? "Paying…" : `Pay $${launch.fee_usd}`}</button>
+                <button type="button" className={quietBtn} disabled={busy} onClick={() => { setEditing(null); setError(null); }}>Not now</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="text-sm text-foreground">We couldn't get the price just now. Nothing was charged.</p>
+              <button type="button" className={`${quietBtn} mt-3`} onClick={() => setEditing(null)}>Close</button>
+            </>
+          )}
+        </div>
       ) : null}
       {editing === "remove" ? (
         <div className="mt-5 flex flex-wrap items-center gap-2">
@@ -148,11 +192,11 @@ export function BankAddress({ partner, scope, facts }: { partner: Business; scop
         <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border pt-4">
           {host ? (
             <>
-              <button type="button" className={quiet} onClick={() => start("host")}>Change your address</button>
+              <button type="button" className={quiet} onClick={() => start("host")}>Change your domain name</button>
               <button type="button" className={quiet} onClick={() => { setError(null); setEditing("remove"); }}>Remove it</button>
             </>
-          ) : approved ? <button type="button" className={`${quietBtn} border-transparent bg-muted`} onClick={() => start("host")}>Use your own address</button>
-            : <p className="text-sm text-muted-foreground">Your own address opens once Quarter approves your business.</p>}
+          ) : approved ? <button type="button" className={`${quietBtn} border-transparent bg-muted`} onClick={wantHost}>Use your own domain name</button>
+            : <p className="text-sm text-muted-foreground">Your own domain name opens once you're live.</p>}
           <button type="button" className={quiet} onClick={() => start("name")}>Change short name</button>
         </div>
       ) : null}

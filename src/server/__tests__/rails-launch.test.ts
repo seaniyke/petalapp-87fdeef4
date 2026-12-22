@@ -10,8 +10,8 @@ import { payLaunch } from "@/server/rails/launch.server";
  */
 describe("going live", () => {
   it("costs the fee the owner settled, with the domain's own price named as separate", () => {
-    expect(LAUNCH_FEE_USD).toBe("39.99");
-    expect(launchFeeWords()).toBe("$39.99 in credit, plus your domain's own price");
+    expect(LAUNCH_FEE_USD).toBe("199.99");
+    expect(launchFeeWords()).toBe("$199.99 in credit, plus the domain's own price");
   });
 
   it("lets a preview open ten customer accounts and no more", () => {
@@ -68,7 +68,7 @@ describe("paying the launch fee", () => {
     const plain = sbReturning({ status: "paid", paid_at: "x" }), built = sbReturning({ status: "paid", paid_at: "x" }, null, { state: "ready", price_usd: "499.99" });
     await payLaunch(plain, { id: "abc", launch_paid_at: null });
     await payLaunch(built, { id: "abc", launch_paid_at: null });
-    expect([plain.fees, built.fees]).toEqual([["39.99"], ["499.99"]]);
+    expect([plain.fees, built.fees]).toEqual([["199.99"], ["499.99"]]);
   });
 
   it("takes nothing when the built product cannot be read", async () => {
@@ -121,11 +121,12 @@ describe("launch settlement in PostgreSQL", () => {
   beforeAll(async () => {
     db = new PGlite();
     await db.exec(`create role anon; create role authenticated; create role service_role;
-      create table rails_partners(id uuid primary key, launch_paid_at timestamptz, updated_at timestamptz default now());
+      create table rails_partners(id uuid primary key, assistant_enabled boolean not null default false, launch_paid_at timestamptz, updated_at timestamptz default now());
       create table rails_partner_credits(partner_id uuid, amount_usd numeric, kind text, ref text, details jsonb, unique(partner_id,ref));
       create table turn_economics(project_id uuid, credits_charged numeric, credits_refunded numeric);`);
     await db.exec(readFileSync("drizzle/migrations/0069_quarter_products.sql", "utf8"));
     await db.exec(readFileSync("drizzle/migrations/0070_quarter_product_launch_safety.sql", "utf8"));
+    await db.exec(readFileSync("drizzle/migrations/0077_quarter_domain_price_and_helper_default.sql", "utf8"));
   }, 60000);
   afterAll(async () => { await db?.close(); });
   beforeEach(async () => {
@@ -154,13 +155,18 @@ describe("launch settlement in PostgreSQL", () => {
     expect(await charges()).toEqual(["-199.99"]);
   });
   it("keeps a bank address payment valid but charges a later product separately", async () => {
-    expect(await settle("39.99")).toMatchObject({ status: "paid" });
-    expect(await settle("39.99")).toMatchObject({ status: "already" });
+    // The old $39.99 is refused; an own domain name costs the starting price.
+    expect(await settle("39.99")).toMatchObject({ status: "fee_changed" });
+    expect(await settle("199.99")).toMatchObject({ status: "paid" });
+    expect(await settle("199.99")).toMatchObject({ status: "already" });
     await product("ready", "499.99");
     expect(await settle("499.99")).toMatchObject({ status: "paid" });
     expect(await settle("499.99")).toMatchObject({ status: "already" });
-    expect(await charges()).toEqual(["-39.99", "-499.99"]);
+    expect(await charges()).toEqual(["-199.99", "-499.99"]);
     expect((await db.query<{ paid: boolean }>("select launch_paid_at is not null as paid from rails_partners")).rows[0]?.paid).toBe(true);
+  });
+  it("switches the customer helper on for a new business", async () => {
+    expect((await db.query<{ on: boolean }>("select assistant_enabled as on from rails_partners")).rows[0]?.on).toBe(true);
   });
   it("refuses insufficient credit without marking the product paid", async () => {
     await db.exec("update rails_partner_credits set amount_usd=5");

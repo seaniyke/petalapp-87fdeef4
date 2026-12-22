@@ -13,9 +13,9 @@ export const addressLiveSubject = (d: Pick<AddressLive, "host">) => `${d.host} i
 export function QuarterAddressLiveEmail(d: AddressLive) {
   return (
     <QuarterEmail preview={`${d.businessName}'s bank now opens at ${d.host}.`} footnote={owns(d.businessName)}>
-      <Title>Your address is live.</Title>
+      <Title>Your domain name is live.</Title>
       <Lead>{`${d.businessName}'s bank now opens at ${d.host}, with a secure connection. You can share it with your customers.`}</Lead>
-      <Rows rows={[["Address", d.host], ["Status", "Live and secure"]]} />
+      <Rows rows={[["Domain name", d.host], ["Status", "Live and secure"]]} />
       <Action href={d.url}>Open your bank</Action>
       <Note>Your Quarter link keeps working too, so nothing you already shared breaks.</Note>
     </QuarterEmail>
