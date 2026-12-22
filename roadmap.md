@@ -1,3 +1,8 @@
+# Wallet redesign and uncluttered motion (22 Dec)
+- [x] Replace balance cards with a large physical wallet and currency passes.
+- [x] Remove standalone pause controls throughout the landing page.
+- [x] Check desktop, phone, automatic motion and reduced motion.
+
 # Landing cards, crypto and wallets (22 Dec)
 - [x] Reorder sections and mark dollar cards Coming soon.
 - [x] Add animated multicurrency wallet deck including euros and pounds.

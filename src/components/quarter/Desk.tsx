@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Pause, Play } from "lucide-react";
+import { Check } from "lucide-react";
 
 type Bar = { label: string; value: number; on?: boolean };
 /** Examples of what the helper brings a business owner: it noticed, it was asked, it remembered. */
@@ -71,7 +71,6 @@ export function Desk() {
     </div>
     <div className="q-for-foot">
       <span>Examples. Nothing happens without your yes.</span>
-      <button type="button" className="q-demo-toggle" onClick={() => setPlaying(p => !p)}>{playing ? <Pause size={16}/> : <Play size={16}/>} {playing ? "Pause" : "Play"}</button>
     </div>
   </div>;
 }

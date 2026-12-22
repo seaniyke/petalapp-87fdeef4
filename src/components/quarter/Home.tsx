@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { quarterPrompt } from "./prompt";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowUp, ArrowUpRight, BatteryFull, Bell, Bitcoin, Camera, Check, Clock, Copy, CreditCard, Home, Image as Picture, Mic, Paperclip, Pause, Play, Plus, Send, Signal, Wifi, X, Zap } from "lucide-react";
+import { ArrowUp, ArrowUpRight, BatteryFull, Bell, Bitcoin, Camera, Check, Clock, Copy, CreditCard, Home, Image as Picture, Mic, Paperclip, Plus, Send, Signal, Wifi, X, Zap } from "lucide-react";
 import { toolNames } from "@/lib/guide-bridge";
 import { FILE_ACCEPT, fileRefusal, keepFiles } from "@/lib/quarter-files";
 import { keepIdea } from "@/lib/quarter-idea";
@@ -275,11 +275,10 @@ function Demo({ compact = false }: { compact?: boolean }) {
   const open = phase >= 1 && phase <= 3;
   return <div className={`q-demo${compact ? " q-demo-compact" : ""}`} ref={stage}>
     {!compact && <div className="q-demo-list">
-      {SCENES.map((x, i) => <button key={x.tab} type="button" className="q-demo-step" aria-pressed={i === index} onClick={() => { setIndex(i); setPhase(playing ? 0 : 3); }}>
+      {SCENES.map((x, i) => <button key={x.tab} type="button" className="q-demo-step" aria-pressed={i === index} onClick={() => { setIndex(i); setPhase(3); setPlaying(false); }}>
         <strong>{x.tab}</strong><span>{x.line}</span>
         <i className="q-demo-bar" aria-hidden="true">{i === index && <b key={`${index}-${running}`} data-running={running} style={{ animationDuration: `${SCENE_MS}ms` }}/>}</i>
       </button>)}
-      <button type="button" className="q-demo-toggle" onClick={() => setPlaying(p => !p)}>{playing ? <Pause size={16}/> : <Play size={16}/>} {playing ? "Pause the tour" : "Play the tour"}</button>
     </div>}
     <div className="q-phone" role="img" aria-label={scene.first ? `${scene.tab}. The helper says “${scene.said}”, the customer approves, and it is done.` : `${scene.tab}. The customer says “${scene.said}”, approves, and it is done.`}>
       <div className="q-phone-screen" aria-hidden="true">
@@ -307,7 +306,6 @@ function Demo({ compact = false }: { compact?: boolean }) {
         </div>
       </div>
     </div>
-    {compact && <button type="button" className="q-demo-toggle" onClick={() => setPlaying(p => !p)}>{playing ? <Pause size={16}/> : <Play size={16}/>} {playing ? "Pause preview" : "Play preview"}</button>}
   </div>;
 }
 
@@ -347,7 +345,6 @@ function Cards({ ask }: { ask: CardAsk | null }) {
         <p className="q-lead" key={kind}>{CARD_COPY[kind]}</p>
         <div className="q-segment" aria-label="Card type">{(Object.keys(CARD_COPY) as CardKind[]).map(x => <button key={x} type="button" aria-pressed={kind === x} onClick={() => setKind(x)}>{x === "Dollar" ? "USD" : x} card{x === "Dollar" && <small className="q-coming">Coming soon</small>}</button>)}</div>
       </Reveal>
-      <button type="button" className="q-motion-control" onClick={() => setHeld(h => !h)}>{held ? <Play size={16}/> : <Pause size={16}/>} {held ? "Play cards" : "Pause cards"}</button>
     </div>
     <Reveal className="q-deck"><div ref={stage}><Tilt><div className="q-deck-stack">
       {FINISHES.map((finish, i) => {

@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ArrowUp, ArrowUpRight, Bitcoin, Check, CreditCard, DollarSign, Headset, Landmark, ListChecks, Mic, Pause, Play, ScanFace, Send, Wallet, Zap, type LucideIcon } from "lucide-react";
+import { ArrowRight, ArrowUp, ArrowUpRight, Bitcoin, Check, CreditCard, DollarSign, Headset, Landmark, ListChecks, Mic, ScanFace, Send, Wallet, Zap, type LucideIcon } from "lucide-react";
 
 /**
  * Who Quarter is for, and how it comes together for each one. Every entry is an example: what the owner
@@ -103,11 +103,6 @@ export function Sectors() {
     setBeat(still ? 2 : 0);
     setAuto(still ? "off" : "once");
   }
-  function toggle() {
-    if (auto !== "off") { setAuto("off"); return; }
-    if (beat === BEATS.length - 1) { setBeat(0); setTurn(t => t + 1); }
-    setAuto("loop");
-  }
 
   return <div className="q-for">
     <div className="q-wheel" style={{ "--q-turn": turn, "--q-a": `${360 / count}deg`, "--q-k": 0.5 / Math.tan(Math.PI / count) } as React.CSSProperties}>
@@ -151,7 +146,6 @@ export function Sectors() {
       </div>
       <div className="q-for-foot">
         <span>Example {String(active + 1).padStart(2, "0")} of {count}</span>
-        <button type="button" className="q-demo-toggle" onClick={toggle}>{auto !== "off" ? <Pause size={16}/> : <Play size={16}/>} {auto !== "off" ? "Pause" : "Play"}</button>
       </div>
     </div>
     <div className="q-for-go">
