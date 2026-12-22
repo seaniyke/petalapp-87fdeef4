@@ -81,7 +81,7 @@ function InboxPage() {
       {total !== null && total > PAGE ? (
         <nav aria-label="Pages" className="flex items-center justify-between text-sm text-muted-foreground">
           <button type="button" className={quietBtn} disabled={page <= 1} onClick={() => go({ show, page: page - 1 })}>Previous</button>
-          <p>{(page - 1) * PAGE + 1}–{Math.min(page * PAGE, total)} of {total}</p>
+          <p>{(page - 1) * PAGE + 1} to {Math.min(page * PAGE, total)} of {total}</p>
           <button type="button" className={quietBtn} disabled={page * PAGE >= total} onClick={() => go({ show, page: page + 1 })}>Next</button>
         </nav>
       ) : null}

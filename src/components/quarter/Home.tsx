@@ -48,7 +48,7 @@ type CardKind = keyof typeof CARD_COPY;
 // What every business stands on, and what each one chooses to add.
 const CORE = [
   ["Sign in", "Safe customer sign in with payment PINs."],
-  ["Identity checks", "Tier 0–3 compliance. BVN, NIN, document, liveness and AML checks wired in."],
+  ["Identity checks", "Levels 0 to 3. Identity, document, face and screening checks, already built in."],
   ["Accounts & transfers", "An account number in each customer’s name. Send and receive naira."],
   ["Bills", "Your customers pay for airtime, data, electricity and TV inside your app."],
   ["Customer support", "A voice and chat helper inside your app to answer questions and help resolve problems."],

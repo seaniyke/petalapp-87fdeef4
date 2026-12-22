@@ -19,8 +19,11 @@ export type CustomerBand = (typeof CUSTOMER_BANDS)[number];
 export const BAND_WORDS: Record<CustomerBand, string> = { under_100: "Under 100", "100_1000": "100 to 1,000", "1000_10000": "1,000 to 10,000", over_10000: "More than 10,000" };
 
 const text = (min: number, max: number) => z.string().trim().min(min).max(max);
-/** A full application, as it must be to send. */
-export const Answers = z.object({
+export const PARTIES = ["company", "individual"] as const;
+export type ApplicantKind = (typeof PARTIES)[number];
+/** Every answer on its own. Which ones a business must give depends on whether it is a company or a person. */
+const Fields = z.object({
+  party: z.enum(PARTIES),
   legal_name: text(2, 120),
   reg_number: z.string().trim().regex(/^[A-Za-z]{0,3}[\s-]?\d{4,10}$/),
   about: text(10, 600),
@@ -33,9 +36,17 @@ export const Answers = z.object({
   website: z.string().trim().max(200).optional(),
   confirmed: z.literal(true),
 });
+/**
+ * A full application, as it must be to send. A person with no company gives no CAC number and no director:
+ * they are the one applying (owner decision, 22 Dec 2026).
+ */
+export const Answers = z.discriminatedUnion("party", [
+  Fields.extend({ party: z.literal("company") }),
+  Fields.omit({ reg_number: true, director_name: true }).extend({ party: z.literal("individual") }),
+]);
 export type GoLiveAnswers = z.infer<typeof Answers>;
-export type AnswerKey = keyof GoLiveAnswers;
-export type Draft = Partial<Record<Exclude<AnswerKey, "confirmed">, string>> & { confirmed?: boolean };
+export type AnswerKey = keyof z.infer<typeof Fields>;
+export type Draft = Partial<Record<Exclude<AnswerKey, "confirmed" | "party">, string>> & { party?: ApplicantKind; confirmed?: boolean };
 
 const KEYS = ["legal_name", "reg_number", "about", "address_line", "city", "state", "director_name", "phone", "customers", "website"] as const;
 /** What was typed so far, kept as it is: only known answers, trimmed to a safe length. Nothing is judged yet. */
@@ -46,12 +57,16 @@ export function cleanDraft(input: unknown): Draft {
     const value = from[key];
     if (typeof value === "string" && value.trim()) out[key] = value.trim().slice(0, 600);
   }
+  if (from["party"] === "company" || from["party"] === "individual") out.party = from["party"];
+  // What an individual does not give is dropped, so a switch from company leaves nothing behind.
+  if (out.party === "individual") { delete out.reg_number; delete out.director_name; }
   if (from["confirmed"] === true) out.confirmed = true;
   return out;
 }
 
-/** The questions, in the order they are asked, and the answers each one fills. */
-export const QUESTIONS = [
+type Question = { id: "party" | "name" | "number" | "about" | "place" | "person" | "customers" | "website"; keys: ReadonlyArray<Exclude<AnswerKey, "confirmed">> };
+const ALL: ReadonlyArray<Question> = [
+  { id: "party", keys: ["party"] },
   { id: "name", keys: ["legal_name"] },
   { id: "number", keys: ["reg_number"] },
   { id: "about", keys: ["about"] },
@@ -59,19 +74,24 @@ export const QUESTIONS = [
   { id: "person", keys: ["director_name", "phone"] },
   { id: "customers", keys: ["customers"] },
   { id: "website", keys: ["website"] },
-] as const satisfies ReadonlyArray<{ id: string; keys: ReadonlyArray<Exclude<AnswerKey, "confirmed">> }>;
-export type QuestionId = (typeof QUESTIONS)[number]["id"];
+];
+export type QuestionId = Question["id"];
+/** The questions, in the order they are asked. A person with no company is not asked for a CAC number or a director. */
+export function questionsFor(party: ApplicantKind | undefined): ReadonlyArray<Question> {
+  if (party !== "individual") return ALL;
+  return ALL.filter((q) => q.id !== "number").map((q) => (q.id === "person" ? { id: q.id, keys: ["phone"] as const } : q));
+}
 
 /** Whether one question is answered well enough to move on. */
 export function answered(id: QuestionId, draft: Draft): boolean {
-  const q = QUESTIONS.find((x) => x.id === id);
+  const q = questionsFor(draft.party).find((x) => x.id === id);
   if (!q) return false;
-  return q.keys.every((key) => Answers.shape[key].safeParse(draft[key]).success);
+  return q.keys.every((key) => Fields.shape[key].safeParse(draft[key]).success);
 }
 
 /** The first question still to answer, or null when the application is ready to send. */
 export function firstOpen(draft: Draft): QuestionId | null {
-  return QUESTIONS.find((q) => !answered(q.id, draft))?.id ?? null;
+  return questionsFor(draft.party).find((q) => !answered(q.id, draft))?.id ?? null;
 }
 
 export const PRODUCT_PRICES = ["199.99", "499.99", "999.99", "1999.99"] as const;

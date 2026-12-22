@@ -308,7 +308,7 @@ function DashboardLayout() {
         </header>
         <main className="qd-main">
           {!partner ? <p className="mb-6 text-sm text-muted-foreground">There are no businesses yet. Add the first one in <Link to="/dashboard/businesses" className="font-medium text-foreground underline underline-offset-4">Businesses</Link>.</p>
-            : partner.status === "testing" ? <p role="status" className="qd-flag"><i aria-hidden="true" />{staff ? "This business is in test mode." : c.data?.golive?.status === "approved" ? "You're approved. Real money starts once your invoice is paid." : c.data?.golive?.status === "submitted" ? "Your application is in review. You're in test mode until then." : "You're in test mode. Real money starts once Quarter approves you."}</p>
+            : partner.status === "testing" ? <p role="status" className="qd-flag"><i aria-hidden="true" />{staff ? "This business is in test mode." : c.data?.golive?.status === "approved" && !c.data.golive.agreement ? "You're approved. Sign your agreement to go live." : c.data?.golive?.status === "approved" ? "You're approved. Real money starts once your invoice is paid." : c.data?.golive?.status === "submitted" ? "Your application is in review. You're in test mode until then." : "You're in test mode. Real money starts once Quarter approves you."}</p>
             : partner.status !== "active" ? <p role="status" className="qd-flag"><i aria-hidden="true" />This business is switched off. Write to Quarter to turn it back on.</p> : null}
           <DeskGuideProvider value={desk}><DeskTalkProvider value={talk}>{offLimits ? null : <Outlet />}</DeskTalkProvider></DeskGuideProvider>
         </main>

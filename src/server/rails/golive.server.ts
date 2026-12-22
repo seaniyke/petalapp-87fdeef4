@@ -1,6 +1,7 @@
 /**
  * Going live and invoices with I/O: a business's application, Quarter's review of it, and every invoice Quarter
  * issues (a built product's launch, an own domain name, credits), each paid by bank transfer only.
+ * Approval only opens the agreement for signing (agreement.server.ts); going live or the invoice follows the signature.
  * The database decides an application (`quarter_decide_application`) in one step, and an invoice is paid only by
  * the bank transfer tied to it (`confirm_rails_credit_topup`), so a double tap or two people at once can never
  * approve twice, charge twice, or open real money without the payment. Emails follow and never undo the step they follow.
@@ -50,12 +51,15 @@ async function latestInvoice(sb: any, partnerId: string, id?: string | null) {
 
 /** Where a business's go-live stands, for its first screen: the review, Quarter's note, and its invoice. */
 export async function goLiveFacts(sb: any, partnerId: string) {
-  const [{ data: app }, invoice] = await Promise.all([
+  const [{ data: app }, invoice, { data: signed }] = await Promise.all([
     sb.from("quarter_applications").select("status, note, submitted_at").eq("partner_id", partnerId).maybeSingle(),
     // Only the launch invoice belongs to going live; a domain name or credits are paid from their own screens.
     sb.from("quarter_invoices").select("*").eq("partner_id", partnerId).eq("kind", "launch").neq("status", "void").order("issued_at", { ascending: false }).limit(1).maybeSingle().then((r: any) => r.data ?? null),
+    sb.from("quarter_agreements").select("number, signed_at").eq("partner_id", partnerId).maybeSingle(),
   ]);
   return {
+    // The agreement a business signs after approval, or from its first screen when it was already live.
+    agreement: signed ? { number: String(signed.number), signed_at: String(signed.signed_at) } : null,
     status: STATUS(app?.status), note: typeof app?.note === "string" ? app.note : null,
     submitted_at: typeof app?.submitted_at === "string" ? app.submitted_at : null,
     invoice: invoice ? publicInvoice(invoice) : null,
@@ -167,7 +171,7 @@ export async function listApplications(sb: any) {
 export async function decideApplication(sb: any, actor: string, partnerId: string, input: { decision: "approved" | "changes" | "declined"; share?: number | undefined; note?: string | undefined }) {
   const { data, error } = await sb.rpc("quarter_decide_application", { p_actor: actor, p_partner: partnerId, p_decision: input.decision, p_share: input.share ?? null, p_note: input.note ?? null });
   if (error || !data || typeof data !== "object") return fail("not_saved", "That could not be saved. Nothing changed.");
-  const done = data as { status?: string; invoice_id?: string; application_id?: string; decided_at?: string; went_live?: boolean };
+  const done = data as { status?: string; application_id?: string; decided_at?: string };
   switch (done.status) {
     case "not_found": return fail("not_found", "That business no longer exists.");
     case "not_waiting": return fail("not_waiting", "This application is not waiting for a decision. Refresh to see where it stands.");
@@ -178,13 +182,10 @@ export async function decideApplication(sb: any, actor: string, partnerId: strin
     case "invalid": return fail("invalid", "Choose approve, ask for more, or decline.");
   }
   const stamp = Date.parse(done.decided_at ?? "") || Date.now();
-  if (done.status === "live") {
-    if (done.went_live) await within((await import("./owner-email.server")).emailOwner(sb, partnerId, "live", origin()), false);
-    return { ok: true as const, result: "live" as const };
-  }
-  if (done.status === "invoiced" && done.invoice_id) {
-    const told = await emailInvoice(sb, partnerId, done.invoice_id);
-    return { ok: true as const, result: "invoiced" as const, emailed: told };
+  // Approval opens the agreement. Going live, or the invoice, follows the signature (agreement.server.ts).
+  if (done.status === "approved") {
+    const told = await (await import("./agreement.server")).emailApproved(sb, partnerId, `${done.application_id ?? partnerId}-${stamp}`);
+    return { ok: true as const, result: "approved" as const, emailed: told };
   }
   if (done.status === "changes" || done.status === "declined") {
     const told = await emailReply(sb, partnerId, `${done.application_id ?? partnerId}-${stamp}`, input.note ?? "", done.status === "declined");
@@ -228,7 +229,7 @@ export async function invoiceFileFor(sb: any, partner: Partner, id: string) {
 }
 
 /** "You're approved", with the invoice attached and a button that opens the payment itself. Once per invoice. */
-async function emailInvoice(sb: any, partnerId: string, invoiceId: string): Promise<boolean> {
+export async function emailInvoice(sb: any, partnerId: string, invoiceId: string): Promise<boolean> {
   try {
     return await within((async () => {
       const reference = `quarter-invoice-${invoiceId}`;

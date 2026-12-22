@@ -1,3 +1,4 @@
+import { YourAgreement } from "@/components/quarter/Agreements";
 import { useProposal } from "@/components/quarter/desk-guide";
 import { createFileRoute, useRouterState } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -51,6 +52,7 @@ function SettingsPage() {
       {tab === "team" ? <Team key={`t-${partner.id}`} scope={c.scope} /> : null}
       {tab === "account" ? (
         <div className="space-y-5">
+          {c.data?.golive && (c.data.golive.agreement || partner.status === "active" || c.data.golive.status === "approved") ? <YourAgreement scope={c.scope} signed={c.data.golive.agreement} /> : null}
           <OwnSender key={`m-${partner.id}`} from={partner.email_from} hasKey={partner.has_email_key} scope={c.scope} />
           <QuarterUpdates key={`u-${partner.id}`} checked={partner.marketing_opt_in} scope={c.scope} />
           <PasswordSettings />

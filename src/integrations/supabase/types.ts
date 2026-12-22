@@ -4929,6 +4929,69 @@ export type Database = {
           },
         ]
       }
+      quarter_agreements: {
+        Row: {
+          body: NonNullable<Json>
+          body_hash: string
+          created_at: string
+          id: string
+          ip: string | null
+          number: string
+          partner_id: string
+          party: NonNullable<Json>
+          quarter_signer: NonNullable<Json>
+          signature: NonNullable<Json>
+          signed_at: string
+          signed_by: string
+          signer_email: string | null
+          user_agent: string | null
+          version: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: NonNullable<Json>
+          body_hash: string
+          created_at?: string
+          id?: string
+          ip?: string | null
+          number: string
+          partner_id: string
+          party: NonNullable<Json>
+          quarter_signer: NonNullable<Json>
+          signature: NonNullable<Json>
+          signed_at?: string
+          signed_by: string
+          signer_email?: string | null
+          user_agent?: string | null
+          version: string
+        }
+        Update: {
+          body?: NonNullable<Json>
+          body_hash?: string
+          created_at?: string
+          id?: string
+          ip?: string | null
+          number?: string
+          partner_id?: string
+          party?: NonNullable<Json>
+          quarter_signer?: NonNullable<Json>
+          signature?: NonNullable<Json>
+          signed_at?: string
+          signed_by?: string
+          signer_email?: string | null
+          user_agent?: string | null
+          version?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quarter_agreements_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: true
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       quarter_app_builds: {
         Row: {
           app_url: string
@@ -9171,6 +9234,22 @@ export type Database = {
           p_marked: boolean
           p_partner: string
           p_url: string
+        }
+        Returns: Json
+      }
+      quarter_sign_agreement: {
+        Args: {
+          p_agent?: string
+          p_body: Json
+          p_email?: string
+          p_hash: string
+          p_ip?: string
+          p_partner: string
+          p_party: Json
+          p_quarter: Json
+          p_signature: Json
+          p_user: string
+          p_version: string
         }
         Returns: Json
       }

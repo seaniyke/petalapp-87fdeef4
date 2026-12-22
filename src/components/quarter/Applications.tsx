@@ -25,12 +25,13 @@ function Application({ row }: { row: ApplicationRow }) {
   const [share, setShare] = useState("80"), [note, setNote] = useState("");
   const [review, setReview] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
   const a = row.answers;
+  const solo = a.party === "individual";
   const facts: [string, string][] = [
-    ["Registered name", a.legal_name ?? ""], ["CAC number", a.reg_number ?? ""], ["What they do", a.about ?? ""],
-    ["Based at", [a.address_line, a.city, a.state].filter(Boolean).join(", ")], ["Run by", [a.director_name, a.phone].filter(Boolean).join(" · ")],
+    ["Applying as", solo ? "An individual, no company" : "A registered company"], [solo ? "Full legal name" : "Registered name", a.legal_name ?? ""], ["CAC number", solo ? "" : a.reg_number ?? ""], ["What they do", a.about ?? ""],
+    [solo ? "Home address" : "Based at", [a.address_line, a.city, a.state].filter(Boolean).join(", ")], [solo ? "Phone" : "Run by", (solo ? [a.phone] : [a.director_name, a.phone]).filter(Boolean).join(", ")],
     ["Customers expected", a.customers && a.customers in BAND_WORDS ? BAND_WORDS[a.customers as CustomerBand] : ""], ["Website", a.website ?? ""], ["Signs in as", row.owner_email ?? ""],
   ];
-  const says = row.outcome.kind === "invoice" ? `Gets an invoice for ${usd(row.outcome.amount)} and goes live when it's paid.` : row.outcome.kind === "free" ? "Ready-made bank. Goes live free, straight away." : "Its product is still being built. Approve it once the product is ready.";
+  const says = row.outcome.kind === "invoice" ? `Signs its agreement first, then gets an invoice for ${usd(row.outcome.amount)} and goes live when it's paid.` : row.outcome.kind === "free" ? "Ready-made bank. Goes live free as soon as it signs its agreement." : "Its product is still being built. Approve it once the product is ready.";
   const blocked = to === "approved" ? row.outcome.kind === "wait" || share === "" || !(Number(share) <= 100) : note.trim().length < 5;
 
   async function save() {
@@ -39,7 +40,7 @@ function Application({ row }: { row: ApplicationRow }) {
     try {
       const r = await decide({ data: { partner: row.partner_id, decision: to, ...(to === "approved" ? { share: Number(share) } : { note: note.trim() }) } });
       if (r.ok) {
-        toast.success(r.result === "live" ? `${row.business} is live` : r.result === "invoiced" ? `${row.business} approved. Invoice sent.` : `${row.business} has been told`);
+        toast.success(r.result === "approved" ? `${row.business} approved. Agreement sent to sign.` : `${row.business} has been told`);
         await Promise.all([queryClient.invalidateQueries({ queryKey: ["quarter-applications"] }), queryClient.invalidateQueries({ queryKey: ["quarter-businesses"] }), queryClient.invalidateQueries({ queryKey: ["quarter-console"] })]);
       } else setError(r.message);
     } catch { setError("That could not be saved. Nothing changed."); }
@@ -70,7 +71,7 @@ function Application({ row }: { row: ApplicationRow }) {
               <textarea rows={3} maxLength={600} value={note} onChange={(e) => { setNote(e.target.value); setReview(false); }} className={`${field} mt-1.5 min-h-24 resize-y py-3`} />
             </label>
           )}
-          {review ? <p role="status" className="qd-review">{to === "approved" ? `${row.business} keeps ${share}% of fees. ${row.outcome.kind === "invoice" ? "Its invoice is emailed now." : "It goes live now and its owner is emailed."}` : `${row.business} is emailed your note${to === "changes" ? " and can send the application again." : "."}`}</p> : null}
+          {review ? <p role="status" className="qd-review">{to === "approved" ? `${row.business} keeps ${share}% of fees. Its owner is emailed the agreement to sign now.` : `${row.business} is emailed your note${to === "changes" ? " and can send the application again." : "."}`}</p> : null}
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
           <button type="button" className={primaryBtn} disabled={busy || blocked} onClick={() => { void save(); }}>{busy ? "Saving…" : review ? "Yes, send" : "Review"}</button>
         </div>

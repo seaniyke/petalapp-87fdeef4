@@ -4,15 +4,15 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowRight, ArrowUp, Check, X } from "lucide-react";
 import { quarterApplication, quarterApplicationSave, quarterApplicationSubmit } from "@/lib/quarter-console.functions";
-import { BAND_WORDS, CUSTOMER_BANDS, QUESTIONS, REVIEW_HOURS, answered, firstOpen, type CustomerBand, type Draft, type QuestionId } from "@/lib/quarter-golive";
+import { BAND_WORDS, CUSTOMER_BANDS, REVIEW_HOURS, answered, firstOpen, questionsFor, type ApplicantKind, type CustomerBand, type Draft, type QuestionId } from "@/lib/quarter-golive";
 
 type Scope = { partner?: string };
-type TextKey = Exclude<keyof Draft, "confirmed" | "customers">;
+type TextKey = Exclude<keyof Draft, "confirmed" | "customers" | "party">;
 const MISSING: Record<QuestionId, string> = {
-  name: "Add your registered name.", number: "That doesn't look like a CAC number. Try RC 1234567.", about: "Tell us a little more, at least a short sentence.",
-  place: "Add your street, city and state.", person: "Add a full name and a phone number we can reach.", customers: "Pick the closest one.", website: "That link is too long.",
+  party: "Pick one.", name: "Add the full name.", number: "That doesn't look like a CAC number. Try RC 1234567.", about: "Tell us a little more, at least a short sentence.",
+  place: "Add your street, city and state.", person: "Add a phone number we can reach.", customers: "Pick the closest one.", website: "That link is too long.",
 };
-const REVIEW = QUESTIONS.length;
+const PARTY_WORDS: Record<ApplicantKind, [string, string]> = { company: ["A registered company", "You have a CAC number"], individual: ["Just me", "No company yet"] };
 
 /**
  * The go-live application: one question at a time, Enter to move on, saved as it goes. Nothing is paid here.
@@ -28,6 +28,8 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
+  const qs = questionsFor(draft.party), REVIEW = qs.length, solo = draft.party === "individual";
+  const at = (id: QuestionId) => Math.max(0, qs.findIndex((x) => x.id === id));
 
   // What was typed before is put back once, and the application opens at the first question still to answer.
   const filled = useRef(false);
@@ -37,7 +39,8 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
     filled.current = true;
     setDraft(data.answers);
     const open = firstOpen(data.answers);
-    setStep(open ? QUESTIONS.findIndex((q) => q.id === open) : REVIEW);
+    const list = questionsFor(data.answers.party);
+    setStep(open ? Math.max(0, list.findIndex((q) => q.id === open)) : list.length);
   }, [data]);
 
   // Each new question takes the cursor, so the whole thing can be done from the keyboard.
@@ -48,7 +51,7 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
   function go(to: number) { setError(null); setStep(Math.max(0, Math.min(REVIEW, to))); }
   function next(e?: FormEvent, with_: Draft = draft) {
     e?.preventDefault();
-    const q = QUESTIONS[step];
+    const q = questionsFor(with_.party)[step];
     if (!q) return;
     if (!answered(q.id, with_)) { setError(MISSING[q.id]); return; }
     keep(with_);
@@ -59,7 +62,7 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
     e.preventDefault();
     if (draft.confirmed !== true) { setError("Tick the box to confirm."); return; }
     const open = firstOpen(draft);
-    if (open) { go(QUESTIONS.findIndex((q) => q.id === open)); setError(MISSING[open]); return; }
+    if (open) { go(at(open)); setError(MISSING[open]); return; }
     setBusy(true); setError(null);
     try {
       const r = await sendFn({ data: { ...scope, answers: draft } });
@@ -79,7 +82,7 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
   );
   const frame = (id: string, title: string, hint: string | null, body: ReactNode, ok = "OK") => (
     <form key={id} className="qg-q" onSubmit={next} noValidate>
-      <p className="qg-n">{step + 1}<ArrowRight size={13} aria-hidden="true" />{QUESTIONS.length}</p>
+      <p className="qg-n">{step + 1}<ArrowRight size={13} aria-hidden="true" />{qs.length}</p>
       <h1>{title}</h1>
       {hint ? <p className="qg-hint">{hint}</p> : null}
       {body}
@@ -87,11 +90,13 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
       <div className="qg-go"><button type="submit" className="qg-ok">{ok}<Check size={16} strokeWidth={2.6} aria-hidden="true" /></button><span>or press Enter</span></div>
     </form>
   );
-  const q = QUESTIONS[step]?.id;
-  const rows: [string, string, number][] = [
-    ["Registered name", draft.legal_name ?? "", 0], ["CAC number", draft.reg_number ?? "", 1], ["What you do", draft.about ?? "", 2],
-    ["Based at", [draft.address_line, draft.city, draft.state].filter(Boolean).join(", "), 3], ["Run by", [draft.director_name, draft.phone].filter(Boolean).join(" · "), 4],
-    ["Customers expected", draft.customers && draft.customers in BAND_WORDS ? BAND_WORDS[draft.customers as CustomerBand] : "", 5], ["Website", draft.website || "None", 6],
+  const q = qs[step]?.id;
+  const rows: [string, string, QuestionId][] = [
+    ["Applying as", draft.party ? PARTY_WORDS[draft.party][0] : "", "party"], [solo ? "Full legal name" : "Registered name", draft.legal_name ?? "", "name"],
+    ...(solo ? [] : [["CAC number", draft.reg_number ?? "", "number"] as [string, string, QuestionId]]), ["What you do", draft.about ?? "", "about"],
+    [solo ? "Home address" : "Based at", [draft.address_line, draft.city, draft.state].filter(Boolean).join(", "), "place"],
+    [solo ? "Phone" : "Run by", (solo ? [draft.phone] : [draft.director_name, draft.phone]).filter(Boolean).join(", "), "person"],
+    ["Customers expected", draft.customers && draft.customers in BAND_WORDS ? BAND_WORDS[draft.customers as CustomerBand] : "", "customers"], ["Website", draft.website || "None", "website"],
   ];
 
   return (
@@ -130,7 +135,7 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
             <p className="qg-n">Last step</p>
             <h1>Ready to send?</h1>
             <dl className="qg-review">
-              {rows.map(([label, value, at]) => <div key={label}><dt>{label}</dt><dd>{value || "Not answered"}</dd><button type="button" onClick={() => go(at)} aria-label={`Change ${label.toLowerCase()}`}>Change</button></div>)}
+              {rows.map(([label, value, id]) => <div key={label}><dt>{label}</dt><dd>{value || "Not answered"}</dd><button type="button" onClick={() => go(at(id))} aria-label={`Change ${label.toLowerCase()}`}>Change</button></div>)}
             </dl>
             <label className="qg-confirm"><input type="checkbox" checked={draft.confirmed === true} onChange={(e) => { setDraft((d) => ({ ...d, confirmed: e.target.checked })); setError(null); }} /><span>Everything here is true, and I can act for {business}.</span></label>
             {error ? <p role="alert" className="qg-error">{error}</p> : null}
@@ -139,7 +144,18 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
         ) : (
           <>
             {status === "changes" && data.note ? <p className="qg-note" role="status"><b>One more thing from Quarter</b>{data.note}</p> : null}
-            {q === "name" ? frame("name", "What's your business's registered name?", "Just as it is on your CAC certificate.", input("legal_name", "Registered name", { placeholder: "Acme Technologies Limited", auto: "organization", solo: true }))
+            {q === "party" ? frame("party", "Are you applying as a company or as yourself?", "Both are welcome. You don't need a company to go live.", (
+              <div className="qg-picks" role="radiogroup" aria-label="Applying as">
+                {(["company", "individual"] as const).map((kind, i) => (
+                  <button key={kind} type="button" role="radio" aria-checked={draft.party === kind} {...(i === 0 ? { "data-first": true } : {})}
+                    onClick={() => { const with_ = { ...draft, party: kind }; setDraft(with_); setError(null); window.setTimeout(() => next(undefined, with_), 220); }}>
+                    <kbd aria-hidden="true">{"AB"[i]}</kbd><span>{PARTY_WORDS[kind][0]}<small>{PARTY_WORDS[kind][1]}</small></span>{draft.party === kind ? <Check size={17} strokeWidth={2.6} aria-hidden="true" /> : null}
+                  </button>
+                ))}
+              </div>
+            ))
+            : q === "name" ? (solo ? frame("name", "What's your full legal name?", "Just as it is on your ID.", input("legal_name", "Full legal name", { placeholder: "Ada Ngozi Okafor", auto: "name", solo: true }))
+              : frame("name", "What's your business's registered name?", "Just as it is on your CAC certificate.", input("legal_name", "Registered name", { placeholder: "Acme Technologies Limited", auto: "organization", solo: true })))
             : q === "number" ? frame("number", "What's your CAC number?", "It starts with RC or BN.", input("reg_number", "CAC number", { placeholder: "RC 1234567", solo: true }))
             : q === "about" ? frame("about", `What does ${business} do?`, "A sentence or two is plenty.", (
               <label className="qg-field"><span className="sr-only">What you do</span>
@@ -147,7 +163,8 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
                   onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
               </label>
             ))
-            : q === "place" ? frame("place", "Where are you based?", null, <>{input("address_line", "Street address", { placeholder: "12 Allen Avenue", auto: "street-address" })}<div className="qg-two">{input("city", "City", { placeholder: "Ikeja", auto: "address-level2" })}{input("state", "State", { placeholder: "Lagos", auto: "address-level1" })}</div></>)
+            : q === "place" ? frame("place", solo ? "Where do you live?" : "Where are you based?", null, <>{input("address_line", "Street address", { placeholder: "12 Allen Avenue", auto: "street-address" })}<div className="qg-two">{input("city", "City", { placeholder: "Ikeja", auto: "address-level2" })}{input("state", "State", { placeholder: "Lagos", auto: "address-level1" })}</div></>)
+            : q === "person" && solo ? frame("person", "What number can we reach you on?", "We may call it during the review.", input("phone", "Phone number", { placeholder: "0803 000 0000", type: "tel", mode: "tel", auto: "tel", solo: true }))
             : q === "person" ? frame("person", `Who runs ${business}?`, "A director or the owner. We may call this number.", <>{input("director_name", "Full name", { placeholder: "Ada Okafor", auto: "name" })}{input("phone", "Phone number", { placeholder: "0803 000 0000", type: "tel", mode: "tel", auto: "tel" })}</>)
             : q === "customers" ? frame("customers", "How many customers do you expect in your first three months?", "A rough guess is fine.", (
               <div className="qg-picks" role="radiogroup" aria-label="Customers expected">

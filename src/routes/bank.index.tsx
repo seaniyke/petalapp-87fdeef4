@@ -4,7 +4,7 @@ import { BankPage } from "@/components/embed/BankPage";
 import { BANK_LINKS } from "@/components/bank/kit";
 
 const meta = (name: string | null) => {
-  const title = name ? `${name} — your account` : "Your account";
+  const title = name ? `Your ${name} account` : "Your account";
   const description = name ? `Sign in to your ${name} account to see your balance, send money and buy airtime.` : "Sign in to see your balance, send money and buy airtime.";
   return [
     { title }, { name: "description", content: description }, { property: "og:title", content: title }, { property: "og:description", content: description },

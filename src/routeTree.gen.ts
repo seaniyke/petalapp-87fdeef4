@@ -54,6 +54,7 @@ import { Route as ApiVisitorsRouteImport } from './routes/api/visitors'
 import { Route as BankIndexRouteImport } from './routes/bank.index'
 import { Route as BankSlugRouteImport } from './routes/bank.$slug'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard.index'
+import { Route as DashboardAgreementRouteImport } from './routes/dashboard.agreement'
 import { Route as DashboardBusinessesRouteImport } from './routes/dashboard.businesses'
 import { Route as DashboardCashoutRouteImport } from './routes/dashboard.cashout'
 import { Route as DashboardCreditRouteImport } from './routes/dashboard.credit'
@@ -398,6 +399,11 @@ const BankSlugRoute = BankSlugRouteImport.update({
 const DashboardIndexRoute = DashboardIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const DashboardAgreementRoute = DashboardAgreementRouteImport.update({
+  id: '/agreement',
+  path: '/agreement',
   getParentRoute: () => DashboardRoute,
 } as any)
 const DashboardBusinessesRoute = DashboardBusinessesRouteImport.update({
@@ -1102,6 +1108,7 @@ export interface FileRoutesByFullPath {
   '/api/triage': typeof ApiTriageRoute
   '/api/visitors': typeof ApiVisitorsRoute
   '/bank/$slug': typeof BankSlugRoute
+  '/dashboard/agreement': typeof DashboardAgreementRoute
   '/dashboard/businesses': typeof DashboardBusinessesRoute
   '/dashboard/cashout': typeof DashboardCashoutRoute
   '/dashboard/credit': typeof DashboardCreditRoute
@@ -1268,6 +1275,7 @@ export interface FileRoutesByTo {
   '/api/triage': typeof ApiTriageRoute
   '/api/visitors': typeof ApiVisitorsRoute
   '/bank/$slug': typeof BankSlugRoute
+  '/dashboard/agreement': typeof DashboardAgreementRoute
   '/dashboard/businesses': typeof DashboardBusinessesRoute
   '/dashboard/cashout': typeof DashboardCashoutRoute
   '/dashboard/credit': typeof DashboardCreditRoute
@@ -1436,6 +1444,7 @@ export interface FileRoutesById {
   '/api/triage': typeof ApiTriageRoute
   '/api/visitors': typeof ApiVisitorsRoute
   '/bank/$slug': typeof BankSlugRoute
+  '/dashboard/agreement': typeof DashboardAgreementRoute
   '/dashboard/businesses': typeof DashboardBusinessesRoute
   '/dashboard/cashout': typeof DashboardCashoutRoute
   '/dashboard/credit': typeof DashboardCreditRoute
@@ -1605,6 +1614,7 @@ export interface FileRouteTypes {
     | '/api/triage'
     | '/api/visitors'
     | '/bank/$slug'
+    | '/dashboard/agreement'
     | '/dashboard/businesses'
     | '/dashboard/cashout'
     | '/dashboard/credit'
@@ -1771,6 +1781,7 @@ export interface FileRouteTypes {
     | '/api/triage'
     | '/api/visitors'
     | '/bank/$slug'
+    | '/dashboard/agreement'
     | '/dashboard/businesses'
     | '/dashboard/cashout'
     | '/dashboard/credit'
@@ -1938,6 +1949,7 @@ export interface FileRouteTypes {
     | '/api/triage'
     | '/api/visitors'
     | '/bank/$slug'
+    | '/dashboard/agreement'
     | '/dashboard/businesses'
     | '/dashboard/cashout'
     | '/dashboard/credit'
@@ -2506,6 +2518,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/dashboard/'
       preLoaderRoute: typeof DashboardIndexRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/agreement': {
+      id: '/dashboard/agreement'
+      path: '/agreement'
+      fullPath: '/dashboard/agreement'
+      preLoaderRoute: typeof DashboardAgreementRouteImport
       parentRoute: typeof DashboardRoute
     }
     '/dashboard/businesses': {
@@ -3352,6 +3371,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface DashboardRouteChildren {
+  DashboardAgreementRoute: typeof DashboardAgreementRoute
   DashboardBusinessesRoute: typeof DashboardBusinessesRoute
   DashboardCashoutRoute: typeof DashboardCashoutRoute
   DashboardCreditRoute: typeof DashboardCreditRoute
@@ -3370,6 +3390,7 @@ interface DashboardRouteChildren {
 }
 
 const DashboardRouteChildren: DashboardRouteChildren = {
+  DashboardAgreementRoute: DashboardAgreementRoute,
   DashboardBusinessesRoute: DashboardBusinessesRoute,
   DashboardCashoutRoute: DashboardCashoutRoute,
   DashboardCreditRoute: DashboardCreditRoute,

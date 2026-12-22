@@ -905,7 +905,7 @@ export const quarterInboxClose = createServerFn({ method: "POST" })
 
 /** Answers typed into the go-live application. Lengths are capped here; whether they are complete is judged on sending. */
 const GoLiveDraft = z.object({
-  legal_name: z.string().max(600), reg_number: z.string().max(600), about: z.string().max(600), address_line: z.string().max(600), city: z.string().max(600),
+  party: z.enum(["company", "individual"]), legal_name: z.string().max(600), reg_number: z.string().max(600), about: z.string().max(600), address_line: z.string().max(600), city: z.string().max(600),
   state: z.string().max(600), director_name: z.string().max(600), phone: z.string().max(600), customers: z.string().max(40), website: z.string().max(600), confirmed: z.boolean(),
 }).partial();
 
@@ -1066,4 +1066,80 @@ export const quarterOwnerInvoiceFile = createServerFn({ method: "POST" })
     if (!(await consoleAccess(supabaseAdmin, context.userId)).admin) return NOT_YOURS;
     const { ownerInvoiceFile } = await import("@/server/rails/golive.server");
     return ownerInvoiceFile(supabaseAdmin, data.invoice);
+  });
+
+const PartyInput = z.object({
+  kind: z.enum(["company", "individual"]), legal_name: z.string().max(200), reg_number: z.string().max(40), address: z.string().max(400), signer_name: z.string().max(200), signer_title: z.string().max(120),
+}).partial();
+/** A business's service agreement: signed, ready to sign, or not open yet. */
+export const quarterAgreement = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { agreementView } = await import("@/server/rails/agreement.server");
+    return agreementView(sb, partner);
+  });
+
+/** Signs the agreement on screen. Who signed, when and from where are kept with it. */
+export const quarterAgreementSign = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ party: PartyInput, signature: z.unknown(), agreed: z.boolean() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal, role } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    // Only the business's own owner signs for it. Quarter's owner looking at a business never signs in its name.
+    if (role !== "owner") return { ok: false as const, code: "owner_only", message: "Only the owner of this business can sign its agreement." };
+    const { getRequestHeader, getRequestIP } = await import("@tanstack/react-start/server");
+    const { data: me } = await sb.auth.admin.getUserById(context.userId);
+    const { signAgreement } = await import("@/server/rails/agreement.server");
+    const draft = Object.fromEntries(Object.entries(data.party).filter(([, v]) => v !== undefined));
+    return signAgreement(sb, partner, { id: context.userId, email: me?.user?.email ?? null, ip: getRequestHeader("cf-connecting-ip") ?? getRequestIP({ xForwardedFor: true }) ?? null, agent: getRequestHeader("user-agent") ?? null }, { party: draft, signature: data.signature, agreed: data.agreed });
+  });
+
+/** The business's signed agreement as a PDF to download. */
+export const quarterAgreementFile = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { agreementFileFor } = await import("@/server/rails/agreement.server");
+    return agreementFileFor(sb, partner);
+  });
+
+/** Platform owner only: every signed agreement, and the live businesses still to sign. */
+export const quarterOwnerAgreements = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { consoleAccess } = await import("@/server/rails/console.server");
+    if (!(await consoleAccess(supabaseAdmin, context.userId)).admin) return NOT_YOURS;
+    const { ownerAgreements } = await import("@/server/rails/agreement.server");
+    return ownerAgreements(supabaseAdmin);
+  });
+
+/** Platform owner only: any signed agreement as a PDF. */
+export const quarterOwnerAgreementFile = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ agreement: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { consoleAccess } = await import("@/server/rails/console.server");
+    if (!(await consoleAccess(supabaseAdmin, context.userId)).admin) return NOT_YOURS;
+    const { ownerAgreementFile } = await import("@/server/rails/agreement.server");
+    return ownerAgreementFile(supabaseAdmin, data.agreement);
+  });
+
+/** The owner tells Quarter that something is wrong. Quarter's owner is emailed straight away. */
+export const quarterTellQuarter = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ message: z.string().trim().min(1).max(1200) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { data: me } = await sb.auth.admin.getUserById(context.userId);
+    const { reportProblem } = await import("@/server/rails/problem.server");
+    return reportProblem(sb, partner, me?.user?.email ?? null, data.message);
   });

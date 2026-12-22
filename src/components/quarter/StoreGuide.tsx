@@ -82,7 +82,7 @@ function PackageCard({ title, about, pack, ready, blocked, busy, start, file, se
   return <div className="qd-store-card" data-testid={`package-${file}`}>
     <p className="qd-store-card-title">{title}<span data-ready={pack?.state === "ready"}>{state}</span></p>
     <p className={hint}>{about}</p>
-    {making ? <p className={hint} role="status">Usually 10–20 minutes. You can leave this page.</p> : null}
+    {making ? <p className={hint} role="status">Usually 10 to 20 minutes. You can leave this page.</p> : null}
     {pack?.state === "failed" && pack.message ? <p className={hint} role="status">{pack.message}</p> : null}
     {pack?.state === "ready" ? <p className={hint}>{ready}{pack.marked ? " Preview marked until launch is paid." : ""}</p> : null}
     {blocked && !making ? <p className={hint}>{blocked}</p> : null}

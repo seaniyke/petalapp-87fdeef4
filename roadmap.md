@@ -1,3 +1,14 @@
+# Agreement, signing step and Monex handover (22 Dec)
+- [x] Monex handover page (PDF in Files) with both logos and its sign-in. The sign-in itself was not tried.
+- [x] Service agreement in plain words, for a company or an individual, signed by Dr. Ike Madu for Quarter. Two sample copies in Files. Not read by a lawyer.
+- [x] After approval: sign on screen, then go live (ready-made bank) or get the invoice (built product). Live businesses such as Monex are asked to sign on Home. Tried 22 Dec as a temporary owner with three temporary businesses (removed): drawn and typed signatures, company and individual, signed copy downloaded, phone width.
+- [x] Go-live application takes a company or an individual (no CAC number or director for an individual). Tried up to the last step, not sent.
+- [x] Businesses → Agreements for Quarter's owner, each downloadable, with the live businesses still to sign. Not seen on screen (needs the owner's own sign-in).
+- [x] "Tell Quarter" on Home emails Quarter's owner. The form was opened; no message was sent.
+- [x] Dashes removed from Quarter's screens. Petal's own builder emails were left as they are.
+- [ ] Not tried: the approval email and the signed-copy email in a real inbox; a built product signing and receiving its invoice on screen (database rule tested).
+- [ ] The assistant logging a problem to Quarter by voice needs Custard AI; today the owner types it under "Something wrong?".
+
 # One invoice path for every Quarter payment (22 Dec)
 - [x] Own domain name, product launch and credits each open a numbered invoice, paid by bank transfer only; the paid PDF is the receipt. Pay-from-credit code removed.
 - [x] Money → Invoices for a business; Businesses → Invoices for Quarter's owner; each downloadable.

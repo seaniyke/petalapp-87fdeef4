@@ -18,11 +18,12 @@ const BOLD = [278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 3
 export function plain(text: string): string {
   return text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, "-").replace(/[^\x20-\x7e]/g, "?");
 }
-const width = (text: string, size: number, bold: boolean) => {
+export const textWidth = (text: string, size: number, bold: boolean) => {
   let w = 0;
   for (let i = 0; i < text.length; i++) w += (bold ? BOLD : REGULAR)[text.charCodeAt(i) - 32] ?? 556;
   return (w * size) / 1000;
 };
+const width = textWidth;
 /** Cuts text to fit a width, ending in three dots when it had to be cut. */
 function fit(text: string, size: number, bold: boolean, max: number): string {
   if (width(text, size, bold) <= max) return text;

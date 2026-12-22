@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import { showCredits } from "@/lib/credit-units";
 import { naira, useQuarterConsole } from "@/components/quarter/use-console";
+import { TellQuarter } from "@/components/quarter/TellQuarter";
 import { Studio, type GoLiveFacts } from "@/components/quarter/Studio";
 import { Notes, type Note } from "@/components/quarter/Notes";
 import { PageHead } from "@/components/quarter/Shell";
@@ -41,6 +42,12 @@ function HomePage() {
     <div className="space-y-5">
       <PageHead title={hello()} sub={live ? `Here's ${partner.name} today.` : `Let's get ${partner.name} ready.`} />
       {live ? null : studio}
+      {live && c.data?.golive && !c.data.golive.agreement && c.data.role === "owner" ? (
+        <section className="qd-sign" aria-label="Your agreement" data-testid="sign-prompt">
+          <p>Sign your agreement<small>Two minutes, right here on your screen.</small></p>
+          <Link to="/dashboard/agreement" search={c.scope}>Read and sign</Link>
+        </section>
+      ) : null}
       <div className="qd-bento">
         <section aria-labelledby="cash-h" className="qd-wallet">
           <div className="qd-wallet-top">
@@ -75,6 +82,7 @@ function HomePage() {
       </div>
       <Notes notes={(c.data?.insights ?? []) as Note[]} partnerId={partner.id} scope={c.scope} />
       {live ? studio : null}
+      {c.data?.role === "owner" ? <TellQuarter scope={c.scope} /> : null}
     </div>
   );
 }

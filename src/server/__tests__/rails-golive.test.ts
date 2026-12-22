@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { Answers, REVIEW_HOURS, answered, approvalOutcome, cleanDraft, firstOpen } from "@/lib/quarter-golive";
+import { Answers, REVIEW_HOURS, answered, approvalOutcome, cleanDraft, firstOpen, questionsFor } from "@/lib/quarter-golive";
 import { invoiceLine, paidWords, usd } from "@/lib/quarter-invoice";
 import { InvoiceTopupInput, topupNaira } from "../rails/credit-topup";
 import { invoicePdf, plain } from "../rails/invoice-pdf";
 
-const full = { legal_name: "Acme Technologies Limited", reg_number: "RC 1234567", about: "We lend to market traders in Enugu.", address_line: "12 Allen Avenue", city: "Ikeja", state: "Lagos", director_name: "Ada Okafor", phone: "0803 000 0000", customers: "100_1000", confirmed: true };
+const full = { party: "company", legal_name: "Acme Technologies Limited", reg_number: "RC 1234567", about: "We lend to market traders in Enugu.", address_line: "12 Allen Avenue", city: "Ikeja", state: "Lagos", director_name: "Ada Okafor", phone: "0803 000 0000", customers: "100_1000", confirmed: true };
 
 describe("going live", () => {
   it("promises a review within 48 hours", () => { expect(REVIEW_HOURS).toBe(48); });
@@ -48,10 +48,24 @@ describe("going live", () => {
   });
 
   it("opens at the first unanswered question and treats the website as optional", () => {
-    expect(firstOpen({})).toBe("name");
-    expect(firstOpen(cleanDraft({ legal_name: "Acme Ltd", reg_number: "BN 445566" }))).toBe("about");
+    expect(firstOpen({})).toBe("party");
+    expect(firstOpen(cleanDraft({ party: "company", legal_name: "Acme Ltd", reg_number: "BN 445566" }))).toBe("about");
     expect(answered("website", {})).toBe(true);
     expect(firstOpen(cleanDraft(full))).toBeNull();
+  });
+
+  it("lets a person with no company apply: no CAC number, no director, everything else the same", () => {
+    const me = { party: "individual", legal_name: "Ada Ngozi Okafor", about: "I run a savings group for traders.", address_line: "4 Park Lane", city: "Enugu", state: "Enugu", phone: "0803 000 0000", customers: "under_100", confirmed: true };
+    expect(Answers.safeParse(me).success).toBe(true);
+    expect(questionsFor("individual").map((q) => q.id)).toEqual(["party", "name", "about", "place", "person", "customers", "website"]);
+    expect(firstOpen(cleanDraft({ party: "individual", legal_name: "Ada Ngozi Okafor" }))).toBe("about");
+    expect(firstOpen(cleanDraft(me))).toBeNull();
+    // A company is still asked for both.
+    const { reg_number: _gone, ...noNumber } = full;
+    expect(Answers.safeParse(noNumber).success).toBe(false);
+    expect(questionsFor("company").map((q) => q.id)).toContain("number");
+    // Switching to an individual leaves no company answers behind.
+    expect(cleanDraft({ ...full, party: "individual" })).not.toHaveProperty("reg_number");
   });
 
   it("keeps only known answers from what a page sends", () => {

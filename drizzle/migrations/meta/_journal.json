@@ -561,6 +561,13 @@
       "when": 1797941195811,
       "tag": "0079_quarter_invoices_one_payment_path",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1797943560379,
+      "tag": "0080_quarter_agreements_signed_on_screen",
+      "breakpoints": true
     }
   ]
 }

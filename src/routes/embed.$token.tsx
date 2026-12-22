@@ -5,7 +5,7 @@ import { getHostedSession } from "@/lib/embed-session.functions";
 import { HostedWallet } from "@/components/embed/HostedWallet";
 import { BANK_LINKS } from "@/components/bank/kit";
 
-const TITLE = "Your account — Quarter";
+const TITLE = "Your account · Quarter";
 const DESCRIPTION = "Your secure account page, hosted by Quarter.";
 
 export const Route = createFileRoute("/embed/$token")({
