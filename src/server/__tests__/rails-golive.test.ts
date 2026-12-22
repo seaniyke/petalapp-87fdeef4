@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { Answers, REVIEW_HOURS, answered, approvalOutcome, cleanDraft, firstOpen, shortfallUsd, usd } from "@/lib/quarter-golive";
+import { Answers, REVIEW_HOURS, answered, approvalOutcome, cleanDraft, firstOpen } from "@/lib/quarter-golive";
+import { invoiceLine, paidWords, usd } from "@/lib/quarter-invoice";
+import { InvoiceTopupInput, topupNaira } from "../rails/credit-topup";
 import { invoicePdf, plain } from "../rails/invoice-pdf";
 
 const full = { legal_name: "Acme Technologies Limited", reg_number: "RC 1234567", about: "We lend to market traders in Enugu.", address_line: "12 Allen Avenue", city: "Ikeja", state: "Lagos", director_name: "Ada Okafor", phone: "0803 000 0000", customers: "100_1000", confirmed: true };
@@ -20,14 +22,20 @@ describe("going live", () => {
     expect(approvalOutcome({ state: "ready", price_usd: "39.99" })).toEqual({ kind: "wait" });
   });
 
-  it("asks only for what the credit does not already cover, in whole dollars", () => {
-    expect(shortfallUsd("199.99", 0)).toBe(200);
-    expect(shortfallUsd("199.99", 150)).toBe(50);
-    expect(shortfallUsd("199.99", 199.99)).toBe(0);
-    expect(shortfallUsd("199.99", 250)).toBe(0);
-    // Credit that is owed is added on, so the transfer always pays the invoice in full.
-    expect(shortfallUsd("199.99", -5)).toBe(205);
-    expect(shortfallUsd("1999.99", 0.5)).toBe(2000);
+  it("pays an invoice by a bank transfer for exactly its amount, to the cent", () => {
+    expect(InvoiceTopupInput.safeParse({ amount_usd: 199.99, key: "abcdefgh-1234" }).success).toBe(true);
+    expect(InvoiceTopupInput.safeParse({ amount_usd: 199.995, key: "abcdefgh-1234" }).success).toBe(false);
+    expect(InvoiceTopupInput.safeParse({ amount_usd: 0, key: "abcdefgh-1234" }).success).toBe(false);
+    expect(topupNaira(199.99, "1500")).toBe("299985.00");
+    expect(topupNaira(199.99, "1500.01")).toBe("299987.00");
+  });
+
+  it("names what each invoice is for, and what paying it did", () => {
+    expect(invoiceLine("credit", 100).title).toBe("1,000 Quarter credits");
+    expect(invoiceLine("domain", "199.99").title).toBe("Your own domain name");
+    expect(invoiceLine("launch", "499.99").title).toBe("Product launch");
+    expect(paidWords("launch", "199.99", "Acme", true).title).toBe("Acme is live");
+    expect(paidWords("credit", 50, "Acme", false).subject).toBe("500 credits added to Acme");
   });
 
   it("sends an application only when every answer is there and confirmed", () => {

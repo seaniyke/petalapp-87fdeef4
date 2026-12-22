@@ -87,7 +87,7 @@ export async function startTopup(sb: any, partnerId: string, input: unknown, inv
 export async function reconcileTopup(sb: any, row: any): Promise<{ outcome: "settled" | "waiting" | "unavailable"; row: any }> {
   // A receipt that could not be sent when the payment was confirmed is tried again while the top-up is a day old or less.
   if (row?.status === "paid" && typeof row.paid_at === "string" && Date.now() - Date.parse(row.paid_at) < 86_400_000) {
-    try { await (await import("./credit-email.server")).emailCreditReceipt(sb, row); } catch { /* the receipt is best effort */ }
+    try { if (row.invoice_id) await (await import("./golive.server")).settleFromTopup(sb, row); else await (await import("./credit-email.server")).emailCreditReceipt(sb, row); } catch { /* the receipt is best effort */ }
   }
   if (!row?.provider_account_id || row.status !== "pending") return { outcome: row?.status === "paid" || row?.status === "review" ? "settled" : "waiting", row };
   let result;
@@ -97,10 +97,11 @@ export async function reconcileTopup(sb: any, row: any): Promise<{ outcome: "set
   if (!payment) return { outcome: "waiting", row };
   const { data: settled, error } = await sb.rpc("confirm_rails_credit_topup", { p_topup: row.id, p_session: payment.session, p_amount: payment.amount, p_paid_at: payment.paidAt });
   if (error || !settled) { console.error("credit top-up not confirmed", error?.code ?? "unknown"); return { outcome: "unavailable", row }; }
-  // The receipt goes out once per paid top-up, whichever path saw the payment first; it never fails the top-up.
-  if (settled.status === "paid") { try { await (await import("./credit-email.server")).emailCreditReceipt(sb, settled); } catch { /* the receipt is best effort */ } }
-  // Money sent for an invoice pays that invoice, whichever path saw the payment first. A miss here is tried again when the owner looks.
-  if (settled.status === "paid" && settled.invoice_id) { try { await (await import("./golive.server")).settleFromTopup(sb, settled); } catch { /* settled on the next look */ } }
+  // The receipt goes out once per payment, whichever path saw it first; it never fails the payment. An invoice's
+  // receipt is its paid invoice; the database already marked it paid in the same step.
+  if (settled.status === "paid") {
+    try { if (settled.invoice_id) await (await import("./golive.server")).settleFromTopup(sb, settled); else await (await import("./credit-email.server")).emailCreditReceipt(sb, settled); } catch { /* the receipt is best effort */ }
+  }
   return { outcome: "settled", row: settled };
 }
 

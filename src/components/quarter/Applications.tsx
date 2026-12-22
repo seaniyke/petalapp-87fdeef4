@@ -3,7 +3,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { quarterOwnerDecide } from "@/lib/quarter-console.functions";
 import { toast } from "@/lib/notify";
-import { BAND_WORDS, usd, type CustomerBand, type Draft } from "@/lib/quarter-golive";
+import { BAND_WORDS, type CustomerBand, type Draft } from "@/lib/quarter-golive";
+import { usd } from "@/lib/quarter-invoice";
 import { Choices, Empty } from "./Shell";
 import { field, heading, panel, primaryBtn, when } from "./use-console";
 

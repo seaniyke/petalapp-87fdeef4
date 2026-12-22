@@ -1,12 +1,14 @@
 /**
  * Going live with I/O: a business's application, Quarter's review of it, and the invoice a built product pays.
- * The database decides an application (`quarter_decide_application`) and pays an invoice
- * (`settle_quarter_invoice`) in one step each, so a double tap or two people at once can never approve twice,
- * charge twice, or open real money without the payment. Emails follow and never undo the step they follow.
+ * The database decides an application (`quarter_decide_application`) in one step, and an invoice is paid only by
+ * the bank transfer tied to it (`confirm_rails_credit_topup`), so a double tap or two people at once can never
+ * approve twice, charge twice, or open real money without the payment. Emails follow and never undo the step they follow.
  */
 import * as React from "react";
-import { Answers, REVIEW_HOURS, approvalOutcome, cleanDraft, invoiceFile, shortfallUsd, usd, type GoLiveStatus } from "@/lib/quarter-golive";
-import { QuarterApplicationReceivedEmail, QuarterApplicationReplyEmail, QuarterInvoiceEmail, QuarterInvoicePaidEmail, invoiceSubject, paidSubject, receivedSubject, replySubject } from "@/lib/email-templates/quarter-golive";
+import { Answers, REVIEW_HOURS, approvalOutcome, cleanDraft, type GoLiveStatus } from "@/lib/quarter-golive";
+import { invoiceFile, invoiceKind, invoiceLine, paidWords, usd } from "@/lib/quarter-invoice";
+import { QuarterApplicationReceivedEmail, QuarterApplicationReplyEmail, receivedSubject, replySubject } from "@/lib/email-templates/quarter-golive";
+import { QuarterInvoiceEmail, QuarterInvoicePaidEmail, invoiceSubject } from "@/lib/email-templates/quarter-invoice";
 import { QuarterGoLiveEmail, goLiveSubject } from "@/lib/email-templates/quarter-account";
 import { lagosDate } from "./credit-alert";
 import { deliver, sent } from "./credit-email.server";
@@ -209,7 +211,7 @@ function invoiceDoc(row: any, business: string): InvoiceDoc {
   return {
     number: String(row.number), issued: day(row.issued_at), status: row.status === "paid" ? "paid" : "open", paidOn: row.status === "paid" ? day(row.paid_at) : null,
     billedTo: { name: text(to["name"]) ?? business, lines: [text(to["address_line"]), place || null, "Nigeria"].filter((x): x is string => Boolean(x)) },
-    items: [{ title: String(row.description ?? "Product launch"), detail: "Your website and bank, live for real customers. Phone app included.", amount }],
+    items: [{ ...invoiceLine(invoiceKind(row.kind), row.amount_usd), amount }],
     total: amount, payUrl: payUrl(String(row.id)),
   };
 }
@@ -229,87 +231,56 @@ async function emailInvoice(sb: any, partnerId: string, invoiceId: string): Prom
       if (await sent(sb, reference)) return false;
       const [owner, { data: row }] = await Promise.all([ownerAddress(sb, partnerId), sb.from("quarter_invoices").select("*").eq("id", invoiceId).maybeSingle()]);
       if (!owner || !row) return false;
-      const data = { businessName: owner.name, amount: usd(row.amount_usd), number: String(row.number), issued: day(row.issued_at), payUrl: payUrl(invoiceId) };
+      const data = { businessName: owner.name, amount: usd(row.amount_usd), number: String(row.number), issued: day(row.issued_at), payUrl: payUrl(invoiceId), item: invoiceLine(invoiceKind(row.kind), row.amount_usd).title };
       const file = { filename: invoiceFile(data.number), content: toBase64(invoicePdf(invoiceDoc(row, owner.name))) };
       return await deliver(owner.to, partnerId, reference, invoiceSubject(data), React.createElement(QuarterInvoiceEmail, data), "billing", [file]);
     })(), false, 10_000);
   } catch (e) { quiet("invoice", e); return false; }
 }
 
-async function emailPaid(sb: any, partnerId: string, invoiceId: string, live: boolean): Promise<boolean> {
+async function emailPaid(sb: any, partnerId: string, invoiceId: string): Promise<boolean> {
   try {
     return await within((async () => {
       const reference = `quarter-invoice-paid-${invoiceId}`;
       if (await sent(sb, reference)) return false;
       const [owner, { data: row }] = await Promise.all([ownerAddress(sb, partnerId), sb.from("quarter_invoices").select("*").eq("id", invoiceId).maybeSingle()]);
       if (!owner || !row || row.status !== "paid") return false;
-      const data = { businessName: owner.name, amount: usd(row.amount_usd), number: String(row.number), paidOn: day(row.paid_at), url: `${origin()}/dashboard`, live };
+      const kind = invoiceKind(row.kind), words = paidWords(kind, row.amount_usd, owner.name, row.went_live === true);
+      const data = { businessName: owner.name, amount: usd(row.amount_usd), number: String(row.number), paidOn: day(row.paid_at), url: `${origin()}/dashboard`, item: invoiceLine(kind, row.amount_usd).title, title: words.title, detail: words.detail };
       const file = { filename: invoiceFile(data.number), content: toBase64(invoicePdf(invoiceDoc(row, owner.name))) };
-      return await deliver(owner.to, partnerId, reference, paidSubject(data), React.createElement(QuarterInvoicePaidEmail, data), "billing", [file]);
+      return await deliver(owner.to, partnerId, reference, words.subject, React.createElement(QuarterInvoicePaidEmail, data), "billing", [file]);
     })(), false, 10_000);
   } catch (e) { quiet("invoice receipt", e); return false; }
 }
 
-const balanceOf = async (sb: any, partnerId: string): Promise<number | null> => {
-  const { data, error } = await sb.rpc("rails_partner_credit_balance", { p_partner: partnerId });
-  const n = Number(data);
-  return error || !Number.isFinite(n) ? null : n;
-};
-
-/** Pays an invoice from the business's credit, once. Nothing is written when the credit cannot cover it. */
-async function settle(sb: any, row: any) {
-  const { data, error } = await sb.rpc("settle_quarter_invoice", { p_invoice: row.id });
-  if (error || !data || typeof data !== "object") return fail("not_charged", "The payment could not be taken just now. Nothing was changed. Try again.");
-  const done = data as { status?: string; balance?: unknown; went_live?: boolean };
-  if (done.status === "paid" || done.status === "already") {
-    if (done.status === "paid") await emailPaid(sb, String(row.partner_id), String(row.id), done.went_live === true);
-    return { ok: true as const, state: "paid" as const, went_live: done.went_live === true };
-  }
-  if (done.status === "insufficient") return fail("insufficient_credit", "Your credit does not cover this invoice yet.");
-  if (done.status === "not_ready" || done.status === "fee_changed") return fail("not_ready", "Your product or its price changed. Nothing was charged. Write to Quarter and we'll send a new invoice.");
-  return fail("not_found", "That invoice could not be found.");
-}
-
-/** A bank transfer opened for an invoice has arrived: the invoice is paid from it. Called wherever the payment is first seen. */
+/**
+ * A bank transfer opened for an invoice has arrived. The database has already marked the invoice paid and done
+ * what it bought, in the same step as recording the payment; here the receipt goes out, once.
+ */
 export async function settleFromTopup(sb: any, topup: { invoice_id?: unknown; partner_id?: unknown }): Promise<void> {
   if (typeof topup.invoice_id !== "string" || typeof topup.partner_id !== "string") return;
   const row = await latestInvoice(sb, topup.partner_id, topup.invoice_id);
-  if (row && row.status === "open") await settle(sb, row);
+  if (row && row.status === "paid") await emailPaid(sb, String(row.partner_id), String(row.id));
 }
 
-/** What the payment screen shows: the invoice, whether the credit already covers it, and a transfer still waiting. */
+/** What the payment screen shows: the invoice, and a bank transfer still waiting for it. */
 export async function invoiceView(sb: any, partner: Partner, id?: string | null) {
   const row = await latestInvoice(sb, partner.id, id ?? null);
   if (!row) return fail("not_found", "There is no invoice to pay.");
-  const balance = await balanceOf(sb, partner.id);
   const { data: open } = row.status === "open"
     ? await sb.from("rails_credit_topups").select("*").eq("partner_id", partner.id).eq("invoice_id", row.id).order("created_at", { ascending: false }).limit(1).maybeSingle()
     : { data: null };
   const now = Date.now();
-  return {
-    ok: true as const, invoice: publicInvoice(row), business: partner.name, live: partner.status === "active",
-    /** Null when the credit could not be read: the screen then offers the transfer, which works either way. */
-    covered: balance === null ? null : shortfallUsd(row.amount_usd, balance) === 0,
-    // Once the credit covers the invoice the transfer is not offered again, so nobody pays twice.
-    topup: balance !== null && shortfallUsd(row.amount_usd, balance) === 0 ? null : open && resumable(open, now) ? publicTopup(open, now) : null,
-  };
+  return { ok: true as const, invoice: publicInvoice(row), business: partner.name, live: partner.status === "active", topup: open && resumable(open, now) ? publicTopup(open, now) : null };
 }
 
-/**
- * Pays an invoice. "credit" takes it from the business's credit at the owner's tap; "transfer" opens the bank
- * account for exactly what is missing and never touches the credit by itself.
- */
-export async function payInvoice(sb: any, partner: Partner, input: { invoice: string; from: "credit" | "transfer"; key: string }) {
+/** Opens the bank account for exactly the invoice's amount. An invoice is paid by bank transfer only, never from credit. */
+export async function payInvoice(sb: any, partner: Partner, input: { invoice: string; key: string }) {
   const row = await latestInvoice(sb, partner.id, input.invoice);
   if (!row) return fail("not_found", "That invoice could not be found.");
-  if (row.status === "paid") return { ok: true as const, state: "paid" as const, went_live: false };
-  if (input.from === "credit") return settle(sb, row);
-  const balance = await balanceOf(sb, partner.id);
-  if (balance === null) return fail("unavailable", "Payments can't be taken right now. Try again in a little while.");
-  const gap = shortfallUsd(row.amount_usd, balance);
-  if (gap === 0) return { ok: true as const, state: "covered" as const };
+  if (row.status === "paid") return { ok: true as const, state: "paid" as const };
   const { startTopup } = await import("./credit-topup.server");
-  const opened = await startTopup(sb, partner.id, { amount_usd: gap, key: input.key }, { id: String(row.id) });
+  const opened = await startTopup(sb, partner.id, { amount_usd: Number(row.amount_usd), key: input.key }, { id: String(row.id) });
   return opened.ok ? { ok: true as const, state: "transfer" as const, topup: opened.topup } : opened;
 }
 

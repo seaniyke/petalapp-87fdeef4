@@ -1010,7 +1010,7 @@ export const quarterOwnerDecide = createServerFn({ method: "POST" })
   });
 
 const InvoiceRef = Partner.extend({ invoice: z.string().uuid() });
-/** The invoice a business has to pay, whether its credit already covers it, and a transfer still waiting. */
+/** The invoice a business has to pay, and a bank transfer still waiting for it. */
 export const quarterInvoice = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => Partner.extend({ invoice: z.string().uuid().optional() }).parse(d))
@@ -1021,15 +1021,15 @@ export const quarterInvoice = createServerFn({ method: "POST" })
     return invoiceView(sb, partner, data.invoice ?? null);
   });
 
-/** Pays an invoice from credit, or opens the bank account for exactly what is missing. */
+/** Opens the bank account for exactly an invoice's amount. Invoices are paid by bank transfer only. */
 export const quarterInvoicePay = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => InvoiceRef.extend({ from: z.enum(["credit", "transfer"]), key: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/) }).parse(d))
+  .inputValidator((d) => InvoiceRef.extend({ key: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/) }).parse(d))
   .handler(async ({ data, context }) => {
     const { sb, partner, refusal } = await manage(context.userId, data.partner);
     if (!partner) return refusal ?? NOT_YOURS;
     const { payInvoice } = await import("@/server/rails/golive.server");
-    return payInvoice(sb, partner, { invoice: data.invoice, from: data.from, key: data.key });
+    return payInvoice(sb, partner, { invoice: data.invoice, key: data.key });
   });
 
 /** Whether an invoice's payment has arrived; the bank is asked while the transfer is still waiting. */

@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState } from "react";
 import { Download } from "lucide-react";
 import { quarterInvoice, quarterInvoiceCheck, quarterInvoiceFile, quarterInvoicePay } from "@/lib/quarter-console.functions";
-import { usd } from "@/lib/quarter-golive";
+import { usd } from "@/lib/quarter-invoice";
 import { amountToPaste, timeLeft, topupPollMs } from "@/lib/topup-limits";
 import type { PublicTopup } from "@/server/rails/credit-topup";
 import { PayRow, PaySteps, toClipboard } from "./AddCredit";
@@ -14,9 +14,8 @@ import { naira, panel, primaryBtn, quietBtn, when } from "./use-console";
 type Scope = { partner?: string };
 
 /**
- * Paying an invoice in one place. Arriving here from the email opens the payment straight away: the bank
- * account and the exact amount when a transfer is needed, or one button when the business's credit already
- * covers it. The screen watches for the money by itself and the business goes live the moment it arrives.
+ * Paying an invoice in one place, by bank transfer only. Arriving here from the email opens the payment straight
+ * away: the bank account and the exact amount. The screen watches for the money by itself and the business goes live the moment it arrives.
  */
 export function PayInvoice({ scope, invoice }: { scope: Scope; invoice?: string | undefined }) {
   const queryClient = useQueryClient();
@@ -39,37 +38,24 @@ export function PayInvoice({ scope, invoice }: { scope: Scope; invoice?: string 
     setDone({ live });
     await Promise.all([queryClient.invalidateQueries({ queryKey: ["quarter-console"] }), queryClient.invalidateQueries({ queryKey: ["quarter-invoice"] })]);
   }
-  /** Opens the bank account for exactly what is missing. The credit is never touched from here. */
+  /** Opens the bank account for exactly the invoice's amount. */
   async function transfer() {
     if (!id) return;
     setBusy(true); setError(null);
     try {
-      const r = await pay({ data: { ...scope, invoice: id, from: "transfer", key: crypto.randomUUID() } });
+      const r = await pay({ data: { ...scope, invoice: id, key: crypto.randomUUID() } });
       if (!r.ok) setError(r.message);
       else if (r.state === "transfer") setTopup(r.topup);
-      else if (r.state === "paid") await finish(false);
-      else await view.refetch();
+      else await finish(false);
     } catch { setError("That did not go through. Check your connection and try again."); }
     setBusy(false);
   }
-  async function fromCredit() {
-    if (!id) return;
-    setBusy(true); setError(null);
-    try {
-      const r = await pay({ data: { ...scope, invoice: id, from: "credit", key: crypto.randomUUID() } });
-      if (r.ok && r.state === "paid") await finish(r.went_live);
-      else if (!r.ok && r.code === "insufficient_credit") await transfer();
-      else if (!r.ok) setError(r.message);
-    } catch { setError("That did not go through. Check your connection and try again."); }
-    setBusy(false);
-  }
-
   // Arriving with an invoice to pay opens the payment itself: no button to find first.
   useEffect(() => {
     if (!data || opened.current || data.invoice.status !== "open") return;
     opened.current = true;
     if (data.topup) setTopup(data.topup);
-    else if (data.covered !== true) void transfer();
+    else void transfer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
 
@@ -176,12 +162,6 @@ export function PayInvoice({ scope, invoice }: { scope: Scope; invoice?: string 
           </div>
         ) : topup?.state === "checking" ? (
           <p role="status" className="text-sm text-foreground">A payment arrived, but not for the amount shown. Quarter is looking at it and will write to you.</p>
-        ) : data.covered === true && !topup ? (
-          <div className="space-y-3" data-testid="invoice-credit">
-            <p className="text-sm text-muted-foreground">Your credit covers this.</p>
-            {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-            <button type="button" className={`${primaryBtn} h-12 w-full sm:w-auto`} disabled={busy} onClick={() => { void fromCredit(); }}>{busy ? "Paying…" : `Pay ${amount}`}</button>
-          </div>
         ) : (
           <div className="space-y-3">
             <p role="status" className="text-sm text-muted-foreground">{busy ? "Opening your payment…" : topup?.state === "expired" ? "That account has closed. Open a new one to pay." : error ?? "Pay by bank transfer."}</p>

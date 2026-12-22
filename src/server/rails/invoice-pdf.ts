@@ -118,7 +118,7 @@ export function invoicePdf(doc: InvoiceDoc): Uint8Array {
     const w = say(url, LEFT, payTop + 18, 10.5, { color: INK });
     fill(INK); ops.push(`${n(LEFT)} ${n(H - payTop - 20.5)} ${n(w)} 0.6 re f`);
     link = [LEFT, H - payTop - 23, LEFT + w, H - payTop - 8];
-    say("Pay by bank transfer or from your Quarter credit. Your business goes live as soon as it arrives.", LEFT, payTop + 40, 10, { color: SOFT });
+    say("Pay by bank transfer. Your payment is confirmed as soon as the money arrives.", LEFT, payTop + 40, 10, { color: SOFT });
   }
 
   rule(H - 76);

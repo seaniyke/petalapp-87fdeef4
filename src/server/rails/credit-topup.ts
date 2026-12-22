@@ -23,17 +23,17 @@ export const TopupInput = z.object({
 
 /** The naira to send for `usd` dollars at `rate` naira per dollar, rounded up to a whole naira. Null without a usable rate. */
 export function topupNaira(usd: number, rate: string): string | null {
-  let r: bigint;
-  try { r = toUnits(rate); } catch { return null; }
-  if (r <= 0n || !Number.isInteger(usd) || usd <= 0) return null;
+  let r: bigint, d: bigint;
+  try { r = toUnits(rate); d = toUnits(usd.toFixed(2)); } catch { return null; }
+  if (r <= 0n || d <= 0n) return null;
   const one = toUnits("1");
-  const whole = (BigInt(usd) * r + one - 1n) / one;
+  const whole = (d * r + one * one - 1n) / (one * one);
   return `${whole.toString()}.00`;
 }
 
-/** A transfer that pays an invoice: the whole dollars still missing, which may be more than a single top-up allows. */
+/** A transfer that pays an invoice: exactly the invoice's amount, to the cent. */
 export const InvoiceTopupInput = z.object({
-  amount_usd: z.number().int().min(1).max(2500),
+  amount_usd: z.number().positive().max(2500).refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6),
   key: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
 });
 
