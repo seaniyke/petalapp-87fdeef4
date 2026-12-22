@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowUp, ArrowUpRight, AtSign, Bitcoin, CreditCard, DollarSign, House, KeyRound, Lightbulb, LogOut, Mic, Plus, ShieldCheck, Smartphone, Tv, UserRound, Wifi, X, Zap } from "lucide-react";
+import { ArrowUp, ArrowUpRight, AtSign, Bitcoin, CreditCard, DollarSign, House, KeyRound, Lightbulb, LogOut, MessageCircle, Mic, Plus, ShieldCheck, Smartphone, Tv, UserRound, Wifi, X, Zap } from "lucide-react";
 import { startHostedUpgrade } from "@/lib/embed-session.functions";
 import { bankAct, bankSetUsername, bankSignOut, bankStartUpgrade, hostedAsk } from "@/lib/bank.functions";
 import { usernameOf, usernameTyped } from "@/lib/bank-sign-in";
 import type { HostedWallet as Wallet } from "@/server/rails/hosted.server";
 import { CryptoTab, DollarsTab } from "@/components/bank/Assets";
 import { CardsTab } from "@/components/bank/Cards";
+import { HelpSheet } from "@/components/bank/Help";
 import { BillSheet, PinSheet, SendSheet, type BillKind, type Prefill } from "@/components/bank/Pay";
 import { heardText, speechListener, type Listener } from "@/lib/speech";
 import { toolNames, type GuideRequest } from "@/lib/guide-bridge";
@@ -24,7 +25,7 @@ const UPGRADE_ERRORS: Record<string, string> = {
 };
 /** How long the page keeps looking for a result after the person comes back from a check. */
 const WAIT_MS = 90_000;
-type Panel = { kind: "send" | "pin" | "add" | "ask" } | { kind: "bill"; bill: BillKind } | null;
+type Panel = { kind: "send" | "pin" | "add" | "ask" | "help" } | { kind: "bill"; bill: BillKind } | null;
 
 /**
  * A customer's bank. `token` is the session link's secret; null when the customer signed in themselves on a
@@ -40,6 +41,9 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, sample
   const [prefill, setPrefill] = useState<Prefill>({});
   const [local, setLocal] = useState<BankTab>("home");
   const pay = wallet.payments;
+  // An answer from the team shows as new until the conversation has been opened on this visit.
+  const [helpSeen, setHelpSeen] = useState(false);
+  const newReply = wallet.help?.unread === true && !helpSeen;
 
   const tabs = useMemo(() => ([
     { id: "home" as const, label: "Home", icon: House, on: true },
@@ -102,7 +106,7 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, sample
   const guide = useGuideBridge({
     surface: "customer_bank", on: Boolean(agent),
     tools: toolNames("customer_bank").filter((t) => t !== "start_signup" && (t === "open_tab" || t === "start_upgrade" || t === "schedule_payment"
-      || ((t === "send_money" || t === "pay_bill" || t === "start_set_pin") && Boolean(pay)) || ((t === "card_action" || t === "quarter_bank_customer_action") && hasCards) || ((t === "crypto_quote" || t === "crypto_swap") && hasCrypto))),
+      || (t === "message_team" && Boolean(wallet.help)) || ((t === "send_money" || t === "pay_bill" || t === "start_set_pin") && Boolean(pay)) || ((t === "card_action" || t === "quarter_bank_customer_action") && hasCards) || ((t === "crypto_quote" || t === "crypto_swap") && hasCrypto))),
     state: { partner_id: wallet.partner.id, customer_id: wallet.customer_id, ...(balance !== null && Number.isFinite(balance) ? { balance, balance_currency: "NGN" } : {}), environment: wallet.partner.live ? "live" : "test", signed_in: true, screen: current, open_form: panelKey, available_routes: tabs.map((t) => t.id), can_pay: Boolean(pay), has_pin: Boolean(pay?.has_pin) },
     run: async (req: GuideRequest): Promise<First> => {
       const p = req.params;
@@ -128,6 +132,14 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, sample
         // Shows where the check starts; only the customer's own tap starts one.
         case "start_upgrade": setPanel(null); go("me"); return { stage: "shown", figures: { tab: "me" } };
         case "start_set_pin": asked.current = "pin"; open({ kind: "pin" }); return { stage: "prepared" };
+        // Handing over to a person: the box opens with the assistant's summary and the customer sends it themselves.
+        case "message_team": {
+          if (!wallet.help) return no();
+          const summary = word("summary");
+          asked.current = "help"; setHelpSeen(true);
+          open({ kind: "help" }, summary ? { note: summary } : {});
+          return { stage: "prepared" };
+        }
         case "send_money": {
           const amount = major("amount_kobo"), account_number = word("destination_account_number"), bank_name = word("destination_bank_name"), note = word("narration");
           asked.current = "send";
@@ -214,7 +226,7 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, sample
             {current === "cards" ? <div className="qb-rise"><CardsTab holder={name || "Card holder"} /></div> : null}
             {current === "crypto" ? <div className="qb-rise"><CryptoTab /></div> : null}
             {current === "dollars" ? <div className="qb-rise"><DollarsTab /></div> : null}
-            {current === "me" ? <Me wallet={wallet} waiting={waiting} busy={busy} problem={problem} onUpgrade={() => { void upgrade(); }} onPin={() => open({ kind: "pin" })} onSignOut={wallet.signed_in && !token ? () => { void signOut().then(() => router.invalidate(), () => router.invalidate()); } : null} /> : null}
+            {current === "me" ? <Me wallet={wallet} waiting={waiting} busy={busy} problem={problem} onUpgrade={() => { void upgrade(); }} onPin={() => open({ kind: "pin" })} help={wallet.help ? { team: wallet.partner.name ?? "the team", fresh: newReply, open: () => { setHelpSeen(true); open({ kind: "help" }); } } : null} onSignOut={wallet.signed_in && !token ? () => { void signOut().then(() => router.invalidate(), () => router.invalidate()); } : null} /> : null}
             {token ? <p className="pt-2 text-center text-[11px] text-muted-foreground">Secured by Quarter</p> : null}
           </div>
         </main>
@@ -226,6 +238,7 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, sample
               {tabs.map((t) => (
                 <button key={t.id} type="button" aria-current={t.id === current ? "page" : undefined} onClick={() => go(t.id)} className={cx("qb-press relative z-10 flex h-14 flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-semibold transition-colors", t.id === current ? "text-primary" : "text-muted-foreground")}>
                   <t.icon className="h-[22px] w-[22px]" strokeWidth={t.id === current ? 2.4 : 1.9} />{t.label}
+                  {t.id === "me" && newReply ? <span className="absolute right-[calc(50%-1.1rem)] top-2 h-2.5 w-2.5 rounded-full bg-destructive ring-2 ring-background"><span className="sr-only">New reply</span></span> : null}
                 </button>
               ))}
             </div>
@@ -242,6 +255,7 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, sample
 
         <SendSheet open={panel?.kind === "send"} onClose={() => setPanel(null)} prefill={prefill} seq={seq} />
         <BillSheet kind={panel?.kind === "bill" ? panel.bill : null} onClose={() => setPanel(null)} prefill={prefill} seq={seq} />
+        <HelpSheet open={panel?.kind === "help"} onClose={() => setPanel(null)} team={wallet.partner.name ?? "the team"} draft={prefill.note} seq={seq} />
         <PinSheet open={panel?.kind === "pin"} onClose={() => setPanel(null)} firstPin={firstPin} hint={pay?.email_hint ?? null} />
         <Sheet open={panel?.kind === "add"} onClose={() => setPanel(null)} title="Add money">
           {wallet.account?.account_number ? (
@@ -365,7 +379,7 @@ function CopyNumber({ text }: { text: string }) {
   return <button type="button" onClick={() => { void navigator.clipboard.writeText(text).then(() => { setDone(true); window.setTimeout(() => setDone(false), 1800); }, () => undefined); }} className="qb-press shrink-0 rounded-xl bg-white/20 px-3.5 py-2 text-[13px] font-bold">{done ? "Copied" : "Copy"}</button>;
 }
 
-function Me({ wallet, waiting, busy, problem, onUpgrade, onPin, onSignOut }: { wallet: Wallet; waiting: boolean; busy: boolean; problem: string | null; onUpgrade: () => void; onPin: () => void; onSignOut: (() => void) | null }) {
+function Me({ wallet, waiting, busy, problem, onUpgrade, onPin, onSignOut, help }: { wallet: Wallet; waiting: boolean; busy: boolean; problem: string | null; onUpgrade: () => void; onPin: () => void; onSignOut: (() => void) | null; help: { team: string; fresh: boolean; open: () => void } | null }) {
   const level = wallet.level, up = wallet.upgrade, pay = wallet.payments;
   return (
     <>
@@ -400,6 +414,13 @@ function Me({ wallet, waiting, busy, problem, onUpgrade, onPin, onSignOut }: { w
             </div>
           ) : <p className="mt-5 border-t border-border pt-4 text-[14px] text-muted-foreground">You're on the highest level.</p>}
         </section>
+      ) : null}
+      {help ? (
+        <div className="qb-rise" style={{ animationDelay: "60ms" }}>
+          <Group title="Help">
+            <Row icon={<MessageCircle className="h-5 w-5" />} title={`Message ${help.team}`} sub={help.fresh ? "You have a new reply" : "A person answers here"} right={help.fresh ? <span className="h-2.5 w-2.5 rounded-full bg-destructive" aria-hidden="true" /> : undefined} chevron onClick={help.open} />
+          </Group>
+        </div>
       ) : null}
       {pay || onSignOut ? (
         <div className="qb-rise" style={{ animationDelay: "80ms" }}>

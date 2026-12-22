@@ -7,6 +7,7 @@ import { quarterSaveBank, quarterRemoveSender, quarterSaveLogo, quarterSaveSende
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/notify";
 import { Toggle } from "@/components/quarter/console-ui";
+import { Team } from "@/components/quarter/Team";
 import { field, heading, hint, label, panel, primaryBtn, quietBtn, useQuarterConsole } from "@/components/quarter/use-console";
 
 export const Route = createFileRoute("/dashboard/settings")({ component: SettingsPage });
@@ -18,6 +19,7 @@ function SettingsPage() {
   return (
     <div className="space-y-5">
       <BankSettings key={partner.id} partner={partner} scope={c.scope} prices={c.data?.prices ?? []} />
+      <Team key={`t-${partner.id}`} scope={c.scope} />
       <OwnSender key={`m-${partner.id}`} from={partner.email_from} hasKey={partner.has_email_key} scope={c.scope} />
       <QuarterUpdates key={`u-${partner.id}`} checked={partner.marketing_opt_in} scope={c.scope} />
       <PasswordSettings />

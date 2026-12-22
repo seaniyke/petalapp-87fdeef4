@@ -82,6 +82,8 @@ export const TOOLS = {
     open_tab: z.object({ tab: need(oneOf(["home", "cards", "crypto", "dollars", "me"])) }),
     start_upgrade: z.object({}),
     start_set_pin: z.object({}),
+    // The assistant hands over to the business's own team: the message box opens with its summary, and the customer sends it.
+    message_team: z.object({ summary: text(600) }),
   },
 } as const satisfies Record<Surface, Record<string, z.ZodType>>;
 export const toolNames = (surface: Surface): string[] => Object.keys(TOOLS[surface]);

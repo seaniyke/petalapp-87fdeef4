@@ -11,6 +11,7 @@ import { brandColor, brandLogo, embedOrigin, onColor, supportAgent } from "./hos
 import { MARKUP_LIMITS, MARKUP_OPS, cleanMarkups, type FeeRule, type FeeSchedule, type MarkupOp } from "./economics";
 import { maskNumber } from "./partner-wallet";
 import { siteHost, siteSlug } from "./bank";
+import type { ConsoleRole } from "@/lib/quarter-team";
 
 /** The partner routes the dashboard may call for the signed-in owner. Everything else stays key-only. */
 const CONSOLE_ROUTES: readonly [string, readonly string[]][] = [
@@ -68,7 +69,7 @@ export const AddBusinessInput = z.object({
   site_slug: z.string().refine((v) => siteSlug(v) !== null, "3 to 40 letters, numbers or dashes").nullable().default(null),
 });
 
-export type ConsoleAccess = { admin: boolean; partners: { id: string; name: string; status: string }[] };
+export type ConsoleAccess = { admin: boolean; partners: { id: string; name: string; status: string; role: ConsoleRole }[] };
 /**
  * Which partner a signed-in person is looking at: one they own, or any for the platform owner. `wanted` is only
  * honoured when it is in the list they may see; with none asked for, it is the first.
@@ -189,6 +190,17 @@ export function publicConsolePartner(p: any) {
   };
 }
 export type ConsolePartner = ReturnType<typeof publicConsolePartner>;
+/**
+ * The business as one of its team members sees it: its name, look and state, so the screens they may open draw
+ * properly. Nothing about its server settings, its owner, its email sender or what it is building.
+ */
+export function staffPartner(p: ConsolePartner): ConsolePartner {
+  return {
+    ...p, revenue_share_pct: 0, embed_origins: [], webhook_url: null, has_owner: true, invited_email: null, exchange_fee_pct: 0, exchange_fee_usdt: 0, markups: {},
+    owner_name: null, sender_name: null, reply_to_email: null, marketing_opt_in: false, email_from: null, has_email_key: false, brief: null, asked_live_at: null, launch_paid_at: null,
+    cofounder: false, cofounder_connecting: false,
+  };
+}
 
 /** A key as the dashboard lists it: never the key itself, only its first characters. */
 export function publicKey(k: any) {

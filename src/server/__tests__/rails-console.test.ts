@@ -5,7 +5,7 @@ import { MAX_LOGO_BYTES, logoKind } from "../rails/hosted";
 const seg = (p: string) => p.split("/").filter(Boolean);
 
 describe("who may open which business", () => {
-  const access = { admin: false, partners: [{ id: "a", name: "Monex", status: "active" }] };
+  const access = { admin: false, partners: [{ id: "a", name: "Monex", status: "active", role: "owner" as const }] };
   it("opens the person's own business by default", () => expect(pickPartner(access, null)).toBe("a"));
   it("never opens a business the person was not given", () => expect(pickPartner(access, "b")).toBeNull());
   it("opens nothing for someone with no business", () => expect(pickPartner({ admin: false, partners: [] }, null)).toBeNull());

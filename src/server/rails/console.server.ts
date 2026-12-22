@@ -10,28 +10,46 @@ import { launchFeeWords, launchPaid } from "./launch";
 import { SettlementInput, publicSettlement } from "./partner-wallet";
 import { partnerFeeCapBps, partnerFeeCapUsdt } from "./economics";
 import { partnerInsights } from "./insights";
+import type { ConsoleRole } from "@/lib/quarter-team";
 
 const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, customer_alerts_enabled, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in, brief, parts, go_live_requested_at, launch_paid_at, custard_workspace_id, custard_link_state";
 export type Fail = { ok: false; code: string; message: string };
 const fail = (code: string, message: string): Fail => ({ ok: false, code, message });
 
-/** The partners a signed-in person may open: the ones they own, or all of them for the platform owner. */
+/**
+ * The partners a signed-in person may open: the ones they own, the ones whose owner added them to the team, or
+ * all of them for the platform owner. Each carries what the person is there (`role`); a team member is never an owner.
+ */
 export async function consoleAccess(sb: any, userId: string): Promise<ConsoleAccess> {
   const { data: isAdmin } = await sb.rpc("has_role", { _user_id: userId, _role: "admin" });
   let q = sb.from("rails_partners").select("id, name, status").order("created_at", { ascending: true }).limit(500);
   if (!isAdmin) q = q.eq("owner_user_id", userId);
   const { data } = await q;
-  return { admin: Boolean(isAdmin), partners: (data ?? []).map((p: any) => ({ id: String(p.id), name: String(p.name), status: String(p.status) })) };
+  const partners: ConsoleAccess["partners"] = (data ?? []).map((p: any) => ({ id: String(p.id), name: String(p.name), status: String(p.status), role: isAdmin ? ("admin" as const) : ("owner" as const) }));
+  if (!isAdmin) {
+    const { memberships } = await import("./team.server");
+    const staff = (await memberships(sb, userId)).filter((m) => !partners.some((p) => p.id === m.partner_id));
+    if (staff.length) {
+      const { data: theirs } = await sb.from("rails_partners").select("id, name, status").in("id", staff.map((m) => m.partner_id)).order("created_at", { ascending: true });
+      for (const p of theirs ?? []) {
+        const role = staff.find((m) => m.partner_id === String(p.id))?.role;
+        if (role) partners.push({ id: String(p.id), name: String(p.name), status: String(p.status), role });
+      }
+    }
+  }
+  return { admin: Boolean(isAdmin), partners };
 }
 
-/** The partner this person is working in, or null when they may not open it. */
+/** The partner this person is working in and what they are there, or null when they may not open it. */
 export async function consolePartner(sb: any, userId: string, wanted: string | null | undefined) {
   const access = await consoleAccess(sb, userId);
   // The platform owner may open any business, including ones beyond the list the switcher carries.
   const id = access.admin && wanted && /^[0-9a-f-]{36}$/i.test(wanted) ? wanted : pickPartner(access, wanted);
-  if (!id) return { access, partner: null };
+  if (!id) return { access, partner: null, role: null };
+  const role: ConsoleRole | null = access.admin ? "admin" : access.partners.find((p) => p.id === id)?.role ?? null;
+  if (!role) return { access, partner: null, role: null };
   const { data } = await sb.from("rails_partners").select(PARTNER).eq("id", id).maybeSingle();
-  return { access, partner: data ? publicConsolePartner(data) : null };
+  return { access, partner: data ? publicConsolePartner(data) : null, role: data ? role : null };
 }
 
 /** One call to the partner's own routes on the signed-in owner's behalf. Only the routes the dashboard needs. */
@@ -285,7 +303,7 @@ export async function ownerNameConfirm(sb: any, partner: { id: string; owner_nam
 }
 
 /** The account that signs in with this email, or null when nobody has signed up with it. `undefined` = could not look. */
-async function accountFor(sb: any, email: string): Promise<{ id: string; confirmed: boolean } | null | undefined> {
+export async function accountFor(sb: any, email: string): Promise<{ id: string; confirmed: boolean } | null | undefined> {
   for (let page = 1; page <= 10; page++) {
     const { data, error } = await sb.auth.admin.listUsers({ page, perPage: 1000 });
     if (error) return undefined;
@@ -332,7 +350,9 @@ export async function claimInvites(sb: any, userId: string): Promise<number> {
     const email = claimableEmail(data?.user);
     if (!email) return 0;
     const { data: rows } = await sb.from("rails_partners").update({ owner_user_id: userId, owner_email: null, updated_at: new Date().toISOString() }).eq("owner_email", email).is("owner_user_id", null).select("id");
-    return rows?.length ?? 0;
+    // A business that added this email to its team is joined the same way, on the same proof.
+    const joined = await (await import("./team.server")).claimMemberInvites(sb, userId, email);
+    return (rows?.length ?? 0) + joined;
   } catch { return 0; }
 }
 

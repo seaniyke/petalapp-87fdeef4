@@ -12,6 +12,7 @@ import { Copilot } from "@/components/quarter/Ask";
 import { Cofounder } from "@/components/quarter/Cofounder";
 import { QUARTER_AGENT, toolNames, type Tell } from "@/lib/guide-bridge";
 import { shows } from "@/lib/quarter-plan";
+import { isStaff, pathAllowed, roleMay } from "@/lib/quarter-team";
 import { useGuideBridge, type First } from "@/lib/use-guide-bridge";
 import { useAssistant } from "@/lib/custard-widget";
 import { DeskGuideProvider, DeskTalkProvider, type DeskTalk, type Proposal } from "@/components/quarter/desk-guide";
@@ -67,6 +68,8 @@ const ASSISTANT_TAB: Record<string, Place> = { overview: { to: "/dashboard" }, c
 const ASSISTANT_STEP: Record<string, Place> = { copy_key: { to: "/dashboard/install", hash: "developers" }, open_custom_domain: { to: "/dashboard/install", hash: "address" }, view_payout: { to: "/dashboard", hash: "payouts-h" } };
 const ASSISTANT_CHANGE: Record<Proposal["change"], Place> = { update_fee: { to: "/dashboard/settings", hash: "fee-h" }, update_brand_color: { to: "/dashboard/settings", hash: "bank-h" }, request_payout: { to: "/dashboard", hash: "out-h" }, update_payout_account: { to: "/dashboard", hash: "acct-h" }, set_part: { to: "/dashboard" }, build_product: { to: "/dashboard" } };
 const SCREEN: Record<string, string> = { "/dashboard": "overview", "/dashboard/customers": "customers", "/dashboard/install": "integration", "/dashboard/settings": "settings", "/dashboard/businesses": "businesses", "/dashboard/earnings": "earnings", "/dashboard/payments": "payments", "/dashboard/credit": "credit" };
+/** Where a business's own team answers its customers. */
+const INBOX_TAB = { to: "/dashboard/inbox", label: "Inbox", exact: false } as const;
 /** Shown to the platform owner only. */
 const OWNER_TAB = { to: "/dashboard/businesses", label: "Businesses", exact: false } as const;
 
@@ -81,7 +84,9 @@ function DashboardLayout() {
   // A business Custard AI has linked has a co-founder of its own, who knows only that business. Any other business
   // keeps Quarter's own assistant.
   const linked = business?.cofounder === true;
-  const assistant = useAssistant(business && !linked ? QUARTER_AGENT : null);
+  // Someone the owner added to the team answers customers; the assistant that changes the business is the owner's.
+  const role = c.data?.role ?? null, staff = isStaff(role);
+  const assistant = useAssistant(business && !linked && !staff ? QUARTER_AGENT : null);
   const cofounderFn = useServerFn(quarterCofounder);
   const who = useQuery({ queryKey: ["quarter-cofounder", business?.id ?? null], queryFn: () => cofounderFn({ data: c.scope }), enabled: linked, staleTime: 120_000 });
   const cofounder = linked && who.data?.linked ? who.data : null;
@@ -113,6 +118,12 @@ function DashboardLayout() {
     setWithCofounder(true);
   }, [greetable]);
   const path = useRouterState({ select: (s) => s.location.pathname });
+  // A team member only ever stands on a screen their role opens; anything else leads to the inbox.
+  const offLimits = staff && !pathAllowed(role, path);
+  useEffect(() => {
+    if (offLimits) void navigate({ to: "/dashboard/inbox", search: c.scope, replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offLimits]);
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const count = useRef(0), asked = useRef<number | null>(null);
   const readEarnings = useServerFn(quarterEarnings), findCustomers = useServerFn(quarterCustomers), readCustomer = useServerFn(quarterCustomer), readCredit = useServerFn(quarterCredit), readActivity = useServerFn(quarterActivity), readEmail = useServerFn(quarterEmailReport);
@@ -166,7 +177,7 @@ function DashboardLayout() {
     return { stage: "shown", figures: { screen: "credit", ...(r.credit ? { credits: r.credit.credits } : {}), ...(r.summary ? { credits_used_month: r.summary.used_month } : {}) } };
   };
   const guide = useGuideBridge({
-    surface: "partner_dashboard", on: Boolean(business), tools: business ? toolNames("partner_dashboard") : [], frame: chief,
+    surface: "partner_dashboard", on: Boolean(business) && !staff, tools: business ? toolNames("partner_dashboard") : [], frame: chief,
     state: { partner_id: business?.id, environment: business?.status === "active" ? "live" : "test", screen: SCREEN[path.replace(/\/$/, "")] ?? "overview", available_routes: Object.keys(ASSISTANT_TAB), available_reports: ["earnings", "payments", "customer", "credit", "email"] },
     run: async (req): Promise<First> => {
       const p = req.params;
@@ -246,7 +257,10 @@ function DashboardLayout() {
   const { access, partner } = c.data;
   // The platform owner with no business yet still reaches the Businesses screen to add the first one.
   if (!partner && !access.admin) return <RegisterBusiness email={user?.email ?? ""} onSignOut={() => { void signOut(); }} />;
-  const tabs = partner ? [...TABS, ...(access.admin ? [OWNER_TAB] : [])] : [OWNER_TAB];
+  const tabs = !partner ? [OWNER_TAB]
+    : staff ? [INBOX_TAB, ...TABS.filter((t) => t.to === "/dashboard/customers" || (t.to === "/dashboard/payments" && roleMay(role, "payments")))]
+    : [TABS[0], INBOX_TAB, ...TABS.slice(1), ...(access.admin ? [OWNER_TAB] : [])];
+  const waiting = c.data.inbox_waiting ?? 0;
 
   return (
     <div className="qd min-h-[100dvh] bg-background" data-cofounder={withCofounder && cofounder ? "open" : undefined}>
@@ -267,7 +281,7 @@ function DashboardLayout() {
         </div>
         <nav aria-label="Dashboard" className="qd-tabs">
           {tabs.map((t) => (
-            <Link key={t.to} to={t.to} search={c.scope} activeOptions={{ exact: t.exact, includeSearch: false }} className="qd-tab" activeProps={{ className: "qd-tab qd-tab-on" }}>{t.label}</Link>
+            <Link key={t.to} to={t.to} search={c.scope} activeOptions={{ exact: t.exact, includeSearch: false }} className="qd-tab" activeProps={{ className: "qd-tab qd-tab-on" }}>{t.label}{t.to === "/dashboard/inbox" && waiting > 0 ? <span className="qd-count">{waiting > 99 ? "99+" : waiting}<span className="sr-only"> waiting</span></span> : null}</Link>
           ))}
         </nav>
       </header>
@@ -280,9 +294,9 @@ function DashboardLayout() {
       ) : null}
       <main className="mx-auto max-w-4xl px-4 pb-28 pt-6 sm:px-6 sm:pt-10">
         {!partner ? <p className="mb-6 text-sm text-muted-foreground">There are no businesses yet. Add the first one in <Link to="/dashboard/businesses" className="font-medium text-foreground underline underline-offset-4">Businesses</Link>.</p> : null}
-        <DeskGuideProvider value={desk}><DeskTalkProvider value={talk}><Outlet /></DeskTalkProvider></DeskGuideProvider>
+        <DeskGuideProvider value={desk}><DeskTalkProvider value={talk}>{offLimits ? null : <Outlet />}</DeskTalkProvider></DeskGuideProvider>
       </main>
-      {partner ? <Copilot surface="dashboard" ideas={GUIDE_IDEAS} hint="Say what you want to do and I'll take you there." placeholder="What do you want to do?" miniLabel={cofounder ? `Ask ${cofounder.name}` : "Ask Quarter"} assistant={speakTo} control={helper} quiet={path.replace(/\/$/, "") === "/dashboard"}
+      {partner && !staff ? <Copilot surface="dashboard" ideas={GUIDE_IDEAS} hint="Say what you want to do and I'll take you there." placeholder="What do you want to do?" miniLabel={cofounder ? `Ask ${cofounder.name}` : "Ask Quarter"} assistant={speakTo} control={helper} quiet={path.replace(/\/$/, "") === "/dashboard"}
         onGo={(go) => { const to = GUIDE_TO[go], part = GUIDE_PART[go]; if (to) void navigate({ to, search: c.scope, ...(part ? { hash: part } : {}) }); }} /> : null}
       {partner && cofounder ? <Cofounder key={partner.id} business={partner.id} scope={c.scope} name={cofounder.name} shown={withCofounder} onClose={closeCofounder} frame={chief} /> : null}
     </div>

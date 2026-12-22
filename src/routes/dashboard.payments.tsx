@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Download } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { quarterActivity } from "@/lib/quarter-console.functions";
+import { isStaff } from "@/lib/quarter-team";
 import { PERIODS, PERIOD_LABEL, SERVICES, SERVICE_LABEL, activityCsv, isMonth, isService, isWhen, kindName, whenLabel, type ActivityRow, type Service, type When } from "@/lib/quarter-earnings";
 import { field, heading, hint, naira, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 
@@ -45,6 +46,8 @@ function PaymentsScreen() {
   const navigate = Route.useNavigate();
   const loadActivity = useServerFn(quarterActivity);
   const partner = c.data?.partner;
+  // What the business earned on each payment is the owner's to see.
+  const staff = isStaff(c.data?.role);
   // One customer's or one reference's payments are looked for across all time unless a period is chosen.
   const narrowed = Boolean(search.customer || search.ref);
   const period: When = search.period ?? (narrowed ? "all" : "this_month");
@@ -159,9 +162,9 @@ function PaymentsScreen() {
                       <span className="block truncate font-medium text-foreground">{kindName(r.kind)} <span className="font-normal tabular-nums text-muted-foreground">· {money(r.currency, r.amount)}</span></span>
                       <span className="block truncate text-muted-foreground">{r.customer_name ? `${r.customer_name} · ` : ""}{when(r.created_at)} · {PAY_STATE[r.status] ?? r.status}</span>
                     </span>
-                    <span className={`shrink-0 font-semibold tabular-nums ${Number(r.earned) > 0 ? "text-foreground" : "text-muted-foreground"}`}>+{money(r.currency, r.earned)}</span>
+                    {staff ? null : <span className={`shrink-0 font-semibold tabular-nums ${Number(r.earned) > 0 ? "text-foreground" : "text-muted-foreground"}`}>+{money(r.currency, r.earned)}</span>}
                   </button>
-                  {open === r.id ? <Detail row={r} scope={c.scope} /> : null}
+                  {open === r.id ? <Detail row={r} scope={c.scope} staff={staff} /> : null}
                 </li>
               ))}
             </ul>
@@ -174,7 +177,7 @@ function PaymentsScreen() {
 }
 
 /** One payment opened up: who made it, what it cost them, what the business kept, and the reference to quote. */
-function Detail({ row, scope }: { row: ActivityRow & { fee: string; customer_id: string | null; customer_name: string; customer_ref: string }; scope: { partner?: string } }) {
+function Detail({ row, scope, staff }: { row: ActivityRow & { fee: string; customer_id: string | null; customer_name: string; customer_ref: string }; scope: { partner?: string }; staff: boolean }) {
   const [copied, setCopied] = useState(false);
   const fact = "min-w-0 rounded-xl bg-background p-3";
   return (
@@ -187,7 +190,7 @@ function Detail({ row, scope }: { row: ActivityRow & { fee: string; customer_id:
         {row.customer_ref ? <dd className="mt-0.5 truncate text-muted-foreground">Your ID for them: {row.customer_ref}</dd> : null}
       </div>
       <div className={fact}><dt className="text-muted-foreground">Fee they paid</dt><dd className="mt-0.5 font-medium tabular-nums text-foreground">{money(row.currency, row.fee)}</dd></div>
-      <div className={fact}><dt className="text-muted-foreground">You earned</dt><dd className="mt-0.5 font-medium tabular-nums text-foreground">{money(row.currency, row.earned)}</dd></div>
+      {staff ? null : <div className={fact}><dt className="text-muted-foreground">You earned</dt><dd className="mt-0.5 font-medium tabular-nums text-foreground">{money(row.currency, row.earned)}</dd></div>}
       <div className={`${fact} col-span-2`}>
         <dt className="text-muted-foreground">Reference</dt>
         <dd className="mt-0.5">

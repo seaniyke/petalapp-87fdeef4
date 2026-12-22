@@ -6338,6 +6338,51 @@ export type Database = {
           },
         ]
       }
+      rails_partner_members: {
+        Row: {
+          created_at: string
+          email: string
+          id: string
+          invited_by: string
+          joined_at: string | null
+          name: string | null
+          partner_id: string
+          role: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email: string
+          id?: string
+          invited_by: string
+          joined_at?: string | null
+          name?: string | null
+          partner_id: string
+          role: string
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          id?: string
+          invited_by?: string
+          joined_at?: string | null
+          name?: string | null
+          partner_id?: string
+          role?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_partner_members_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_partner_payouts: {
         Row: {
           account_name: string | null
@@ -6684,6 +6729,126 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "rails_signups_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_support_messages: {
+        Row: {
+          body: string
+          client_key: string | null
+          created_at: string
+          customer_id: string
+          id: string
+          partner_id: string
+          sender: string
+          staff_name: string | null
+          staff_user_id: string | null
+          thread_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          client_key?: string | null
+          created_at?: string
+          customer_id: string
+          id?: string
+          partner_id: string
+          sender: string
+          staff_name?: string | null
+          staff_user_id?: string | null
+          thread_id: string
+        }
+        Update: {
+          body?: string
+          client_key?: string | null
+          created_at?: string
+          customer_id?: string
+          id?: string
+          partner_id?: string
+          sender?: string
+          staff_name?: string | null
+          staff_user_id?: string | null
+          thread_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_support_messages_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_support_messages_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_support_messages_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "rails_support_threads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_support_threads: {
+        Row: {
+          closed_at: string | null
+          created_at: string
+          customer_id: string
+          customer_unread: boolean
+          handed_over: boolean
+          id: string
+          last_message_at: string
+          partner_id: string
+          preview: string
+          status: string
+          waiting: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          closed_at?: string | null
+          created_at?: string
+          customer_id: string
+          customer_unread?: boolean
+          handed_over?: boolean
+          id?: string
+          last_message_at?: string
+          partner_id: string
+          preview?: string
+          status?: string
+          waiting?: boolean
+        }
+        Update: {
+          closed_at?: string | null
+          created_at?: string
+          customer_id?: string
+          customer_unread?: boolean
+          handed_over?: boolean
+          id?: string
+          last_message_at?: string
+          partner_id?: string
+          preview?: string
+          status?: string
+          waiting?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_support_threads_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_support_threads_partner_id_fkey"
             columns: ["partner_id"]
             isOneToOne: false
             referencedRelation: "rails_partners"
@@ -9008,6 +9173,18 @@ export type Database = {
           p_partner_cap: number
         }
         Returns: string
+      }
+      rails_support_post: {
+        Args: {
+          p_body: string
+          p_customer: string
+          p_key?: string
+          p_partner: string
+          p_sender: string
+          p_staff?: string
+          p_staff_name?: string
+        }
+        Returns: Json
       }
       rails_usd_balance: { Args: { p_customer: string }; Returns: number }
       rails_wallet_balance: { Args: { p_customer: string }; Returns: number }

@@ -373,6 +373,14 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     return (await import("./wallet.server")).moveWalletToOwnAccount(req, p, c, { transfer: transferOutcome, forward: forwardToPartner });
   }
 
+  // ───── A customer's conversation with the business's own team: words only, never money. ─────
+  if (seg[0] === "customers" && seg[2] === "support" && (seg.length === 3 || seg.length === 4)) {
+    const c = await customerOf(p, seg[1]!);
+    if (!c || isPooled(c)) return err(404, "not_found");
+    const answered = await (await import("./support.server")).handleSupport(req, m, seg, p, c, { json, err, body }, sb);
+    if (answered) return answered;
+  }
+
   // ───── Customer levels: the ladder and one customer's level. ─────
   const levels = await handleLevels(m, seg, p, (id) => customerOf(p, id), levelDeps);
   if (levels) return levels;

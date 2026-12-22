@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type FormEvent } from "react";
 import { quarterCustomer, quarterCustomers, quarterOpenSession } from "@/lib/quarter-console.functions";
 import { kindName } from "@/lib/quarter-earnings";
+import { isStaff } from "@/lib/quarter-team";
 import { toast } from "@/lib/notify";
 import { field, naira, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 
@@ -86,7 +87,7 @@ function CustomersPage() {
                     </div>
                     <button type="button" className={`${quietBtn} shrink-0`} aria-expanded={open === r.id} onClick={() => go({ ...here, open: open === r.id ? null : r.id })}>{open === r.id ? "Close" : "View"}</button>
                   </div>
-                  {open === r.id ? <CustomerView row={r} scope={c.scope} hasAgent={Boolean(c.data?.partner?.support_agent_id)} /> : null}
+                  {open === r.id ? <CustomerView row={r} scope={c.scope} hasAgent={Boolean(c.data?.partner?.support_agent_id)} canLink={!isStaff(c.data?.role)} /> : null}
                 </li>
               ))}
             </ul>
@@ -108,7 +109,7 @@ const PAY_STATE: Record<string, string> = { successful: "Done", pending: "On its
 const amount = (currency: string, v: string) => (currency === "ngn" ? naira(v) : `${v} ${currency.toUpperCase()}`);
 
 /** Everything a business needs about one customer, on one card: who they are, their account, cards and recent activity. */
-function CustomerView({ row, scope, hasAgent }: { row: Customer; scope: { partner?: string }; hasAgent: boolean }) {
+function CustomerView({ row, scope, hasAgent, canLink }: { row: Customer; scope: { partner?: string }; hasAgent: boolean; /** Making a link to a customer's page is the owner's. */ canLink: boolean }) {
   const load = useServerFn(quarterCustomer);
   const [copied, setCopied] = useState(false);
   const view = useQuery({ queryKey: ["quarter-customer", scope.partner ?? null, row.id], queryFn: () => load({ data: { ...scope, customer_id: row.id } }), staleTime: 20_000 });
@@ -169,7 +170,7 @@ function CustomerView({ row, scope, hasAgent }: { row: Customer; scope: { partne
         {d && d.activity.length > 0 ? <Link to="/dashboard/payments" search={{ ...scope, customer: row.id }} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-foreground underline underline-offset-4" data-testid="customer-all-payments">{d.more_activity ? "See all their payments" : "Open in Payments"}</Link> : null}
       </section>
 
-      {row.level !== null ? (
+      {row.level !== null && canLink ? (
         <details className="rounded-xl bg-background px-3">
           <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-foreground">Send them a link to their page</summary>
           <OpenPage customerId={row.id} scope={scope} hasAgent={hasAgent} />

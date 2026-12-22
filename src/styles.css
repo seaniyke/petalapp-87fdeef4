@@ -653,6 +653,7 @@ button:not([role="switch"]), a[role="button"] {
 .qd-tab { flex: none; display: inline-flex; align-items: center; min-height: 38px; padding: 0 14px; border-radius: 6px; font-size: 15px; font-weight: 600; color: oklch(1 0 0 / .7); transition: background .25s var(--q-ease), color .2s; }
 .qd-tab:hover { color: var(--q-white); background: oklch(1 0 0 / .1); }
 .qd-tab-on,.qd-tab-on:hover { background: var(--q-white); color: var(--q-ink); }
+.qd-count { margin-left: 8px; min-width: 20px; height: 20px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; background: oklch(.63 .22 27); color: var(--q-white); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .qd-flag { padding: 10px 16px; background: oklch(.9 .09 90); color: var(--q-ink); text-align: center; font-size: 14px; }
 .qd-flag strong { font-weight: 700; }
 .qd-hero { --card: oklch(.16 .004 80); --foreground: oklch(.99 .002 85); --muted-foreground: oklch(1 0 0 / .74); --border: oklch(1 0 0 / .22); --primary: oklch(.99 .002 85); --primary-foreground: oklch(.16 .004 80); background: var(--q-ink); color: var(--q-white); }

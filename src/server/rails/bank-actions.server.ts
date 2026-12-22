@@ -321,6 +321,26 @@ async function dollarsConvert(c: Ctx, input: unknown): Promise<PaymentResult> {
   return done(r) ?? (await sorry(c, r));
 }
 
+// ───── Help: the customer's conversation with the business's own team ─────
+const HelpSend = z.object({ body: z.string().trim().min(1).max(2000), key: z.string().regex(/^[A-Za-z0-9]{8,64}$/) });
+async function supportHome(c: Ctx) {
+  const r = await call(c.g.partner.id, c.baseUrl, "GET", `${me(c)}/support`);
+  if (r.status !== 200) return { ok: false as const, state: null, messages: [] };
+  // Opening the conversation is reading it.
+  if (r.data?.thread?.unread === true) await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/support/read`).catch(() => null);
+  return {
+    ok: true as const, state: r.data?.thread?.status === "closed" ? ("closed" as const) : r.data?.thread ? ("open" as const) : null,
+    messages: (Array.isArray(r.data?.messages) ? (r.data.messages as any[]) : []).map((m) => ({ id: String(m.id), from: m.from === "staff" ? "staff" : m.from === "assistant" ? "assistant" : "customer", body: String(m.body ?? ""), created_at: String(m.created_at ?? "") })),
+  };
+}
+async function supportSend(c: Ctx, input: unknown) {
+  const b = HelpSend.safeParse(input);
+  if (!b.success) return no("Write your message", "Tell us what you need help with.");
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/support/messages`, { body: b.data.body, from: "customer", idempotency_key: key(c, b.data.key) });
+  if (r.status !== 200 && r.status !== 201) return no("Your message was not sent", r.status === 429 ? "That is a lot of messages in a short time. Try again in a little while." : "Please try again in a moment.");
+  return supportHome(c);
+}
+
 /** What each action needs the page to be allowed to show. Money always needs `payments` and the PIN on top. */
 const ACTIONS: Record<string, { cap: string; run: (c: Ctx, input: unknown) => Promise<unknown> }> = {
   "bills.catalog": { cap: "payments", run: billCatalog }, "bills.plans": { cap: "payments", run: billPlans }, "bills.check": { cap: "payments", run: billCheck }, "bills.pay": { cap: "payments", run: billPay },
@@ -328,6 +348,7 @@ const ACTIONS: Record<string, { cap: string; run: (c: Ctx, input: unknown) => Pr
   "cards.topup": { cap: "cards", run: cardTopup }, "cards.freeze": { cap: "cards", run: cardFreeze }, "cards.secret": { cap: "cards", run: cardSecret }, "cards.activity": { cap: "cards", run: cardActivity },
   "crypto.home": { cap: "crypto", run: cryptoHome }, "crypto.open": { cap: "crypto", run: cryptoOpen }, "crypto.address": { cap: "crypto", run: cryptoAddress }, "crypto.quote": { cap: "crypto", run: swapQuote }, "crypto.swap": { cap: "crypto", run: swap },
   "crypto.buy_quote": { cap: "crypto", run: buyQuote }, "crypto.buy": { cap: "crypto", run: buy }, "crypto.send_check": { cap: "crypto", run: sendCheck }, "crypto.send": { cap: "crypto", run: sendCrypto },
+  "support.home": { cap: "account", run: supportHome }, "support.send": { cap: "account", run: supportSend },
   "dollars.home": { cap: "usd", run: dollarsHome }, "dollars.apply": { cap: "usd", run: dollarsApply }, "dollars.quote": { cap: "usd", run: dollarsQuote }, "dollars.convert": { cap: "usd", run: dollarsConvert },
 };
 export const BANK_ACTIONS = Object.keys(ACTIONS);

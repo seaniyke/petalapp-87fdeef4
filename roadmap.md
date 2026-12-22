@@ -1,3 +1,12 @@
+# Team members and support inbox (22 Dec)
+- [x] A business adds its own people in Settings → Your team, as Support or Operations (no compliance role: that is Quarter's). Each is emailed and joins the first time they sign in with that email. Up to 25.
+- [x] Support sees Inbox and Customers; Operations also sees Payments. Neither sees earnings, cash-out, keys, prices, settings or the co-founder; every other dashboard action refuses them on the server.
+- [x] Inbox tab: customers waiting for a person, with a count; open one, see who they are and their balance, reply, close. The team is emailed once when a customer starts waiting.
+- [x] Customer side: "Message <business>" under Me in the bank, with a dot for a new reply; for a business's own app, three calls (read, write, mark read) and a `support.reply` alert to its server.
+- [x] The assistant can open the message box with a summary for the customer to send (`message_team`).
+- [ ] Custard AI must add `message_team` to Tari and each bank's assistant before the hand-over happens by itself; until then the customer opens "Message <business>" themselves.
+- [ ] PayNaija's and Monex's own apps must add the three support calls for their customers to see replies there.
+
 # Quarter trial and store journey (22 Dec)
 - [x] Ready product starts a durable 14-day trial; new deliveries include a Pages worker that enforces expiry on stable and immutable addresses. Unpaid branding is injected there and payment removes it. No older products existed at migration time.
 - [x] Unpaid built products have a ten-customer guard before providers and a serialized database insert guard; existing customers and money are preserved. Ready-made banks are unchanged.

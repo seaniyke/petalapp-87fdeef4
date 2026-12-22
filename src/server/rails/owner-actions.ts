@@ -12,6 +12,8 @@ export const HELD_REFUSAL = "This customer's account is on hold. Nothing was sen
  * them, and anything that shows a card's full details, is refused.
  */
 export function holdApplies(method: string, seg: readonly string[]): boolean {
+  // A customer on hold can still write to the business's team: a message moves nothing.
+  if (seg[0] === "customers" && seg[2] === "support") return false;
   if (method !== "GET") return true;
   return seg[0] === "cards" && seg.length === 3 && (seg[2] === "secure" || seg[2] === "token");
 }

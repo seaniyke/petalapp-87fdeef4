@@ -42,6 +42,8 @@ export type HostedWallet = {
   sections: { crypto: boolean; dollars: boolean };
   /** True when the customer signed in themselves on the business's banking address (so they can sign out). */
   signed_in: boolean;
+  /** The customer may write to the business's own team here; `unread` is an answer they have not opened. */
+  help?: { unread: boolean };
 };
 export type HostedPage = { kind: "identity"; view: HostedView } | { kind: "wallet"; wallet: HostedWallet };
 
@@ -71,6 +73,10 @@ export async function hostedPage(token: string, sb: any, forward: Forward): Prom
     insights: [], sections: { crypto: has(s, "crypto"), dollars: has(s, "usd") }, assistant: has(s, "assistant") && partner?.assistant_enabled === true, signed_in: s.opened_by === "customer",
   };
 
+  if (has(s, "account") && held) {
+    const { hasUnread } = await import("./support.server");
+    wallet.help = { unread: await hasUnread(sb, String(s.partner_id), String(s.customer_id)).catch(() => false) };
+  }
   if (has(s, "account")) {
     wallet.account = null; wallet.activity = c.safehaven_account_id ? null : [];
     if (c.safehaven_account_id) {

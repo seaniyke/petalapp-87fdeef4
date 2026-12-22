@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { StoreDetails } from "./quarter-store";
 import type { When } from "@/lib/quarter-earnings";
+import { STAFF_ROLES, isStaff, roleMay, type Area } from "@/lib/quarter-team";
 
 /**
  * The Quarter partner dashboard. Every function checks who is signed in and which business they may open
@@ -12,10 +13,17 @@ const StoreSave = StoreDetails.extend({ partner: z.string().uuid().optional() })
 const Partner = z.object({ partner: z.string().uuid().optional() });
 const NOT_YOURS = { ok: false as const, code: "no_access", message: "This account is not linked to that business." };
 
-async function open(userId: string, wanted: string | undefined) {
+/**
+ * The business a call is about. A team member (support, operations) gets it only when the call names a screen
+ * their role opens (`staffArea`); every other call sees no business at all, so anything new is owner-only until
+ * it says otherwise.
+ */
+async function open(userId: string, wanted: string | undefined, staffArea?: Area) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { consolePartner } = await import("@/server/rails/console.server");
-  return { sb: supabaseAdmin as any, ...(await consolePartner(supabaseAdmin, userId, wanted ?? null)) };
+  const found = await consolePartner(supabaseAdmin, userId, wanted ?? null);
+  if (found.partner && isStaff(found.role) && !(staffArea && roleMay(found.role, staffArea))) return { sb: supabaseAdmin as any, ...found, partner: null };
+  return { sb: supabaseAdmin as any, ...found };
 }
 
 const OFF = { ok: false as const, code: "business_off", message: "This business is switched off. Contact Quarter to turn it back on." };
@@ -53,17 +61,22 @@ export const getQuarterConsole = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     // A business the platform owner added with this person's email becomes theirs the first time they arrive.
     await claimInvites(supabaseAdmin, context.userId);
-    const { access, partner } = await open(context.userId, data.partner);
-    if (!partner) return { access, partner: null, wallet: null, payouts: [], payouts_total: null, earnings: [], insights: [], prices: [], launch: null };
+    const { consolePartner } = await import("@/server/rails/console.server");
+    const { access, partner, role } = await consolePartner(supabaseAdmin, context.userId, data.partner ?? null);
+    const none = { wallet: null, payouts: [], payouts_total: null, earnings: [], insights: [], prices: [], launch: null };
+    if (!partner) return { access, partner: null, role: null, inbox_waiting: null, ...none };
+    const { waitingCount } = await import("@/server/rails/support.server");
+    const { priceList, staffPartner, mayCall } = await import("@/server/rails/console");
+    // A team member sees the business's name and look and how many customers are waiting; none of its money or settings.
+    if (isStaff(role)) return { access, partner: staffPartner(partner), role, inbox_waiting: mayCall(partner.status) ? await waitingCount(supabaseAdmin, partner.id) : null, ...none };
     const { platformSchedule } = await import("@/server/rails/pricing.server");
-    const { priceList } = await import("@/server/rails/console");
     const { launchFacts } = await import("@/server/rails/launch.server");
     const [wallet, payouts, statement, launch] = await Promise.all([
       asPartner(partner.id, "GET", "/wallet"), asPartner(partner.id, "GET", `/payouts?limit=${PAYOUT_PAGE}`), asPartner(partner.id, "GET", "/statement"),
       launchFacts(supabaseAdmin, partner),
     ]);
     return {
-      access, partner, launch,
+      access, partner, launch, role, inbox_waiting: await waitingCount(supabaseAdmin, partner.id),
       prices: priceList(await platformSchedule(supabaseAdmin)),
       insights: await insightsFor(supabaseAdmin, partner, wallet.status === 200 ? wallet.data : null),
       wallet: wallet.status === 200 ? wallet.data : null,
@@ -108,7 +121,7 @@ export const quarterCustomers = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => Partner.extend({ q: z.string().max(80).default(""), offset: z.number().int().min(0).max(1_000_000).default(0), level: z.number().int().min(0).max(3).optional() }).parse(d))
   .handler(async ({ data, context }) => {
-    const { partner } = await open(context.userId, data.partner);
+    const { partner } = await open(context.userId, data.partner, "customers");
     if (!partner) return { ok: false as const, rows: [], total: null, limit: 25, offset: 0 };
     const { asPartner } = await import("@/server/rails/console.server");
     const r = await asPartner(partner.id, "GET", `/customers?limit=25&offset=${data.offset}&q=${encodeURIComponent(data.q)}${data.level === undefined ? "" : `&level=${data.level}`}`);
@@ -492,7 +505,7 @@ export const quarterCustomer = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => Partner.extend({ customer_id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
-    const { partner } = await open(context.userId, data.partner);
+    const { partner, role } = await open(context.userId, data.partner, "customers");
     if (!partner) return NOT_YOURS;
     const { asPartner } = await import("@/server/rails/console.server");
     const id = data.customer_id, live = partner.status === "active";
@@ -513,7 +526,8 @@ export const quarterCustomer = createServerFn({ method: "POST" })
       // "none": no bank account yet; "unavailable": the bank did not answer.
       balance_state: b ? ("ok" as const) : balance.status === 409 || !live ? ("none" as const) : ("unavailable" as const),
       cards: ((cards.status === 200 && Array.isArray(cards.data?.data) ? cards.data.data : []) as any[]).map((k) => ({ id: String(k.id), linked: k.funding === "account", name: typeof k.name === "string" ? k.name : null, brand: String(k.brand ?? ""), masked: String(k.masked_pan ?? ""), status: String(k.status ?? ""), currency: String(k.currency ?? "NGN") })),
-      activity: ((activity.status === 200 && Array.isArray(activity.data?.data) ? activity.data.data : []) as any[]).map(activityRow),
+      // What the business earned on a payment is the owner's to see, not the team's.
+      activity: ((activity.status === 200 && Array.isArray(activity.data?.data) ? activity.data.data : []) as any[]).map(activityRow).map((r) => (isStaff(role) ? { ...r, earned: "0" } : r)),
       more_activity: activity.status === 200 && typeof activity.data?.next === "string",
     };
   });
@@ -553,14 +567,15 @@ export const quarterActivity = createServerFn({ method: "POST" })
     before: z.string().regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?(Z|[+-]\d\d:\d\d)\|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).optional(),
   }).parse(d))
   .handler(async ({ data, context }) => {
-    const { partner } = await open(context.userId, data.partner);
+    // One customer's payments belong with the customer; the whole list is the Payments screen.
+    const { partner, role } = await open(context.userId, data.partner, data.customer_id ? "customers" : "payments");
     if (!partner) return NOT_YOURS;
     const { asPartner } = await import("@/server/rails/console.server");
     const { periodRange, SERVICES } = await import("@/lib/quarter-earnings");
     const q = new URLSearchParams({ limit: "50", expand: "customer", ...(data.reference ? { reference: data.reference } : {}), ...(periodRange(data.period as When) as Record<string, string>), ...(data.customer_id ? { customer_id: data.customer_id } : {}), ...(data.service ? { kind: SERVICES[data.service].join(",") } : {}), ...(data.status ? { status: data.status } : {}), ...(data.before ? { before: data.before } : {}) });
     const r = await asPartner(partner.id, "GET", `/transactions?${q.toString()}`);
     if (r.status !== 200 || !Array.isArray(r.data?.data)) return { ok: false as const, code: "unavailable", message: "Your payments could not be loaded just now." };
-    return { ok: true as const, rows: (r.data.data as any[]).map(activityRow), next: typeof r.data.next === "string" ? (r.data.next as string) : null };
+    return { ok: true as const, rows: (r.data.data as any[]).map(activityRow).map((x) => (isStaff(role) ? { ...x, earned: "0" } : x)), next: typeof r.data.next === "string" ? (r.data.next as string) : null };
   });
 
 /** Whether emails to this business's customers went out: the latest to one address, or the totals for a period. Never a code or an email's text. */
@@ -834,4 +849,97 @@ export const quarterStorePictures = createServerFn({ method: "POST" })
     if (!partner) return refusal ?? NOT_YOURS;
     const { sendPictures } = await import("@/server/rails/store-accounts.server");
     return sendPictures(sb, partner, context.userId, data.pictures);
+  });
+
+// ───── The business's own team ─────
+
+/** Who is on the team. The owner's screen only. */
+export const quarterTeam = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner } = await open(context.userId, data.partner);
+    if (!partner) return { ok: false as const, members: [] };
+    const { listTeam } = await import("@/server/rails/team.server");
+    return { ok: true as const, members: await listTeam(sb, partner.id) };
+  });
+
+export const quarterTeamInvite = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ email: z.string().max(200), role: z.enum(STAFF_ROLES), name: z.string().max(60).default("") }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { inviteMember } = await import("@/server/rails/team.server");
+    return inviteMember(sb, partner, context.userId, { email: data.email, role: data.role, name: data.name }, await dashboardOrigin());
+  });
+
+export const quarterTeamChange = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ member: z.string().uuid(), role: z.enum(STAFF_ROLES).optional(), remove: z.boolean().optional() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { removeMember, setMemberRole } = await import("@/server/rails/team.server");
+    if (data.remove) return removeMember(sb, partner.id, data.member);
+    return setMemberRole(sb, partner.id, data.member, data.role);
+  });
+
+// ───── The inbox: customers waiting for an answer from the business's own team ─────
+
+/** The business for an inbox call: its owner or anyone on its team, while the business is working or in test mode. */
+async function inbox(userId: string, wanted: string | undefined) {
+  const o = await open(userId, wanted, "inbox");
+  if (!o.partner) return { ...o, partner: null, refusal: NOT_YOURS };
+  const { mayCall } = await import("@/server/rails/console");
+  if (!o.access.admin && !mayCall(o.partner.status)) return { ...o, partner: null, refusal: OFF };
+  return { ...o, refusal: null };
+}
+
+export const quarterInbox = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ filter: z.enum(["waiting", "open", "closed"]).default("waiting"), offset: z.number().int().min(0).max(1_000_000).default(0) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await inbox(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { inboxList } = await import("@/server/rails/support.server");
+    return inboxList(sb, partner.id, data.filter, data.offset);
+  });
+
+export const quarterInboxThread = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ thread: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await inbox(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { inboxThread } = await import("@/server/rails/support.server");
+    return inboxThread(sb, partner.id, data.thread);
+  });
+
+/** An answer from the signed-in person. Who they are comes from their sign-in, never from the page. */
+export const quarterInboxReply = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ thread: z.string().uuid(), body: z.string().max(2000), key: z.string().min(8).max(100) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, role, refusal } = await inbox(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { inboxReply } = await import("@/server/rails/support.server");
+    const { staffLabel } = await import("@/server/rails/support");
+    let name = role === "admin" ? "Quarter" : "Owner";
+    if (isStaff(role)) {
+      const me = await (await import("@/server/rails/team.server")).memberOf(sb, partner.id, context.userId);
+      if (!me) return NOT_YOURS;
+      name = staffLabel(me.name, me.email, "Team");
+    }
+    return inboxReply(sb, partner.id, { id: context.userId, name }, data.thread, { body: data.body, key: data.key });
+  });
+
+export const quarterInboxClose = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ thread: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await inbox(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { inboxClose } = await import("@/server/rails/support.server");
+    return inboxClose(sb, partner.id, data.thread);
   });
