@@ -4,6 +4,8 @@
 - [x] Inbox tab: customers waiting for a person, with a count; open one, see who they are and their balance, reply, close. The team is emailed once when a customer starts waiting.
 - [x] Customer side: "Message <business>" under Me in the bank, with a dot for a new reply; for a business's own app, three calls (read, write, mark read) and a `support.reply` alert to its server.
 - [x] The assistant can open the message box with a summary for the customer to send (`message_team`).
+- [x] Tried 22 Dec with a temporary test business, now removed: owner, support and operations in the dashboard; the customer's three calls read the team's replies, mark them read, save a message once on a repeat, and refuse another business's customer.
+- [ ] Not tried for real: the invite and customer-waiting emails, the `support.reply` alert, and the message sheet inside the bank.
 - [ ] Custard AI must add `message_team` to Tari and each bank's assistant before the hand-over happens by itself; until then the customer opens "Message <business>" themselves.
 - [ ] PayNaija's and Monex's own apps must add the three support calls for their customers to see replies there.
 
