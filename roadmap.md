@@ -64,7 +64,7 @@
 - [x] Play updates: every store package takes the next version number, so a second upload is accepted. Database rule, sample build file and recipe match checked; no signed package was built with it.
 - [x] iPhone testing: the guide's iPhone step opens the product in Custard Go; Custard Go now also opens a bank on Quarter's own address.
 - [x] Custard Go's screen and icon redrawn flat black and white in Quarter's look (no brown); tried at phone size in a browser, not on a phone.
-- [ ] Custard Go's public TestFlight link: waits on the owner getting it from Apple. The build Apple is reviewing was uploaded 12 Nov: it has the old brown look and opens only Custard projects, so a new build must be uploaded for the new look and for Quarter banks. The "ready" state of the iPhone step has not been seen on screen.
+- [ ] Custard Go on TestFlight: public link saved (22 Dec). New build 1.0 (202612221724) with the black and white screen and Quarter bank links was built and sent to Apple on 22 Dec; the builder reported the upload succeeded. Waits on the owner adding it to the public group in App Store Connect, and on Apple clearing it. Not yet seen on a phone.
 - [ ] App Store package (sending a business's own app to Apple): not connected; needs the owner's decision on founders giving Quarter access to their Apple account.
 - [ ] Signed Play package end to end: waits for the first business that pays to launch (owner chose not to add an owner-only shortcut, 22 Dec).
 - [ ] Running the stores from Quarter (founder connects their Apple and Google accounts once; Quarter uploads packages, pictures and updates): discussed, not built.
@@ -651,7 +651,7 @@ Everything discussed 21 Dec, in the order a founder meets it.
 - [x] iPhone: "App Store package" is signed with the founder's own Apple key and sent to their TestFlight by a new builder recipe
 - [ ] Not tried with a real account: a real Google key, a real package send, a real picture send, a real Apple key, a real iPhone package (needs a paid business, and Codemagic billing switched on for Mac builds)
 - [ ] Not built: Apple's store page words and screenshots sent from Quarter; pressing "submit for review" from Quarter (the founder does both in their store account)
-- [ ] Owner: switch on billing for the Custard team in Codemagic, then run the Custard Go build and paste its public TestFlight link here
+- [x] Owner switched on billing for the Custard team in Codemagic; the Custard Go build ran and the public TestFlight link is saved (22 Dec).
 
 ## Quarter: PayNaija go-live (22 Dec)
 - [x] PayNaija switched live on Quarter: every product open (dollar accounts included), levels enforced for all customers, Quarter's customer alert emails off, share 80% (same as Monex) until the owner answers the share question
