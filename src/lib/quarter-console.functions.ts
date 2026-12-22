@@ -1120,6 +1120,29 @@ export const quarterOwnerAgreements = createServerFn({ method: "POST" })
     return ownerAgreements(supabaseAdmin);
   });
 
+/** Platform owner only: the signature saved for Quarter's side of every agreement. */
+export const quarterOwnerSignature = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { consoleAccess } = await import("@/server/rails/console.server");
+    if (!(await consoleAccess(supabaseAdmin, context.userId)).admin) return NOT_YOURS;
+    const { ownerSignature } = await import("@/server/rails/agreement.server");
+    return ownerSignature(supabaseAdmin);
+  });
+
+/** Platform owner only: saves the signature drawn for Quarter's side. Signed agreements keep the one they had. */
+export const quarterOwnerSignatureSave = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ signature: z.unknown() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { consoleAccess } = await import("@/server/rails/console.server");
+    if (!(await consoleAccess(supabaseAdmin, context.userId)).admin) return NOT_YOURS;
+    const { saveOwnerSignature } = await import("@/server/rails/agreement.server");
+    return saveOwnerSignature(supabaseAdmin, context.userId, data.signature);
+  });
+
 /** Platform owner only: any signed agreement as a PDF. */
 export const quarterOwnerAgreementFile = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

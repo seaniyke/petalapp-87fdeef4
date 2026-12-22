@@ -2,14 +2,71 @@ import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
-import { Download } from "lucide-react";
-import { quarterAgreementFile, quarterOwnerAgreementFile, quarterOwnerAgreements } from "@/lib/quarter-console.functions";
+import { Download, RotateCcw } from "lucide-react";
+import { quarterAgreementFile, quarterOwnerAgreementFile, quarterOwnerAgreements, quarterOwnerSignature, quarterOwnerSignatureSave } from "@/lib/quarter-console.functions";
+import type { AgreementSignature } from "@/lib/quarter-agreement";
+import { Drawn, SignPad } from "./Agreement";
 import { savePdf } from "./PayInvoice";
 import { Empty } from "./Shell";
-import { heading, panel, quietBtn, when } from "./use-console";
+import { heading, hint, panel, primaryBtn, quietBtn, when } from "./use-console";
 
 type Row = { id: string; business: string; number: string; signed_at: string; kind: "company" | "individual" | null; legal_name: string; signer: string; email: string | null };
 const get = "inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50";
+
+/** Quarter's owner draws their signature once. It goes on Quarter's side of every agreement signed after that. */
+function OwnerSignature() {
+  const load = useServerFn(quarterOwnerSignature), saveFn = useServerFn(quarterOwnerSignatureSave);
+  const mine = useQuery({ queryKey: ["quarter-owner-signature"], queryFn: () => load(), staleTime: 0 });
+  const [strokes, setStrokes] = useState<number[][]>([]);
+  const [editing, setEditing] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
+  const [fresh, setFresh] = useState<{ signature: AgreementSignature; saved_at: string } | null>(null);
+  const data = mine.data && mine.data.ok ? mine.data : null;
+  const saved = fresh ?? (data?.signature && data.saved_at ? { signature: data.signature as AgreementSignature, saved_at: data.saved_at } : null);
+  const points = strokes.reduce((a, s) => a + s.length / 2, 0);
+
+  async function save() {
+    if (busy) return;
+    if (points < 12) { setError("Draw your signature in the box first."); return; }
+    setBusy(true); setError(null);
+    try {
+      const r = await saveFn({ data: { signature: { kind: "drawn", strokes } } });
+      if (r.ok) { setFresh({ signature: r.signature as AgreementSignature, saved_at: r.saved_at }); setEditing(false); setStrokes([]); }
+      else setError(r.message);
+    } catch { setError("That could not be saved. Check your connection and try again."); }
+    setBusy(false);
+  }
+
+  return (
+    <section aria-labelledby="my-signature-h" className={panel} data-testid="owner-signature">
+      <h2 id="my-signature-h" className={heading}>Your signature</h2>
+      {mine.isPending ? <p role="status" className="mt-3 text-sm text-muted-foreground">Loading…</p>
+      : !data ? (
+        <div className="mt-3 space-y-3">
+          <p role="alert" className="text-sm text-destructive">We couldn't load your signature.</p>
+          <button type="button" className={quietBtn} onClick={() => { void mine.refetch(); }}>Try again</button>
+        </div>
+      ) : saved && !editing ? (
+        <div className="mt-1 max-w-md">
+          <Drawn signature={saved.signature} name={data.name} />
+          <p className="mt-3 text-sm font-medium text-foreground">{data.name}</p>
+          <p role="status" className={hint}>Saved {when(saved.saved_at)}. It goes on every agreement signed from now on.</p>
+          <button type="button" className={`${quietBtn} mt-4`} onClick={() => { setEditing(true); setError(null); }}>Draw a new one</button>
+        </div>
+      ) : (
+        <div className="max-w-md">
+          <p className={hint}>Draw it once with your finger or mouse. It replaces your typed name on every agreement.</p>
+          <SignPad strokes={strokes} onChange={(next) => { setStrokes(next); setError(null); }} />
+          {error ? <p role="alert" className="mt-3 text-sm text-destructive">{error}</p> : null}
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button type="button" className={primaryBtn} disabled={busy} onClick={() => { void save(); }}>{busy ? "Saving…" : "Save signature"}</button>
+            <button type="button" className={quietBtn} disabled={strokes.length === 0 || busy} onClick={() => setStrokes([])}><RotateCcw size={15} aria-hidden="true" className="mr-1.5" />Clear</button>
+            {saved ? <button type="button" className={quietBtn} disabled={busy} onClick={() => { setEditing(false); setStrokes([]); setError(null); }}>Cancel</button> : null}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
 
 /** Quarter's owner sees every signed agreement, each one downloadable, and which live businesses still have to sign. */
 export function Agreements() {
@@ -31,6 +88,7 @@ export function Agreements() {
 
   return (
     <div className="space-y-5">
+      <OwnerSignature />
       <section aria-labelledby="agreements-h" className={panel}>
         <h2 id="agreements-h" className={heading}>Signed agreements</h2>
         {list.isPending ? <p role="status" className="mt-3 text-sm text-muted-foreground">Loading…</p>

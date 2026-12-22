@@ -5432,6 +5432,28 @@ export type Database = {
         }
         Relationships: []
       }
+      quarter_owner_signature: {
+        Row: {
+          id: boolean
+          saved_at: string
+          saved_by: string
+          signature: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          id?: boolean
+          saved_at?: string
+          saved_by: string
+          signature: NonNullable<Json>
+        }
+        Update: {
+          id?: boolean
+          saved_at?: string
+          saved_by?: string
+          signature?: NonNullable<Json>
+        }
+        Relationships: []
+      }
       quarter_products: {
         Row: {
           attempts: number
@@ -9242,6 +9264,10 @@ export type Database = {
           p_partner: string
           p_url: string
         }
+        Returns: Json
+      }
+      quarter_save_owner_signature: {
+        Args: { p_actor: string; p_signature: Json }
         Returns: Json
       }
       quarter_sign_agreement: {

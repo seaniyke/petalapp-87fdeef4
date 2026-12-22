@@ -25,6 +25,40 @@ const quiet = (what: string, e: unknown) => console.warn(`quarter ${what} email 
 const lagos = (iso: unknown, time = false) => new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos", day: "numeric", month: "long", year: "numeric", ...(time ? { hour: "2-digit", minute: "2-digit", hour12: false } : {}) }).format(new Date(typeof iso === "string" ? iso : Date.now()));
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
 
+type QuarterSide = { name: string; title: string; signature: AgreementSignature | null };
+/** A drawn signature and nothing else: Quarter's side is never a typed name once its owner has drawn one. */
+function drawnMark(value: unknown): AgreementSignature | null {
+  const parsed = Signature.safeParse(value);
+  return parsed.success && parsed.data.kind === "drawn" ? (parsed.data as AgreementSignature) : null;
+}
+/** Quarter's side as it was written into a signed agreement. The copy kept with the agreement is the one shown. */
+function quarterSide(stored: unknown): QuarterSide {
+  const q = stored && typeof stored === "object" ? (stored as Record<string, unknown>) : {};
+  return { name: str(q["name"]) ?? QUARTER_SIGNER.name, title: str(q["title"]) ?? QUARTER_SIGNER.title, signature: drawnMark(q["signature"]) };
+}
+/** The signature Quarter's owner saved. `failed` means it could not be read, which is not the same as none. */
+async function savedMark(sb: any): Promise<{ failed: boolean; signature: AgreementSignature | null; saved_at: string | null }> {
+  const { data, error } = await sb.from("quarter_owner_signature").select("signature, saved_at").maybeSingle();
+  if (error) return { failed: true, signature: null, saved_at: null };
+  return { failed: false, signature: drawnMark(data?.signature), saved_at: data?.saved_at ? String(data.saved_at) : null };
+}
+
+/** Platform owner only: the signature that goes on Quarter's side of every agreement. */
+export async function ownerSignature(sb: any) {
+  const mark = await savedMark(sb);
+  if (mark.failed) return fail("unavailable", "Your signature could not be loaded just now. Try again.");
+  return { ok: true as const, name: QUARTER_SIGNER.name, signature: mark.signature, saved_at: mark.signature ? mark.saved_at : null };
+}
+
+/** Platform owner only: saves a drawn signature. Agreements already signed keep the copy they were signed with. */
+export async function saveOwnerSignature(sb: any, actor: string, input: unknown) {
+  const mark = drawnMark(input);
+  if (!mark) return fail("no_signature", "Draw your signature in the box first.");
+  const { data, error } = await sb.rpc("quarter_save_owner_signature", { p_actor: actor, p_signature: mark });
+  if (error || (data as { status?: string } | null)?.status !== "saved") return fail("not_saved", "That could not be saved. Try again.");
+  return { ok: true as const, name: QUARTER_SIGNER.name, signature: mark, saved_at: String((data as { saved_at?: string }).saved_at ?? new Date().toISOString()) };
+}
+
 /** What a business told Quarter in its application, as the start of its side of the agreement. */
 export function partyFromAnswers(answers: unknown): PartyDraft {
   const a = answers && typeof answers === "object" ? (answers as Record<string, unknown>) : {};
@@ -60,15 +94,16 @@ async function approvedAnswers(sb: any, partnerId: string) {
  * only after approval, with the details Quarter reviewed; one that is already live fills its details in here.
  */
 export async function agreementView(sb: any, partner: Partner) {
-  const { data: row } = await sb.from("quarter_agreements").select("number, signed_at, party, body, signature").eq("partner_id", partner.id).maybeSingle();
+  const { data: row } = await sb.from("quarter_agreements").select("number, signed_at, party, body, signature, quarter_signer").eq("partner_id", partner.id).maybeSingle();
   if (row) {
     const party = Party.safeParse(row.party), drawn = Signature.safeParse(row.signature);
-    return { ok: true as const, state: "signed" as const, signature: drawn.success ? (drawn.data as AgreementSignature) : null, number: String(row.number), signed_at: String(row.signed_at), signed_on: lagos(row.signed_at), body: row.body as AgreementBody, signer: party.success ? signerOf(party.data) : { name: partner.name, title: "" }, quarter: QUARTER_SIGNER };
+    return { ok: true as const, state: "signed" as const, signature: drawn.success ? (drawn.data as AgreementSignature) : null, number: String(row.number), signed_at: String(row.signed_at), signed_on: lagos(row.signed_at), body: row.body as AgreementBody, signer: party.success ? signerOf(party.data) : { name: partner.name, title: "" }, quarter: quarterSide(row.quarter_signer) };
   }
   const reviewed = await approvedAnswers(sb, partner.id);
   if (partner.status === "testing" && !reviewed) return { ok: true as const, state: "closed" as const };
+  const ours = await savedMark(sb);
   // What Quarter reviewed is not retyped here: only who is signing, and in what role.
-  return { ok: true as const, state: "open" as const, draft: reviewed ?? {}, locked: partner.status === "testing", quarter: QUARTER_SIGNER, version: AGREEMENT_VERSION };
+  return { ok: true as const, state: "open" as const, draft: reviewed ?? {}, locked: partner.status === "testing", quarter: { ...QUARTER_SIGNER, signature: ours.signature } as QuarterSide, version: AGREEMENT_VERSION };
 }
 
 async function fingerprint(body: AgreementBody): Promise<string> {
@@ -96,9 +131,12 @@ export async function signAgreement(sb: any, partner: Partner, who: { id: string
   const party = await partyFor(sb, partner, input.party);
   if (!party) return partner.status === "testing" ? fail("details", "Your details are not complete. Check them and try again.") : fail("details", "Fill in your details first.");
   const body = agreementBody(party);
+  // Quarter's signature is copied into the agreement now, so changing it later never alters this one.
+  const ours = await savedMark(sb);
+  if (ours.failed) return fail("not_signed", "That could not be saved. Nothing was signed. Try again.");
   const { data, error } = await sb.rpc("quarter_sign_agreement", {
     p_partner: partner.id, p_user: who.id, p_version: AGREEMENT_VERSION, p_party: party, p_signature: signature.data, p_body: body,
-    p_hash: await fingerprint(body), p_quarter: QUARTER_SIGNER, p_email: who.email, p_ip: who.ip, p_agent: who.agent,
+    p_hash: await fingerprint(body), p_quarter: ours.signature ? { ...QUARTER_SIGNER, signature: ours.signature } : QUARTER_SIGNER, p_email: who.email, p_ip: who.ip, p_agent: who.agent,
   });
   if (error || !data || typeof data !== "object") return fail("not_signed", "That could not be saved. Nothing was signed. Try again.");
   const done = data as { status?: string; agreement_id?: string; number?: string; invoice_id?: string };
@@ -120,11 +158,10 @@ export async function signAgreement(sb: any, partner: Partner, who: { id: string
 /** A signed agreement as the document it prints on. */
 function signedDoc(row: any): AgreementDoc {
   const party = Party.safeParse(row.party), signature = Signature.safeParse(row.signature);
-  const quarter = row.quarter_signer && typeof row.quarter_signer === "object" ? (row.quarter_signer as Record<string, unknown>) : {};
   const signer = party.success ? signerOf(party.data) : { name: "", title: "" };
   return {
     number: String(row.number), signedOn: lagos(row.signed_at), body: row.body as AgreementBody,
-    quarter: { name: str(quarter["name"]) ?? QUARTER_SIGNER.name, title: str(quarter["title"]) ?? QUARTER_SIGNER.title },
+    quarter: quarterSide(row.quarter_signer),
     you: { ...signer, signature: signature.success ? (signature.data as AgreementSignature) : null },
     record: [
       ["Signed on", `${lagos(row.signed_at, true).replace(",", " at")}, Lagos time`],

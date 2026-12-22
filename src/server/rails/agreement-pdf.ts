@@ -11,7 +11,8 @@ export type AgreementDoc = {
   /** The day it was signed, as words, or null for a copy nobody has signed yet. */
   signedOn: string | null;
   body: AgreementBody;
-  quarter: { name: string; title: string };
+  /** Quarter's side. Its signature is the mark its owner saved, or the name set in script while there is none. */
+  quarter: { name: string; title: string; signature?: AgreementSignature | null };
   you: { name: string; title: string; signature: AgreementSignature | null };
   record: [string, string][];
 };
@@ -124,7 +125,7 @@ export function agreementPdf(doc: AgreementDoc): Uint8Array {
     say(text, x, at, size, { font: "F3" });
   };
   const sides = [
-    { x: LEFT, who: "For Quarter", name: doc.quarter.name, title: doc.quarter.title, sig: { kind: "typed" } as AgreementSignature | null, done: true },
+    { x: LEFT, who: "For Quarter", name: doc.quarter.name, title: doc.quarter.title, sig: (doc.quarter.signature ?? { kind: "typed" }) as AgreementSignature | null, done: true },
     { x: LEFT + half + 24, who: "For you", name: doc.you.name, title: doc.you.title, sig: doc.you.signature, done: doc.signedOn !== null },
   ];
   for (const side of sides) {

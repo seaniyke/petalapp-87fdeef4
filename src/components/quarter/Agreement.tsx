@@ -21,7 +21,7 @@ function partyShown(draft: PartyDraft): AgreementParty {
 }
 
 /** Where a signature is drawn with a finger, a pen or a mouse. It is kept as lines, so it stays sharp on paper. */
-function SignPad({ strokes, onChange }: { strokes: number[][]; onChange: (next: number[][]) => void }) {
+export function SignPad({ strokes, onChange }: { strokes: number[][]; onChange: (next: number[][]) => void }) {
   const live = useRef<number[] | null>(null);
   const at = (e: ReactPointerEvent<SVGSVGElement>): [number, number] => {
     const box = e.currentTarget.getBoundingClientRect();
@@ -45,7 +45,7 @@ function SignPad({ strokes, onChange }: { strokes: number[][]; onChange: (next: 
   );
 }
 
-function Drawn({ signature, name }: { signature: AgreementSignature | null; name: string }) {
+export function Drawn({ signature, name }: { signature: AgreementSignature | null; name: string }) {
   if (signature?.kind === "drawn") return <svg className="qa-pad qa-pad-still" viewBox={`0 0 ${PAD.width} ${PAD.height}`} role="img" aria-label={`Signature of ${name}`}>{signature.strokes.map((s, i) => <polyline key={i} points={s.reduce((a, v, j) => a + (j % 2 === 0 ? ` ${v}` : `,${v}`), "").trim()} />)}</svg>;
   return <p className="qa-script">{name}</p>;
 }
@@ -165,7 +165,7 @@ export function Agreement({ scope, business }: { scope: Scope; business: string 
               <section className="qa-sign" aria-label="Signatures">
                 <h2>Signatures</h2>
                 <div className="qa-sides">
-                  <div className="qa-side"><p className="qa-who">For Quarter</p><p className="qa-script">{signed.quarter.name}</p><p className="qa-name">{signed.quarter.name}</p><p className="qa-role">{signed.quarter.title}</p><p className="qa-role">{signed.signed_on}</p></div>
+                  <div className="qa-side"><p className="qa-who">For Quarter</p><Drawn signature={signed.quarter.signature} name={signed.quarter.name} /><p className="qa-name">{signed.quarter.name}</p><p className="qa-role">{signed.quarter.title}</p><p className="qa-role">{signed.signed_on}</p></div>
                   <div className="qa-side"><p className="qa-who">For you</p><Drawn signature={signed.signature} name={signed.signer.name} /><p className="qa-name">{signed.signer.name}</p><p className="qa-role">{signed.signer.title}</p><p className="qa-role">{signed.signed_on}</p></div>
                 </div>
               </section>
@@ -194,7 +194,7 @@ export function Agreement({ scope, business }: { scope: Scope; business: string 
               <section className="qa-sign" aria-label="Signatures" ref={signAt}>
                 <h2>Signatures</h2>
                 <div className="qa-sides">
-                  <div className="qa-side"><p className="qa-who">For Quarter</p><p className="qa-script">{open.quarter.name}</p><p className="qa-name">{open.quarter.name}</p><p className="qa-role">{open.quarter.title}</p><p className="qa-role">Already signed</p></div>
+                  <div className="qa-side"><p className="qa-who">For Quarter</p><Drawn signature={open.quarter.signature} name={open.quarter.name} /><p className="qa-name">{open.quarter.name}</p><p className="qa-role">{open.quarter.title}</p><p className="qa-role">Already signed</p></div>
                   <div className="qa-side qa-mine">
                     <p className="qa-who">For you</p>
                     {typed ? <p className="qa-script" data-testid="typed-signature">{signerOf(shown).name}</p> : <SignPad strokes={strokes} onChange={(next) => { setStrokes(next); setError(null); }} />}

@@ -73,6 +73,13 @@ describe("the service agreement", () => {
     table.forEach((line, i) => expect(text.slice(Number(line.slice(0, 10))).startsWith(`${i + 1} 0 obj`)).toBe(true));
     expect(table.length).toBeGreaterThan(8);
   });
+
+  it("prints Quarter's side with the owner's drawn signature once one is saved, and the typed name until then", () => {
+    const doc = { number: "QSA-2026-01001", signedOn: "22 December 2026", body: agreementBody(person), you: { ...signerOf(person), signature: { kind: "typed" as const } }, record: [] };
+    const lines = (bytes: Uint8Array) => (new TextDecoder().decode(bytes).match(/ [ml]\b/g) ?? []).length;
+    const typed = lines(agreementPdf({ ...doc, quarter: QUARTER_SIGNER })), drawn = lines(agreementPdf({ ...doc, quarter: { ...QUARTER_SIGNER, signature: mark } }));
+    expect(drawn - typed).toBe(20);
+  });
 });
 
 /** The real database rules: approval only opens the agreement, and signing does the next step exactly once. */
@@ -94,10 +101,11 @@ describe("signing, in PostgreSQL", () => {
     for (const file of ["0069_quarter_products.sql", "0070_quarter_product_launch_safety.sql", "0077_quarter_domain_price_and_helper_default.sql", "0079_quarter_invoices_one_payment_path.sql"]) await db.exec(readFileSync(`drizzle/migrations/${file}`, "utf8"));
     await db.exec("alter table quarter_products add column trial_started_at timestamptz, add column trial_warning_at timestamptz, add column trial_expired_notice_at timestamptz, add column trial_notice_after timestamptz not null default now();");
     await db.exec(readFileSync("drizzle/migrations/0080_quarter_agreements_signed_on_screen.sql", "utf8"));
+    await db.exec(readFileSync("drizzle/migrations/0082_quarter_owner_signature.sql", "utf8"));
   }, 60000);
   afterAll(async () => { await db?.close(); });
   beforeEach(async () => {
-    await db.exec("delete from quarter_agreements; delete from rails_credit_topups; delete from quarter_invoices; delete from quarter_applications; delete from quarter_products; delete from quarter_owner_actions; delete from rails_partners;");
+    await db.exec("delete from quarter_owner_signature; delete from quarter_agreements; delete from rails_credit_topups; delete from quarter_invoices; delete from quarter_applications; delete from quarter_products; delete from quarter_owner_actions; delete from rails_partners;");
     await db.query("insert into rails_partners(id) values($1)", [partner]);
   });
   type Out = { status: string; invoice_id?: string; number?: string };
@@ -108,6 +116,29 @@ describe("signing, in PostgreSQL", () => {
   const business = async () => (await db.query<{ status: string; share: string }>("select status, revenue_share_pct::text as share from rails_partners")).rows[0];
   const count = async (table: string) => (await db.query<{ n: number }>(`select count(*)::int as n from ${table}`)).rows[0]?.n;
   const product = async () => { await db.query("insert into quarter_products(partner_id,project_id,brief,state,url,price_usd) values($1,$2,'a product','ready','https://product.example','499.99')", [partner, project]); };
+
+  it("keeps one signature for Quarter, replaced by a newer one, and refuses anything that is not drawn", async () => {
+    const save = async (sig: unknown) => (await db.query<{ v: Out }>("select quarter_save_owner_signature($1,$2) as v", [quarter, JSON.stringify(sig)])).rows[0]?.v as Out;
+    expect((await save({ kind: "typed" })).status).toBe("invalid");
+    expect((await save({ kind: "drawn", strokes: [] })).status).toBe("invalid");
+    expect((await save(mark)).status).toBe("saved");
+    const newer = { kind: "drawn" as const, strokes: [[10, 10, 500, 200, 900, 40], ...mark.strokes] };
+    expect((await save(newer)).status).toBe("saved");
+    const rows = (await db.query<{ signature: unknown; saved_by: string }>("select signature, saved_by from quarter_owner_signature")).rows;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ signature: newer, saved_by: quarter });
+    expect((await db.query<{ n: number }>("select count(*)::int as n from quarter_owner_actions where action = 'signature'")).rows[0]?.n).toBe(2);
+  });
+
+  it("a signed agreement keeps Quarter's signature as it was that day, whatever is saved later", async () => {
+    await db.query("insert into rails_partners(id,status) values($1,'active') on conflict (id) do update set status = 'active'", [partner]);
+    const stamped = { ...QUARTER_SIGNER, signature: mark };
+    const out = (await db.query<{ v: Out }>("select quarter_sign_agreement($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) as v",
+      [partner, owner, "2026.2", JSON.stringify(company), JSON.stringify(mark), JSON.stringify(agreementBody(company)), "abc123", JSON.stringify(stamped), "ada@acme.example", "102.0.0.1", "Safari"])).rows[0]?.v as Out;
+    expect(out.status).toBe("signed");
+    await db.query("select quarter_save_owner_signature($1,$2)", [quarter, JSON.stringify({ kind: "drawn", strokes: [[1, 1, 2, 2, 3, 3]] })]);
+    expect((await db.query<{ q: unknown }>("select quarter_signer as q from quarter_agreements")).rows[0]?.q).toEqual(stamped);
+  });
 
   it("approval alone switches nothing live and invoices nothing: it only opens the agreement", async () => {
     await apply();

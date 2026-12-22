@@ -575,6 +575,13 @@
       "when": 1797946904038,
       "tag": "0081_quarter_cloud_active_days",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1797950026556,
+      "tag": "0082_quarter_owner_signature",
+      "breakpoints": true
     }
   ]
 }
