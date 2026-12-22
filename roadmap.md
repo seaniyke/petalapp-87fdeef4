@@ -6,6 +6,8 @@
 - [x] The assistant can open the message box with a summary for the customer to send (`message_team`).
 - [x] Tried 22 Dec with a temporary test business, now removed: owner, support and operations in the dashboard; the customer's three calls read the team's replies, mark them read, save a message once on a repeat, and refuse another business's customer.
 - [ ] Not tried for real: the invite and customer-waiting emails, the `support.reply` alert, and the message sheet inside the bank.
+- [ ] PayNaija's two secrets (22 Dec): its app asks for a live key and a signing secret; both are made on its Quarter dashboard under Connect (Keys, and Alerts to your server with its alert address). Waits on the owner or PayNaija doing it signed in.
+- [x] Written 22 Dec: the request to Custard AI for the hand-over, and the paste-in instructions for PayNaija's and Monex's own apps (both in Files). Waits on them.
 - [ ] Custard AI must add `message_team` to Tari and each bank's assistant before the hand-over happens by itself; until then the customer opens "Message <business>" themselves.
 - [ ] PayNaija's and Monex's own apps must add the three support calls for their customers to see replies there.
 
