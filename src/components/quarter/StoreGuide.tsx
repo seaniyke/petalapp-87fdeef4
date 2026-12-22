@@ -183,7 +183,7 @@ export function StoreGuide({ name, scope }: { name: string; scope: { partner?: s
         {info ? <Suspense fallback={<p role="status" className={hint}>Getting your screens ready…</p>}>
           <StoreShots platform={details.platform} brand={{ name: details.app_name || info.name, color: info.brand_color, onColor: info.on_color, logo: info.logo_url, parts: info.parts }} />
         </Suspense> : null}
-        <p className={hint}>{ios ? "Apple needs at least one screenshot." : "Google Play needs at least two."} If you would rather show other screens, take your own on a phone and upload those instead.</p>
+        <p className={hint}>{ios ? "Apple takes up to ten screenshots and needs at least one." : "Google Play takes up to eight and needs at least two."} If you would rather show other screens, take your own on a phone and upload those instead.</p>
       </> : null}
       {step === 4 ? <>
         <h4 className="text-xl font-semibold tracking-tight">Review the real app.</h4>

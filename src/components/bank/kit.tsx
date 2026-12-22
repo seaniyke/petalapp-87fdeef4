@@ -16,7 +16,9 @@ export type Scope = { token?: string; slug?: string };
 export type { Tell };
 export const quiet: Tell = () => undefined;
 export type TabAsk = { seq: number; form: string; fill: Record<string, string> };
-type Brand = { style: CSSProperties; scope: Scope; canPay: boolean; hasPin: boolean; onUpgrade: () => void; onPin: () => void; refresh: () => Promise<void>; report: Tell; ask: TabAsk | null; askClosed: (seq: number) => void };
+type Brand = { style: CSSProperties; scope: Scope; canPay: boolean; hasPin: boolean; onUpgrade: () => void; onPin: () => void; refresh: () => Promise<void>; report: Tell; ask: TabAsk | null; askClosed: (seq: number) => void;
+  /** Example answers for a still picture of the bank (store screenshots): when given, a screen shows these and never asks the server. */
+  sample?: Record<string, unknown> };
 const Ctx = createContext<Brand>({ style: {}, scope: {}, canPay: false, hasPin: false, onUpgrade: () => undefined, onPin: () => undefined, refresh: async () => undefined, report: quiet, ask: null, askClosed: () => undefined });
 export const BankProvider = Ctx.Provider;
 export const useBank = () => useContext(Ctx);
@@ -52,15 +54,16 @@ export function useAct() {
 }
 /** Loads one action's answer when a screen opens; `reload` reads it again. `null` while loading, `false` when it could not be read. */
 export function useLoad<T>(action: string, input?: Record<string, unknown>) {
-  const act = useAct();
-  const [data, setData] = useState<T | null | false>(null);
+  const act = useAct(), { sample } = useBank();
+  const [data, setData] = useState<T | null | false>(() => (sample ? ((sample[action] as T | undefined) ?? false) : null));
   const [n, setN] = useState(0);
   const body = JSON.stringify(input ?? {});
   useEffect(() => {
+    if (sample) return;
     let live = true;
     act(action, JSON.parse(body) as Record<string, unknown>).then((d) => { if (live) setData(d && d.expired ? false : (d as T)); }, () => { if (live) setData(false); });
     return () => { live = false; };
-  }, [act, action, body, n]);
+  }, [act, action, body, n, sample]);
   return { data, reload: useCallback(() => setN((x) => x + 1), []) };
 }
 

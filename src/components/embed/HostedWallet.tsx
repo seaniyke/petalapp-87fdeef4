@@ -30,7 +30,7 @@ type Panel = { kind: "send" | "pin" | "add" | "ask" } | { kind: "bill"; bill: Bi
  * A customer's bank. `token` is the session link's secret; null when the customer signed in themselves on a
  * business's banking address (`slug` names it on Quarter's own address). `tab` lives in the page address.
  */
-export function HostedWallet({ token, slug, wallet, returned, tab, onTab }: { token: string | null; slug?: string; wallet: Wallet; returned: boolean; tab?: string | undefined; onTab?: (t: BankTab) => void }) {
+export function HostedWallet({ token, slug, wallet, returned, tab, onTab, sample }: { token: string | null; slug?: string; wallet: Wallet; returned: boolean; tab?: string | undefined; onTab?: (t: BankTab) => void; /** Example answers for a still picture; see `sample` in the bank kit. */ sample?: Record<string, unknown> }) {
   const router = useRouter();
   const start = useServerFn(startHostedUpgrade), startOwn = useServerFn(bankStartUpgrade), signOut = useServerFn(bankSignOut);
   const [busy, setBusy] = useState(false);
@@ -181,10 +181,10 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab }: { to
   const report = useCallback<Tell>((stage, detail, figures) => { if (asked.current !== null && (asked.current.startsWith("tab:") || panelNow.current === asked.current)) tellGuide(stage, detail, figures); }, [tellGuide]);
   const bank = useMemo(() => ({
     style, scope, canPay: Boolean(pay), hasPin: Boolean(pay?.has_pin),
-    onUpgrade: () => { setPanel(null); setLocal("me"); onTab?.("me"); void upgrade(); }, onPin: () => setPanel({ kind: "pin" }), refresh: () => router.invalidate(), report, ask: tabAsk, askClosed,
+    onUpgrade: () => { setPanel(null); setLocal("me"); onTab?.("me"); void upgrade(); }, onPin: () => setPanel({ kind: "pin" }), refresh: () => router.invalidate(), report, ask: tabAsk, askClosed, ...(sample ? { sample } : {}),
     // The brand colours only change with the business.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [wallet.partner.color, wallet.partner.on_color, scope, pay?.has_pin, Boolean(pay), upgrade, router, report, tabAsk, askClosed]);
+  }), [wallet.partner.color, wallet.partner.on_color, scope, pay?.has_pin, Boolean(pay), upgrade, router, report, tabAsk, askClosed, sample]);
 
   const act = (action: string) => {
     if (action === "upgrade") { go("me"); void upgrade(); }

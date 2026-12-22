@@ -4,6 +4,7 @@ import { Download } from "lucide-react";
 import type { HostedWallet as Wallet } from "@/server/rails/hosted.server";
 import { BankPage } from "@/components/embed/BankPage";
 import { HostedWallet } from "@/components/embed/HostedWallet";
+import { storePictures, type PictureId } from "@/lib/store-pictures";
 import { field, hint, quietBtn } from "./use-console";
 
 /**
@@ -24,12 +25,18 @@ const SIZES = {
 } as const;
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
-type View = "welcome" | "home";
-const PICTURES: { id: string; view: View; crop: "top" | "bottom"; title: string; line: (name: string) => string }[] = [
-  { id: "1", view: "home", crop: "top", title: "Your balance", line: () => "Your money, clear at a glance" },
-  { id: "2", view: "home", crop: "bottom", title: "Everyday payments", line: () => "Pay people and bills in seconds" },
-  { id: "3", view: "welcome", crop: "top", title: "Signing in", line: (name) => `${name}, in your pocket` },
-];
+/** A screen of the bank that is photographed; several pictures can be cut from one. */
+type View = "home" | "activity" | "cards" | "crypto" | "dollars" | "security" | "welcome";
+const PICTURES: Record<PictureId, { view: View; crop: "top" | "bottom"; title: string; line: (name: string) => string }> = {
+  balance: { view: "home", crop: "top", title: "Your balance", line: () => "Your money, clear at a glance" },
+  payments: { view: "home", crop: "bottom", title: "Everyday payments", line: () => "Pay people and bills in seconds" },
+  cards: { view: "cards", crop: "top", title: "Cards", line: () => "A card that is ready in seconds" },
+  crypto: { view: "crypto", crop: "top", title: "Crypto", line: () => "Buy, hold and swap crypto" },
+  dollars: { view: "dollars", crop: "top", title: "Dollars", line: () => "Get paid in dollars" },
+  welcome: { view: "welcome", crop: "top", title: "Signing in", line: (name) => `${name}, in your pocket` },
+  activity: { view: "activity", crop: "bottom", title: "Recent payments", line: () => "Every payment, easy to find" },
+  security: { view: "security", crop: "top", title: "Security", line: () => "Your PIN approves every payment" },
+};
 
 const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
 /** An example customer, so no real person's name, number or balance is ever in a store picture. */
@@ -52,6 +59,24 @@ function example(b: ShotBrand): Wallet {
     insights: [], assistant: false, sections: { crypto: b.parts.crypto, dollars: b.parts.dollars }, signed_in: true,
   };
 }
+
+/** What the cards, crypto and dollar screens show for the example customer. No prices, bank names or card brands are made up. */
+function sample(view: View): Record<string, unknown> {
+  if (view === "cards") return {
+    "cards.home": { cards: [{ id: "store-pictures", currency: "ngn", brand: null, last4: "4417", name: "Ada Okafor", expiry: "09/29", status: "active", empty: false, balance: "248500.00", linked: true }], naira_card_fee: null, needs_profile: false, has_bank: true, can_pay: false },
+    "cards.activity": { items: [
+      { what: "Supermarket", direction: "debit", amount: "18400.00", currency: "ngn", at: ago(5) },
+      { what: "Fuel station", direction: "debit", amount: "25000.00", currency: "ngn", at: ago(30) },
+      { what: "Online shopping", direction: "debit", amount: "12750.00", currency: "ngn", at: ago(54) },
+      { what: "Restaurant", direction: "debit", amount: "9200.00", currency: "ngn", at: ago(80) },
+    ] },
+  };
+  if (view === "crypto") return { "crypto.home": { open: true, wallets: [{ coin: "usdt", balance: "420.50" }, { coin: "btc", balance: "0.0125" }, { coin: "eth", balance: "0.35" }], prices: [], orders: [], networks: {}, exchange_fee_pct: 0, can_pay: true, can_buy: true } };
+  if (view === "dollars") return { "dollars.home": { state: "active", can_pay: true, balance: "1250.00", details: { name: "Ada Okafor", number: "9800014417", bank: null, consent_url: null, routes: [{ type: null, routing: null, swift: null, number: "9800014417", bank: null, address: null }] } } };
+  return {};
+}
+const TAB: Partial<Record<View, string>> = { cards: "cards", crypto: "crypto", dollars: "dollars", security: "me" };
+const noTab = () => undefined;
 
 const SAFARI = () => /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent);
 
@@ -198,43 +223,55 @@ function compose(out: HTMLCanvasElement, screen: HTMLCanvasElement, o: { line: s
 
 export default function StoreShots({ brand, platform }: { brand: ShotBrand; platform: "ios" | "android" }) {
   const wallet = useMemo(() => example(brand), [brand.name, brand.color, brand.onColor, brand.logo, brand.parts.cards, brand.parts.crypto, brand.parts.dollars]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pages = useRef<Record<View, HTMLElement | null>>({ welcome: null, home: null });
+  /** Recent payments on their own, as a customer sees them where the balance is not shown. */
+  const listed = useMemo(() => { const { account: _balance, ...rest } = wallet; return rest; }, [wallet]);
+  const ids = useMemo(() => storePictures(brand.parts), [brand.parts.cards, brand.parts.crypto, brand.parts.dollars]); // eslint-disable-line react-hooks/exhaustive-deps
+  const views = useMemo(() => Array.from(new Set(ids.map((id) => PICTURES[id].view))), [ids]);
+  const samples = useMemo(() => Object.fromEntries(views.map((v) => [v, sample(v)])) as Record<View, Record<string, unknown>>, [views]);
+  const pages = useRef<Partial<Record<View, HTMLElement | null>>>({});
   const outs = useRef<Record<string, HTMLCanvasElement | null>>({});
-  const [shots, setShots] = useState<Record<View, HTMLCanvasElement> | null>(null);
+  const [shots, setShots] = useState<Partial<Record<View, HTMLCanvasElement>> | null>(null);
   const [state, setState] = useState<"drawing" | "ready" | "failed">("drawing");
-  const [lines, setLines] = useState<Record<string, string>>(() => Object.fromEntries(PICTURES.map((p) => [p.id, p.line(brand.name)])));
+  const [taken, setTaken] = useState(0);
+  const [lines, setLines] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(PICTURES).map(([id, p]) => [id, p.line(brand.name)])));
   const [note, setNote] = useState("");
   const size = SIZES[platform];
   const bg = brand.color && HEX.test(brand.color) ? brand.color : "#0b0b0d";
   const n = Number.parseInt(bg.slice(1), 16);
   const ink = brand.color && brand.onColor ? brand.onColor : light((n >> 16) & 255, (n >> 8) & 255, n & 255) ? "#111111" : "#ffffff";
 
-  // Photograph both screens once, and again only when the brand itself changes.
+  // Photograph each screen once, and again only when the brand itself changes.
   const key = `${brand.name}|${brand.color}|${brand.logo}|${brand.parts.cards}|${brand.parts.crypto}|${brand.parts.dollars}`;
   useEffect(() => {
     let live = true;
-    setState("drawing"); setShots(null);
+    setState("drawing"); setShots(null); setTaken(0);
     void (async () => {
       try {
         // The writing uses the bank's own typeface.
         if (!document.querySelector(`link[href="${FONT}"]`)) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = FONT; document.head.appendChild(l); }
         await wait(50);
-        const home = pages.current.home, welcome = pages.current.welcome;
-        if (!home || !welcome) throw new Error("not drawn");
-        const [a, b] = [await photograph(home), await photograph(welcome)];
+        const got: Partial<Record<View, HTMLCanvasElement>> = {};
+        for (const v of views) {
+          const el = pages.current[v];
+          if (!el) throw new Error("not drawn");
+          got[v] = await photograph(el);
+          if (!live) return;
+          setTaken((t) => t + 1);
+        }
         await Promise.race([wait(4000), document.fonts.load('800 80px "Schibsted Grotesk"')]).catch(() => undefined);
-        if (live) { setShots({ home: a, welcome: b }); setState("ready"); }
+        if (live) { setShots(got); setState("ready"); }
       } catch { if (live) setState("failed"); }
     })();
     return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
   useEffect(() => {
     if (!shots) return;
-    for (const p of PICTURES) { const c = outs.current[p.id]; if (c) compose(c, shots[p.view], { line: lines[p.id] || p.line(brand.name), bg, ink, crop: p.crop }); }
-  }, [shots, lines, bg, ink, size.w, size.h, brand.name]);
+    for (const id of ids) { const p = PICTURES[id], c = outs.current[id], screen = shots[p.view]; if (c && screen) compose(c, screen, { line: lines[id] || p.line(brand.name), bg, ink, crop: p.crop }); }
+  }, [shots, ids, lines, bg, ink, size.w, size.h, brand.name]);
 
-  const save = useCallback((id: string) => {
+  const save = useCallback((id: string, at: number) => {
     const c = outs.current[id];
     if (!c) return;
     try {
@@ -243,7 +280,7 @@ export default function StoreShots({ brand, platform }: { brand: ShotBrand; plat
         if (!blob) { setNote("That picture could not be saved. Try again."); return; }
         const url = URL.createObjectURL(blob), a = document.createElement("a");
         a.href = url;
-        a.download = `${brand.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "app"}-${platform === "ios" ? "iphone" : "play"}-screenshot-${id}.jpg`;
+        a.download = `${brand.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "app"}-${platform === "ios" ? "iphone" : "play"}-screenshot-${at}.jpg`;
         a.click();
         window.setTimeout(() => URL.revokeObjectURL(url), 2000);
         setNote("Saved to this device.");
@@ -254,24 +291,26 @@ export default function StoreShots({ brand, platform }: { brand: ShotBrand; plat
   return <div className="space-y-4" data-testid="store-shots" data-state={state}>
     <div>
       <p className="text-sm font-semibold">Screenshots</p>
-      <p className={hint}>Your app’s own screens, with an example customer so nobody’s details are shown. {size.note} Change the line on any of them.</p>
+      <p className={hint}>{ids.length} pictures of your app’s own screens, chosen from what your app offers, with an example customer so nobody’s details are shown. {size.note} Change the line on any of them, and upload them in this order.</p>
     </div>
-    {state === "drawing" ? <p role="status" className={hint}>Taking pictures of your screens…</p> : null}
+    {state === "drawing" ? <p role="status" className={hint}>Taking pictures of your screens… {Math.min(taken + 1, views.length)} of {views.length}</p> : null}
     {state === "failed" ? <p role="alert" className={hint}>These could not be made in this browser. Open this page in Chrome or Safari on a computer and they will be drawn there.</p> : null}
     <ul className={state === "ready" ? "space-y-4" : "hidden"}>
-      {PICTURES.map((p) => <li key={p.id} className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-4 rounded-lg border border-border p-4">
-        <canvas ref={(el) => { outs.current[p.id] = el; }} width={size.w} height={size.h} className="rounded-lg" style={{ width: "6.5rem", height: "auto" }} role="img" aria-label={`Store screenshot: ${p.title}`} />
+      {ids.map((id, i) => <li key={id} className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-4 rounded-lg border border-border p-4">
+        <canvas ref={(el) => { outs.current[id] = el; }} width={size.w} height={size.h} className="rounded-lg" style={{ width: "6.5rem", height: "auto" }} role="img" aria-label={`Store screenshot ${i + 1}: ${PICTURES[id].title}`} />
         <div className="min-w-0">
-          <p className="text-sm font-semibold">{p.title}</p>
+          <p className="text-sm font-semibold">{i + 1}. {PICTURES[id].title}</p>
           <label className="mt-2 block text-sm font-medium text-foreground">Line on the picture
-            <input className={`${field} mt-1`} maxLength={44} value={lines[p.id] ?? ""} onChange={(e) => setLines((now) => ({ ...now, [p.id]: e.target.value }))} />
+            <input className={`${field} mt-1`} maxLength={44} value={lines[id] ?? ""} onChange={(e) => setLines((now) => ({ ...now, [id]: e.target.value }))} />
           </label>
-          <button type="button" className={`${quietBtn} mt-3 h-9 gap-2 px-3`} onClick={() => save(p.id)}><Download size={14} aria-hidden="true" />Save picture</button>
+          <button type="button" className={`${quietBtn} mt-3 h-9 gap-2 px-3`} onClick={() => save(id, i + 1)}><Download size={14} aria-hidden="true" />Save picture</button>
         </div>
       </li>)}
     </ul>
     {note ? <p role="status" className={hint}>{note}</p> : null}
-    <PhonePage onMount={(el) => { pages.current.home = el; }}><HostedWallet token={null} wallet={wallet} returned={false} /></PhonePage>
-    <PhonePage onMount={(el) => { pages.current.welcome = el; }}><BankPage data={{ site: { id: "store-pictures", live: true, name: brand.name, color: brand.color, on_color: brand.onColor, logo: brand.logo, signup: false, agent: null }, wallet: null }} returned={false} /></PhonePage>
+    {views.map((v) => <PhonePage key={v} onMount={(el) => { pages.current[v] = el; }}>
+      {v === "welcome" ? <BankPage data={{ site: { id: "store-pictures", live: true, name: brand.name, color: brand.color, on_color: brand.onColor, logo: brand.logo, signup: false, agent: null }, wallet: null }} returned={false} />
+        : <HostedWallet token={null} wallet={v === "activity" ? listed : wallet} returned={false} sample={samples[v]} {...(TAB[v] ? { tab: TAB[v], onTab: noTab } : {})} />}
+    </PhonePage>)}
   </div>;
 }

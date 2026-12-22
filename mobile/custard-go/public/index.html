@@ -1,38 +1,85 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
 <title>Custard Go</title>
 <style>
-:root{color-scheme:dark}*{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:#0c1411;color:#f5f1e8;font:17px -apple-system,system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 48px) 20px 32px}
-h1{font-size:34px;margin:0 0 6px}p{color:#a8b3ad;margin:0 0 24px}
-.card{background:rgba(255,255,255,.06);backdrop-filter:blur(24px);border:1px solid rgba(255,255,255,.1);border-radius:24px;padding:18px;margin-bottom:20px}
-input{width:100%;padding:14px;border-radius:14px;border:1px solid rgba(255,255,255,.15);background:rgba(0,0,0,.3);color:inherit;font-size:16px}
-button{width:100%;margin-top:12px;padding:15px;border:0;border-radius:14px;background:#f59e0b;color:#0c1411;font-weight:600;font-size:17px}
-button:active{transform:scale(.98)}.err{color:#f87171;font-size:14px;min-height:20px;margin-top:8px}
-li{list-style:none;padding:14px 0;border-bottom:1px solid rgba(255,255,255,.08)}ul{padding:0;margin:0}
+:root{color-scheme:dark;--bg:#000;--cell:#1c1c1e;--cell-on:#2c2c2e;--ink:#fff;--soft:rgba(235,235,245,.6);--faint:rgba(235,235,245,.3);--line:rgba(84,84,88,.65);--bad:#ff6961}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.3 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased;padding:calc(env(safe-area-inset-top) + 28px) 16px calc(env(safe-area-inset-bottom) + 28px)}
+main{max-width:460px;margin:0 auto}
+.mark{width:44px;height:44px;border-radius:11px;background:var(--ink);display:flex;align-items:center;justify-content:center;margin:0 4px 22px}
+h1{font-size:34px;line-height:1.1;font-weight:700;letter-spacing:-.02em;margin:0 4px 6px}
+.lead{color:var(--soft);margin:0 4px 28px}
+button,input{font:inherit;color:inherit;border:0;margin:0;appearance:none}
+.main{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:54px;border-radius:12px;background:var(--ink);color:#000;font-weight:600;transition:opacity .15s,transform .15s}
+.main:active{opacity:.8;transform:scale(.985)}
+.cap{font-size:13px;letter-spacing:.02em;text-transform:uppercase;color:var(--soft);margin:30px 16px 8px}
+.group{background:var(--cell);border-radius:12px;overflow:hidden}
+.paste{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.paste input{height:52px;padding:0 16px;background:transparent;outline:0;min-width:0;border-radius:0}
+.paste input::placeholder{color:var(--faint)}
+.paste button{height:52px;padding:0 16px;background:transparent;font-weight:600;transition:opacity .15s}
+.paste button:disabled{color:var(--faint)}
+.paste button:active{opacity:.5}
+.err{color:var(--bad);font-size:13px;min-height:18px;margin:8px 16px 0}
+ul{list-style:none;padding:0;margin:0}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;padding:10px 16px;background:transparent;text-align:left;position:relative;transition:background .15s}
+.row:active{background:var(--cell-on)}
+li+li .row::before{content:"";position:absolute;top:0;left:64px;right:0;height:.5px;background:var(--line)}
+.tile{width:36px;height:36px;border-radius:9px;background:var(--cell-on);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700}
+.name{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kind{display:block;font-size:13px;color:var(--soft);margin-top:1px}
+.none{padding:16px;color:var(--soft);font-size:15px}
+.foot{font-size:13px;color:var(--faint);margin:14px 16px 0}
+#sv{display:none;position:fixed;inset:0;background:#000;z-index:9}
+#vid{width:100%;height:100%;object-fit:cover}
+.aim{position:absolute;top:50%;left:50%;width:248px;height:248px;margin:-150px 0 0 -124px}
+.aim i{position:absolute;width:38px;height:38px;border:3px solid #fff}
+.aim i:nth-child(1){top:0;left:0;border-right:0;border-bottom:0;border-top-left-radius:14px}
+.aim i:nth-child(2){top:0;right:0;border-left:0;border-bottom:0;border-top-right-radius:14px}
+.aim i:nth-child(3){bottom:0;left:0;border-right:0;border-top:0;border-bottom-left-radius:14px}
+.aim i:nth-child(4){bottom:0;right:0;border-left:0;border-top:0;border-bottom-right-radius:14px}
+.tip{position:absolute;left:0;right:0;top:calc(50% + 122px);text-align:center;font-weight:600;text-shadow:0 1px 6px rgba(0,0,0,.6)}
+#cl{position:absolute;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 24px);height:54px;border-radius:12px;background:rgba(44,44,46,.92);font-weight:600}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
+<main>
+<div class="mark" aria-hidden="true"><svg width="20" height="22" viewBox="0 0 20 22"><path d="M2 1.8v18.4a1 1 0 0 0 1.5.86l15.3-9.2a1 1 0 0 0 0-1.72L3.5.94A1 1 0 0 0 2 1.8z" fill="#000"/></svg></div>
 <h1>Custard Go</h1>
-<p>Open your Custard project or your Quarter app on this phone. Scan its QR code, or paste the link.</p>
-<button id="scan" style="margin:0 0 20px">Scan QR code</button>
-<div id="sv" style="display:none;position:fixed;inset:0;background:#000;z-index:9"><video id="vid" playsinline muted style="width:100%;height:100%;object-fit:cover"></video><div style="position:absolute;top:50%;left:50%;width:240px;height:240px;margin:-120px;border:3px solid #f59e0b;border-radius:24px"></div><button id="cl" style="position:absolute;left:20px;right:20px;width:auto;bottom:calc(env(safe-area-inset-bottom) + 24px)">Cancel</button></div>
-<div class="card"><input id="u" placeholder="Paste your link" autocomplete="off"><button id="go">Open</button><div class="err" id="e"></div></div>
-<div class="card"><strong>Recent</strong><ul id="r"></ul></div>
+<p class="lead">Open your app on this phone to try it before it reaches the stores.</p>
+<button id="scan" class="main" type="button"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 12h10"/></svg>Scan QR code</button>
+<p class="cap" id="pl">Or paste your link</p>
+<form id="f" class="group paste" novalidate><input id="u" aria-labelledby="pl" placeholder="https://" inputmode="url" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go"><button id="go" type="submit" disabled>Open</button></form>
+<div class="err" id="e" role="alert"></div>
+<p class="cap" style="margin-top:14px">Recent</p>
+<div class="group"><ul id="r"></ul><p class="none" id="n">Apps you open will be listed here.</p></div>
+<p class="foot">Opens Custard projects and Quarter apps only.</p>
+</main>
+<div id="sv"><video id="vid" playsinline muted></video><div class="aim" aria-hidden="true"><i></i><i></i><i></i><i></i></div><p class="tip">Point at your QR code</p><button id="cl" type="button">Cancel</button></div>
 <script src="jsqr.js"></script>
 <script>
 var ALLOWED=/^https:\/\/(preview--[a-z0-9]+\.sites\.custardai\.dev(\/|$)|(www\.)?usequarter\.com\/bank\/[a-z0-9-]{2,60}\/?(\?|$))/;
+function $(id){return document.getElementById(id)}
 function norm(raw){try{var u=new URL(raw.trim());if(u.protocol==='custardgo:'){u=new URL(u.searchParams.get('url')||'')}
 if(!ALLOWED.test(u.href))return null;u.searchParams.set('petal_app','1');return u.href}catch(x){return null}}
-function recent(){try{return JSON.parse(localStorage.getItem('cg_recent')||'[]')}catch(x){return[]}}
-function open(raw){var u=norm(raw);if(!u){document.getElementById('e').textContent='That is not a Custard or Quarter link.';return}
-var r=recent().filter(function(x){return x!==u});r.unshift(u);localStorage.setItem('cg_recent',JSON.stringify(r.slice(0,8)));location.href=u}
-document.getElementById('go').onclick=function(){open(document.getElementById('u').value)};
-recent().forEach(function(u){var li=document.createElement('li');var w=new URL(u);li.textContent=(/usequarter\.com$/.test(w.hostname)?(w.pathname.split('/')[2]||'Quarter'):w.hostname.split('.')[0].replace('preview--','Project ')).slice(0,20);li.onclick=function(){open(u)};document.getElementById('r').appendChild(li)});
+function recent(){try{var r=JSON.parse(localStorage.getItem('cg_recent')||'[]');return Array.isArray(r)?r.filter(function(x){return typeof x==='string'&&norm(x)}):[]}catch(x){return[]}}
+function open(raw){var u=norm(raw);if(!u){$('e').textContent='That is not a Custard or Quarter link.';return}
+var r=recent().filter(function(x){return x!==u});r.unshift(u);try{localStorage.setItem('cg_recent',JSON.stringify(r.slice(0,8)))}catch(x){}location.href=u}
+function label(u){var w=new URL(u);if(/usequarter\.com$/.test(w.hostname)){var s=(w.pathname.split('/')[2]||'quarter').replace(/-/g,' ');return{name:s.charAt(0).toUpperCase()+s.slice(1),kind:'Quarter app'}}
+return{name:'Project '+w.hostname.split('.')[0].replace('preview--','').slice(0,12),kind:'Custard project'}}
+$('f').onsubmit=function(ev){ev.preventDefault();open($('u').value)};
+$('u').oninput=function(){$('go').disabled=!$('u').value.trim();$('e').textContent=''};
+recent().forEach(function(u){var l=label(u),li=document.createElement('li'),b=document.createElement('button'),t=document.createElement('span'),m=document.createElement('span'),n=document.createElement('span'),k=document.createElement('span'),c=document.createElement('span');
+b.type='button';b.className='row';t.className='tile';t.textContent=l.name.replace(/^Project /,'').charAt(0).toUpperCase();n.className='name';n.textContent=l.name;k.className='kind';k.textContent=l.kind;m.appendChild(n);m.appendChild(k);
+c.setAttribute('aria-hidden','true');c.style.color='var(--faint)';c.style.fontSize='22px';c.textContent='\u203A';b.appendChild(t);b.appendChild(m);b.appendChild(c);b.onclick=function(){open(u)};li.appendChild(b);$('r').appendChild(li);$('n').style.display='none'});
 var C=window.Capacitor;if(C&&C.Plugins&&C.Plugins.App){C.Plugins.App.addListener('appUrlOpen',function(e){open(e.url)});
 C.Plugins.App.getLaunchUrl&&C.Plugins.App.getLaunchUrl().then(function(l){if(l&&l.url)open(l.url)})}
 var stream=null,cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
-function stop(){if(stream)stream.getTracks().forEach(function(t){t.stop()});stream=null;document.getElementById('sv').style.display='none'}
-function tick(){var v=document.getElementById('vid');if(!stream)return;if(v.readyState>=2){cv.width=v.videoWidth;cv.height=v.videoHeight;cx.drawImage(v,0,0);var c=jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height);if(c&&c.data){if(norm(c.data)){try{navigator.vibrate&&navigator.vibrate(30)}catch(x){}stop();open(c.data);return}document.getElementById('e').textContent='That QR code is not a Custard or Quarter link.'}}requestAnimationFrame(tick)}
-document.getElementById('scan').onclick=function(){document.getElementById('e').textContent='';navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}).then(function(s){stream=s;var v=document.getElementById('vid');v.srcObject=s;document.getElementById('sv').style.display='block';v.play();tick()}).catch(function(){document.getElementById('e').textContent='Allow camera access in Settings to scan.'})};
-document.getElementById('cl').onclick=stop;
+function stop(){if(stream)stream.getTracks().forEach(function(t){t.stop()});stream=null;$('sv').style.display='none'}
+function tick(){var v=$('vid');if(!stream)return;if(v.readyState>=2){cv.width=v.videoWidth;cv.height=v.videoHeight;cx.drawImage(v,0,0);var c=jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height);if(c&&c.data){if(norm(c.data)){try{navigator.vibrate&&navigator.vibrate(30)}catch(x){}stop();open(c.data);return}stop();$('e').textContent='That QR code is not a Custard or Quarter link.';return}}requestAnimationFrame(tick)}
+$('scan').onclick=function(){$('e').textContent='';if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('e').textContent='This phone cannot open the camera here. Paste your link instead.';return}
+navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}).then(function(s){stream=s;var v=$('vid');v.srcObject=s;$('sv').style.display='block';v.play();tick()}).catch(function(){$('e').textContent='Allow camera access in Settings to scan.'})};
+$('cl').onclick=stop;
 </script></body></html>
