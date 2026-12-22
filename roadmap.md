@@ -575,7 +575,7 @@ Everything discussed 21 Dec, in the order a founder meets it.
 
 ## Quarter: phone package, store pictures and "live on the web first" (22 Dec)
 - [x] Store guide opens with where the product already works on the web (live / awaiting approval / paused), with copy and open; the studio shows web and stores as two separate tracks
-- [x] Android: test app and signed Play Store package can be started from the guide; one at a time, a few a day; Play package only after launch payment; the app's signing key is made once and kept sealed
+- [x] Android: a real test app was made and downloaded through the guide (22 Dec, 7.4 MB). Test app and signed Play Store package can be started from the guide; one at a time, a few a day; Play package only after launch payment; the app's signing key is made once and kept sealed
 - [x] Store pictures (app icon 1024, Play icon 512, Play banner 1024×500) drawn from the logo and colour and saved from the browser
 - [ ] iPhone package: Apple needs the app sent from the founder's own Apple account; Quarter has no way yet to receive a founder's Apple access and send for them. Owner decision needed on collecting it
 - [ ] Screenshots are the founder's to take; not made by Quarter
