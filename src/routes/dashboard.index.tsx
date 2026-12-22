@@ -44,8 +44,8 @@ function HomePage() {
       {live ? null : studio}
       {live && c.data?.golive && !c.data.golive.agreement && c.data.role === "owner" ? (
         <section className="qd-sign" aria-label="Your agreement" data-testid="sign-prompt">
-          <p>Sign your agreement<small>Two minutes, right here on your screen.</small></p>
-          <Link to="/dashboard/agreement" search={c.scope}>Read and sign</Link>
+          <p>Review your agreement<small>Read it and sign right here on your screen.</small></p>
+          <Link to="/dashboard/agreement" search={c.scope}>Review and sign</Link>
         </section>
       ) : null}
       <div className="qd-bento">

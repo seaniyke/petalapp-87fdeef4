@@ -129,6 +129,14 @@ function DashboardLayout() {
     if (offLimits) void navigate({ to: "/dashboard/inbox", search: c.scope, replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [offLimits]);
+  // Quarter's owner has a place of their own: with no business picked, the dashboard opens on Businesses.
+  // Read from the address itself, so a business just picked is never mistaken for none while the screen changes.
+  const bare = useRouterState({ select: (s) => (s.location.pathname.replace(/\/+$/, "") || "/dashboard") === "/dashboard" && !(s.location.search as { partner?: string }).partner });
+  const adminHome = c.data?.access.admin === true && bare && !c.scope.partner;
+  useEffect(() => {
+    if (adminHome) void navigate({ to: "/dashboard/businesses", replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adminHome]);
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const count = useRef(0), asked = useRef<number | null>(null);
   const readEarnings = useServerFn(quarterEarnings), findCustomers = useServerFn(quarterCustomers), readCustomer = useServerFn(quarterCustomer), readCredit = useServerFn(quarterCredit), readActivity = useServerFn(quarterActivity), readEmail = useServerFn(quarterEmailReport);
@@ -259,17 +267,34 @@ function DashboardLayout() {
       </Centered>
     );
   }
+  if (adminHome) return <Centered><div role="status" aria-label="Loading" className="h-6 w-6 animate-spin rounded-full border-2 border-border border-t-primary" /></Centered>;
   const { access, partner } = c.data;
+  const here = path.replace(/\/+$/, "") || "/dashboard";
+  // On the owner's own screens nothing belongs to one business: the bar says Quarter and the business tools step back.
+  const quarter = access.admin && OWNER.under.includes(here);
+  const tenant = quarter ? null : partner;
   // The platform owner with no business yet still reaches the Businesses screen to add the first one.
   if (!partner && !access.admin) return <RegisterBusiness email={user?.email ?? ""} onSignOut={() => { void signOut(); }} />;
-  const menu: Item[] = !partner ? [OWNER]
+  const menu: Item[] = !tenant ? [OWNER]
     : staff ? [INBOX, CUSTOMERS, ...(roleMay(role, "payments") ? [PAYMENTS] : [])]
     : [HOME, INBOX, CUSTOMERS, MONEY, SETUP];
   const waiting = c.data.inbox_waiting ?? 0;
-  const here = path.replace(/\/+$/, "") || "/dashboard";
   const at = menu.find((m) => m.under.includes(here))?.to ?? (OWNER.under.includes(here) ? OWNER.to : "");
   const askName = cofounder ? `Ask ${cofounder.name}` : "Ask Quarter";
-  const name = !partner ? <p>No business yet</p> : access.partners.length > 1 ? (
+  const name = access.admin ? (
+    <label>
+      <span className="sr-only">Workspace</span>
+      <select data-testid="workspace" value={tenant ? tenant.id : ""} onChange={(e) => {
+        const id = e.target.value;
+        if (!id) void navigate({ to: "/dashboard/businesses" });
+        else if (quarter) void navigate({ to: "/dashboard", search: { partner: id } });
+        else void navigate({ to: ".", search: { partner: id } });
+      }}>
+        <option value="">Quarter</option>
+        {access.partners.map((p) => <option key={p.id} value={p.id}>{p.name}{p.status === "active" ? "" : ` (${p.status === "testing" ? "test mode" : p.status})`}</option>)}
+      </select>
+    </label>
+  ) : !partner ? <p>No business yet</p> : access.partners.length > 1 ? (
     <label>
       <span className="sr-only">Business</span>
       <select value={partner.id} onChange={(e) => { void navigate({ to: ".", search: { partner: e.target.value } }); }}>
@@ -289,9 +314,9 @@ function DashboardLayout() {
     <div className="qd qd-shell bg-background" data-cofounder={withCofounder && cofounder ? "open" : undefined}>
       <aside className="qd-rail">
         <div className="qd-rail-who"><Link to="/" aria-label="Quarter home" className="qd-mark">Qtr</Link><div className="qd-name">{name}</div></div>
-        <Menu label="Dashboard" at={at}>{links(access.admin && partner ? [...menu, OWNER] : menu)}</Menu>
+        <Menu label="Dashboard" at={at}>{links(access.admin && tenant ? [...menu, OWNER] : menu)}</Menu>
         <div className="qd-rail-foot">
-          {partner && !staff ? <button type="button" className="qd-rail-btn qd-rail-ask" onClick={() => helper.current?.chat()}><Mic size={18} aria-hidden="true" /><span>{askName}</span></button> : null}
+          {tenant && !staff ? <button type="button" className="qd-rail-btn qd-rail-ask" onClick={() => helper.current?.chat()}><Mic size={18} aria-hidden="true" /><span>{askName}</span></button> : null}
           <button type="button" className="qd-rail-btn" onClick={() => { void signOut(); }}><LogOut size={18} aria-hidden="true" /><span>Sign out</span></button>
           <p className="qd-rail-mail">{user?.email ?? ""}</p>
         </div>
@@ -301,22 +326,22 @@ function DashboardLayout() {
           <Link to="/" aria-label="Quarter home" className="qd-mark">Qtr</Link>
           <div className="qd-name">{name}</div>
           <div className="qd-top-acts">
-            {partner && !staff ? <button type="button" className="qd-icon" aria-label={askName} onClick={() => helper.current?.chat()}><Mic size={20} aria-hidden="true" /></button> : null}
-            {access.admin && partner ? <Link to="/dashboard/businesses" search={c.scope} className="qd-icon" aria-label="Businesses"><Building2 size={20} aria-hidden="true" /></Link> : null}
+            {tenant && !staff ? <button type="button" className="qd-icon" aria-label={askName} onClick={() => helper.current?.chat()}><Mic size={20} aria-hidden="true" /></button> : null}
+            {access.admin && tenant ? <Link to="/dashboard/businesses" className="qd-icon" aria-label="Businesses"><Building2 size={20} aria-hidden="true" /></Link> : null}
             <button type="button" className="qd-icon" aria-label="Sign out" onClick={() => { void signOut(); }}><LogOut size={20} aria-hidden="true" /></button>
           </div>
         </header>
         <main className="qd-main">
-          {!partner ? <p className="mb-6 text-sm text-muted-foreground">There are no businesses yet. Add the first one in <Link to="/dashboard/businesses" className="font-medium text-foreground underline underline-offset-4">Businesses</Link>.</p>
+          {quarter ? null : !partner ? <p className="mb-6 text-sm text-muted-foreground">There are no businesses yet. Add the first one in <Link to="/dashboard/businesses" className="font-medium text-foreground underline underline-offset-4">Businesses</Link>.</p>
             : partner.status === "testing" ? <p role="status" className="qd-flag"><i aria-hidden="true" />{staff ? "This business is in test mode." : c.data?.golive?.status === "approved" && !c.data.golive.agreement ? "You're approved. Sign your agreement to go live." : c.data?.golive?.status === "approved" ? "You're approved. Real money starts once your invoice is paid." : c.data?.golive?.status === "submitted" ? "Your application is in review. You're in test mode until then." : "You're in test mode. Real money starts once Quarter approves you."}</p>
             : partner.status !== "active" ? <p role="status" className="qd-flag"><i aria-hidden="true" />This business is switched off. Write to Quarter to turn it back on.</p> : null}
           <DeskGuideProvider value={desk}><DeskTalkProvider value={talk}>{offLimits ? null : <Outlet />}</DeskTalkProvider></DeskGuideProvider>
         </main>
       </div>
       <Menu label="Dashboard" at={at} dock>{links(menu)}</Menu>
-      {partner && !staff ? <Copilot surface="dashboard" ideas={GUIDE_IDEAS} hint="Say what you want to do and I'll take you there." placeholder="What do you want to do?" miniLabel={askName} assistant={speakTo} control={helper} quiet
+      {tenant && !staff ? <Copilot surface="dashboard" ideas={GUIDE_IDEAS} hint="Say what you want to do and I'll take you there." placeholder="What do you want to do?" miniLabel={askName} assistant={speakTo} control={helper} quiet
         onGo={(go) => { const to = GUIDE_TO[go], part = GUIDE_PART[go]; if (to) void navigate({ to, search: c.scope, ...(part ? { hash: part } : {}) }); }} /> : null}
-      {partner && cofounder ? <Cofounder key={partner.id} business={partner.id} scope={c.scope} name={cofounder.name} shown={withCofounder} onClose={closeCofounder} frame={chief} /> : null}
+      {tenant && cofounder ? <Cofounder key={tenant.id} business={tenant.id} scope={c.scope} name={cofounder.name} shown={withCofounder} onClose={closeCofounder} frame={chief} /> : null}
     </div>
   );
 }

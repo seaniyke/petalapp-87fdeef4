@@ -1,9 +1,12 @@
+import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { ChevronDown } from "lucide-react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { quarterCredit } from "@/lib/quarter-console.functions";
 import { AddCredit } from "@/components/quarter/AddCredit";
 import { CREDITS_PER_USD, showCredits } from "@/lib/credit-units";
+import { CREDIT_USE } from "@/lib/quarter-agreement";
 import { MoneyTabs, PageHead } from "@/components/quarter/Shell";
 import { heading, hint, naira, panel, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 
@@ -21,6 +24,35 @@ export const Route = createFileRoute("/dashboard/credit")({
   }),
   component: CreditPage,
 });
+
+/** What credits are spent on, behind one tap. The figures are the ones printed in the agreement. */
+const COSTS: readonly { what: string; note: string; cost: string }[] = [
+  { what: "Running your app", note: "Only on days your customers use it", cost: `${CREDIT_USE.app_day} a day` },
+  { what: "BVN or NIN lookup", note: "Each time a customer is looked up", cost: `₦${CREDIT_USE.lookup_naira} in credits` },
+  { what: "ID and selfie check", note: "Each full identity check", cost: `${CREDIT_USE.id_check} credits` },
+  { what: "Customer helper", note: `First ${CREDIT_USE.assistant_free} each month are free`, cost: "By the work done" },
+  { what: "Everyday banking", note: "Deposits, transfers, cards and bills", cost: "Free" },
+];
+
+function Costs() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="qd-cost-btn" aria-expanded={open} aria-controls="credit-costs" data-testid="costs-toggle" onClick={() => setOpen((v) => !v)}>
+        <span>What credits pay for</span>
+        <ChevronDown size={18} aria-hidden="true" />
+      </button>
+      <div id="credit-costs" className="qd-cost" data-open={open} inert={!open}>
+        <div>
+          <dl>
+            {COSTS.map((x) => <div key={x.what}><dt>{x.what}<small>{x.note}</small></dt><dd>{x.cost}</dd></div>)}
+          </dl>
+          <p>$1 buys {CREDITS_PER_USD} credits.</p>
+        </div>
+      </div>
+    </>
+  );
+}
 
 function CreditPage() {
   const c = useQuarterConsole();
@@ -65,7 +97,7 @@ function CreditPage() {
           <div><dt>Used this month</dt><dd>{summary ? showCredits(summary.used_month) : activity.isError ? "—" : wait}</dd></div>
           <div><dt>Used so far</dt><dd>{summary ? showCredits(summary.used) : activity.isError ? "—" : wait}</dd></div>
         </dl>
-        <p className="qd-wallet-note">Credits pay for identity checks and your helper. $1 = {CREDITS_PER_USD} credits.</p>
+        <Costs />
       </section>
 
       <AddCredit scope={c.scope} live={partner.status === "active"} resume={first?.open_invoice ?? null} />

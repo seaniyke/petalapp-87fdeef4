@@ -813,6 +813,21 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
 .qd-wallet-note { margin-top: 14px; font-size: 14px; color: oklch(1 0 0 / .6); }
 .qd-wallet-note a { color: oklch(1 0 0 / .92); text-decoration: underline; text-underline-offset: 4px; }
 .qd-wallet-note strong { color: oklch(1 0 0 / .92); font-weight: 600; }
+.qd-cost-btn { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; padding: 12px 14px; border-radius: 12px; background: oklch(1 0 0 / .08); color: oklch(1 0 0 / .94); font-size: 14.5px; font-weight: 600; text-align: left; cursor: pointer; transition: background-color .2s; }
+.qd-cost-btn:hover { background: oklch(1 0 0 / .13); }
+.qd-cost-btn svg { flex: none; transition: transform .3s cubic-bezier(.2,.8,.2,1); }
+.qd-cost-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+.qd-cost { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .35s cubic-bezier(.2,.8,.2,1); }
+.qd-cost[data-open="true"] { grid-template-rows: 1fr; }
+.qd-cost > div { min-height: 0; overflow: hidden; }
+.qd-cost dl { padding-top: 8px; }
+.qd-cost dl > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 11px 2px; border-top: 1px solid oklch(1 0 0 / .1); font-size: 14.5px; }
+.qd-cost dl > div:first-child { border-top: 0; }
+.qd-cost dt { color: oklch(1 0 0 / .94); font-weight: 550; }
+.qd-cost dt small { display: block; margin-top: 1px; font-size: 13px; font-weight: 450; color: oklch(1 0 0 / .56); }
+.qd-cost dd { color: oklch(1 0 0 / .94); font-weight: 600; text-align: right; }
+.qd-cost p { padding: 10px 2px 2px; border-top: 1px solid oklch(1 0 0 / .1); font-size: 13.5px; color: oklch(1 0 0 / .6); }
+@media (prefers-reduced-motion: reduce) { .qd-cost, .qd-cost-btn svg { transition: none; } }
 .qd-more>summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 16px 0; cursor: pointer; list-style: none; }
 .qd-more>summary::marker { content: ""; }
 .qd-more>summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; border-radius: 6px; }
