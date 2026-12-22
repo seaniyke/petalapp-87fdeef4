@@ -1,3 +1,8 @@
+# Landing cards, crypto and wallets (22 Dec)
+- [x] Reorder sections and mark dollar cards Coming soon.
+- [x] Add animated multicurrency wallet deck including euros and pounds.
+- [x] Desktop and phone checked: section order, USD card status, euro and pound selection, autoplay, pause, menu link, no sideways overflow and reduced-motion paused start.
+
 # Credits power the app (22 Dec, afternoon)
 - [x] Agreement has a Credits part (version 2026.2) and the Monex handover page has "What credits power"; fresh PDFs in Files.
 - [x] Running a live business's app takes 0.7 credits for each day its customers use it, once per day; quiet days and test mode are free. Rules tested in real PostgreSQL. Starts when the app is next published.

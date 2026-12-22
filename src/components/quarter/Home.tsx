@@ -11,6 +11,7 @@ import { Logo, QUARTER_LINKS } from "./brand";
 import { CryptoStage, type CoinAsk } from "./Crypto";
 import { Desk } from "./Desk";
 import { Sectors } from "./Sectors";
+import { Wallets } from "./Wallets";
 
 export const QUARTER_TITLE = "Quarter | Launch financial services in Nigeria";
 export const QUARTER_DESCRIPTION = "Launch financial services in Nigeria with founder assistance and customer support built in. Identity checks, accounts, cards, crypto, bills and dollar accounts, all under your brand.";
@@ -56,7 +57,7 @@ const CORE = [
 const EXTRAS = [
   ["Cards", "Naira cards that spend from the account balance, and dollar cards for paying abroad."],
   ["Crypto", "Your customers buy, hold and send crypto with naira. You add your fee and keep all of it."],
-  ["Dollar accounts", "Your customers receive payments in dollars and withdraw in naira."],
+  ["Multicurrency wallets", "Coming soon. More currencies for your customers, in one place."],
 ] as const;
 
 const STARTERS = [
@@ -319,7 +320,8 @@ function Cards({ ask }: { ask: CardAsk | null }) {
   const [turn, setTurn] = useState(0);
   const [visible, setVisible] = useState(false);
   /** A finish the assistant brought forward stays in front. */
-  const [held, setHeld] = useState(false);
+  const [held, setHeld] = useState(true);
+  useEffect(() => { setHeld(reducedMotion()); }, []);
   useEffect(() => {
     if (!ask) return;
     if (ask.currency) setKind(ask.currency === "USD" ? "Dollar" : "Naira");
@@ -338,20 +340,21 @@ function Cards({ ask }: { ask: CardAsk | null }) {
     const id = setInterval(() => setTurn(t => t + 1), 3400);
     return () => clearInterval(id);
   }, [visible, held]);
-  return <section className="q-band q-dark q-cards">
+  return <section className="q-band q-dark q-cards" data-paused={held}>
     <div className="q-wrap">
       <Reveal><h2>Cards for your<br/>customers.</h2></Reveal>
       <Reveal delay={90} className="q-lead-row">
         <p className="q-lead" key={kind}>{CARD_COPY[kind]}</p>
-        <div className="q-segment" aria-label="Card type">{(Object.keys(CARD_COPY) as CardKind[]).map(x => <button key={x} type="button" aria-pressed={kind === x} onClick={() => setKind(x)}>{x} card</button>)}</div>
+        <div className="q-segment" aria-label="Card type">{(Object.keys(CARD_COPY) as CardKind[]).map(x => <button key={x} type="button" aria-pressed={kind === x} onClick={() => setKind(x)}>{x === "Dollar" ? "USD" : x} card{x === "Dollar" && <small className="q-coming">Coming soon</small>}</button>)}</div>
       </Reveal>
+      <button type="button" className="q-motion-control" onClick={() => setHeld(h => !h)}>{held ? <Play size={16}/> : <Pause size={16}/>} {held ? "Play cards" : "Pause cards"}</button>
     </div>
     <Reveal className="q-deck"><div ref={stage}><Tilt><div className="q-deck-stack">
       {FINISHES.map((finish, i) => {
         const slot = (((i - turn) % FINISHES.length) + FINISHES.length) % FINISHES.length;
-        return <button key={finish} type="button" className={`q-card q-card-${finish}`} data-slot={slot} data-moved={turn > 0 && slot === FINISHES.length - 1} onClick={() => setTurn(t => t + slot)} aria-label={`Bring the ${finish} card forward`}>
+        return <button key={finish} type="button" className={`q-card q-card-${finish}`} data-slot={slot} data-moved={turn > 0 && slot === FINISHES.length - 1} onClick={() => { setTurn(t => t + slot); setHeld(true); }} aria-label={`Bring the ${finish} card forward`}>
           <span className="q-card-mark">Qtr</span>
-          <span className="q-card-kind" key={kind}>{kind}</span>
+          <span className="q-card-kind" key={kind}>{kind === "Dollar" ? "USD" : kind}{kind === "Dollar" && <small>Coming soon</small>}</span>
           <i className="q-card-chip"/>
           <span className="q-card-name">Ada Okonkwo</span>
           <span className="q-card-digits">•••• 4471</span>
@@ -417,12 +420,12 @@ export function QuarterHome() {
     <header className="q-header">
       <Link to="/quarter" className="q-plate q-plate-logo" aria-label="Quarter home"><Logo tone="white"/></Link>
       <div className="q-plate q-plate-actions">
-        <nav className="q-nav" aria-label="Main"><a href="#tour">The helper</a><a href="#cards">Cards</a><a href="#crypto">Crypto</a><a href="#prompt">Copy a prompt</a></nav>
+        <nav className="q-nav" aria-label="Main"><a href="#cards">Cards</a><a href="#crypto">Crypto</a><a href="#wallets">Wallets</a><a href="#tour">The helper</a></nav>
         <Link to="/dashboard" className="q-signin">Sign in</Link>
         <Link to="/dashboard" className="q-button q-button-white q-header-launch">Start building</Link>
         <button type="button" className="q-menu" aria-label={menu ? "Close menu" : "Open menu"} aria-expanded={menu} onClick={() => setMenu(!menu)}><i/><i/></button>
       </div>
-      {menu && <nav className="q-drawer" aria-label="Menu"><a href="#tour" onClick={close}>The helper</a><a href="#cards" onClick={close}>Cards</a><a href="#crypto" onClick={close}>Crypto</a><a href="#prompt" onClick={close}>Copy a prompt</a><Link to="/dashboard" onClick={close}>Sign in</Link></nav>}
+      {menu && <nav className="q-drawer" aria-label="Menu"><a href="#cards" onClick={close}>Cards</a><a href="#crypto" onClick={close}>Crypto</a><a href="#wallets" onClick={close}>Wallets</a><a href="#tour" onClick={close}>The helper</a><Link to="/dashboard" onClick={close}>Sign in</Link></nav>}
     </header>
     <main id="main">
       <Hero/>
@@ -433,20 +436,6 @@ export function QuarterHome() {
         <Reveal><h2>Regulated infrastructure.<br/>Built into your product.</h2></Reveal>
         <Reveal delay={90}><p className="q-lead">Describe what you need. Quarter builds the software and plugs in licensed accounts, cards, crypto, identity, and liquidity to match.</p></Reveal>
         <Reveal delay={140}><Sectors/></Reveal>
-      </div></section>
-
-      <section className="q-band q-dark" id="run"><div className="q-wrap q-run">
-        <div>
-          <Reveal><h2>It doesn’t wait<br/>to be asked.</h2></Reveal>
-          <Reveal delay={90}><p className="q-lead">A cofounder that knows your business. It spots what needs attention, gets the next step ready and waits for your yes.</p></Reveal>
-        </div>
-        <Reveal delay={140}><Desk/></Reveal>
-      </div></section>
-
-      <section className="q-band q-paper" id="tour"><div className="q-wrap">
-        <Reveal><h2>Your customers<br/>get one too.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">A helper inside your app. It finds the problem and gets the fix ready. They only approve.</p></Reveal>
-        <Reveal delay={140}><Demo/></Reveal>
       </div></section>
 
       <div id="cards"><Cards ask={cardAsk}/></div>
@@ -463,6 +452,22 @@ export function QuarterHome() {
           <Reveal delay={180}><article><h3>You earn on it</h3><p>Add your own fee to every exchange. It is all yours.</p></article></Reveal>
         </div>
       </section>
+
+      <Wallets/>
+
+      <section className="q-band q-dark" id="run"><div className="q-wrap q-run">
+        <div>
+          <Reveal><h2>It doesn’t wait<br/>to be asked.</h2></Reveal>
+          <Reveal delay={90}><p className="q-lead">A cofounder that knows your business. It spots what needs attention, gets the next step ready and waits for your yes.</p></Reveal>
+        </div>
+        <Reveal delay={140}><Desk/></Reveal>
+      </div></section>
+
+      <section className="q-band q-paper" id="tour"><div className="q-wrap">
+        <Reveal><h2>Your customers<br/>get one too.</h2></Reveal>
+        <Reveal delay={90}><p className="q-lead">A helper inside your app. It finds the problem and gets the fix ready. They only approve.</p></Reveal>
+        <Reveal delay={140}><Demo/></Reveal>
+      </div></section>
 
       <section className="q-band q-paper"><div className="q-wrap">
         <Reveal><h2>One foundation.<br/>Your pick on top.</h2></Reveal>

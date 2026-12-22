@@ -1119,6 +1119,36 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
 .q-trio p { margin-top: 12px; font-size: 20px; line-height: 1.4; color: var(--q-soft); max-width: 340px; }
 .q-trio-flat { width: 100%; padding-block: clamp(48px, 6vw, 88px) 0; }
 
+/* Wallets: frosted passes, with the same physical motion as the card deck. */
+.q-coming { display: inline-block; padding: 6px 10px; border: 1px solid var(--q-rule); border-radius: 5px; font-size: 12px; line-height: 1.2; font-weight: 700; letter-spacing: .02em; vertical-align: middle; }
+.q-segment .q-coming { display: block; margin: 3px auto 6px; font-size: 10px; padding: 3px 6px; }
+.q-card-kind small { display: block; margin-top: 2cqw; font-size: 2.5cqw; letter-spacing: 0; text-transform: none; }
+.q-motion-control { display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid var(--q-rule); border-radius: 6px; background: none; color: var(--q-fg); font-size: 14px; font-weight: 650; }
+.q-cards .q-motion-control { margin-top: 22px; }
+.q-cards[data-paused=true] .q-deck-stack, .q-cards[data-paused=true] .q-card::after { animation-play-state: paused; }
+.q-wallets { --w-glass: oklch(.22 .018 265 / .88); --w-edge: oklch(.8 .012 260 / .35); --w-shadow: oklch(.14 .01 265 / .32); --w-dusk: oklch(.63 .04 280 / .22); overflow: clip; }
+.q-wallets h2 { margin-top: 22px; }
+.q-wallet-stage { --w-width: clamp(280px, 45vw, 590px); display: grid; place-items: center; padding: calc(var(--w-width) * .26) 0 calc(var(--w-width) * .13); margin-top: 30px; perspective: 1800px; background: radial-gradient(ellipse at center, var(--w-dusk), transparent 68%); }
+.q-wallet-stack { width: var(--w-width); aspect-ratio: 1.58; position: relative; transform-style: preserve-3d; transform: rotateX(9deg) rotateY(-9deg); }
+.q-wallet-stage[data-playing=true] .q-wallet-stack { animation: q-float 7s ease-in-out infinite alternate; }
+.q-wallet-pass { position: absolute; inset: 0; display: flex; flex-direction: column; container-type: inline-size; padding: 6.5%; border: 1px solid var(--w-edge); border-radius: 18px; text-align: left; color: var(--q-white); background: linear-gradient(125deg, var(--w-edge), transparent 48%), var(--w-glass); backdrop-filter: blur(22px); box-shadow: inset 0 1px 0 var(--w-edge), 0 28px 45px -20px var(--w-shadow); transition: transform 1.2s var(--q-ease), opacity .8s, visibility .8s; opacity: 0; visibility: hidden; transform: translate3d(18%, -48%, -240px); }
+.q-wallet-pass[data-slot="0"] { opacity: 1; visibility: visible; transform: translate3d(0,0,0); }
+.q-wallet-pass[data-slot="1"] { opacity: .85; visibility: visible; transform: translate3d(7%, -20%, -80px); }
+.q-wallet-pass[data-slot="2"] { opacity: .65; visibility: visible; transform: translate3d(14%, -40%, -160px); }
+.q-wallet-top { display: flex; justify-content: space-between; align-items: center; }
+.q-wallet-top b { font-size: 8cqw; font-weight: 900; letter-spacing: -.07em; }
+.q-wallet-top>span { font-size: 3.5cqw; letter-spacing: .1em; font-weight: 700; }
+.q-wallet-name { margin-top: 6cqw; font-size: 3cqw; }
+.q-wallet-balance { display: flex; align-items: baseline; gap: 2cqw; font-size: 8cqw; font-weight: 650; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
+.q-wallet-balance small { font-size: 4cqw; letter-spacing: -.02em; }
+.q-wallet-bottom { display: flex; justify-content: space-between; gap: 8px; margin-top: auto; font-size: 2.5cqw; }
+.q-wallet-controls { display: flex; align-items: center; justify-content: center; gap: 18px; flex-wrap: wrap; margin-top: 20px; }
+.q-wallet-currencies { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; }
+.q-wallet-currencies button { min-height: 42px; padding: 0 12px; border: 1px solid var(--q-rule); border-radius: 5px; font-size: 13px; font-weight: 700; background: transparent; color: var(--q-fg); }
+.q-wallet-currencies button[aria-pressed=true] { background: var(--q-fg); color: var(--q-bg); border-color: var(--q-fg); }
+.q-wallet-caption { text-align: center; color: var(--q-soft); font-size: 14px; margin-top: 16px; }
+@media (max-width: 640px) { .q-wallet-stage { --w-width: 73vw; } .q-wallet-pass { border-radius: 12px; } .q-wallet-currencies button { padding-inline: 10px; } }
+
 /* Everyday */
 .q-everyday { margin-top: clamp(48px, 6vw, 88px); border-bottom: 2px solid var(--q-fg); }
 .q-everyday-row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: baseline; gap: 24px; padding-block: clamp(22px, 2.6vw, 36px); border-top: 2px solid var(--q-fg); }
