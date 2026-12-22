@@ -67,7 +67,7 @@ describe("immutable and stable Pages address protection", () => {
   });
 });
 describe("store guidance never claims an undelivered package is ready", () => {
-  const base = { platform: "ios" as const, app_name: "Circle", description: "A savings app", support_email: "hello@example.com", privacy_url: "https://example.com/privacy", account_ready: true };
+  const base = { platform: "ios" as const, app_name: "Circle", description: "A savings app", support_email: "hello@example.com", privacy_url: "https://example.com/privacy", account_ready: true, bundle_id: "com.circle.app" };
   it("waits on the package even with all owner details filled", () => expect(storeNext(base, false)).toBe("package"));
   it("requires the owner's account and product-specific details", () => {
     expect(storeNext({ ...base, account_ready: false }, true)).toBe("account");

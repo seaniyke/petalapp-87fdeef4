@@ -1385,6 +1385,12 @@ button:not([role="switch"]), a[role="button"] {
 .qs-asked { margin-top: 18px; padding: 13px 14px; border: 1px solid oklch(1 0 0 / .12); border-radius: 16px; background: oklch(1 0 0 / .05); font-size: 15px; line-height: 1.4; color: oklch(1 0 0 / .86); }
 .qs-launch { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 18px; padding: 13px 14px; border: 1px solid oklch(1 0 0 / .12); border-radius: 16px; background: oklch(1 0 0 / .05); }
 .qs-launch p { display: grid; gap: 3px; min-width: 0; }
+.qs-tracks { display: grid; gap: 10px; margin-top: 10px; }
+@media (min-width: 640px) { .qs-tracks { grid-template-columns: 1fr 1fr; } }
+.qs-tracks p { display: grid; gap: 3px; min-width: 0; padding: 13px 14px; border: 1px solid oklch(1 0 0 / .12); border-radius: 16px; }
+.qs-tracks b { font-size: 14px; font-weight: 650; color: oklch(1 0 0 / .92); }
+.qs-tracks small { font-size: 13px; line-height: 1.4; color: oklch(1 0 0 / .6); }
+.qs-tracks a { color: oklch(1 0 0 / .92); text-decoration: underline; text-underline-offset: 3px; }
 .qs-launch b { font-size: 15px; font-weight: 650; color: oklch(1 0 0 / .92); }
 .qs-launch small { font-size: 13px; line-height: 1.35; color: oklch(1 0 0 / .6); }
 .qs-launch .qs-live { width: auto; min-height: 42px; margin-top: 0; padding: 0 18px; border-radius: 11px; font-size: 15px; white-space: nowrap; }

@@ -1,31 +1,105 @@
 import { useEffect, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Smartphone } from "lucide-react";
-import { quarterStore, quarterStoreSave } from "@/lib/quarter-console.functions";
+import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Download, Globe, Smartphone } from "lucide-react";
+import { quarterAppPackage, quarterAppPackageStart, quarterStore, quarterStoreSave } from "@/lib/quarter-console.functions";
 import { StoreDetails, storeNext, type StoreInput } from "@/lib/quarter-store";
+import { CopyButton } from "./console-ui";
+import { StoreArt } from "./StoreArt";
 import { field, label, primaryBtn, quietBtn, hint } from "./use-console";
 
 const steps = ["Your store account", "Your app details", "Your app package", "Your store images", "Privacy and testing", "Send for review"];
 const APPLE = "https://developer.apple.com/programs/enroll/";
 const GOOGLE = "https://play.google.com/console/signup";
 const ext = "inline-flex items-center gap-1 text-sm font-medium underline underline-offset-4";
+const card = "rounded-lg border border-border p-4";
+
+type Pack = { id: string; state: "ready" | "failed" | "making"; waiting: boolean; marked: boolean; download_url: string | null; message: string | null } | null;
+
+/** Says first that the web product does not wait for any store, and where it is. */
+function WebFirst({ web, url }: { web: "live" | "preview" | "paused"; url: string | null }) {
+  return <section aria-labelledby="web-first-h" className="rounded-lg bg-muted p-4" data-testid="web-first">
+    <div className="flex items-start gap-3">
+      <Globe size={20} className="mt-0.5 shrink-0" aria-hidden="true" />
+      <div className="min-w-0">
+        <h4 id="web-first-h" className="font-semibold">{!url ? "Your web product comes first." : web === "live" ? "Your product is already live on the web." : web === "paused" ? "Your web preview is paused." : "Your product already works on the web."}</h4>
+        <p className={hint}>{!url ? "Give your bank a short name above and it is on the web at once. The stores are an extra way in, never a reason to wait."
+          : web === "live" ? "Customers can join and pay there today. The stores are an extra way in, so carry on with your business while they review your app."
+          : web === "paused" ? "Pay for your launch in the studio to switch it back on. Everything you prepare here is kept."
+          : "Customers can use it at this address as soon as Quarter approves your business. Store review never holds that up."}</p>
+        {url ? <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 sm:flex">
+          <span className="truncate text-sm font-medium" data-testid="web-address">{url.replace(/^https:\/\//, "")}</span>
+          <span className="flex shrink-0 items-center gap-3">
+            <CopyButton text={url} label="Copy address" className="text-sm font-semibold underline underline-offset-4" />
+            <a href={url} target="_blank" rel="noreferrer" className={ext}>Open<ArrowUpRight size={14} aria-hidden="true" /></a>
+          </span>
+        </div> : null}
+        <p className={hint}>One product, one set of accounts: a customer who joins on the web keeps the same account, balance and cards when they install your app later.</p>
+      </div>
+    </div>
+  </section>;
+}
+
+/** One package: what it is, what the builder last said about it, and the one thing to do next. */
+function PackageCard({ title, about, pack, ready, blocked, busy, start, file }: { title: string; about: string; pack: Pack; ready: string; blocked: string | null; busy: boolean; start: () => void; file: string }) {
+  const making = pack?.state === "making";
+  return <div className={card} data-testid={`package-${file}`}>
+    <p className="text-sm font-semibold">{title} · {making ? (pack.waiting ? "Waiting its turn" : "Being made") : pack?.state === "ready" ? "Ready" : pack?.state === "failed" ? "Not made" : "Not started"}</p>
+    <p className={hint}>{about}</p>
+    {making ? <p className={hint} role="status">This usually takes 10 to 20 minutes. You can close this page; it will be here when you come back.</p> : null}
+    {pack?.state === "failed" && pack.message ? <p className={hint} role="status">{pack.message}</p> : null}
+    {pack?.state === "ready" ? <p className={hint}>{ready}{pack.marked ? " It carries a Preview mark until your launch is paid." : ""}</p> : null}
+    {blocked && !making ? <p className={hint}>{blocked}</p> : null}
+    <div className="mt-3 flex flex-wrap items-center gap-2">
+      {pack?.state === "ready" && pack.download_url ? <a href={pack.download_url} className={`${primaryBtn} gap-2`} rel="noreferrer"><Download size={14} aria-hidden="true" />Download {file}</a> : null}
+      {pack?.state === "ready" && !pack.download_url ? <p className={hint}>Its download link is being renewed. Check again in a moment.</p> : null}
+      {!making && !blocked ? <button type="button" className={`${pack?.state === "ready" ? quietBtn : primaryBtn}`} disabled={busy} onClick={start}>{busy ? "Starting…" : pack ? "Make it again" : `Make my ${title.toLowerCase()}`}</button> : null}
+    </div>
+  </div>;
+}
+
 /** One calm step at a time. Account confirmation is the owner's word, never a claimed store connection. */
 export function StoreGuide({ name, scope }: { name: string; scope: { partner?: string } }) {
-  const load = useServerFn(quarterStore), save = useServerFn(quarterStoreSave);
+  const load = useServerFn(quarterStore), save = useServerFn(quarterStoreSave), facts = useServerFn(quarterAppPackage), begin = useServerFn(quarterAppPackageStart);
+  const client = useQueryClient();
   const query = useQuery({ queryKey: ["quarter-store", scope.partner ?? null], queryFn: () => load({ data: scope }) });
+  const packKey = ["quarter-app-package", scope.partner ?? null];
+  const app = useQuery({
+    queryKey: packKey, queryFn: () => facts({ data: scope }),
+    // Only an unfinished package is worth asking about again.
+    refetchInterval: (q) => { const d = q.state.data; return d?.ok && (d.packages.test?.state === "making" || d.packages.store?.state === "making") ? 20_000 : false; },
+  });
   const [step, setStep] = useState(0);
-  const [details, setDetails] = useState<StoreInput>({ platform: "ios", app_name: name.slice(0, 30), description: "", support_email: "", privacy_url: "", account_ready: false });
+  const [details, setDetails] = useState<StoreInput>({ platform: "ios", app_name: name.slice(0, 30), description: "", support_email: "", privacy_url: "", account_ready: false, bundle_id: "" });
   const [message, setMessage] = useState("");
+  const [packNote, setPackNote] = useState("");
   useEffect(() => { if (query.data?.details) setDetails(query.data.details); }, [query.data]);
-  const mutation = useMutation({ mutationFn: (d: StoreInput) => save({ data: { ...scope, ...d } }), onSuccess: (r) => { setMessage(r.ok ? "Saved. You can come back anytime." : r.message); }, onError: () => setMessage("That could not be saved. Try again.") });
+  const info = app.data?.ok ? app.data : null;
+  // Offer a store ID to start from; nothing is saved until the owner saves.
+  const suggested = info?.suggested_bundle_id ?? "";
+  useEffect(() => { if (suggested && query.isSuccess && !query.data?.details?.bundle_id) setDetails((d) => (d.bundle_id ? d : { ...d, bundle_id: suggested })); }, [suggested, query.isSuccess, query.data]);
+  const mutation = useMutation({
+    mutationFn: (d: StoreInput) => save({ data: { ...scope, ...d } }),
+    onSuccess: (r) => { setMessage(r.ok ? "Saved. You can come back anytime." : r.message); if (r.ok) void client.invalidateQueries({ queryKey: packKey }); },
+    onError: () => setMessage("That could not be saved. Try again."),
+  });
+  const starting = useMutation({
+    mutationFn: (kind: "test" | "store") => begin({ data: { ...scope, kind } }),
+    onSuccess: (r) => { setPackNote(r.ok ? "Started. It will show here when it is ready." : r.message); void client.invalidateQueries({ queryKey: packKey }); },
+    onError: () => setPackNote("That could not be started. Try again."),
+  });
   const ios = details.platform === "ios";
   const patch = (v: Partial<StoreInput>) => { setDetails((d) => ({ ...d, ...v })); setMessage(""); };
   function keep() { const p = StoreDetails.safeParse(details); if (!p.success) { setMessage(p.error.issues[0]?.message ?? "Check your details."); return; } mutation.mutate(p.data); }
   if (query.isPending) return <p role="status" className={hint}>Loading your store journey…</p>;
   if (query.isError || !query.data?.ok) return <p role="alert" className={hint}>Your store details could not be loaded. Close and reopen this guide.</p>;
+  const savedId = info?.bundle_id ?? "";
+  const needsDetails = !savedId ? "Save your app name and store ID in step 2 first." : null;
+  const storeReady = info?.packages.store?.state === "ready";
+  const next = storeNext(details, storeReady);
   return <div className="space-y-5" data-testid="store-guide">
-    <div className="flex items-center gap-3"><Smartphone size={22} aria-hidden="true" /><div><h3 className="font-semibold">From your product to the app stores</h3><p className={hint}>Your progress is saved here. Store passwords and codes stay with you.</p></div></div>
+    {info ? <WebFirst web={info.web} url={info.live_url} /> : null}
+    <div className="flex items-center gap-3"><Smartphone size={22} aria-hidden="true" /><div><h3 className="font-semibold">From your product to the app stores</h3><p className={hint}>Optional, and at your own pace. Your progress is saved here. Store passwords and codes stay with you.</p></div></div>
     <div className="flex gap-2" role="group" aria-label="Choose your app store">
       {(["ios", "android"] as const).map((platform) => <button key={platform} type="button" aria-pressed={details.platform === platform} className={details.platform === platform ? primaryBtn : quietBtn} onClick={() => patch({ platform, account_ready: false })}>{platform === "ios" ? "Apple" : "Google Play"}</button>)}
     </div>
@@ -37,25 +111,38 @@ export function StoreGuide({ name, scope }: { name: string; scope: { partner?: s
         <p className={hint}>{ios ? "Enroll as yourself or your legal business. Apple verifies your identity; organisations also need a D‑U‑N‑S number." : "Register as yourself or your organisation. Google asks you to verify your identity and pay its $25 registration fee."}</p>
         <a href={ios ? APPLE : GOOGLE} target="_blank" rel="noreferrer" className={ext}>Open {ios ? "Apple enrollment" : "Google Play signup"}<ArrowUpRight size={14} /></a>
         <label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={details.account_ready} onChange={(e) => patch({ account_ready: e.target.checked })} />I have completed my store account setup.</label>
-        <p className={hint}>This is your confirmation, not a connected or verified store account. Store charges are separate from Quarter’s build price.</p>
+        <p className={hint}>This is your confirmation, not a connected or verified store account. Store charges are separate from Quarter’s build price. While the store checks you, your web product keeps working.</p>
       </> : null}
       {step === 1 ? <>
         <h4 className="text-xl font-semibold tracking-tight">Tell the store what your app does.</h4>
         <label className={label}>App name<input className={field} maxLength={30} value={details.app_name} onChange={(e) => patch({ app_name: e.target.value })} /></label>
+        <label className={label}>Store ID<input className={field} maxLength={100} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="com.yourbusiness.app" disabled={Boolean(info?.store_id_fixed)} value={details.bundle_id} onChange={(e) => patch({ bundle_id: e.target.value.toLowerCase().trim() })} /></label>
+        <p className={hint}>{info?.store_id_fixed ? "Fixed by your first store package. The stores tie your app to this ID for good." : "The stores know your app by this ID, and it can never change once a store has it. Customers do not see it."}</p>
         <label className={label}>Store description<textarea className={`${field} h-auto min-h-32 py-3`} rows={4} maxLength={4000} value={details.description} onChange={(e) => patch({ description: e.target.value })} /></label>
         <label className={label}>Support email<input className={field} type="email" value={details.support_email} onChange={(e) => patch({ support_email: e.target.value })} /></label>
         <label className={label}>Your app’s privacy policy<input className={field} type="url" placeholder="https://" value={details.privacy_url} onChange={(e) => patch({ privacy_url: e.target.value })} /></label>
       </> : null}
       {step === 2 ? <>
         <h4 className="text-xl font-semibold tracking-tight">One product, web and phone.</h4>
-        <p className={hint}>Your installed app uses the same live product. Content and supported web changes can update without replacing the app; changes to phone features still need a new store build and review.</p>
-        <div className="rounded-lg border border-border p-4"><p className="text-sm font-semibold">Phone package · Not connected yet</p><p className={hint}>Quarter’s studio does not yet start or retrieve your signed phone package. There is no download to submit yet.</p></div>
-        <p className={hint}>You can prepare your store details now. This guide does not claim your app is built or submitted.</p>
+        <p className={hint}>Your installed app opens the same live product. What you change on the web shows in the app without a new package or a new review; only new phone features need one.</p>
+        {!info ? <p className={hint} role="status">{app.isPending ? "Checking your packages…" : "Your packages could not be read just now. Close and reopen this guide."}</p> : ios ? <>
+          <div className={card}><p className="text-sm font-semibold">iPhone package · Not connected yet</p><p className={hint}>Apple only accepts an app sent from your own Apple developer account, and Quarter cannot yet send it for you. Nothing is made or submitted for iPhone from here today.</p></div>
+          <p className={hint}>Until then, iPhone customers use your web product, and they can add it to their home screen from Safari’s share menu. Your Android package does not wait for this: choose Google Play above.</p>
+        </> : <>
+          <PackageCard title="Test app" file=".apk" pack={info.packages.test} busy={starting.isPending} blocked={needsDetails} start={() => { setPackNote(""); starting.mutate("test"); }}
+            about="Install it on an Android phone to see your app exactly as customers will. It is for trying, not for the store."
+            ready="Open the file on an Android phone and allow the install." />
+          <PackageCard title="Play Store package" file=".aab" pack={info.packages.store} busy={starting.isPending} blocked={needsDetails ?? (info.paid ? null : "This comes with going live. Pay for your launch in the studio, then make it here.")} start={() => { setPackNote(""); starting.mutate("store"); }}
+            about="The signed file Google Play asks for. Quarter makes your app’s signing key once and keeps it safe, so every later update matches."
+            ready="Upload this file in your Play Console, under Testing or Production." />
+          {packNote ? <p role="status" className={hint}>{packNote}</p> : null}
+        </>}
       </> : null}
       {step === 3 ? <>
         <h4 className="text-xl font-semibold tracking-tight">A recognisable app, inside and out.</h4>
-        <p className={hint}>Your delivery package should include the app icon from your logo, matching launch screen, screenshots of real app screens and store artwork.</p>
-        <div className="rounded-lg border border-border p-4"><p className="text-sm font-semibold">Store artwork · Awaiting delivery</p><p className={hint}>No generated store artwork is attached here yet. Your saved details are preparation, not completed assets.</p></div>
+        <p className={hint}>Your phone package already carries your icon and opening screen. These are the same look for your store page.</p>
+        {info ? <StoreArt brand={{ name: details.app_name || info.name, color: info.brand_color, logo: info.logo_url }} /> : null}
+        <div className={card}><p className="text-sm font-semibold">Screenshots · Yours to take</p><p className={hint}>{ios ? "Apple asks for screenshots from a large iPhone. Open your product on an iPhone and capture your real screens: home, sending money, cards." : "Google asks for at least two phone screenshots. Install your test app, then capture your real screens: home, sending money, cards."} Quarter does not make these for you yet.</p></div>
       </> : null}
       {step === 4 ? <>
         <h4 className="text-xl font-semibold tracking-tight">Review the real app.</h4>
@@ -65,8 +152,8 @@ export function StoreGuide({ name, scope }: { name: string; scope: { partner?: s
       </> : null}
       {step === 5 ? <>
         <h4 className="text-xl font-semibold tracking-tight">Submit when everything is ready.</h4>
-        <p className={hint}>Upload the signed package and artwork to your own store account, complete its checks, then send for review. The store decides approval and timing.</p>
-        <p className="rounded-lg border border-border p-4 text-sm">Submission is not available from Quarter yet. Your next task: {storeNext(details, false) === "account" ? "finish your store account." : storeNext(details, false) === "details" ? "complete your app details." : "wait for the phone package and artwork connection."}</p>
+        <p className={hint}>{ios ? "Apple needs the app sent from your own account, which Quarter cannot do for you yet." : "Upload your Play Store package and pictures in your own Play Console, complete its checks, then send for review."} The store decides approval and timing. Your web product keeps taking customers the whole time.</p>
+        <p className={`${card} text-sm`}>Quarter does not submit to the store for you. Your next task: {next === "account" ? "finish your store account." : next === "details" ? "complete and save your app details." : ios ? "wait for the iPhone package connection, or start with Google Play." : next === "review" ? "upload your Play Store package in your Play Console." : "make your Play Store package in step 3."}</p>
         <a className={ext} href={ios ? "https://appstoreconnect.apple.com" : "https://play.google.com/console"} target="_blank" rel="noreferrer">Open your store console<ArrowUpRight size={14} /></a>
       </> : null}
     </div>

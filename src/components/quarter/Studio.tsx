@@ -200,7 +200,14 @@ export function Studio({ partner, scope, launch }: { partner: Business; scope: {
             <p><b>{product.trial.state === "expired" ? "Your preview is paused" : "Your product is ready"}</b><small>{product.paid ? "Your product is paid for." : product.trial.state === "expired" ? `Your work is saved. Pay $${product.price_usd} in credit to reactivate it.` : `Built around your bank. ${product.trial.days_left ?? 14} days left to try it · $${product.price_usd} in credit to launch.`}</small></p>
             <a className="qs-live" href={product.url} target="_blank" rel="noreferrer">Open it</a>
           </div>
-        ) : product ? (
+        ) : null}
+        {product?.state === "ready" && product.url && product.trial.state !== "expired" ? (
+          <div className="qs-tracks" data-testid="launch-tracks">
+            <p><b>On the web</b><small>Working now. Share your address today; no store has to approve it.</small></p>
+            <p><b>In the app stores</b><small>Optional, at your own pace. Your web product keeps running while they review. <Link to="/dashboard/install" hash="phone-app">Prepare your phone app</Link></small></p>
+          </div>
+        ) : null}
+        {product?.state === "ready" && product.url ? null : product ? (
           <p className="qs-asked" role="status" data-testid="product-building">
             {product.state === "delayed" ? "Your product is taking longer than usual. We are on it and will email you when it is ready." : "Your product is being built. You can close this page: we will email you when it is ready."}
           </p>

@@ -19,6 +19,12 @@ async function launchOf(sb: any, partner: { id: string; launch_paid_at?: string 
   return { fee, paid: typeof paidAt === "string" && paidAt.length > 0, paid_at: typeof paidAt === "string" ? paidAt : null, product: data };
 }
 
+/** Whether this business has paid for its launch. Null when it could not be read, so nothing is unlocked on a guess. */
+export async function launchPaid(sb: any, partner: { id: string; launch_paid_at?: string | null }): Promise<boolean | null> {
+  const launch = await launchOf(sb, partner);
+  return launch.fee === null && !launch.product ? null : launch.paid;
+}
+
 /** What the studio shows about going live, refusing a payment while the product or price is not ready. */
 export async function launchFacts(sb: any, partner: { id: string; status: string; launch_paid_at?: string | null }) {
   const launch = await launchOf(sb, partner);

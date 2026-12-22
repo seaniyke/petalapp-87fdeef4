@@ -512,6 +512,13 @@
       "when": 1797900454944,
       "tag": "0072_quarter_trial_and_store",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1797901846537,
+      "tag": "0073_quarter_app_packages",
+      "breakpoints": true
     }
   ]
 }

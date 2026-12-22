@@ -572,3 +572,13 @@ Everything discussed 21 Dec, in the order a founder meets it.
 - [ ] Owner: send `Quarter-to-Custard-AI-Studio-Reply.md`; publish so the fix reaches usequarter.com.
 - [ ] Waits on Custard AI: a way to link a NEW business (today only Monex and PayNaija have a co-founder); saving the `studio_part` suggestion on each co-founder; how to pass typed words and the first brief into his screen; which business a case belongs to; the voice connection's rules; building a bespoke fintech by conversation.
 - [ ] Not tried: his microphone inside the panel; the address message to Custard AI with a real own address; the wide-screen layout with him open.
+
+## Quarter: phone package, store pictures and "live on the web first" (22 Dec)
+- [x] Store guide opens with where the product already works on the web (live / awaiting approval / paused), with copy and open; the studio shows web and stores as two separate tracks
+- [x] Android: test app and signed Play Store package can be started from the guide; one at a time, a few a day; Play package only after launch payment; the app's signing key is made once and kept sealed
+- [x] Store pictures (app icon 1024, Play icon 512, Play banner 1024×500) drawn from the logo and colour and saved from the browser
+- [ ] iPhone package: Apple needs the app sent from the founder's own Apple account; Quarter has no way yet to receive a founder's Apple access and send for them. Owner decision needed on collecting it
+- [ ] Screenshots are the founder's to take; not made by Quarter
+- [ ] A second Play upload for the same app needs a higher version number, which the package builder does not set yet (web changes never need a second upload)
+- [ ] Not seen in a browser: the studio's two-track notice (needs a ready built product); a signed Play package end to end (needs a paid business)
+- [ ] Owner: publish so the live site has all of this

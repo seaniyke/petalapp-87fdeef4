@@ -54,7 +54,7 @@ function ConnectPage() {
         <h2 id="more-h" className={heading}>Optional extras</h2>
         <p className={hint}>The prompt or your address is all you need. Open one only if you want it.</p>
         <div className="mt-4 divide-y divide-border border-y border-border">
-          <More title="Publish your phone app" hint="Your own store account, one calm step at a time.">
+          <More id="phone-app" title="Publish your phone app" hint="Optional. Your web product is live without it." open={part === "phone-app"}>
             <StoreGuide name={partner.name} scope={c.scope} />
           </More>
           {bank ? (

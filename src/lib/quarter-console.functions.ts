@@ -728,8 +728,8 @@ export const quarterStore = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { sb, partner } = await open(context.userId, data.partner);
     if (!partner) return { ok: false as const, details: null };
-    const { data: details, error } = await sb.from("quarter_store_submissions").select("platform, app_name, description, support_email, privacy_url, account_ready").eq("partner_id", partner.id).maybeSingle();
-    return { ok: !error, details: error ? null : details as import("./quarter-store").StoreInput | null };
+    const { data: details, error } = await sb.from("quarter_store_submissions").select("platform, app_name, description, support_email, privacy_url, account_ready, bundle_id").eq("partner_id", partner.id).maybeSingle();
+    return { ok: !error, details: error || !details ? null : { ...details, bundle_id: details.bundle_id ?? "" } as import("./quarter-store").StoreInput };
   });
 export const quarterStoreSave = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -737,7 +737,33 @@ export const quarterStoreSave = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { sb, partner, refusal } = await manage(context.userId, data.partner);
     if (!partner) return refusal ?? NOT_YOURS;
-    const { partner: _scope, ...details } = data;
+    const { partner: _scope, bundle_id, ...rest } = data;
+    const details = { ...rest, bundle_id: bundle_id || null };
+    // The first store package fixes the store ID for good: Google ties the app to it.
+    const { storeIdMayChange } = await import("@/server/rails/app-package.server");
+    if (!(await storeIdMayChange(sb, partner.id, details.bundle_id))) return { ok: false as const, message: "Your app's store ID is fixed by your first store package and cannot change. Your other details were not saved; put the ID back and save again." };
     const { error } = await sb.from("quarter_store_submissions").upsert({ ...details, partner_id: partner.id, updated_at: new Date().toISOString() }, { onConflict: "partner_id" });
     return error ? { ok: false as const, message: "Your store details could not be saved. Try again." } : { ok: true as const };
+  });
+
+/** Where the product is live and what each phone package is doing. Read-only; asks the builder about unfinished ones. */
+export const quarterAppPackage = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner } = await open(context.userId, data.partner);
+    if (!partner) return { ok: false as const };
+    const { packageFacts } = await import("@/server/rails/app-package.server");
+    return packageFacts(sb, partner);
+  });
+
+/** Starts the test app or the signed store package for this business. One at a time, a few a day. */
+export const quarterAppPackageStart = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ kind: z.enum(["test", "store"]) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { startPackage } = await import("@/server/rails/app-package.server");
+    return startPackage(sb, partner, data.kind, context.userId);
   });

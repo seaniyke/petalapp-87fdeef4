@@ -4929,6 +4929,102 @@ export type Database = {
           },
         ]
       }
+      quarter_app_builds: {
+        Row: {
+          app_url: string
+          bundle_id: string
+          created_at: string
+          download_expires_at: string | null
+          download_url: string | null
+          failure: string | null
+          finished_at: string | null
+          id: string
+          kind: string
+          marked: boolean
+          partner_id: string
+          runner_id: string | null
+          started_by: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          app_url: string
+          bundle_id: string
+          created_at?: string
+          download_expires_at?: string | null
+          download_url?: string | null
+          failure?: string | null
+          finished_at?: string | null
+          id?: string
+          kind: string
+          marked: boolean
+          partner_id: string
+          runner_id?: string | null
+          started_by?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          app_url?: string
+          bundle_id?: string
+          created_at?: string
+          download_expires_at?: string | null
+          download_url?: string | null
+          failure?: string | null
+          finished_at?: string | null
+          id?: string
+          kind?: string
+          marked?: boolean
+          partner_id?: string
+          runner_id?: string | null
+          started_by?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quarter_app_builds_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quarter_app_keys: {
+        Row: {
+          bundle_id: string
+          created_at: string
+          fingerprint: string
+          partner_id: string
+          sealed: string
+        }
+        ComputedFields: never
+        Insert: {
+          bundle_id: string
+          created_at?: string
+          fingerprint: string
+          partner_id: string
+          sealed: string
+        }
+        Update: {
+          bundle_id?: string
+          created_at?: string
+          fingerprint?: string
+          partner_id?: string
+          sealed?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quarter_app_keys_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: true
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       quarter_ask_usage: {
         Row: {
           bucket: string
@@ -5241,6 +5337,7 @@ export type Database = {
         Row: {
           account_ready: boolean
           app_name: string
+          bundle_id: string | null
           description: string
           partner_id: string
           platform: string
@@ -5252,6 +5349,7 @@ export type Database = {
         Insert: {
           account_ready?: boolean
           app_name: string
+          bundle_id?: string | null
           description?: string
           partner_id: string
           platform: string
@@ -5262,6 +5360,7 @@ export type Database = {
         Update: {
           account_ready?: boolean
           app_name?: string
+          bundle_id?: string | null
           description?: string
           partner_id?: string
           platform?: string
@@ -8653,6 +8752,18 @@ export type Database = {
         Returns: Json
       }
       quarter_product_work: { Args: { p_project: string }; Returns: number }
+      quarter_reserve_app_build: {
+        Args: {
+          p_bundle: string
+          p_by: string
+          p_cap: number
+          p_kind: string
+          p_marked: boolean
+          p_partner: string
+          p_url: string
+        }
+        Returns: Json
+      }
       rails_assistant_use: {
         Args: { p_max: number; p_session: string }
         Returns: boolean
