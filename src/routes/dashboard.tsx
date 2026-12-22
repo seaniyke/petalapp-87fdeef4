@@ -59,8 +59,8 @@ const HOME: Item = { to: "/dashboard", label: "Home", icon: House, under: ["/das
 /** Where a business's own team answers its customers. */
 const INBOX: Item = { to: "/dashboard/inbox", label: "Inbox", icon: MessageSquare, under: ["/dashboard/inbox"] };
 const CUSTOMERS: Item = { to: "/dashboard/customers", label: "Customers", icon: Users, under: ["/dashboard/customers"] };
-/** Earnings, every payment, cashing out and credits. */
-const MONEY: Item = { to: "/dashboard/earnings", label: "Money", icon: Wallet, under: ["/dashboard/earnings", "/dashboard/payments", "/dashboard/cashout", "/dashboard/credit"] };
+/** Earnings, every payment, cashing out, credits and Quarter's invoices. */
+const MONEY: Item = { to: "/dashboard/earnings", label: "Money", icon: Wallet, under: ["/dashboard/earnings", "/dashboard/payments", "/dashboard/cashout", "/dashboard/credit", "/dashboard/invoices", "/dashboard/pay"] };
 /** A team member in operations sees the payments only. */
 const PAYMENTS: Item = { to: "/dashboard/payments", label: "Payments", icon: Wallet, under: ["/dashboard/payments"] };
 /** The bank's look, prices, the team, adding it to a product, and the owner's own account. */

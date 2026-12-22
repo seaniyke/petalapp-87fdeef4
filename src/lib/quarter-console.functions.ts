@@ -288,39 +288,6 @@ export const quarterCredit = createServerFn({ method: "POST" })
     return creditActivity(sb, partner.id, data.before ?? null);
   });
 
-/** Opens the temporary bank account a business pays into to add credit. */
-export const quarterTopupStart = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d) => Partner.extend({ amount_usd: z.number(), key: z.string().max(64) }).parse(d))
-  .handler(async ({ data, context }) => {
-    const { sb, partner, refusal } = await manage(context.userId, data.partner, true);
-    if (!partner) return refusal ?? NOT_YOURS;
-    const { startTopup } = await import("@/server/rails/credit-topup.server");
-    return startTopup(sb, partner.id, { amount_usd: data.amount_usd, key: data.key });
-  });
-
-/** The owner cancels a payment account they opened, so it is not shown again. Money that still arrives is credited. */
-export const quarterTopupCancel = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d) => Partner.extend({ id: z.string().uuid() }).parse(d))
-  .handler(async ({ data, context }) => {
-    const { sb, partner, refusal } = await manage(context.userId, data.partner, true);
-    if (!partner) return refusal ?? NOT_YOURS;
-    const { dismissTopup } = await import("@/server/rails/credit-topup.server");
-    return dismissTopup(sb, partner.id, data.id);
-  });
-
-/** Whether a credit payment has arrived; the bank is asked while it is still waiting. */
-export const quarterTopupCheck = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d) => Partner.extend({ id: z.string().uuid() }).parse(d))
-  .handler(async ({ data, context }) => {
-    const { sb, partner, refusal } = await manage(context.userId, data.partner, true);
-    if (!partner) return refusal ?? NOT_YOURS;
-    const { checkTopup } = await import("@/server/rails/credit-topup.server");
-    return checkTopup(sb, partner.id, data.id);
-  });
-
 export const quarterKeys = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => Partner.parse(d))
@@ -670,17 +637,6 @@ export const quarterAskLive = createServerFn({ method: "POST" })
     if (!partner) return refusal ?? NOT_YOURS;
     const { askLive } = await import("@/server/rails/console.server");
     return askLive(sb, partner);
-  });
-
-/** A business pays the launch fee from its credit so its bank may be put on its own web address. */
-export const quarterPayLaunch = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d) => Partner.parse(d))
-  .handler(async ({ data, context }) => {
-    const { sb, partner, refusal } = await manage(context.userId, data.partner);
-    if (!partner) return refusal ?? NOT_YOURS;
-    const { payLaunch } = await import("@/server/rails/launch.server");
-    return payLaunch(sb, partner);
   });
 
 /** The business's own built product: where the build has reached, its address and its go-live price. */
@@ -1052,4 +1008,62 @@ export const quarterInvoiceFile = createServerFn({ method: "POST" })
     if (!partner) return refusal ?? NOT_YOURS;
     const { invoiceFileFor } = await import("@/server/rails/golive.server");
     return invoiceFileFor(sb, partner, data.invoice);
+  });
+
+/** Opens the invoice for one thing a business buys from Quarter: its own domain name, its product's launch, or credits. */
+export const quarterInvoiceOpen = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ kind: z.enum(["launch", "domain", "credit"]), amount_usd: z.number().int().positive().max(100000).optional() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner, true);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { openInvoice } = await import("@/server/rails/golive.server");
+    return openInvoice(sb, partner, { kind: data.kind, amount_usd: data.amount_usd });
+  });
+
+/** The owner cancels a credit purchase they started, so it is not shown again. Money that still arrives is credited. */
+export const quarterInvoiceCancel = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => InvoiceRef.extend({ topup: z.string().uuid().optional() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { cancelInvoice } = await import("@/server/rails/golive.server");
+    return cancelInvoice(sb, partner, { invoice: data.invoice, topup: data.topup });
+  });
+
+const InvoiceCursor = z.string().max(80).optional();
+/** A business's invoices, newest first, a page at a time. */
+export const quarterInvoices = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ before: InvoiceCursor }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { listInvoices } = await import("@/server/rails/golive.server");
+    return listInvoices(sb, partner, data.before ?? null);
+  });
+
+/** Platform owner only: every invoice Quarter has issued, across businesses. */
+export const quarterOwnerInvoices = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ before: InvoiceCursor }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { consoleAccess } = await import("@/server/rails/console.server");
+    if (!(await consoleAccess(supabaseAdmin, context.userId)).admin) return NOT_YOURS;
+    const { ownerInvoices } = await import("@/server/rails/golive.server");
+    return ownerInvoices(supabaseAdmin, data.before ?? null);
+  });
+
+/** Platform owner only: any invoice as a PDF. */
+export const quarterOwnerInvoiceFile = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ invoice: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { consoleAccess } = await import("@/server/rails/console.server");
+    if (!(await consoleAccess(supabaseAdmin, context.userId)).admin) return NOT_YOURS;
+    const { ownerInvoiceFile } = await import("@/server/rails/golive.server");
+    return ownerInvoiceFile(supabaseAdmin, data.invoice);
   });

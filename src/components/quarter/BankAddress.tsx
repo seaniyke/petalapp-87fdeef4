@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowUpRight, Check, Copy } from "lucide-react";
-import { quarterPayLaunch, quarterSaveAddress, quarterSiteHostCheck } from "@/lib/quarter-console.functions";
+import { quarterInvoiceOpen, quarterSaveAddress, quarterSiteHostCheck } from "@/lib/quarter-console.functions";
 import { toast } from "@/lib/notify";
 import { recordName } from "@/lib/quarter-address";
 import { field, heading, hint, panel, primaryBtn, quietBtn } from "./use-console";
@@ -55,11 +55,12 @@ function Address({ url, title, state, live }: { url: string; title: string; stat
 /**
  * The one place a business sets where its bank lives: its short name, its own domain name, the single record to
  * add for it and whether it is live yet. The price of an own domain name is shown only when the owner asks for
- * one, and paid here. While the domain name waits, the card asks by itself for a few minutes.
+ * one, and paid by invoice. While the domain name waits, the card asks by itself for a few minutes.
  */
 export function BankAddress({ partner, scope, facts, launch, free }: { partner: Business; scope: Scope; facts: Facts; launch: Launch | null; free?: boolean }) {
   const queryClient = useQueryClient();
-  const save = useServerFn(quarterSaveAddress), check = useServerFn(quarterSiteHostCheck), payFn = useServerFn(quarterPayLaunch);
+  const save = useServerFn(quarterSaveAddress), check = useServerFn(quarterSiteHostCheck), openFn = useServerFn(quarterInvoiceOpen);
+  const navigate = useNavigate();
   const [editing, setEditing] = useState<"name" | "host" | "remove" | "pay" | null>(partner.site_slug ? null : "name");
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
@@ -78,13 +79,15 @@ export function BankAddress({ partner, scope, facts, launch, free }: { partner: 
   // An own domain name is paid for once, before it is typed. Quarter's owner adds one without the charge.
   const paid = Boolean(partner.launch_paid_at) || free === true;
   function wantHost() { if (paid || host) start("host"); else { setError(null); setEditing("pay"); } }
+  /** Opens the invoice for an own domain name and goes straight to its bank transfer. Nothing is charged here. */
   async function payNow() {
     setBusy(true); setError(null);
     try {
-      const r = await payFn({ data: scope });
-      if (r.ok) { await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); start("host"); }
+      const r = await openFn({ data: { ...scope, kind: "domain" } });
+      if (r.ok) { await navigate({ to: "/dashboard/pay", search: { ...scope, invoice: r.invoice } }); return; }
+      if (r.code === "already_paid") { await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); start("host"); }
       else setError(r.message);
-    } catch { setError("That could not be paid just now. Nothing was taken. Try again."); }
+    } catch { setError("Your invoice could not be opened just now. Nothing was charged. Try again."); }
     setBusy(false);
   }
   function start(what: "name" | "host") { setValue(what === "name" ? partner.site_slug ?? "" : host ?? ""); setError(null); setEditing(what); }
@@ -165,9 +168,9 @@ export function BankAddress({ partner, scope, facts, launch, free }: { partner: 
           ) : launch?.available && launch.fee_usd ? (
             <>
               <p className="text-[15px] font-semibold text-foreground">Your own domain name</p>
-              <p className={hint}>${launch.fee_usd} from your credit, once. The domain itself is paid where you buy it.</p>
+              <p className={hint}>${launch.fee_usd}, once, by bank transfer. The domain itself is paid where you buy it.</p>
               <div className="mt-4 flex flex-wrap gap-2">
-                <button type="button" className={primaryBtn} disabled={busy} onClick={() => { void payNow(); }}>{busy ? "Paying…" : `Pay $${launch.fee_usd}`}</button>
+                <button type="button" className={primaryBtn} disabled={busy} onClick={() => { void payNow(); }}>{busy ? "Opening your invoice…" : `Pay $${launch.fee_usd}`}</button>
                 <button type="button" className={quietBtn} disabled={busy} onClick={() => { setEditing(null); setError(null); }}>Not now</button>
               </div>
             </>

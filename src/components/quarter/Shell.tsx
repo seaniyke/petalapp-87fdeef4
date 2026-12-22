@@ -37,8 +37,8 @@ export function PageHead({ title, sub, children }: { title: string; sub?: string
   );
 }
 
-export type MoneyTab = "earnings" | "payments" | "cashout" | "credit";
-/** Everything about money sits behind one name: what was earned, each payment, cashing out and credits. */
+export type MoneyTab = "earnings" | "payments" | "cashout" | "credit" | "invoices";
+/** Everything about money sits behind one name: what was earned, each payment, cashing out, credits and Quarter's invoices. */
 export function MoneyTabs({ scope, on }: { scope: Scope; on: MoneyTab }) {
   const ref = useSlider<HTMLElement>(on);
   const mark = (id: MoneyTab) => ({ "data-on": on === id, ...(on === id ? { "aria-current": "page" as const } : {}) });
@@ -48,6 +48,7 @@ export function MoneyTabs({ scope, on }: { scope: Scope; on: MoneyTab }) {
       <Link to="/dashboard/payments" search={scope} {...mark("payments")}>Payments</Link>
       <Link to="/dashboard/cashout" search={scope} {...mark("cashout")}>Cash out</Link>
       <Link to="/dashboard/credit" search={scope} {...mark("credit")}>Credits</Link>
+      <Link to="/dashboard/invoices" search={scope} {...mark("invoices")}>Invoices</Link>
     </nav>
   );
 }

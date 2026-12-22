@@ -1,13 +1,14 @@
 /**
- * Adding credit by bank transfer. A row is reserved in `rails_credit_topups` before the bank is asked for a
- * temporary account, which settles into the platform's own Safe Haven account. Credit is added only by
+ * Paying Quarter by bank transfer. A row is reserved in `rails_credit_topups`, tied to the invoice it pays, before
+ * the bank is asked for a temporary account, which settles into the platform's own Safe Haven account. The
+ * invoice is paid, and what it bought happens (credits added, domain name unlocked, product launched), only by
  * `confirm_rails_credit_topup`, from the bank's own record of the payment (never from what an alert says), once
  * per request. An alert, the dashboard and the background pass all go through `reconcileTopup`.
  */
 import { verifiedPayment } from "./collections.server";
 import { hmacHex, safeEqual, safeHaven, safeHavenBaseUrl } from "./providers.server";
 import { creditBalance } from "./partner-credit.server";
-import { InvoiceTopupInput, TOPUP_MAX_PER_HOUR, TOPUP_MINUTES, TopupInput, publicTopup, reusable, topupNaira } from "./credit-topup";
+import { InvoiceTopupInput, TOPUP_MAX_PER_HOUR, TOPUP_MINUTES, publicTopup, reusable, topupNaira } from "./credit-topup";
 import { usdFx } from "./usd-cards.server";
 
 type Fail = { ok: false; code: string; message: string };
@@ -16,10 +17,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NOT_NOW = "Payments can't be taken right now. Try again in a little while.";
 const reply = (data: unknown, status: number) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 
-/** Opens (or gives back) the temporary account a business pays into for `amount_usd` dollars of credit. */
-export async function startTopup(sb: any, partnerId: string, input: unknown, invoice?: { id: string }) {
-  // A transfer opened to pay an invoice is for exactly what is missing, and is tied to that invoice.
-  const parsed = (invoice ? InvoiceTopupInput : TopupInput).safeParse(input);
+/**
+ * Opens (or gives back) the temporary account a business pays an invoice into, for exactly the invoice's amount.
+ * Every payment to Quarter belongs to an invoice: there is no other way to open an account.
+ */
+export async function startTopup(sb: any, partnerId: string, input: unknown, invoice: { id: string }) {
+  const parsed = InvoiceTopupInput.safeParse(input);
   if (!parsed.success) return fail("invalid_amount", "Choose an amount first.");
   const b = parsed.data, now = Date.now();
   const settlement = process.env["SAFEHAVEN_REVENUE_ACCOUNT"] ?? "", secret = process.env["RAILS_WEBHOOK_TOKEN"] ?? "";
@@ -29,7 +32,7 @@ export async function startTopup(sb: any, partnerId: string, input: unknown, inv
     .gte("created_at", new Date(now - 3_600_000).toISOString()).order("created_at", { ascending: false }).limit(20);
   if (readError) return fail("unavailable", NOT_NOW);
   const rows: any[] = recent ?? [];
-  const same = rows.find((r) => r.idempotency_key === b.key) ?? rows.find((r) => reusable(r, b.amount_usd, now) && (r.invoice_id ?? null) === (invoice?.id ?? null));
+  const same = rows.find((r) => r.idempotency_key === b.key) ?? rows.find((r) => reusable(r, b.amount_usd, now) && r.invoice_id === invoice.id);
   if (same) {
     // Asking again for an amount whose account the owner cancelled brings that account back.
     if (same.dismissed_at) await sb.from("rails_credit_topups").update({ dismissed_at: null, updated_at: new Date().toISOString() }).eq("id", same.id);
@@ -44,7 +47,7 @@ export async function startTopup(sb: any, partnerId: string, input: unknown, inv
 
   // Reserved before the bank is asked, so a repeat of the same press can never open a second account.
   const { data: row, error: reserved } = await sb.from("rails_credit_topups")
-    .insert({ partner_id: partnerId, idempotency_key: b.key, amount_usd: b.amount_usd, amount_ngn: naira, rate, ...(invoice ? { invoice_id: invoice.id } : {}) }).select("*").single();
+    .insert({ partner_id: partnerId, idempotency_key: b.key, amount_usd: b.amount_usd, amount_ngn: naira, rate, invoice_id: invoice.id }).select("*").single();
   if (reserved || !row) {
     if (reserved?.code !== "23505") return fail("unavailable", NOT_NOW);
     const { data: old } = await sb.from("rails_credit_topups").select("*").eq("partner_id", partnerId).eq("idempotency_key", b.key).maybeSingle();
@@ -87,7 +90,7 @@ export async function startTopup(sb: any, partnerId: string, input: unknown, inv
 export async function reconcileTopup(sb: any, row: any): Promise<{ outcome: "settled" | "waiting" | "unavailable"; row: any }> {
   // A receipt that could not be sent when the payment was confirmed is tried again while the top-up is a day old or less.
   if (row?.status === "paid" && typeof row.paid_at === "string" && Date.now() - Date.parse(row.paid_at) < 86_400_000) {
-    try { if (row.invoice_id) await (await import("./golive.server")).settleFromTopup(sb, row); else await (await import("./credit-email.server")).emailCreditReceipt(sb, row); } catch { /* the receipt is best effort */ }
+    try { await (await import("./golive.server")).settleFromTopup(sb, row); } catch { /* the receipt is best effort */ }
   }
   if (!row?.provider_account_id || row.status !== "pending") return { outcome: row?.status === "paid" || row?.status === "review" ? "settled" : "waiting", row };
   let result;
@@ -100,7 +103,7 @@ export async function reconcileTopup(sb: any, row: any): Promise<{ outcome: "set
   // The receipt goes out once per payment, whichever path saw it first; it never fails the payment. An invoice's
   // receipt is its paid invoice; the database already marked it paid in the same step.
   if (settled.status === "paid") {
-    try { if (settled.invoice_id) await (await import("./golive.server")).settleFromTopup(sb, settled); else await (await import("./credit-email.server")).emailCreditReceipt(sb, settled); } catch { /* the receipt is best effort */ }
+    try { await (await import("./golive.server")).settleFromTopup(sb, settled); } catch { /* the receipt is best effort */ }
   }
   return { outcome: "settled", row: settled };
 }

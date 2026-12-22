@@ -1,3 +1,9 @@
+# One invoice path for every Quarter payment (22 Dec)
+- [x] Own domain name, product launch and credits each open a numbered invoice, paid by bank transfer only; the paid PDF is the receipt. Pay-from-credit code removed.
+- [x] Money → Invoices for a business; Businesses → Invoices for Quarter's owner; each downloadable.
+- [x] Database rules run in real PostgreSQL: one payment pays one invoice once, a second transfer is held, wrong amount leaves it open.
+- [ ] Not tried with real money: a real bank transfer paying any invoice, and the receipt email in a real inbox.
+
 # Partner dashboard redesign (22 Dec)
 - [x] One frame for every screen: side menu on a computer, top bar and glass dock on a phone. Five places: Home, Inbox, Customers, Money, Set up.
 - [x] Money = Earnings, Payments, Cash out, Credits. Set up = Brand, Prices, Team, Connect, Account. Cash-out moved off the first screen into Money.

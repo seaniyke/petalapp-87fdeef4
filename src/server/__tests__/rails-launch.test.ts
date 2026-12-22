@@ -1,8 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { LAUNCH_FEE_USD, PREVIEW_CUSTOMER_LIMIT, isPreview, launchFeeWords, launchPaid, launchRef, mayOpenCustomer, previewSlots } from "@/server/rails/launch";
-import { payLaunch } from "@/server/rails/launch.server";
+import { LAUNCH_FEE_USD, PREVIEW_CUSTOMER_LIMIT, isPreview, launchFeeWords, launchPaid, mayOpenCustomer, previewSlots } from "@/server/rails/launch";
 
 /**
  * Going live: the fee the owner settled on 18 Dec 2026, the ten-account preview cap, and the one charge per
@@ -11,7 +10,7 @@ import { payLaunch } from "@/server/rails/launch.server";
 describe("going live", () => {
   it("costs the fee the owner settled, with the domain's own price named as separate", () => {
     expect(LAUNCH_FEE_USD).toBe("199.99");
-    expect(launchFeeWords()).toBe("$199.99 in credit, plus the domain's own price");
+    expect(launchFeeWords()).toBe("$199.99 by bank transfer, plus the domain's own price");
   });
 
   it("lets a preview open ten customer accounts and no more", () => {
@@ -43,12 +42,6 @@ describe("going live", () => {
     expect(launchPaid({ launch_paid_at: "2026-12-18T18:00:00.000Z" })).toBe(true);
   });
 
-  it("names the charge one per business, ever", () => {
-    expect(launchRef("abc")).toBe("launch:abc");
-    expect(launchRef("abc")).toBe(launchRef("abc"));
-    expect(launchRef("abc")).not.toBe(launchRef("def"));
-  });
-
   it("calls only a business still in test mode a preview", () => {
     expect(isPreview("testing")).toBe(true);
     expect(isPreview("active")).toBe(false);
@@ -56,124 +49,116 @@ describe("going live", () => {
   });
 });
 
-/** The database settles the fee in one call; these check the studio is told the truth about each answer. */
-describe("paying the launch fee", () => {
-  /** `product` is the business's built product, when it has one; `unread` makes that lookup fail. */
-  const sbReturning = (result: unknown, error: unknown = null, product: unknown = null, unread = false) => {
-    const fees: unknown[] = [];
-    return { fees, rpc: async (_name: string, args: { p_fee: unknown }) => { fees.push(args.p_fee); return { data: result, error }; }, from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: product, error: unread ? { message: "down" } : null }) }) }) }) };
-  };
-
-  it("charges a ready built product its own price step, and everyone else the own-address fee", async () => {
-    const plain = sbReturning({ status: "paid", paid_at: "x" }), built = sbReturning({ status: "paid", paid_at: "x" }, null, { state: "ready", price_usd: "499.99" });
-    await payLaunch(plain, { id: "abc", launch_paid_at: null });
-    await payLaunch(built, { id: "abc", launch_paid_at: null });
-    expect([plain.fees, built.fees]).toEqual([["199.99"], ["499.99"]]);
-  });
-
-  it("takes nothing when the built product cannot be read", async () => {
-    const sb = sbReturning({ status: "paid", paid_at: "x" }, null, null, true);
-    await expect(payLaunch(sb, { id: "abc", launch_paid_at: null })).resolves.toMatchObject({ ok: false, code: "not_charged" });
-    expect(sb.fees).toEqual([]);
-  });
-
-  it("takes the fee once and marks the business paid", async () => {
-    const sb = sbReturning({ status: "paid", paid_at: "2026-12-18T18:00:00Z" });
-    await expect(payLaunch(sb, { id: "abc", launch_paid_at: null })).resolves.toEqual({ ok: true, already: false, paid_at: "2026-12-18T18:00:00Z" });
-  });
-
-  it("does not skip a product payment because the bank address was paid", async () => {
-    const sb = sbReturning({ status: "paid", paid_at: "new" }, null, { state: "ready", price_usd: "199.99" });
-    await expect(payLaunch(sb, { id: "abc", launch_paid_at: "old" })).resolves.toMatchObject({ ok: true, already: false });
-    expect(sb.fees).toEqual(["199.99"]);
-  });
-
-  it("never charges an unfinished or unpriced product", async () => {
-    for (const product of [{ state: "building" }, { state: "shipping" }, { state: "failed" }, { state: "ready", price_usd: null }, { state: "ready", price_usd: "39.99" }]) {
-      const sb = sbReturning({ status: "paid" }, null, product);
-      await expect(payLaunch(sb, { id: "abc", launch_paid_at: "old" })).resolves.toMatchObject({ ok: false, code: "not_charged" });
-      expect(sb.fees).toEqual([]);
-    }
-  });
-
-  it("refuses a business whose credit cannot cover the fee, naming what it has", async () => {
-    const out = await payLaunch(sbReturning({ status: "insufficient", balance: 4 }), { id: "abc", launch_paid_at: null });
-    expect(out).toMatchObject({ ok: false, code: "insufficient_credit" });
-    expect((out as { message: string }).message).toContain("$4.00");
-  });
-
-  it("returns the earlier result when the fee was already taken", async () => {
-    await expect(payLaunch(sbReturning({ status: "already", paid_at: "2026-12-18T17:00:00Z" }), { id: "abc", launch_paid_at: null }))
-      .resolves.toMatchObject({ ok: true, already: true });
-  });
-
-  it("changes nothing when the database cannot settle", async () => {
-    await expect(payLaunch(sbReturning(null, { message: "boom" }), { id: "abc", launch_paid_at: null }))
-      .resolves.toMatchObject({ ok: false, code: "not_charged" });
-  });
-});
-
-
-describe("launch settlement in PostgreSQL", () => {
+/**
+ * Every payment to Quarter is an invoice paid by one bank transfer. These run the real database rules: what an
+ * invoice costs, and that the bank's confirmation pays it and does what it bought exactly once.
+ */
+describe("invoices paid by bank transfer, in PostgreSQL", () => {
   let db: PGlite;
   const partner = "00000000-0000-0000-0000-000000000001";
   const project = "00000000-0000-0000-0000-000000000002";
   beforeAll(async () => {
     db = new PGlite();
     await db.exec(`create role anon; create role authenticated; create role service_role;
-      create table rails_partners(id uuid primary key, assistant_enabled boolean not null default false, launch_paid_at timestamptz, updated_at timestamptz default now());
+      create table rails_partners(id uuid primary key, name text not null default 'Acme', status text not null default 'active', revenue_share_pct numeric default 0, assistant_enabled boolean not null default false, launch_paid_at timestamptz, updated_at timestamptz default now());
       create table rails_partner_credits(partner_id uuid, amount_usd numeric, kind text, ref text, details jsonb, unique(partner_id,ref));
-      create table turn_economics(project_id uuid, credits_charged numeric, credits_refunded numeric);`);
+      create table turn_economics(project_id uuid, credits_charged numeric, credits_refunded numeric);
+      create table quarter_applications(id uuid primary key default gen_random_uuid(), partner_id uuid unique, status text, share numeric, answers jsonb not null default '{}');
+      create sequence quarter_invoice_seq start 1001;
+      create table quarter_invoices(id uuid primary key default gen_random_uuid(), partner_id uuid not null, number text not null unique, ref text not null unique, description text not null, amount_usd numeric not null, status text not null default 'open', billed_to jsonb not null default '{}', issued_at timestamptz not null default now(), paid_at timestamptz);
+      create table rails_credit_topups(id uuid primary key default gen_random_uuid(), partner_id uuid not null, amount_usd numeric not null, amount_ngn numeric not null, rate numeric not null default 1500, status text not null default 'pending', session_id text unique, paid_amount numeric, paid_at timestamptz, review_reason text, invoice_id uuid, updated_at timestamptz default now());`);
     await db.exec(readFileSync("drizzle/migrations/0069_quarter_products.sql", "utf8"));
     await db.exec(readFileSync("drizzle/migrations/0070_quarter_product_launch_safety.sql", "utf8"));
     await db.exec(readFileSync("drizzle/migrations/0077_quarter_domain_price_and_helper_default.sql", "utf8"));
+    await db.exec(readFileSync("drizzle/migrations/0079_quarter_invoices_one_payment_path.sql", "utf8"));
   }, 60000);
   afterAll(async () => { await db?.close(); });
   beforeEach(async () => {
-    await db.exec("delete from quarter_products; delete from rails_partner_credits; delete from rails_partners; delete from turn_economics;");
+    await db.exec("delete from rails_credit_topups; delete from quarter_invoices; delete from quarter_applications; delete from quarter_products; delete from rails_partner_credits; delete from rails_partners; delete from turn_economics;");
     await db.query("insert into rails_partners(id) values($1)", [partner]);
-    await db.query("insert into rails_partner_credits values($1,3000,'topup','start','{}')", [partner]);
   });
-  const settle = async (fee: string) => (await db.query<{ v: { status: string } }>("select settle_quarter_launch($1,$2) as v", [partner, fee])).rows[0]?.v;
+  type Opened = { status: string; invoice_id?: string };
+  const open = async (kind: string, amount: number | null = null) => (await db.query<{ v: Opened }>("select quarter_open_invoice($1,$2,$3) as v", [partner, kind, amount])).rows[0]?.v as Opened;
   const product = async (state = "ready", price: string | null = "199.99") => {
     await db.query("insert into quarter_products(partner_id,project_id,brief,state,url,price_usd) values($1,$2,'a product',$3,'https://product.example',$4)", [partner, project, state, price]);
   };
-  const charges = async () => (await db.query<{ amount_usd: string }>("select amount_usd from rails_partner_credits where kind='launch' order by ref")).rows.map((r) => r.amount_usd);
-  it("refuses building, shipping, failed and unpriced products without debiting", async () => {
-    for (const [state, price] of [["building","199.99"], ["shipping","199.99"], ["failed","199.99"], ["ready",null]] as const) {
+  /** A bank transfer for an invoice, then the bank's confirmation of `naira` arriving. */
+  const transfer = async (invoice: string, naira = 300000, session = "s1") => {
+    const amount = (await db.query<{ amount_usd: string }>("select amount_usd from quarter_invoices where id=$1", [invoice])).rows[0]?.amount_usd;
+    const id = (await db.query<{ id: string }>("insert into rails_credit_topups(partner_id,amount_usd,amount_ngn,invoice_id) values($1,$2,300000,$3) returning id", [partner, amount, invoice])).rows[0]?.id;
+    return (await db.query<{ status: string; review_reason: string | null }>("select status, review_reason from confirm_rails_credit_topup($1,$2,$3,now())", [id, session, naira])).rows[0];
+  };
+  const invoice = async (id: string) => (await db.query<{ status: string; amount_usd: string; kind: string; went_live: boolean }>("select status, amount_usd, kind, went_live from quarter_invoices where id=$1", [id])).rows[0];
+  const credit = async () => (await db.query<{ n: string }>("select coalesce(sum(amount_usd),0)::text as n from rails_partner_credits")).rows[0]?.n;
+
+  it("no longer has a way to pay anything out of a business's credit", async () => {
+    const left = (await db.query<{ n: number }>("select count(*)::int as n from pg_proc where proname in ('settle_quarter_launch','settle_quarter_invoice')")).rows[0]?.n;
+    expect(left).toBe(0);
+  });
+  it("invoices an own domain name at $199.99, once, and unlocks it only when the transfer arrives", async () => {
+    const first = await open("domain"), again = await open("domain");
+    expect(first.status).toBe("open");
+    expect(again.invoice_id).toBe(first.invoice_id);
+    expect(await invoice(first.invoice_id as string)).toMatchObject({ amount_usd: "199.99", kind: "domain", status: "open" });
+    expect((await db.query<{ paid: boolean }>("select launch_paid_at is not null as paid from rails_partners")).rows[0]?.paid).toBe(false);
+    expect(await transfer(first.invoice_id as string)).toMatchObject({ status: "paid" });
+    expect(await invoice(first.invoice_id as string)).toMatchObject({ status: "paid" });
+    expect((await db.query<{ paid: boolean }>("select launch_paid_at is not null as paid from rails_partners")).rows[0]?.paid).toBe(true);
+    // Nothing touched the credit balance, and there is nothing more to invoice.
+    expect(await credit()).toBe("0");
+    expect((await open("domain")).status).toBe("already");
+  });
+  it("holds a second transfer for a paid invoice, and never applies it twice", async () => {
+    const inv = (await open("credit", 50)).invoice_id as string;
+    expect(await transfer(inv, 300000, "s1")).toMatchObject({ status: "paid" });
+    expect(await transfer(inv, 300000, "s2")).toMatchObject({ status: "review", review_reason: "invoice_already_paid" });
+    expect(await credit()).toBe("50");
+  });
+  it("adds credits only for a credit invoice, in whole dollars from $5 to $500", async () => {
+    for (const bad of [4, 501, 10.5]) expect((await open("credit", bad)).status).toBe("invalid_amount");
+    const inv = (await open("credit", 100)).invoice_id as string;
+    expect(await credit()).toBe("0");
+    expect(await transfer(inv)).toMatchObject({ status: "paid" });
+    expect(await credit()).toBe("100");
+    expect(await invoice(inv)).toMatchObject({ status: "paid", kind: "credit" });
+  });
+  it("leaves an invoice open when the wrong amount arrives", async () => {
+    const inv = (await open("credit", 20)).invoice_id as string;
+    expect(await transfer(inv, 1000)).toMatchObject({ status: "review", review_reason: "amount_mismatch" });
+    expect(await invoice(inv)).toMatchObject({ status: "open" });
+    expect(await credit()).toBe("0");
+  });
+  it("invoices a ready product at its own price, and refuses one that is unfinished, unpriced or still in test mode", async () => {
+    for (const [state, price] of [["building", "199.99"], ["failed", "199.99"], ["ready", null], ["ready", "39.99"]] as const) {
       await db.exec("delete from quarter_products");
       await product(state, price);
-      expect(await settle("39.99")).toMatchObject({ status: "not_ready" });
-      expect(await charges()).toEqual([]);
+      expect((await open("launch")).status).toBe("not_ready");
     }
-  });
-  it("rejects a smaller caller fee and settles a typical $199.99 product only once", async () => {
-    await product();
-    expect(await settle("39.99")).toMatchObject({ status: "fee_changed" });
-    const paid = await Promise.all([settle("199.99"), settle("199.99")]);
-    expect(paid.map((r) => r?.status).sort()).toEqual(["already","paid"]);
-    expect(await charges()).toEqual(["-199.99"]);
-  });
-  it("keeps a bank address payment valid but charges a later product separately", async () => {
-    // The old $39.99 is refused; an own domain name costs the starting price.
-    expect(await settle("39.99")).toMatchObject({ status: "fee_changed" });
-    expect(await settle("199.99")).toMatchObject({ status: "paid" });
-    expect(await settle("199.99")).toMatchObject({ status: "already" });
+    await db.exec("delete from quarter_products");
     await product("ready", "499.99");
-    expect(await settle("499.99")).toMatchObject({ status: "paid" });
-    expect(await settle("499.99")).toMatchObject({ status: "already" });
-    expect(await charges()).toEqual(["-199.99", "-499.99"]);
-    expect((await db.query<{ paid: boolean }>("select launch_paid_at is not null as paid from rails_partners")).rows[0]?.paid).toBe(true);
+    // A product comes with its domain name, so there is no separate domain invoice.
+    expect((await open("domain")).status).toBe("built");
+    await db.exec("update rails_partners set status='testing'");
+    expect((await open("launch")).status).toBe("apply_first");
+    await db.exec("update rails_partners set status='active'");
+    const inv = (await open("launch")).invoice_id as string;
+    expect(await invoice(inv)).toMatchObject({ amount_usd: "499.99", kind: "launch" });
+    expect(await transfer(inv)).toMatchObject({ status: "paid" });
+    expect((await db.query<{ paid: boolean }>("select paid_at is not null as paid from quarter_products")).rows[0]?.paid).toBe(true);
+    expect((await open("launch")).status).toBe("already");
+  });
+  it("takes an approved business live, at its agreed share, the moment its launch invoice is paid", async () => {
+    await product();
+    await db.exec("update rails_partners set status='testing'");
+    await db.query("insert into quarter_applications(partner_id,status,share) values($1,'approved',75)", [partner]);
+    const inv = (await db.query<{ id: string }>("insert into quarter_invoices(partner_id,number,ref,description,amount_usd) values($1,'QTR-2026-01001','product:x','Product launch',199.99) returning id", [partner])).rows[0]?.id as string;
+    expect((await db.query<{ status: string }>("select status from rails_partners")).rows[0]?.status).toBe("testing");
+    expect(await transfer(inv)).toMatchObject({ status: "paid" });
+    expect((await db.query<{ status: string; revenue_share_pct: string }>("select status, revenue_share_pct from rails_partners")).rows[0]).toMatchObject({ status: "active", revenue_share_pct: "75" });
+    expect(await invoice(inv)).toMatchObject({ status: "paid", went_live: true });
   });
   it("switches the customer helper on for a new business", async () => {
     expect((await db.query<{ on: boolean }>("select assistant_enabled as on from rails_partners")).rows[0]?.on).toBe(true);
-  });
-  it("refuses insufficient credit without marking the product paid", async () => {
-    await db.exec("update rails_partner_credits set amount_usd=5");
-    await product();
-    expect(await settle("199.99")).toMatchObject({ status: "insufficient" });
-    expect(await charges()).toEqual([]);
-    expect((await db.query<{ paid_at: string | null }>("select paid_at from quarter_products")).rows[0]?.paid_at).toBeNull();
   });
   it("totals every billed run and refuses missing economics", async () => {
     const work = async () => (await db.query<{ n: string | null }>("select quarter_product_work($1) as n", [project])).rows[0]?.n;

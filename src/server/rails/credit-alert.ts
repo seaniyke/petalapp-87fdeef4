@@ -23,7 +23,6 @@ export function noticeDue(level: CreditLevel, sent: { low: boolean; out: boolean
 }
 
 export const creditNoticeKey = (level: CreditLevel, partnerId: string, dipId: string) => `quarter-credit-${level}-${partnerId}-${dipId}`;
-export const creditReceiptKey = (topupId: string) => `quarter-credit-topup-${topupId}`;
 
 /** The figures the notice shows, in credits: what is left (never below zero) and what is owed. */
 export function noticeFigures(balanceUsd: unknown) {

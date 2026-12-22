@@ -3,7 +3,7 @@ import { PayInvoice } from "@/components/quarter/PayInvoice";
 import { PageHead } from "@/components/quarter/Shell";
 import { useQuarterConsole } from "@/components/quarter/use-console";
 
-const TITLE = "Pay your invoice · Quarter", DESCRIPTION = "Pay your Quarter invoice in one step and go live.";
+const TITLE = "Pay your invoice · Quarter", DESCRIPTION = "Pay your Quarter invoice by bank transfer in one step.";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const Route = createFileRoute("/dashboard/pay")({
   head: () => ({ meta: [
@@ -26,7 +26,7 @@ function PayPage() {
   if (!c.data?.partner) return null;
   return (
     <div className="space-y-5">
-      <PageHead title="Pay and go live" />
+      <PageHead title="Pay your invoice" />
       <PayInvoice scope={c.scope} invoice={invoice} />
     </div>
   );

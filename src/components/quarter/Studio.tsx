@@ -1,9 +1,9 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowUp, ArrowUpRight, ChevronDown, ChevronUp, Landmark, Mic } from "lucide-react";
-import { quarterBuildProduct, quarterPayLaunch, quarterProduct, quarterStudioSave } from "@/lib/quarter-console.functions";
+import { quarterBuildProduct, quarterInvoiceOpen, quarterProduct, quarterStudioSave } from "@/lib/quarter-console.functions";
 import { clearFiles, readFiles } from "@/lib/quarter-files";
 import { clearIdea, readIdea } from "@/lib/quarter-idea";
 import { BRIEF_MAX, PARTS, PART_WORDS, planFromBrief, shows, type Part } from "@/lib/quarter-plan";
@@ -27,7 +27,8 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
   const { talk, chat, ask, cofounder } = useDeskTalk();
   // What the co-founder suggested switching, waiting for the owner's yes or no.
   const [suggested, setSuggested] = useState<Proposal | null>(null);
-  const saveFn = useServerFn(quarterStudioSave), payFn = useServerFn(quarterPayLaunch);
+  const saveFn = useServerFn(quarterStudioSave), openFn = useServerFn(quarterInvoiceOpen);
+  const navigate = useNavigate();
   // This screen is only drawn in the browser, after sign-in, so the saved choice can be read straight away.
   const [small, setSmall] = useState(() => { try { return typeof window !== "undefined" && window.localStorage.getItem(FOLD_KEY) === "1"; } catch { return false; } });
   const fold = (on: boolean) => { setSmall(on); try { if (on) window.localStorage.setItem(FOLD_KEY, "1"); else window.localStorage.removeItem(FOLD_KEY); } catch { /* private browsing: not remembered */ } };
@@ -79,13 +80,13 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
     if (!live && (!partner.brief || rewrite)) { if (await save({ brief: said })) { setText(""); setRewrite(false); } return; }
     if (ask(said)) setText(""); else toast.error("One moment. The last answer is still on its way.");
   }
-  // The database settles each launch once, including a product built after the bank address was paid.
+  // Launching opens the product's invoice and goes straight to its bank transfer; the product is launched when it is paid.
   async function pay() {
     setBusy(true);
     try {
-      const r = await payFn({ data: scope });
-      if (r.ok) { setPricing(false); await Promise.all([queryClient.invalidateQueries({ queryKey: ["quarter-console"] }), queryClient.invalidateQueries({ queryKey: ["quarter-product", partner.id] })]); }
-      else toast.error(r.message);
+      const r = await openFn({ data: { ...scope, kind: "launch" } });
+      if (r.ok) { await navigate({ to: "/dashboard/pay", search: { ...scope, invoice: r.invoice } }); return; }
+      toast.error(r.message);
     } catch { toast.error("That could not be sent. Try again."); }
     setBusy(false);
   }
@@ -226,7 +227,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
         ) : null}
         {mayLaunch ? pricing ? (
           <div className="qs-suggest" role="group" aria-label="Launch your product" data-testid="launch-price">
-            <p><small>One payment, from your credit</small><b>Launch for ${launch.fee_usd}</b></p>
+            <p><small>One payment, by bank transfer</small><b>Launch for ${launch.fee_usd}</b></p>
             <div>
               <button type="button" className="qs-quiet" disabled={busy} onClick={() => setPricing(false)}>Not now</button>
               <button type="button" className="qs-live" disabled={busy} onClick={() => { void pay(); }}>Pay ${launch.fee_usd}</button>

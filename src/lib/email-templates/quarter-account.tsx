@@ -29,7 +29,7 @@ export function QuarterProductReadyEmail(d: ProductReady) {
     <QuarterEmail preview={`${d.businessName}'s website is built. Open it and see.`} footnote={owns(d.businessName)}>
       <Title>Your product is ready.</Title>
       <Lead>{`We built ${d.businessName} from what you told us, around your own bank. Open it, try it, and tell us what to change.`}</Lead>
-      <Rows rows={[["Where it is", d.url.replace(/^https:\/\//, "")], ["To go live", `$${d.price} in credit`]]} />
+      <Rows rows={[["Where it is", d.url.replace(/^https:\/\//, "")], ["To go live", `$${d.price} by bank transfer`]]} />
       <Action href={d.url}>Open your product</Action>
       <Note>{`Nothing is charged until you choose to go live. Your studio is at ${d.dashboard.replace(/^https:\/\//, "")}.`}</Note>
     </QuarterEmail>

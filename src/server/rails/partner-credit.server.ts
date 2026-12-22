@@ -6,7 +6,7 @@
 import type { z } from "zod";
 import { toUnits } from "./economics";
 import { CreditAdjustment, creditLine, ngnToUsd, publicCredit, publicCreditRow, publicCreditSummary, type CreditKind } from "./partner-credit";
-import { publicTopup, resumable } from "./credit-topup";
+import { resumable } from "./credit-topup";
 import { usdFx } from "./usd-cards.server";
 
 export async function creditBalance(sb: any, partnerId: string) {
@@ -76,7 +76,8 @@ export async function creditActivity(sb: any, partnerId: string, before: string 
     summary: total ? publicCreditSummary(total) : null,
     rows: page.map(creditLine),
     next: all.length > CREDIT_PAGE && typeof last?.created_at === "string" ? `${last.created_at as string}|${String(last.id)}` : null,
-    open: open && resumable(open, now) ? publicTopup(open, now) : null,
+    /** The invoice of a credit purchase whose bank account is still open, so the screen can pick it up again. */
+    open_invoice: open && resumable(open, now) && typeof open.invoice_id === "string" ? (open.invoice_id as string) : null,
   };
 }
 

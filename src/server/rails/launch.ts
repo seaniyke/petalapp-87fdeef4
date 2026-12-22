@@ -3,15 +3,15 @@
  * bank may open while it is still only a preview on Quarter's own address. Pure rules, no I/O.
  *
  * The ready-made bank on Quarter's own address goes live without a charge once Quarter approves the business.
- * Putting it on the business's own address costs credit, and the domain's own price is always separate — never
+ * Putting it on the business's own address is invoiced and paid by bank transfer, and the domain's own price is always separate — never
  * one flat price that quietly includes the domain.
  */
 import { PRICE_STEPS } from "./product";
 
 /**
- * What Quarter charges, in credit, to put a ready-made bank on the business's own domain name: the starting
+ * What Quarter charges, by invoice, to put a ready-made bank on the business's own domain name: the starting
  * price, the same as a built product's first step (owner, 22 Dec 2026, replacing $39.99). The database's
- * `settle_quarter_launch` holds the same figure and refuses any other.
+ * `quarter_open_invoice` holds the same figure.
  */
 export const LAUNCH_FEE_USD: string = PRICE_STEPS[0];
 
@@ -43,14 +43,11 @@ export function mayOpenCustomer(status: unknown, customers: unknown, limit = PRE
   return slots === null || slots > 0;
 }
 
-/** The launch charge's identity: one per business, ever. */
-export const launchRef = (partnerId: string) => `launch:${partnerId}`;
-
 /** Whether a business has paid to put its bank on its own web address. */
 export const launchPaid = (partner: { launch_paid_at?: unknown }): boolean =>
   typeof partner.launch_paid_at === "string" && partner.launch_paid_at.length > 0;
 
-/** The launch fee as the business sees it: the credit it costs, with the domain's own price named as separate. */
+/** The launch fee as the business sees it, with the domain's own price named as separate. */
 export function launchFeeWords(fee = LAUNCH_FEE_USD): string {
-  return `$${fee} in credit, plus the domain's own price`;
+  return `$${fee} by bank transfer, plus the domain's own price`;
 }

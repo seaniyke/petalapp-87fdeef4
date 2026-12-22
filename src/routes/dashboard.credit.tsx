@@ -68,7 +68,7 @@ function CreditPage() {
         <p className="qd-wallet-note">Credits pay for identity checks and your helper. $1 = {CREDITS_PER_USD} credits.</p>
       </section>
 
-      <AddCredit scope={c.scope} live={partner.status === "active"} resume={first?.open ?? null} />
+      <AddCredit scope={c.scope} live={partner.status === "active"} resume={first?.open_invoice ?? null} />
 
       <section aria-labelledby="credit-use-h" className={panel}>
         <h2 id="credit-use-h" className={heading}>Activity</h2>

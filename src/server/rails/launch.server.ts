@@ -1,10 +1,8 @@
 /**
- * Going live with I/O: paying the launch fee from a business's credit, and the figures the studio shows beside
- * it. Each bank address and built product has its own once-only charge, and the database settles it in one call, so a double tap, a retry or
- * two people paying at the same instant can never take the fee twice, take it without marking the business, or
- * hand back credit for a fee that was actually paid.
+ * Going live with I/O: whether a business's launch is paid, and the figures the studio shows beside it. The
+ * price itself is paid through an invoice by bank transfer (golive.server.ts), never from here.
  *
- * The domain's own price is never folded in here: it is paid where the domain is bought, separately.
+ * The domain's own price is never folded in: it is paid where the domain is bought, separately.
  */
 import { launchFeeFor, previewSlots } from "./launch";
 
@@ -40,32 +38,4 @@ export async function launchFacts(sb: any, partner: { id: string; status: string
     customers,
     slots_left: launch.product && !launch.paid ? Math.max(0, 10 - customers) : previewSlots(partner.status, customers),
   };
-}
-
-/** The ledger balance the database answered with, shown to two decimals whatever shape it arrives in. */
-const dollars = (value: unknown) => {
-  const n = typeof value === "number" ? value : typeof value === "string" ? Number(value) : Number.NaN;
-  return Number.isFinite(n) ? n.toFixed(2) : "0.00";
-};
-
-/**
- * Takes the launch fee from a business's credit once, and marks its bank allowed on its own address. A bank address
- * payment never substitutes for a later built product payment; one whose credit cannot cover the fee is refused and
- * nothing is written.
- */
-export async function payLaunch(sb: any, partner: { id: string; launch_paid_at?: string | null }) {
-  const { fee } = await launchOf(sb, partner);
-  if (fee === null) return { ok: false as const, code: "not_charged", message: "The fee could not be taken from your credit just now. Nothing was changed. Try again." };
-  const { data, error } = await sb.rpc("settle_quarter_launch", { p_partner: partner.id, p_fee: fee });
-  if (error || !data || typeof data !== "object") {
-    return { ok: false as const, code: "not_charged", message: "The fee could not be taken from your credit just now. Nothing was changed. Try again." };
-  }
-  const settled = data as { status?: unknown; balance?: unknown; paid_at?: unknown };
-  if (settled.status === "paid") return { ok: true as const, already: false, paid_at: String(settled.paid_at ?? new Date().toISOString()) };
-  if (settled.status === "already") return { ok: true as const, already: true, paid_at: String(settled.paid_at ?? "") };
-  if (settled.status === "not_ready" || settled.status === "fee_changed") return { ok: false as const, code: "not_charged", message: "Your product or its price is not ready yet. Nothing was charged. Try again in a moment." };
-  if (settled.status === "insufficient") {
-    return { ok: false as const, code: "insufficient_credit", message: `That costs $${fee} in credit and you have $${dollars(settled.balance)}. Add credit and try again.` };
-  }
-  return { ok: false as const, code: "not_found", message: "Your business could not be found. Nothing was changed." };
 }

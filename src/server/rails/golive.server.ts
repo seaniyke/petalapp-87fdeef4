@@ -1,18 +1,19 @@
 /**
- * Going live with I/O: a business's application, Quarter's review of it, and the invoice a built product pays.
+ * Going live and invoices with I/O: a business's application, Quarter's review of it, and every invoice Quarter
+ * issues (a built product's launch, an own domain name, credits), each paid by bank transfer only.
  * The database decides an application (`quarter_decide_application`) in one step, and an invoice is paid only by
  * the bank transfer tied to it (`confirm_rails_credit_topup`), so a double tap or two people at once can never
  * approve twice, charge twice, or open real money without the payment. Emails follow and never undo the step they follow.
  */
 import * as React from "react";
 import { Answers, REVIEW_HOURS, approvalOutcome, cleanDraft, type GoLiveStatus } from "@/lib/quarter-golive";
-import { invoiceFile, invoiceKind, invoiceLine, paidWords, usd } from "@/lib/quarter-invoice";
+import { invoiceFile, invoiceKind, invoiceLine, paidWords, usd, type InvoiceKind } from "@/lib/quarter-invoice";
 import { QuarterApplicationReceivedEmail, QuarterApplicationReplyEmail, receivedSubject, replySubject } from "@/lib/email-templates/quarter-golive";
 import { QuarterInvoiceEmail, QuarterInvoicePaidEmail, invoiceSubject } from "@/lib/email-templates/quarter-invoice";
 import { QuarterGoLiveEmail, goLiveSubject } from "@/lib/email-templates/quarter-account";
 import { lagosDate } from "./credit-alert";
 import { deliver, sent } from "./credit-email.server";
-import { publicTopup, resumable } from "./credit-topup";
+import { TopupInput, publicTopup, resumable } from "./credit-topup";
 import { invoicePdf, toBase64, type InvoiceDoc } from "./invoice-pdf";
 import { ownerAddress } from "./owner-email.server";
 import { within } from "./time-box";
@@ -30,17 +31,19 @@ type Partner = { id: string; name: string; status: string; brief?: string | null
 const STATUS = (s: unknown): GoLiveStatus | "none" => (s === "draft" || s === "submitted" || s === "changes" || s === "approved" || s === "declined" ? s : "none");
 
 export function publicInvoice(row: any) {
+  const kind = invoiceKind(row.kind);
   return {
-    id: String(row.id), number: String(row.number), description: String(row.description ?? "Product launch"),
+    id: String(row.id), number: String(row.number), kind, description: invoiceLine(kind, row.amount_usd).title,
     amount_usd: Number(row.amount_usd ?? 0).toFixed(2), status: row.status === "paid" ? ("paid" as const) : row.status === "void" ? ("void" as const) : ("open" as const),
-    issued_at: String(row.issued_at ?? ""), paid_at: typeof row.paid_at === "string" ? row.paid_at : null,
+    issued_at: String(row.issued_at ?? ""), paid_at: typeof row.paid_at === "string" ? row.paid_at : null, went_live: row.went_live === true,
   };
 }
 export type PublicInvoice = ReturnType<typeof publicInvoice>;
 
+/** One invoice of this business by id, or (with no id) the one it has to pay: an open launch or domain invoice first. */
 async function latestInvoice(sb: any, partnerId: string, id?: string | null) {
   let q = sb.from("quarter_invoices").select("*").eq("partner_id", partnerId).neq("status", "void");
-  if (id) { if (!UUID.test(id)) return null; q = q.eq("id", id); }
+  if (id) { if (!UUID.test(id)) return null; q = q.eq("id", id); } else q = q.neq("kind", "credit").order("status", { ascending: true });
   const { data } = await q.order("issued_at", { ascending: false }).limit(1).maybeSingle();
   return data ?? null;
 }
@@ -49,7 +52,8 @@ async function latestInvoice(sb: any, partnerId: string, id?: string | null) {
 export async function goLiveFacts(sb: any, partnerId: string) {
   const [{ data: app }, invoice] = await Promise.all([
     sb.from("quarter_applications").select("status, note, submitted_at").eq("partner_id", partnerId).maybeSingle(),
-    latestInvoice(sb, partnerId),
+    // Only the launch invoice belongs to going live; a domain name or credits are paid from their own screens.
+    sb.from("quarter_invoices").select("*").eq("partner_id", partnerId).eq("kind", "launch").neq("status", "void").order("issued_at", { ascending: false }).limit(1).maybeSingle().then((r: any) => r.data ?? null),
   ]);
   return {
     status: STATUS(app?.status), note: typeof app?.note === "string" ? app.note : null,
@@ -140,7 +144,7 @@ export async function listApplications(sb: any) {
   const [{ data: partners }, { data: products }, { data: invoices }] = await Promise.all([
     sb.from("rails_partners").select("id, name, status").in("id", ids),
     sb.from("quarter_products").select("partner_id, state, price_usd, paid_at, url").in("partner_id", ids),
-    sb.from("quarter_invoices").select("*").in("partner_id", ids).neq("status", "void"),
+    sb.from("quarter_invoices").select("*").in("partner_id", ids).eq("kind", "launch").neq("status", "void"),
   ]);
   const owners = await Promise.all((waiting ?? []).map((r: any) => ownerAddress(sb, r.partner_id).then((o) => o?.to ?? null, () => null)));
   return {
@@ -301,4 +305,89 @@ export async function checkInvoice(sb: any, partner: Partner, input: { invoice: 
   }
   const { data: now } = await sb.from("rails_partners").select("status").eq("id", partner.id).maybeSingle();
   return { ok: true as const, invoice: publicInvoice(row), topup, live: now?.status === "active" };
+}
+
+/**
+ * Opens the invoice for one thing a business buys: its own domain name, its built product's launch, or credits.
+ * The database decides the price and gives back the same invoice for the same thing; nothing is charged here.
+ */
+export async function openInvoice(sb: any, partner: Partner, input: { kind: InvoiceKind; amount_usd?: number | undefined }) {
+  if (input.kind === "credit" && !TopupInput.shape.amount_usd.safeParse(input.amount_usd).success) return fail("invalid_amount", "Choose an amount first.");
+  const { data, error } = await sb.rpc("quarter_open_invoice", { p_partner: partner.id, p_kind: input.kind, p_amount: input.kind === "credit" ? input.amount_usd ?? null : null });
+  if (error || !data || typeof data !== "object") return fail("unavailable", "Your invoice could not be opened just now. Nothing was charged. Try again.");
+  const done = data as { status?: string; invoice_id?: string };
+  if (done.status === "open" && typeof done.invoice_id === "string") return { ok: true as const, invoice: done.invoice_id };
+  switch (done.status) {
+    case "already": return fail("already_paid", "That is already paid.");
+    case "built": return fail("built", "Launch your product first. Your domain name comes with it.");
+    case "not_live": return fail("approval_required", "This opens once Quarter approves this business.");
+    case "apply_first": return fail("apply_first", "Apply to go live first. Your invoice comes with your approval.");
+    case "not_ready": return fail("not_ready", "Your product or its price is not ready yet. Try again in a moment.");
+    case "invalid_amount": return fail("invalid_amount", "Choose an amount first.");
+    case "off": return fail("business_off", "This business is switched off. Contact Quarter to turn it back on.");
+  }
+  return fail("not_found", "Your business could not be found. Nothing was changed.");
+}
+
+/**
+ * The owner changed their mind about buying credits. The bank is asked once more first, so a payment that already
+ * arrived is shown as paid; otherwise the account is taken off their screen and the unpaid invoice is closed.
+ * Money that still arrives is added as credit.
+ */
+export async function cancelInvoice(sb: any, partner: Partner, input: { invoice: string; topup?: string | undefined }) {
+  const row = await latestInvoice(sb, partner.id, input.invoice);
+  if (!row) return { ok: true as const, cancelled: true };
+  if (invoiceKind(row.kind) !== "credit") return fail("not_cancellable", "This invoice stays open until it is paid.");
+  if (input.topup) {
+    const { dismissTopup } = await import("./credit-topup.server");
+    const closed = await dismissTopup(sb, partner.id, input.topup);
+    if (!closed.ok) return closed;
+    if (!closed.cancelled) return { ok: true as const, cancelled: false };
+  }
+  const { error } = await sb.from("quarter_invoices").update({ status: "void" }).eq("id", row.id).eq("partner_id", partner.id).eq("kind", "credit").eq("status", "open");
+  return error ? fail("unavailable", "That could not be cancelled just now. Try again.") : { ok: true as const, cancelled: true };
+}
+
+const INVOICE_PAGE = 20;
+/** Paid invoices, and ones still to pay. A credit invoice nobody paid is not an invoice anyone needs to see. */
+const LISTED = "status.eq.paid,and(status.eq.open,kind.neq.credit)";
+const CURSOR = /^(\d{4}-\d\d-\d\dT[0-9:.]+(?:Z|[+-]\d\d:\d\d))\|([0-9a-f-]{36})$/i;
+async function invoicePage(sb: any, partnerId: string | null, before: string | null) {
+  let q = sb.from("quarter_invoices").select("*").or(LISTED).order("issued_at", { ascending: false }).order("id", { ascending: false }).limit(INVOICE_PAGE + 1);
+  if (partnerId) q = q.eq("partner_id", partnerId);
+  if (before) {
+    const at = CURSOR.exec(before);
+    if (!at || !UUID.test(at[2] ?? "")) return null;
+    q = q.or(`issued_at.lt."${at[1]}",and(issued_at.eq."${at[1]}",id.lt.${at[2]})`);
+  }
+  const { data, error } = await q;
+  if (error) return null;
+  const all: any[] = data ?? [], page = all.slice(0, INVOICE_PAGE), last = page[page.length - 1];
+  return { page, next: all.length > INVOICE_PAGE && last ? `${String(last.issued_at)}|${String(last.id)}` : null };
+}
+
+/** A business's invoices, newest first, a page at a time: each one downloadable before and after it is paid. */
+export async function listInvoices(sb: any, partner: Partner, before: string | null) {
+  const found = await invoicePage(sb, partner.id, before);
+  if (!found) return fail("unavailable", "Your invoices could not be loaded just now. Try again.");
+  return { ok: true as const, rows: found.page.map(publicInvoice), next: found.next };
+}
+
+/** Platform owner only: every invoice Quarter has issued, across businesses, a page at a time. */
+export async function ownerInvoices(sb: any, before: string | null) {
+  const found = await invoicePage(sb, null, before);
+  if (!found) return fail("unavailable", "The invoices could not be loaded just now. Try again.");
+  const ids = [...new Set(found.page.map((r) => String(r.partner_id)))];
+  const { data: partners } = ids.length ? await sb.from("rails_partners").select("id, name").in("id", ids) : { data: [] };
+  const name = (id: string) => String((partners ?? []).find((p: any) => p.id === id)?.name ?? "A business");
+  return { ok: true as const, rows: found.page.map((r) => ({ ...publicInvoice(r), partner_id: String(r.partner_id), business: name(String(r.partner_id)) })), next: found.next };
+}
+
+/** Platform owner only: any business's invoice as a PDF. */
+export async function ownerInvoiceFile(sb: any, id: string) {
+  if (!UUID.test(id)) return fail("not_found", "That invoice could not be found.");
+  const { data: row } = await sb.from("quarter_invoices").select("*").eq("id", id).maybeSingle();
+  if (!row) return fail("not_found", "That invoice could not be found.");
+  const { data: partner } = await sb.from("rails_partners").select("name").eq("id", row.partner_id).maybeSingle();
+  return { ok: true as const, filename: invoiceFile(String(row.number)), base64: toBase64(invoicePdf(invoiceDoc(row, String(partner?.name ?? "A business")))) };
 }

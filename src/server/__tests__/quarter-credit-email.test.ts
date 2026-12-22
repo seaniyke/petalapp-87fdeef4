@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CREDIT_LOW_USD, creditLevel, creditNoticeKey, creditReceiptKey, nairaText, noticeDue, noticeFigures } from "../rails/credit-alert";
+import { CREDIT_LOW_USD, creditLevel, creditNoticeKey, nairaText, noticeDue, noticeFigures } from "../rails/credit-alert";
 
 describe("Quarter credit notices", () => {
   it("warns under 10 credits and says used up at zero or below", () => {
@@ -25,7 +25,6 @@ describe("Quarter credit notices", () => {
   it("re-arms after credit is added: a new adding line is a new dip", () => {
     expect(creditNoticeKey("low", "p1", "line-a")).not.toBe(creditNoticeKey("low", "p1", "line-b"));
     expect(creditNoticeKey("low", "p1", "line-a")).not.toBe(creditNoticeKey("out", "p1", "line-a"));
-    expect(creditReceiptKey("t1")).toBe("quarter-credit-topup-t1");
   });
 
   it("shows figures in credits (10 to the dollar) and naira with two decimals", () => {
