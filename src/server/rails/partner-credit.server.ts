@@ -64,12 +64,19 @@ export async function creditActivity(sb: any, partnerId: string, before: string 
     q,
     before ? null : sb.rpc("rails_partner_credit_summary", { p_partner: partnerId }),
     before ? null : sb.from("rails_credit_topups").select("*").eq("partner_id", partnerId).eq("status", "pending").is("dismissed_at", null)
-      .gt("expires_at", new Date(now).toISOString()).order("created_at", { ascending: false }).limit(1),
+      .gt("expires_at", new Date(now).toISOString()).order("created_at", { ascending: false }).limit(5),
   ]);
   if (rows.error || totals?.error) return { ok: false as const, code: "unavailable", message: "Your credit could not be loaded just now. Try again." };
   const all: any[] = rows.data ?? [], page = all.slice(0, CREDIT_PAGE), last = page[page.length - 1];
   const total = Array.isArray(totals?.data) ? totals.data[0] : totals?.data;
-  const open = waiting?.data?.[0];
+  // Only a credit purchase comes back on this screen: a domain name or launch transfer is paid from its own.
+  const pending: any[] = (waiting?.data ?? []).filter((r: any) => resumable(r, now) && typeof r.invoice_id === "string");
+  let resume: string | null = null;
+  if (pending.length > 0) {
+    const { data: credit } = await sb.from("quarter_invoices").select("id").in("id", pending.map((r) => r.invoice_id)).eq("partner_id", partnerId).eq("kind", "credit").eq("status", "open");
+    const ids = new Set((credit ?? []).map((r: any) => String(r.id)));
+    resume = pending.map((r) => String(r.invoice_id)).find((id) => ids.has(id)) ?? null;
+  }
   return {
     ok: true as const,
     credit: total ? publicCredit(total.balance) : null,
@@ -77,7 +84,7 @@ export async function creditActivity(sb: any, partnerId: string, before: string 
     rows: page.map(creditLine),
     next: all.length > CREDIT_PAGE && typeof last?.created_at === "string" ? `${last.created_at as string}|${String(last.id)}` : null,
     /** The invoice of a credit purchase whose bank account is still open, so the screen can pick it up again. */
-    open_invoice: open && resumable(open, now) && typeof open.invoice_id === "string" ? (open.invoice_id as string) : null,
+    open_invoice: resume,
   };
 }
 
