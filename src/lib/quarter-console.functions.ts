@@ -404,6 +404,55 @@ export const quarterOverseeService = createServerFn({ method: "POST" })
     return { ok: true as const, ...(await overseeService(supabaseAdmin, await linkedBusinesses())) };
   });
 
+/** Platform owner only: switches a business live, to test mode or off, and sets the share it keeps. */
+export const quarterOwnerBusiness = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ partner: z.string().uuid(), status: z.enum(["active", "testing", "suspended"]).optional(), revenue_share_pct: z.number().min(0).max(100).optional() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { consoleAccess } = await import("@/server/rails/console.server");
+    if (!(await consoleAccess(supabaseAdmin, context.userId)).admin) return NOT_YOURS;
+    const { changeBusiness } = await import("@/server/rails/owner-actions.server");
+    const done = await changeBusiness(supabaseAdmin, context.userId, data.partner, { ...(data.status ? { status: data.status } : {}), ...(data.revenue_share_pct !== undefined ? { revenue_share_pct: data.revenue_share_pct } : {}) });
+    if (done.ok && done.wentLive) await emailOwner(supabaseAdmin, data.partner, "live", await dashboardOrigin());
+    return done;
+  });
+
+/** Platform owner only: puts a customer on hold, or releases them. */
+export const quarterOwnerHold = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ customer: z.string().uuid(), hold: z.boolean(), reason: z.string().max(200).optional() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { consoleAccess } = await import("@/server/rails/console.server");
+    if (!(await consoleAccess(supabaseAdmin, context.userId)).admin) return NOT_YOURS;
+    const { holdCustomer } = await import("@/server/rails/owner-actions.server");
+    return holdCustomer(supabaseAdmin, context.userId, data.customer, data.hold, data.reason);
+  });
+
+/** Platform owner only: Quarter's own price for every operation. */
+export const quarterOwnerPrices = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { consoleAccess } = await import("@/server/rails/console.server");
+    if (!(await consoleAccess(supabaseAdmin, context.userId)).admin) return { ok: false as const, rows: [] };
+    const { listPrices } = await import("@/server/rails/owner-actions.server");
+    return { ok: true as const, rows: await listPrices(supabaseAdmin) };
+  });
+
+/** Platform owner only: saves one price. The server checks the whole rule again. */
+export const quarterOwnerSavePrice = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ operation: z.string().max(40), rule: z.record(z.string(), z.unknown()) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { consoleAccess } = await import("@/server/rails/console.server");
+    if (!(await consoleAccess(supabaseAdmin, context.userId)).admin) return NOT_YOURS;
+    const { savePrice } = await import("@/server/rails/owner-actions.server");
+    return savePrice(supabaseAdmin, context.userId, data.operation, data.rule);
+  });
+
 /** Platform owner only: adds a business and invites its owner by email. */
 export const quarterAddBusiness = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

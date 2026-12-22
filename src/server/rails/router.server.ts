@@ -28,6 +28,7 @@ import { activityCursor, earnedOf, isoDate, statementLine, statementTotals } fro
 import { trustedAppOrigin } from "@/server/public-origin";
 import { publicBalance, publicStatementEntry } from "./banking";
 import { isPooled, pooledRouteAllowed, publicPooledBalance } from "./pooled";
+import { HELD_REFUSAL, actingCard, actingCustomer, holdApplies } from "./owner-actions";
 import { fundingOf, walletGate, blocksProduct, definiteRefusal, walletMark } from "./wallet";
 import { storedRules, levelState } from "./levels.server";
 import { transactionEvent } from "./transaction-event";
@@ -104,6 +105,30 @@ async function pooledGuard(req: Request, m: string, seg: string[], p: Partner): 
   const { data, error } = await sb.from("rails_customers").select("id").eq("partner_id", p.id).eq("id", id).eq("pooled", true).maybeSingle();
   if (error) return err(503, "customer_store_unavailable");
   return !data || pooledRouteAllowed(m, seg) ? null : err(403, "not_available_for_pooled_account", POOLED_REFUSAL);
+}
+
+/**
+ * A customer Quarter's owner has put on hold: nothing may be changed, sent or spent for them, and their card
+ * details are not shown. Reading them and receiving money carry on. Fails closed when they cannot be looked up.
+ */
+async function heldGuard(req: Request, m: string, seg: string[], p: Partner): Promise<Response | null> {
+  if (!holdApplies(m, seg)) return null;
+  let sent: unknown = null;
+  if (m !== "GET" && seg[0] !== "customers" && seg[0] !== "cards") {
+    try { sent = await req.clone().json(); } catch { /* the route reports a bad body */ }
+  }
+  const sb = await db();
+  let id = actingCustomer(seg, sent);
+  const card = id ? null : actingCard(seg);
+  if (card) {
+    const { data, error } = await sb.from("rails_cards").select("customer_id").eq("partner_id", p.id).eq("id", card).maybeSingle();
+    if (error) return err(503, "customer_store_unavailable");
+    id = typeof data?.customer_id === "string" ? data.customer_id : null;
+  }
+  if (!id) return null;
+  const { data, error } = await sb.from("rails_customers").select("held_at").eq("partner_id", p.id).eq("id", id).maybeSingle();
+  if (error) return err(503, "customer_store_unavailable");
+  return data?.held_at ? err(403, "customer_on_hold", HELD_REFUSAL) : null;
 }
 
 /** A BVN/NIN lookup that came back good is charged to the partner's credit, once per identity reference. */
@@ -329,6 +354,8 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
   // A pooled customer's money is in the platform's own bank account: only its allow-listed routes go further.
   const refused = await pooledGuard(req, m, seg, p);
   if (refused) return refused;
+  const held = await heldGuard(req, m, seg, p);
+  if (held) return held;
   if (m === "POST" && seg[0] === "transfers" && seg[1] === "wallet") return (await import("./wallet.server")).handleCustomerTransfers(req, seg, p, { transfer: transferOutcome, forward: forwardToPartner });
   if (m === "POST" && seg[0] === "customers" && seg.length === 3 && seg[2] === "bank-account") {
     const c = await customerOf(p, seg[1]!);
@@ -1042,7 +1069,7 @@ function publicCustomer(c: any) {
   return {
     id: c.id, external_ref: c.external_ref, account_type: c.account_type ?? "individual", funding: fundingOf(c),
     business: c.account_type === "business" ? { company_name: c.company_name, registration_number: c.registration_number } : null,
-    first_name: c.first_name, last_name: c.last_name, email: c.email, phone: c.phone, country: c.country ?? "NG", status: c.status,
+    first_name: c.first_name, last_name: c.last_name, email: c.email, phone: c.phone, country: c.country ?? "NG", status: c.status, on_hold: Boolean(c.held_at),
     bank_account: c.safehaven_account_number ? { account_number: c.safehaven_account_number, bank: "Safe Haven MFB" } : null,
     crypto_account: Boolean(c.quidax_user_id), setup_issues: c.provider_errors ?? {}, created_at: c.created_at,
     banking: {

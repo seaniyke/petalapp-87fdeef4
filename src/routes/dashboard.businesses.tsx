@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
-import { quarterAddBusiness, quarterBusinesses, quarterCampaigns, quarterOversee, quarterOverseeService, quarterSendCampaign } from "@/lib/quarter-console.functions";
+import { quarterAddBusiness, quarterBusinesses, quarterCampaigns, quarterOversee, quarterOverseeService, quarterOwnerBusiness, quarterOwnerHold, quarterSendCampaign } from "@/lib/quarter-console.functions";
 import { toast } from "@/lib/notify";
 import { kindName } from "@/lib/quarter-earnings";
 import { field, heading, naira, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
@@ -29,7 +29,10 @@ function BusinessesPage() {
       <AddBusiness />
       <PartnerUpdates />
       <section aria-labelledby="all-h" className={panel}>
-        <h2 id="all-h" className={heading}>All businesses</h2>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+          <h2 id="all-h" className={heading}>All businesses</h2>
+          <Link to="/dashboard/prices" search={c.scope} className={`${quietBtn} shrink-0`}>Quarter's prices</Link>
+        </div>
         {list.isPending ? <p role="status" className="mt-4 text-sm text-muted-foreground">Loading…</p>
           : list.isError || list.data?.ok === false ? <p role="alert" className="mt-4 text-sm text-destructive">The businesses could not be loaded. Refresh to try again.</p>
           : rows.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No businesses yet.</p>
@@ -52,6 +55,7 @@ function BusinessesPage() {
                     </p>
                   </div>
                   <Link to="/dashboard" search={{ partner: r.id }} className={`${quietBtn} shrink-0`}>Open dashboard</Link>
+                  <BusinessControls id={r.id} name={r.name} status={r.status} share={r.revenue_share_pct} />
                 </li>
               ))}
             </ul>
@@ -164,7 +168,83 @@ function AddBusiness() {
 const LEVEL = ["Guest", "Starter", "Verified", "Full"];
 const money = (currency: string, v: string) => (currency === "ngn" ? naira(v) : `${v} ${currency.toUpperCase()}`);
 
-/** Any customer or payment, across every business. Looking only: changes are made inside the business's own dashboard. */
+/** Puts one customer on hold, or releases them. The first tap asks; the second does it. */
+function HoldControl({ id, name, held }: { id: string; name: string; held: boolean }) {
+  const queryClient = useQueryClient();
+  const hold = useServerFn(quarterOwnerHold);
+  const [asking, setAsking] = useState(false), [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
+  async function run() {
+    setBusy(true); setError(null);
+    try {
+      const r = await hold({ data: { customer: id, hold: !held, ...(reason.trim() ? { reason: reason.trim() } : {}) } });
+      if (r.ok) { toast.success(r.held ? `${name} is on hold` : `${name} is released`); setAsking(false); setReason(""); await queryClient.invalidateQueries({ queryKey: ["quarter-oversee"] }); }
+      else setError(r.message);
+    } catch { setError("That could not be saved. Nothing changed."); }
+    setBusy(false);
+  }
+  if (!asking) return <button type="button" className="mt-2 text-sm font-semibold text-foreground underline underline-offset-4" onClick={() => setAsking(true)}>{held ? "Release" : "Put on hold"}</button>;
+  return (
+    <div className="mt-3 rounded-lg bg-muted p-3">
+      <p className="text-sm text-foreground">{held ? "They can sign in and use their money again." : "They are signed out and cannot sign in, send or spend. Money sent to them still arrives."}</p>
+      {held ? null : <label className="mt-3 block text-sm text-foreground">Reason (only you see it)<input maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} className={`${field} mt-1`} /></label>}
+      {error ? <p role="alert" className="mt-2 text-sm text-destructive">{error}</p> : null}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" className={primaryBtn} disabled={busy} onClick={() => { void run(); }}>{busy ? "Saving…" : held ? "Release now" : "Put on hold now"}</button>
+        <button type="button" className={quietBtn} disabled={busy} onClick={() => { setAsking(false); setError(null); }}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
+const STATE_SAYS: Record<string, string> = {
+  active: "Real customers and real money.",
+  testing: "It can look around; no bank, card or money is reached.",
+  suspended: "Its bank, its keys and its dashboard stop working.",
+};
+/** Live, test mode or off, and the share of fees a business keeps. Nothing is saved until the second tap. */
+function BusinessControls({ id, name, status, share }: { id: string; name: string; status: string; share: number }) {
+  const queryClient = useQueryClient();
+  const change = useServerFn(quarterOwnerBusiness);
+  const [open, setOpen] = useState(false), [to, setTo] = useState(status), [pct, setPct] = useState(status === "testing" ? "" : String(share));
+  const [review, setReview] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
+  const shareChanged = pct !== "" && Number(pct) !== share, changed = to !== status || shareChanged;
+  const needsShare = to === "active" && status === "testing" && pct === "";
+  async function save() {
+    if (!review) { setReview(true); return; }
+    setBusy(true); setError(null);
+    try {
+      const r = await change({ data: { partner: id, ...(to !== status ? { status: to as "active" | "testing" | "suspended" } : {}), ...(pct !== "" && (shareChanged || to === "active") ? { revenue_share_pct: Number(pct) } : {}) } });
+      if (r.ok) {
+        toast.success(`${name} updated`); setOpen(false); setReview(false);
+        await Promise.all([queryClient.invalidateQueries({ queryKey: ["quarter-businesses"] }), queryClient.invalidateQueries({ queryKey: ["quarter-console"] })]);
+      } else setError(r.message);
+    } catch { setError("That could not be saved. Try again."); }
+    setBusy(false);
+  }
+  if (!open) return <button type="button" className="col-span-2 justify-self-start text-sm font-semibold text-foreground underline underline-offset-4" aria-expanded={false} onClick={() => { setTo(status); setPct(status === "testing" ? "" : String(share)); setOpen(true); }}>Manage</button>;
+  return (
+    <div className="col-span-2 rounded-lg bg-muted p-3" data-testid="business-controls">
+      <div role="group" aria-label={`${name} is`} className="flex flex-wrap gap-2">
+        {(["active", "testing", "suspended"] as const).map((s) => (
+          <button key={s} type="button" aria-pressed={to === s} onClick={() => { setTo(s); setReview(false); }} className={`h-10 rounded-lg px-4 text-sm font-semibold transition-colors ${to === s ? "bg-foreground text-background" : "border border-foreground/20 text-foreground hover:border-foreground"}`}>{STATUS[s]}</button>
+        ))}
+      </div>
+      <p className="mt-2 text-sm text-muted-foreground">{STATE_SAYS[to] ?? ""}</p>
+      <label className="mt-3 block text-sm text-foreground">Share of fees it keeps (%)
+        <input inputMode="decimal" value={pct} onChange={(e) => { setPct(e.target.value.replace(/[^\d.]/g, "")); setReview(false); }} className={`${field} mt-1 max-w-40`} />
+      </label>
+      {review ? <p role="status" className="mt-3 text-sm font-semibold text-foreground">{to !== status ? `${name} becomes ${STATUS[to] ?? to}.` : ""}{shareChanged ? ` It keeps ${pct}% of fees.` : ""}{to === "active" && status === "testing" ? " Its owner is emailed." : ""}</p> : null}
+      {error ? <p role="alert" className="mt-2 text-sm text-destructive">{error}</p> : null}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" className={primaryBtn} disabled={busy || !changed || needsShare || (pct !== "" && !(Number(pct) <= 100))} onClick={() => { void save(); }}>{busy ? "Saving…" : review ? "Yes, save" : "Save"}</button>
+        <button type="button" className={quietBtn} disabled={busy} onClick={() => { setOpen(false); setReview(false); setError(null); }}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
+/** Any customer or payment, across every business, with a hold for any customer. */
 function Everyone() {
   const find = useServerFn(quarterOversee);
   const [kind, setKind] = useState<"customers" | "payments">("customers");
@@ -193,14 +273,17 @@ function Everyone() {
             <p className="mt-4 text-sm text-muted-foreground" data-testid="every-total">{total.toLocaleString("en-NG")} {kind === "customers" ? (total === 1 ? "customer" : "customers") : (total === 1 ? "payment" : "payments")}</p>
             <ul className="mt-1 divide-y divide-border">
               {found.data?.kind === "customers" ? (found.data.rows as unknown[]).map((r) => {
-                const c = r as { id: string; partner_id: string; business: string; name: string; email: string | null; phone: string | null; level: number; status: string; created_at: string };
+                const c = r as { id: string; partner_id: string; business: string; name: string; email: string | null; phone: string | null; level: number; status: string; held: boolean; holdable: boolean; created_at: string };
                 return (
-                  <li key={c.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-foreground">{c.name} <span className="font-normal text-muted-foreground">· {c.business}</span></p>
-                      <p className="truncate text-sm text-muted-foreground">{[c.email, c.phone, LEVEL[c.level] ?? `Level ${c.level}`, `joined ${when(c.created_at)}`].filter(Boolean).join(" · ")}</p>
+                  <li key={c.id} className="py-3" data-testid="every-customer">
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-foreground">{c.name} <span className="font-normal text-muted-foreground">· {c.business}</span>{c.held ? <span className="font-semibold text-destructive"> · On hold</span> : null}</p>
+                        <p className="truncate text-sm text-muted-foreground">{[c.email, c.phone, LEVEL[c.level] ?? `Level ${c.level}`, `joined ${when(c.created_at)}`].filter(Boolean).join(" · ")}</p>
+                      </div>
+                      <Link to="/dashboard/customers" search={{ partner: c.partner_id, q: c.email ?? c.name }} className={`${quietBtn} shrink-0`}>Open</Link>
                     </div>
-                    <Link to="/dashboard/customers" search={{ partner: c.partner_id }} className={`${quietBtn} shrink-0`}>Open</Link>
+                    {c.holdable ? <HoldControl id={c.id} name={c.name} held={c.held} /> : null}
                   </li>
                 );
               }) : ((found.data?.rows ?? []) as unknown[]).map((r) => {

@@ -498,6 +498,13 @@
       "when": 1797896827629,
       "tag": "0070_quarter_product_launch_safety",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1797897767733,
+      "tag": "0071_quarter_owner_controls",
+      "breakpoints": true
     }
   ]
 }

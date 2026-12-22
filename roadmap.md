@@ -1,4 +1,13 @@
 # Execution-engine replacement roadmap
+## Owner controls on Businesses (22 Dec)
+- [x] Each business: Manage switches it Live, Test mode or Switched off and sets the share it keeps (second tap confirms; going live from test mode needs the share and emails its owner). Approving moved here from the business's Settings.
+- [x] Any customer: Put on hold / Release. On hold = signed out everywhere, cannot sign in, send, spend or change anything through the bank or the business's own app; money sent to them still arrives. The business sees "On hold by Quarter".
+- [x] Quarter's prices screen: every service's price, bands included, changed on screen with a confirm step.
+- [x] Every owner change is recorded with who made it. 12 rule checks pass.
+- [x] Levels are never raised by hand (owner settled 22 Dec).
+- [ ] Not seen signed in as Quarter's owner: the three new controls (needs the owner's account).
+- [ ] A held customer's existing cards still work at shops: freezing them with the hold is not built.
+- [ ] Still done outside the screen: deciding identity checks that wait for the owner, settling unconfirmed cash-outs and crypto orders, level limits. Reading helper conversations needs Custard AI to share them.
 ## Building a founder's product, and the owner's view (22 Dec)
 - [x] Fixed both independent-review pricing findings: no premature lower-fee launch, no ready state before a valid price is saved.
 - [x] "Build it" in the studio: Petal builds the business's own website from what its owner said, around its bank, in the background under Quarter's own building account. One per business, at most 25 new ones a day. The co-founder can suggest it; the owner says yes. 14 rule checks pass.

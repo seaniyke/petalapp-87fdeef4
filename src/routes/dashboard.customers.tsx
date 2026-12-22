@@ -16,7 +16,7 @@ export const Route = createFileRoute("/dashboard/customers")({
 });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-type Customer = { phone?: string | null; id: string; account_type: string; funding: string; business: { company_name: string | null } | null; first_name: string | null; last_name: string | null; email: string | null; bank_account: { account_number: string } | null; identity: { status: string }; level: number | null; created_at: string };
+type Customer = { on_hold?: boolean; phone?: string | null; id: string; account_type: string; funding: string; business: { company_name: string | null } | null; first_name: string | null; last_name: string | null; email: string | null; bank_account: { account_number: string } | null; identity: { status: string }; level: number | null; created_at: string };
 const LEVEL = ["Guest", "Starter", "Verified", "Full"];
 const IDENTITY: Record<string, string> = { unverified: "Not checked", pending: "Check started", in_review: "In review", verified: "Verified", declined: "Declined", expired: "Check expired" };
 const SHOWS = [
@@ -81,6 +81,7 @@ function CustomersPage() {
                       <p className="mt-1 text-sm text-muted-foreground">
                         {r.level === null ? (r.account_type === "business" ? "Business" : "Company account") : `Level ${r.level} · ${LEVEL[r.level] ?? ""}`}
                         {" · "}{IDENTITY[r.identity.status] ?? r.identity.status}
+                        {r.on_hold ? <span className="font-semibold text-destructive"> · On hold by Quarter</span> : null}
                       </p>
                     </div>
                     <button type="button" className={`${quietBtn} shrink-0`} aria-expanded={open === r.id} onClick={() => go({ ...here, open: open === r.id ? null : r.id })}>{open === r.id ? "Close" : "View"}</button>

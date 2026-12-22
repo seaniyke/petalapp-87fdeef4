@@ -176,6 +176,9 @@ export async function setUsername(sb: any, token: string, wanted: unknown): Prom
 
 /** A fresh session of the customer's own, returned once as the token for their cookie. */
 export async function openCustomerSession(sb: any, site: Site, customerId: string): Promise<{ token: string; maxAge: number } | null> {
+  // A customer Quarter has put on hold cannot sign in by any of the three ways. Unreadable means no.
+  const { data: who, error: unread } = await sb.from("rails_customers").select("held_at").eq("id", customerId).eq("partner_id", site.id).maybeSingle();
+  if (unread || !who || who.held_at) return null;
   const token = randomToken("qs_", 40);
   const { error } = await sb.from("rails_sessions").insert({
     partner_id: site.id, customer_id: customerId, token_hash: await sha256Hex(token), capabilities: customerCapabilities(site), opened_by: "customer",

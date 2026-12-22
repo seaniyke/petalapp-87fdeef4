@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
-import { quarterApprove, quarterSaveBank, quarterRemoveSender, quarterSaveLogo, quarterSaveSender, quarterSaveSettings, quarterSetMarketing, quarterSetOwner } from "@/lib/quarter-console.functions";
+import { quarterSaveBank, quarterRemoveSender, quarterSaveLogo, quarterSaveSender, quarterSaveSettings, quarterSetMarketing, quarterSetOwner } from "@/lib/quarter-console.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/notify";
 import { Toggle } from "@/components/quarter/console-ui";
@@ -21,7 +21,7 @@ function SettingsPage() {
       <OwnSender key={`m-${partner.id}`} from={partner.email_from} hasKey={partner.has_email_key} scope={c.scope} />
       <QuarterUpdates key={`u-${partner.id}`} checked={partner.marketing_opt_in} scope={c.scope} />
       <PasswordSettings />
-      {c.data?.access.admin ? <OwnerTools key={`o-${partner.id}`} partnerId={partner.id} status={partner.status} hasOwner={partner.has_owner} invited={partner.invited_email} share={partner.revenue_share_pct} /> : null}
+      {c.data?.access.admin ? <OwnerTools key={`o-${partner.id}`} partnerId={partner.id} hasOwner={partner.has_owner} invited={partner.invited_email} /> : null}
     </div>
   );
 }
@@ -334,12 +334,10 @@ function LogoSetting({ name, logo, scope }: { name: string; logo: string | null;
 }
 
 /** Shown only to the platform owner. */
-function OwnerTools({ partnerId, status, hasOwner, invited, share }: { partnerId: string; status: string; hasOwner: boolean; invited: string | null; share: number }) {
+function OwnerTools({ partnerId, hasOwner, invited }: { partnerId: string; hasOwner: boolean; invited: string | null }) {
   const queryClient = useQueryClient();
   const setOwner = useServerFn(quarterSetOwner);
-  const approve = useServerFn(quarterApprove);
   const [email, setEmail] = useState("");
-  const [pct, setPct] = useState(status === "testing" ? "" : String(share));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -357,15 +355,6 @@ function OwnerTools({ partnerId, status, hasOwner, invited, share }: { partnerId
     <section aria-labelledby="owner-h" className={`${panel} border-dashed`}>
       <h2 id="owner-h" className={heading}>Quarter owner tools</h2>
       <p className="mt-1 text-sm text-muted-foreground">Only you see this section.</p>
-      {status === "testing" ? (
-        <div className="mt-4 border-t border-border pt-4">
-          <p className="text-sm text-foreground">This business is in test mode. Approving it opens real customers and money.</p>
-          <label className="mt-3 block text-sm text-foreground">Share of fees it keeps (%)
-            <input inputMode="decimal" value={pct} onChange={(e) => setPct(e.target.value.replace(/[^\d.]/g, ""))} className={`${field} mt-1 max-w-40`} />
-          </label>
-          <button type="button" className={`${primaryBtn} mt-3`} disabled={busy || pct === "" || Number(pct) > 100} onClick={() => { void run(() => approve({ data: { partner: partnerId, revenue_share_pct: Number(pct) } }), "Business approved"); }}>Approve for real money</button>
-        </div>
-      ) : null}
       <div className="mt-4 border-t border-border pt-4">
         <p className="text-sm text-foreground">{hasOwner ? "Someone is linked to this dashboard. Enter another email to replace them." : invited ? `Waiting for ${invited} to sign in. The dashboard becomes theirs the first time they do. Enter another email to change it.` : "Nobody is linked to this dashboard yet. Enter the owner's email: if they have no account yet, it links itself when they sign in."}</p>
         <label className="mt-3 block text-sm text-foreground">Owner's sign-in email

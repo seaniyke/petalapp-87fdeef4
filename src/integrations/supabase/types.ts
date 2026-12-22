@@ -5128,6 +5128,37 @@ export type Database = {
         }
         Relationships: []
       }
+      quarter_owner_actions: {
+        Row: {
+          action: string
+          actor_user_id: string
+          created_at: string
+          customer_id: string | null
+          detail: NonNullable<Json>
+          id: string
+          partner_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_user_id: string
+          created_at?: string
+          customer_id?: string | null
+          detail?: NonNullable<Json>
+          id?: string
+          partner_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor_user_id?: string
+          created_at?: string
+          customer_id?: string | null
+          detail?: NonNullable<Json>
+          id?: string
+          partner_id?: string | null
+        }
+        Relationships: []
+      }
       quarter_products: {
         Row: {
           attempts: number
@@ -5622,6 +5653,8 @@ export type Database = {
           email: string
           external_ref: string
           first_name: string
+          held_at: string | null
+          held_note: string | null
           id: string
           income_source: string | null
           kyc_level: number
@@ -5651,6 +5684,8 @@ export type Database = {
           email: string
           external_ref: string
           first_name: string
+          held_at?: string | null
+          held_note?: string | null
           id?: string
           income_source?: string | null
           kyc_level?: number
@@ -5679,6 +5714,8 @@ export type Database = {
           email?: string
           external_ref?: string
           first_name?: string
+          held_at?: string | null
+          held_note?: string | null
           id?: string
           income_source?: string | null
           kyc_level?: number
@@ -8551,6 +8588,15 @@ export type Database = {
           p_reference: string
         }
         Returns: boolean
+      }
+      quarter_hold_customer: {
+        Args: {
+          p_actor: string
+          p_customer: string
+          p_hold: boolean
+          p_note?: string
+        }
+        Returns: Json
       }
       quarter_product_work: { Args: { p_project: string }; Returns: number }
       rails_assistant_use: {

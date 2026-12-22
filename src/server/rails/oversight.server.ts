@@ -1,6 +1,6 @@
 /**
  * Quarter's owner looking across every business at once: any customer, any payment, and what each business's
- * customer helper has been doing. Read-only, a page at a time, and only ever called for the platform owner
+ * customer helper has been doing. Reading only, a page at a time (changes are in owner-actions.server.ts), and only ever called for the platform owner
  * (the server function checks that before coming here).
  */
 import { helperActivity } from "./custard";
@@ -17,7 +17,7 @@ async function names(sb: any, ids: string[]): Promise<Map<string, string>> {
 
 export async function overseeCustomers(sb: any, input: { q?: string | undefined; page?: number | undefined }) {
   const page = pageOf(input.page), from = (page - 1) * OVERSIGHT_PAGE, filter = customerFilter(input.q);
-  let query = sb.from("rails_customers").select("id, partner_id, first_name, last_name, company_name, account_type, email, phone, kyc_level, status, created_at", { count: "exact" });
+  let query = sb.from("rails_customers").select("id, partner_id, first_name, last_name, company_name, account_type, email, phone, kyc_level, status, held_at, pooled, created_at", { count: "exact" });
   if (filter) query = query.or(filter);
   const { data, count, error } = await query.order("created_at", { ascending: false }).order("id", { ascending: false }).range(from, from + OVERSIGHT_PAGE - 1);
   if (error) return { ok: false as const, rows: [], total: 0, page };
@@ -28,7 +28,7 @@ export async function overseeCustomers(sb: any, input: { q?: string | undefined;
       id: String(r.id), partner_id: String(r.partner_id), business: business.get(String(r.partner_id)) ?? "Unknown business",
       name: r.account_type === "business" && r.company_name ? String(r.company_name) : [r.first_name, r.last_name].filter(Boolean).join(" ") || "No name",
       email: typeof r.email === "string" ? r.email : null, phone: typeof r.phone === "string" ? r.phone : null,
-      level: Number(r.kyc_level ?? 0), status: String(r.status ?? ""), created_at: String(r.created_at),
+      level: Number(r.kyc_level ?? 0), status: String(r.status ?? ""), held: Boolean(r.held_at), holdable: r.pooled !== true, created_at: String(r.created_at),
     })),
   };
 }
