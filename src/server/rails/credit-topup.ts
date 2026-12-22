@@ -33,7 +33,7 @@ export function topupNaira(usd: number, rate: string): string | null {
 
 /** A transfer that pays an invoice: the whole dollars still missing, which may be more than a single top-up allows. */
 export const InvoiceTopupInput = z.object({
-  amount_usd: z.number().int().min(1).max(2000),
+  amount_usd: z.number().int().min(1).max(2500),
   key: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
 });
 

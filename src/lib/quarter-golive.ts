@@ -89,7 +89,8 @@ export function approvalOutcome(product: { state?: unknown; price_usd?: unknown;
 export function shortfallUsd(amount: unknown, balance: unknown): number {
   const need = Math.round(Number(amount) * 100), have = Math.round(Number(balance) * 100);
   if (!Number.isFinite(need) || need <= 0) return 0;
-  const gap = need - (Number.isFinite(have) ? Math.max(0, have) : 0);
+  // Credit that is owed is added on, so the transfer shown is always enough to pay the invoice.
+  const gap = need - (Number.isFinite(have) ? have : 0);
   return gap <= 0 ? 0 : Math.ceil(gap / 100);
 }
 

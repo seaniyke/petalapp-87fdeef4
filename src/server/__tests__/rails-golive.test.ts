@@ -25,8 +25,8 @@ describe("going live", () => {
     expect(shortfallUsd("199.99", 150)).toBe(50);
     expect(shortfallUsd("199.99", 199.99)).toBe(0);
     expect(shortfallUsd("199.99", 250)).toBe(0);
-    // Credit that is owed never makes the transfer smaller than the invoice.
-    expect(shortfallUsd("199.99", -5)).toBe(200);
+    // Credit that is owed is added on, so the transfer always pays the invoice in full.
+    expect(shortfallUsd("199.99", -5)).toBe(205);
     expect(shortfallUsd("1999.99", 0.5)).toBe(2000);
   });
 
