@@ -597,3 +597,10 @@ Everything discussed 21 Dec, in the order a founder meets it.
 - [ ] Not tried with a real account: a real Google key, a real package send, a real picture send, a real Apple key, a real iPhone package (needs a paid business, and Codemagic billing switched on for Mac builds)
 - [ ] Not built: Apple's store page words and screenshots sent from Quarter; pressing "submit for review" from Quarter (the founder does both in their store account)
 - [ ] Owner: switch on billing for the Custard team in Codemagic, then run the Custard Go build and paste its public TestFlight link here
+
+## Quarter: PayNaija go-live (22 Dec)
+- [x] PayNaija switched live on Quarter: every product open (dollar accounts included), levels enforced for all customers, Quarter's customer alert emails off, share 80% (same as Monex) until the owner answers the share question
+- [x] Go-live letter with the full route list and the build brief for PayNaija's own Lovable project (Files: Quarter-PayNaija-Go-Live-22-Dec-2026.md)
+- [ ] PayNaija: create its live key, save its alert address, and repoint its app to Quarter (its app still calls the providers directly; it can only be changed from its own project)
+- [ ] PayNaija: say whether existing customers hold money or accounts in its current setup, before any are moved
+- [ ] Not built: a business swapping in its own bank and crypto keys from its dashboard (agreed for PayNaija for later)
