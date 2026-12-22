@@ -3,7 +3,9 @@
 - [x] Money = Earnings, Payments, Cash out, Credits. Set up = Brand, Prices, Team, Connect, Account. Cash-out moved off the first screen into Money.
 - [x] Home is a glance: balance card, four tiles, notes, studio. Shorter, plainer wording on every business screen; lighter type; sliding tabs and gentle motion.
 - [x] Tried as a temporary test business (now removed) at 344px and 1280px: owner walk-through of the menu, Money and Set up tabs, old links into settings, Ask; a team member sees only Inbox, Customers, Payments.
-- [ ] Not restyled beyond the shared look: the studio card itself, the store guide, Quarter's own Businesses and prices screens. Not tried with real customers, payments or conversations on screen (the test business was empty).
+- [x] Studio, store guide, Quarter's own Businesses and prices screens redesigned to match: compact studio controls and bank preview, six tappable store steps, shorter copy, clean business views and inline price/business editors.
+- [x] Tried 22 Dec at 1280×1800 and 344×900 with a temporary owner and business (both removed): all six store steps, real store screenshots, every owner view, business controls opened and cancelled, and price editor opened and cancelled. No page errors or sideways overflow.
+- [ ] Not exercised for real: store account connection or package sending, adding a business, changing a business's status/share, or saving a price. No live setting was changed during the visual checks.
 
 # Team members and support inbox (22 Dec)
 - [x] A business adds its own people in Settings → Your team, as Support or Operations (no compliance role: that is Quarter's). Each is emailed and joins the first time they sign in with that email. Up to 25.
