@@ -238,7 +238,7 @@ export const quarterOwnerIdStart = createServerFn({ method: "POST" })
     const { trustedAppOrigin } = await import("@/server/public-origin");
     const { getRequest } = await import("@tanstack/react-start/server");
     const origin = (process.env["QUARTER_DASHBOARD_ORIGIN"] || trustedAppOrigin(getRequest().url)).replace(/\/+$/, "");
-    return ownerIdStart(sb, partner, access.admin, `${origin}/dashboard${data.partner ? `?partner=${data.partner}` : ""}`);
+    return ownerIdStart(sb, partner, access.admin, `${origin}/dashboard/cashout${data.partner ? `?partner=${data.partner}` : ""}`);
   });
 
 /** Where the owner's ID check stands; the provider is asked again while it is still waiting. */

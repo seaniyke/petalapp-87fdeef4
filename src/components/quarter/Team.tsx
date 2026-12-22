@@ -49,7 +49,7 @@ export function Team({ scope }: { scope: { partner?: string } }) {
   return (
     <section aria-labelledby="team-h" className={panel} aria-busy={busy}>
       <h2 id="team-h" className={heading}>Your team</h2>
-      <p className={hint}>Add the people who answer your customers. They never see your earnings, keys or settings.</p>
+      <p className={hint}>Add people to answer your customers. They can't see your money or settings.</p>
 
       {team.isPending ? <p role="status" className="mt-4 text-sm text-muted-foreground">Loading your team…</p>
         : team.isError || team.data?.ok === false ? <p role="alert" className="mt-4 text-sm text-destructive">Your team could not be loaded. Refresh to try again.</p>

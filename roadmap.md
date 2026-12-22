@@ -1,3 +1,10 @@
+# Partner dashboard redesign (22 Dec)
+- [x] One frame for every screen: side menu on a computer, top bar and glass dock on a phone. Five places: Home, Inbox, Customers, Money, Set up.
+- [x] Money = Earnings, Payments, Cash out, Credits. Set up = Brand, Prices, Team, Connect, Account. Cash-out moved off the first screen into Money.
+- [x] Home is a glance: balance card, four tiles, notes, studio. Shorter, plainer wording on every business screen; lighter type; sliding tabs and gentle motion.
+- [x] Tried as a temporary test business (now removed) at 344px and 1280px: owner walk-through of the menu, Money and Set up tabs, old links into settings, Ask; a team member sees only Inbox, Customers, Payments.
+- [ ] Not restyled beyond the shared look: the studio card itself, the store guide, Quarter's own Businesses and prices screens. Not tried with real customers, payments or conversations on screen (the test business was empty).
+
 # Team members and support inbox (22 Dec)
 - [x] A business adds its own people in Settings → Your team, as Support or Operations (no compliance role: that is Quarter's). Each is emailed and joins the first time they sign in with that email. Up to 25.
 - [x] Support sees Inbox and Customers; Operations also sees Payments. Neither sees earnings, cash-out, keys, prices, settings or the co-founder; every other dashboard action refuses them on the server.

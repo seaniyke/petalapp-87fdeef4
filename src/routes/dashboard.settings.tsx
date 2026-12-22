@@ -1,29 +1,60 @@
 import { useProposal } from "@/components/quarter/desk-guide";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useRouterState } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
 import { quarterSaveBank, quarterRemoveSender, quarterSaveLogo, quarterSaveSender, quarterSaveSettings, quarterSetMarketing, quarterSetOwner } from "@/lib/quarter-console.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/notify";
-import { Toggle } from "@/components/quarter/console-ui";
+import { More, Toggle } from "@/components/quarter/console-ui";
+import { PageHead, SetupTabs, isSetupTab, type SetupTab } from "@/components/quarter/Shell";
 import { Team } from "@/components/quarter/Team";
 import { field, heading, hint, label, panel, primaryBtn, quietBtn, useQuarterConsole } from "@/components/quarter/use-console";
 
-export const Route = createFileRoute("/dashboard/settings")({ component: SettingsPage });
+const TITLE = "Set up | Quarter";
+const DESCRIPTION = "Your bank's look, your prices, your team and your own account on Quarter.";
+const HASH_TAB: Record<string, SetupTab> = { "fee-h": "prices", "bank-h": "brand", "mail-h": "brand", "own-mail-h": "account", "team-h": "team", "pass-h": "account" };
+
+export const Route = createFileRoute("/dashboard/settings")({
+  head: () => ({
+    meta: [
+      { title: TITLE }, { name: "description", content: DESCRIPTION },
+      { property: "og:title", content: TITLE }, { property: "og:description", content: DESCRIPTION },
+      { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
+      { name: "robots", content: "noindex, nofollow" },
+    ],
+  }),
+  validateSearch: (s: Record<string, unknown>): { partner?: string; tab?: SetupTab } => {
+    const p = s["partner"], tab = s["tab"];
+    return { ...(typeof p === "string" ? { partner: p } : {}), ...(isSetupTab(tab) && tab !== "brand" ? { tab } : {}) };
+  },
+  component: SettingsPage,
+});
 
 function SettingsPage() {
   const c = useQuarterConsole();
+  const search = Route.useSearch();
+  // A link to one part of this screen (#fee-h) opens the tab that part lives on.
+  const hash = useRouterState({ select: (st) => st.location.hash }).replace(/^#/, "");
   const partner = c.data?.partner;
   if (!partner) return null;
+  const tab: SetupTab = search.tab ?? HASH_TAB[hash] ?? "brand";
+  const form = tab === "brand" || tab === "prices";
   return (
-    <div className="space-y-5">
-      <BankSettings key={partner.id} partner={partner} scope={c.scope} prices={c.data?.prices ?? []} />
-      <Team key={`t-${partner.id}`} scope={c.scope} />
-      <OwnSender key={`m-${partner.id}`} from={partner.email_from} hasKey={partner.has_email_key} scope={c.scope} />
-      <QuarterUpdates key={`u-${partner.id}`} checked={partner.marketing_opt_in} scope={c.scope} />
-      <PasswordSettings />
-      {c.data?.access.admin ? <OwnerTools key={`o-${partner.id}`} partnerId={partner.id} hasOwner={partner.has_owner} invited={partner.invited_email} /> : null}
+    <div>
+      <PageHead title="Set up" />
+      <SetupTabs scope={c.scope} on={tab} />
+      {/* The look and the prices are one form with one save, so it stays in place while the other tabs show. */}
+      <div hidden={!form}><BankSettings key={partner.id} partner={partner} scope={c.scope} prices={c.data?.prices ?? []} show={tab === "prices" ? "prices" : "brand"} /></div>
+      {tab === "team" ? <Team key={`t-${partner.id}`} scope={c.scope} /> : null}
+      {tab === "account" ? (
+        <div className="space-y-5">
+          <OwnSender key={`m-${partner.id}`} from={partner.email_from} hasKey={partner.has_email_key} scope={c.scope} />
+          <QuarterUpdates key={`u-${partner.id}`} checked={partner.marketing_opt_in} scope={c.scope} />
+          <PasswordSettings />
+          {c.data?.access.admin ? <OwnerTools key={`o-${partner.id}`} partnerId={partner.id} hasOwner={partner.has_owner} invited={partner.invited_email} /> : null}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -53,8 +84,8 @@ function OwnSender({ from, hasKey, scope }: { from: string | null; hasKey: boole
 
   return (
     <form aria-labelledby="own-mail-h" className={panel} onSubmit={(e) => { e.preventDefault(); void run(() => save({ data: { ...scope, from: address.trim(), ...(key.trim() ? { key: key.trim() } : {}) } }), (r) => `Connected. A test email went to ${r.sent_to ?? "you"}.`); }}>
-      <h2 id="own-mail-h" className={heading}>Your own email address</h2>
-      <p className={hint}>{on ? `Your customers' emails come from ${from}.` : "Optional. Connect your Resend account and your customers' emails come from your own address."}</p>
+      <h2 id="own-mail-h" className={heading}>Send from your own address</h2>
+      <p className={hint}>{on ? `Your customers' emails come from ${from}.` : "Optional. Connect Resend and customer emails come from you."}</p>
       <div className="mt-5 grid gap-4 sm:grid-cols-2">
         <label className={label}>Send from
           <input type="email" required placeholder="hello@yourbusiness.com" maxLength={200} value={address} onChange={(e) => setAddress(e.target.value)} className={`${field} mt-1.5`} />
@@ -89,8 +120,8 @@ function QuarterUpdates({ checked, scope }: { checked: boolean; scope: { partner
   }
   return (
     <section aria-labelledby="updates-h" className={panel} aria-busy={busy}>
-      <h2 id="updates-h" className={heading}>Emails from Quarter</h2>
-      <div className="mt-2 border-t border-border"><Toggle label="Product updates and partner news" hint="Optional. Sign-in, password and essential account emails always arrive." checked={on} onChange={(value) => { if (!busy) void change(value); }} /></div>
+      <h2 id="updates-h" className={heading}>News from Quarter</h2>
+      <div className="mt-2 border-t border-border"><Toggle label="Product updates" hint="Account emails always arrive." checked={on} onChange={(value) => { if (!busy) void change(value); }} /></div>
       {error ? <p role="alert" className="mt-2 text-sm text-destructive">{error}</p> : null}
     </section>
   );
@@ -119,12 +150,12 @@ function PasswordSettings() {
   return (
     <form onSubmit={(e) => { void submit(e); }}>
       <section aria-labelledby="pass-h" className={panel}>
-        <h2 id="pass-h" className={heading}>Your password</h2>
+        <h2 id="pass-h" className={heading}>Password</h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <label className={label}>New password
             <input type="password" autoComplete="new-password" minLength={8} required value={next} onChange={(e) => setNext(e.target.value)} className={`${field} mt-1.5`} />
           </label>
-          <label className={label}>New password again
+          <label className={label}>Type it again
             <input type="password" autoComplete="new-password" minLength={8} required value={again} onChange={(e) => setAgain(e.target.value)} className={`${field} mt-1.5`} />
           </label>
         </div>
@@ -159,13 +190,14 @@ const sameMarkups = (a: B["markups"], b: B["markups"]) => {
 };
 
 /** Everything a business decides about its bank, in one form with one save. Only the parts that changed are sent. */
-function BankSettings({ partner, scope, prices }: { partner: B; scope: { partner?: string }; prices: Price[] }) {
+function BankSettings({ partner, scope, prices, show }: { partner: B; scope: { partner?: string }; prices: Price[]; show: "brand" | "prices" }) {
   const queryClient = useQueryClient();
   const saveBank = useServerFn(quarterSaveBank);
   const saveLook = useServerFn(quarterSaveSettings);
   const [feeUnit, setFeeUnit] = useState<"percent" | "usdt">(partner.exchange_fee_usdt > 0 ? "usdt" : "percent");
   const [fee, setFee] = useState(String(partner.exchange_fee_usdt > 0 ? partner.exchange_fee_usdt : partner.exchange_fee_pct));
-  const [assistant, setAssistant] = useState(partner.assistant_enabled);
+  // The customer helper is switched on the first screen, with the other parts customers see; it is sent back as it is.
+  const assistant = partner.assistant_enabled;
   const [signup, setSignup] = useState(partner.signup_enabled);
   const [alerts, setAlerts] = useState(partner.customer_alerts_enabled);
   const [sender, setSender] = useState(partner.sender_name ?? "");
@@ -207,9 +239,8 @@ function BankSettings({ partner, scope, prices }: { partner: B; scope: { partner
 
   return (
     <form onSubmit={(e) => { void submit(e); }} className="space-y-5">
-      <section aria-labelledby="bank-h" className={panel}>
-        <h2 id="bank-h" className={heading}>Your bank</h2>
-        <p className={hint}>What your customers see.</p>
+      <section aria-labelledby="bank-h" className={panel} hidden={show !== "brand"}>
+        <h2 id="bank-h" className={heading}>Your look</h2>
         <LogoSetting name={partner.name} logo={partner.logo_url} scope={scope} />
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3">
@@ -222,37 +253,38 @@ function BankSettings({ partner, scope, prices }: { partner: B; scope: { partner
           </div>
         </div>
         <div className="mt-3 divide-y divide-border border-t border-border">
-          <Toggle label="New customers can open an account" hint={live ? "They confirm their email and identity, then choose a PIN." : "Starts once Quarter approves your business."} checked={signup} onChange={setSignup} />
-          <Toggle label="Assistant" hint="Customers ask in plain words. It fills in the form and they approve with their PIN." checked={assistant} onChange={setAssistant} />
-          <Toggle label="Email customers when their money moves" hint="Money in and out, bills, cards, dollars, crypto and identity results. A changed PIN and a payment that did not go through are always emailed." checked={alerts} onChange={setAlerts} />
+          <Toggle label="Let new customers join" {...(live ? {} : { hint: "Starts once you're approved." })} checked={signup} onChange={setSignup} />
+          <Toggle label="Email customers when money moves" hint="Security emails always go out." checked={alerts} onChange={setAlerts} />
         </div>
       </section>
 
-      <section aria-labelledby="mail-h" className={panel}>
-        <h2 id="mail-h" className={heading}>Talking to your customers</h2>
-        <p className={hint}>Codes arrive under your name, and replies reach you.</p>
+      <section aria-labelledby="mail-h" className={panel} hidden={show !== "brand"}>
+        <h2 id="mail-h" className={heading}>Emails to your customers</h2>
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
-          <label className={label}>Sender name
+          <label className={label}>From name
             <input placeholder={partner.name} maxLength={40} value={sender} onChange={(e) => setSender(e.target.value)} className={`${field} mt-1.5`} />
           </label>
           <label className={label}>Replies go to
             <input type="email" placeholder="help@yourbusiness.com" maxLength={200} value={reply} onChange={(e) => setReply(e.target.value)} className={`${field} mt-1.5`} />
           </label>
-          <label className={`${label} sm:col-span-2`}>Custard AI agent ID <span className="font-normal text-muted-foreground">(optional)</span>
-            <input value={agent} maxLength={200} onChange={(e) => setAgent(e.target.value)} className={`${field} mt-1.5`} />
-            <span className="mt-1.5 block text-sm font-normal text-muted-foreground">Adds your own support chat to your bank.</span>
-          </label>
+        </div>
+        <div className="mt-5 border-t border-border">
+          <More title="Use your own support chat" hint="For a business with its own Custard AI helper.">
+            <label className={label}>Custard AI agent ID
+              <input value={agent} maxLength={200} onChange={(e) => setAgent(e.target.value)} className={`${field} mt-1.5`} />
+            </label>
+          </More>
         </div>
       </section>
 
-      <section aria-labelledby="fee-h" className={panel}>
+      <section aria-labelledby="fee-h" className={panel} hidden={show !== "prices"}>
         <h2 id="fee-h" className={heading}>Your prices</h2>
-        <p className={hint}>Add your own price on top of Quarter's. All of it is yours.</p>
+        <p className={hint}>Add your price on top. You keep all of it.</p>
         <ul className="mt-4 divide-y divide-border border-t border-border">
           <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-3.5">
             <div className="min-w-0">
               <p className="text-[15px] font-medium text-foreground">Crypto swap</p>
-              <p className="text-sm text-muted-foreground">Quarter earns on the rate only</p>
+              <p className="text-sm text-muted-foreground">Your fee on each swap</p>
             </div>
             <div className="grid shrink-0 grid-cols-[5.25rem_4.25rem] items-center gap-2">
               <select aria-label="Crypto swap: how you add your fee" value={feeUnit} onChange={(e) => { setFeeUnit(e.target.value === "usdt" ? "usdt" : "percent"); setFee(""); }} className={`${field} px-2`}>
@@ -284,11 +316,11 @@ function BankSettings({ partner, scope, prices }: { partner: B; scope: { partner
             );
           })}
         </ul>
-        <p className="mt-3 text-sm text-muted-foreground">Airtime and data carry no fee. You share the network's commission with Quarter.</p>
+        <p className="mt-3 text-sm text-muted-foreground">Airtime and data are free for customers. You share the network's commission.</p>
       </section>
 
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-      <button type="submit" className={primaryBtn} disabled={busy || (!bankChanged && !lookChanged)}>{busy ? "Saving…" : "Save changes"}</button>
+      <button type="submit" className={`${primaryBtn} w-full sm:w-auto`} disabled={busy || (!bankChanged && !lookChanged)}>{busy ? "Saving…" : "Save changes"}</button>
     </form>
   );
 }
@@ -319,7 +351,7 @@ function LogoSetting({ name, logo, scope }: { name: string; logo: string | null;
       <p className={label}>Logo</p>
       <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
         <div className="flex h-12 min-w-0 items-center">
-          {logo ? <img src={logo} alt={`${name} logo`} className="h-10 w-auto max-w-full object-contain object-left" /> : <span className="truncate text-sm text-muted-foreground">Your bank shows the first letter of your name until you add one.</span>}
+          {logo ? <img src={logo} alt={`${name} logo`} className="h-10 w-auto max-w-full object-contain object-left" /> : <span className="truncate text-sm text-muted-foreground">No logo yet</span>}
         </div>
         <div className="flex shrink-0 items-center gap-3">
           {logo ? <button type="button" className="text-sm font-semibold text-foreground underline underline-offset-4 disabled:opacity-50" disabled={busy} onClick={() => { void save(null); }}>Remove</button> : null}
@@ -329,7 +361,7 @@ function LogoSetting({ name, logo, scope }: { name: string; logo: string | null;
           </label>
         </div>
       </div>
-      <p className="mt-2 text-sm text-muted-foreground">A PNG with a see-through background looks best. Up to 1 MB.</p>
+      <p className="mt-2 text-sm text-muted-foreground">PNG with a clear background, up to 1 MB.</p>
       {error ? <p role="alert" className="mt-2 text-sm text-destructive">{error}</p> : null}
     </div>
   );

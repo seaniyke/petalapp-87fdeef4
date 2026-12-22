@@ -1,10 +1,10 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ChevronLeft } from "lucide-react";
 import { quarterCredit } from "@/lib/quarter-console.functions";
 import { AddCredit } from "@/components/quarter/AddCredit";
 import { CREDITS_PER_USD, showCredits } from "@/lib/credit-units";
+import { MoneyTabs, PageHead } from "@/components/quarter/Shell";
 import { heading, hint, naira, panel, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 
 const TITLE = "Credit | Quarter";
@@ -48,11 +48,10 @@ function CreditPage() {
   const [whole, part] = Math.abs(Number(owes ? credit?.credits_owed ?? 0 : credit?.credits ?? 0)).toFixed(2).split(".");
 
   return (
-    <div className="space-y-6">
-      <Link to="/dashboard" search={c.scope} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground">
-        <ChevronLeft size={18} aria-hidden="true" />Overview
-      </Link>
-
+    <div>
+      <PageHead title="Money" />
+      <MoneyTabs scope={c.scope} on="credit" />
+      <div className="space-y-5">
       <section aria-labelledby="credit-sum-h" className="qd-wallet">
         <div className="qd-wallet-top">
           <h2 id="credit-sum-h">{owes ? "You owe Quarter" : "Your credit"}</h2>
@@ -66,7 +65,7 @@ function CreditPage() {
           <div><dt>Used this month</dt><dd>{summary ? showCredits(summary.used_month) : activity.isError ? "—" : wait}</dd></div>
           <div><dt>Used so far</dt><dd>{summary ? showCredits(summary.used) : activity.isError ? "—" : wait}</dd></div>
         </dl>
-        <p className="qd-wallet-note">Used for identity checks and your assistant. $1 buys {CREDITS_PER_USD} credits.</p>
+        <p className="qd-wallet-note">Credits pay for identity checks and your helper. $1 = {CREDITS_PER_USD} credits.</p>
       </section>
 
       <AddCredit scope={c.scope} live={partner.status === "active"} resume={first?.open ?? null} />
@@ -76,12 +75,12 @@ function CreditPage() {
         {activity.isPending ? <p className={hint}>Loading…</p>
         : activity.isError ? (
           <div className="mt-3 space-y-3">
-            <p role="alert" className="text-sm text-destructive">Your credit could not be loaded just now.</p>
+            <p role="alert" className="text-sm text-destructive">We couldn't load your credits.</p>
             <button type="button" className={quietBtn} onClick={() => { void activity.refetch(); }}>Try again</button>
           </div>
         ) : rows.length === 0 ? <p className={hint}>Nothing yet.</p> : (
           <>
-            <ul className="mt-3 divide-y divide-border" data-testid="credit-rows">
+            <ul className="qd-rows" data-testid="credit-rows">
               {rows.map((r) => (
                 <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-3 text-sm">
                   <div className="min-w-0">
@@ -96,6 +95,7 @@ function CreditPage() {
           </>
         )}
       </section>
+      </div>
     </div>
   );
 }

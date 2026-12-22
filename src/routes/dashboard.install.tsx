@@ -7,8 +7,9 @@ import { toast } from "@/lib/notify";
 import { StoreGuide } from "@/components/quarter/StoreGuide";
 import { BankAddress } from "@/components/quarter/BankAddress";
 import { Code, CopyButton, More } from "@/components/quarter/console-ui";
+import { PageHead, SetupTabs } from "@/components/quarter/Shell";
 import { quarterPrompt, toolList } from "@/components/quarter/prompt";
-import { field, heading, hint, label, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
+import { field, heading, label, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 
 export const Route = createFileRoute("/dashboard/install")({ component: ConnectPage, head: () => ({ meta: [
   { title: "Connect your product · Quarter" }, { name: "description", content: "Connect your bank and prepare your app store submission, one step at a time." },
@@ -46,43 +47,46 @@ function ConnectPage() {
   const live = partner.status === "active";
 
   return (
-    <div className="space-y-5">
+    <div>
+      <PageHead title="Set up" />
+      <SetupTabs scope={c.scope} on="connect" />
+      <div className="space-y-5">
       {bank ? <PromptCard prompt={quarterPrompt({ name: partner.name, bank, color: partner.brand_color })} /> : null}
       <BankAddress key={partner.id} partner={partner} scope={c.scope} facts={f} />
 
       <section aria-labelledby="more-h" className={panel}>
-        <h2 id="more-h" className={heading}>Optional extras</h2>
-        <p className={hint}>The prompt or your address is all you need. Open one only if you want it.</p>
+        <h2 id="more-h" className={heading}>More, if you need it</h2>
         <div className="mt-4 divide-y divide-border border-y border-border">
-          <More id="phone-app" title="Publish your phone app" hint="Optional. Your web product is live without it." open={part === "phone-app"}>
+          <More id="phone-app" title="Put it in the app stores" hint="Your web product works without it." open={part === "phone-app"}>
             <StoreGuide name={partner.name} scope={c.scope} />
           </More>
           {bank ? (
             <>
-              <More title="A button for your website" hint="Opens your bank in your colour.">
+              <More title="A button for your website">
                 <Code label="Paste anywhere on your site" code={websiteButton(bank, partner.name, partner.brand_color ?? "#111111", partner.on_color ?? "#ffffff")} />
               </More>
-              <More title="A screen in your phone app" hint="Customers sign in once and stay signed in.">
+              <More title="A screen in your phone app">
                 <Code label="React Native" code={reactNative(bank)} />
                 <Code label="Flutter" code={flutter(bank)} />
               </More>
             </>
           ) : null}
-          <More title="Skip sign-in for customers you already know" hint="Your developer opens each customer's account from your server.">
+          <More title="Skip sign-in for customers you know" hint="For your developer.">
             <p className="text-sm text-muted-foreground">Uses a key (in Keys, below) and the ID Quarter gave that customer.{live ? "" : " Opens once Quarter approves your business."}</p>
             <Code label="On your server" code={serverCode(f.api_base, Boolean(partner.support_agent_id))} />
             <Code label="Or from a terminal" code={curlCode(f.api_base)} />
             <Code label="Then show the address you got back" code={frameCode(partner.name)} />
             <FrameSites key={partner.id} partner={partner} scope={c.scope} />
           </More>
-          <More id="developers" title="Keys" hint="For your developer, if your own server talks to Quarter." open={part === "developers"}>
+          <More id="developers" title="Keys" hint="For your developer." open={part === "developers"}>
             <Keys scope={c.scope} live={live} />
           </More>
-          <More title="Alerts to your server" hint="Quarter tells your server about deposits, payments, cards and identity checks.">
+          <More title="Alerts to your server" hint="For your developer.">
             <AlertForm key={partner.id} partner={partner} scope={c.scope} />
           </More>
         </div>
       </section>
+      </div>
     </div>
   );
 }
@@ -91,7 +95,7 @@ function PromptCard({ prompt }: { prompt: string }) {
   return (
     <section aria-labelledby="prompt-h" className={`${panel} qd-hero`}>
       <h2 id="prompt-h" className="font-display text-2xl font-bold tracking-[-0.03em] text-foreground sm:text-3xl">Paste one prompt. Your bank is in your product.</h2>
-      <p className="mt-2 text-sm text-muted-foreground">Works in {toolList()}. Your bank address is already filled in.</p>
+      <p className="mt-2 text-sm text-muted-foreground">Works in {toolList()}.</p>
       <CopyButton text={prompt} label="Copy the prompt" done="Prompt copied" className={`${primaryBtn} mt-5`} />
       <details className="qd-more qd-more-dark group mt-5">
         <summary><span className="text-sm font-semibold text-foreground">Read the prompt</span></summary>

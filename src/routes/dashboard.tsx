@@ -2,6 +2,7 @@ import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-r
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Building2, House, LogOut, MessageSquare, Mic, SlidersHorizontal, Users, Wallet, type LucideIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { quarterActivity, quarterCofounder, quarterCofounderSetup, quarterCredit, quarterCustomer, quarterCustomers, quarterEarnings, quarterEmailReport, quarterSignUp } from "@/lib/quarter-console.functions";
@@ -16,7 +17,8 @@ import { isStaff, pathAllowed, roleMay } from "@/lib/quarter-team";
 import { useGuideBridge, type First } from "@/lib/use-guide-bridge";
 import { useAssistant } from "@/lib/custard-widget";
 import { DeskGuideProvider, DeskTalkProvider, type DeskTalk, type Proposal } from "@/components/quarter/desk-guide";
-import { Logo, QUARTER_LINKS } from "@/components/quarter/brand";
+import { QUARTER_LINKS } from "@/components/quarter/brand";
+import { useSlider } from "@/components/quarter/Shell";
 import { primaryBtn, useQuarterConsole } from "@/components/quarter/use-console";
 
 const TITLE = "Dashboard | Quarter";
@@ -50,29 +52,32 @@ function Centered({ children }: { children: React.ReactNode }) {
   return <main className="qd flex min-h-[100dvh] items-center justify-center bg-background px-4 py-10">{children}</main>;
 }
 
-const TABS = [
-  { to: "/dashboard", label: "Overview", exact: true },
-  { to: "/dashboard/customers", label: "Customers", exact: false },
-  { to: "/dashboard/payments", label: "Payments", exact: false },
-  { to: "/dashboard/install", label: "Connect", exact: false },
-  { to: "/dashboard/settings", label: "Settings", exact: false },
-] as const;
+type To = "/dashboard" | "/dashboard/inbox" | "/dashboard/customers" | "/dashboard/earnings" | "/dashboard/payments" | "/dashboard/cashout" | "/dashboard/install" | "/dashboard/settings" | "/dashboard/businesses";
+/** One entry in the menu, and the addresses that belong under it. */
+type Item = { to: To; label: string; icon: LucideIcon; under: readonly string[] };
+const HOME: Item = { to: "/dashboard", label: "Home", icon: House, under: ["/dashboard"] };
+/** Where a business's own team answers its customers. */
+const INBOX: Item = { to: "/dashboard/inbox", label: "Inbox", icon: MessageSquare, under: ["/dashboard/inbox"] };
+const CUSTOMERS: Item = { to: "/dashboard/customers", label: "Customers", icon: Users, under: ["/dashboard/customers"] };
+/** Earnings, every payment, cashing out and credits. */
+const MONEY: Item = { to: "/dashboard/earnings", label: "Money", icon: Wallet, under: ["/dashboard/earnings", "/dashboard/payments", "/dashboard/cashout", "/dashboard/credit"] };
+/** A team member in operations sees the payments only. */
+const PAYMENTS: Item = { to: "/dashboard/payments", label: "Payments", icon: Wallet, under: ["/dashboard/payments"] };
+/** The bank's look, prices, the team, adding it to a product, and the owner's own account. */
+const SETUP: Item = { to: "/dashboard/settings", label: "Set up", icon: SlidersHorizontal, under: ["/dashboard/settings", "/dashboard/install"] };
+/** Shown to the platform owner only. */
+const OWNER: Item = { to: "/dashboard/businesses", label: "Businesses", icon: Building2, under: ["/dashboard/businesses", "/dashboard/prices"] };
 const GUIDE_IDEAS = ["Cash out my earnings", "Put the bank in my app", "Change my colour", "Set my exchange fee"] as const;
 /** Where the guide's answers lead. */
-const GUIDE_TO: Record<string, (typeof TABS)[number]["to"]> = { earnings: "/dashboard", customers: "/dashboard/customers", install: "/dashboard/install", settings: "/dashboard/settings", keys: "/dashboard/install" };
+const GUIDE_TO: Record<string, To> = { earnings: "/dashboard/cashout", customers: "/dashboard/customers", install: "/dashboard/install", settings: "/dashboard/settings", keys: "/dashboard/install" };
 /** The part of a screen an answer leads to, when it is not the top. */
 const GUIDE_PART: Record<string, string> = { keys: "developers" };
-type Place = { to: (typeof TABS)[number]["to"]; hash?: string };
+type Place = { to: To; hash?: string };
 /** Where the assistant's names for the screens lead. There is no cards screen on the dashboard. */
-const ASSISTANT_TAB: Record<string, Place> = { overview: { to: "/dashboard" }, customers: { to: "/dashboard/customers" }, payouts: { to: "/dashboard", hash: "payouts-h" }, integration: { to: "/dashboard/install" }, settings: { to: "/dashboard/settings" } };
-const ASSISTANT_STEP: Record<string, Place> = { copy_key: { to: "/dashboard/install", hash: "developers" }, open_custom_domain: { to: "/dashboard/install", hash: "address" }, view_payout: { to: "/dashboard", hash: "payouts-h" } };
-const ASSISTANT_CHANGE: Record<Proposal["change"], Place> = { update_fee: { to: "/dashboard/settings", hash: "fee-h" }, update_brand_color: { to: "/dashboard/settings", hash: "bank-h" }, request_payout: { to: "/dashboard", hash: "out-h" }, update_payout_account: { to: "/dashboard", hash: "acct-h" }, set_part: { to: "/dashboard" }, build_product: { to: "/dashboard" } };
-const SCREEN: Record<string, string> = { "/dashboard": "overview", "/dashboard/customers": "customers", "/dashboard/install": "integration", "/dashboard/settings": "settings", "/dashboard/businesses": "businesses", "/dashboard/earnings": "earnings", "/dashboard/payments": "payments", "/dashboard/credit": "credit" };
-/** Where a business's own team answers its customers. */
-const INBOX_TAB = { to: "/dashboard/inbox", label: "Inbox", exact: false } as const;
-/** Shown to the platform owner only. */
-const OWNER_TAB = { to: "/dashboard/businesses", label: "Businesses", exact: false } as const;
-
+const ASSISTANT_TAB: Record<string, Place> = { overview: { to: "/dashboard" }, customers: { to: "/dashboard/customers" }, payouts: { to: "/dashboard/cashout", hash: "payouts-h" }, integration: { to: "/dashboard/install" }, settings: { to: "/dashboard/settings" } };
+const ASSISTANT_STEP: Record<string, Place> = { copy_key: { to: "/dashboard/install", hash: "developers" }, open_custom_domain: { to: "/dashboard/install", hash: "address" }, view_payout: { to: "/dashboard/cashout", hash: "payouts-h" } };
+const ASSISTANT_CHANGE: Record<Proposal["change"], Place> = { update_fee: { to: "/dashboard/settings", hash: "fee-h" }, update_brand_color: { to: "/dashboard/settings", hash: "bank-h" }, request_payout: { to: "/dashboard/cashout", hash: "out-h" }, update_payout_account: { to: "/dashboard/cashout", hash: "acct-h" }, set_part: { to: "/dashboard" }, build_product: { to: "/dashboard" } };
+const SCREEN: Record<string, string> = { "/dashboard": "overview", "/dashboard/customers": "customers", "/dashboard/install": "integration", "/dashboard/settings": "settings", "/dashboard/businesses": "businesses", "/dashboard/earnings": "earnings", "/dashboard/payments": "payments", "/dashboard/credit": "credit", "/dashboard/cashout": "payouts" };
 function DashboardLayout() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -257,50 +262,69 @@ function DashboardLayout() {
   const { access, partner } = c.data;
   // The platform owner with no business yet still reaches the Businesses screen to add the first one.
   if (!partner && !access.admin) return <RegisterBusiness email={user?.email ?? ""} onSignOut={() => { void signOut(); }} />;
-  const tabs = !partner ? [OWNER_TAB]
-    : staff ? [INBOX_TAB, ...TABS.filter((t) => t.to === "/dashboard/customers" || (t.to === "/dashboard/payments" && roleMay(role, "payments")))]
-    : [TABS[0], INBOX_TAB, ...TABS.slice(1), ...(access.admin ? [OWNER_TAB] : [])];
+  const menu: Item[] = !partner ? [OWNER]
+    : staff ? [INBOX, CUSTOMERS, ...(roleMay(role, "payments") ? [PAYMENTS] : [])]
+    : [HOME, INBOX, CUSTOMERS, MONEY, SETUP];
   const waiting = c.data.inbox_waiting ?? 0;
+  const here = path.replace(/\/+$/, "") || "/dashboard";
+  const at = menu.find((m) => m.under.includes(here))?.to ?? (OWNER.under.includes(here) ? OWNER.to : "");
+  const askName = cofounder ? `Ask ${cofounder.name}` : "Ask Quarter";
+  const name = !partner ? <p>No business yet</p> : access.partners.length > 1 ? (
+    <label>
+      <span className="sr-only">Business</span>
+      <select value={partner.id} onChange={(e) => { void navigate({ to: ".", search: { partner: e.target.value } }); }}>
+        {access.partners.map((p) => <option key={p.id} value={p.id}>{p.name}{p.status === "active" ? "" : ` (${p.status === "testing" ? "test mode" : p.status})`}</option>)}
+      </select>
+    </label>
+  ) : <p>{partner.name}</p>;
+  const links = (all: Item[]) => all.map((m) => (
+    <Link key={m.to} to={m.to} search={c.scope} data-on={at === m.to} {...(at === m.to ? { "aria-current": "page" as const } : {})}>
+      <m.icon size={20} strokeWidth={1.9} aria-hidden="true" />
+      <span>{m.label}</span>
+      {m.to === "/dashboard/inbox" && waiting > 0 ? <span className="qd-count">{waiting > 99 ? "99+" : waiting}<span className="sr-only"> waiting</span></span> : null}
+    </Link>
+  ));
 
   return (
-    <div className="qd min-h-[100dvh] bg-background" data-cofounder={withCofounder && cofounder ? "open" : undefined}>
-      <header className="qd-stick">
-        <div className="qd-bar">
-          <Link to="/" aria-label="Quarter home" className="qd-home"><Logo tone="white" /></Link>
-          <div className="qd-name">
-            {!partner ? <h1>No business yet</h1> : access.partners.length > 1 ? (
-              <label>
-                <span className="sr-only">Business</span>
-                <select value={partner.id} onChange={(e) => { void navigate({ to: ".", search: { partner: e.target.value } }); }}>
-                  {access.partners.map((p) => <option key={p.id} value={p.id}>{p.name}{p.status === "active" ? "" : ` (${p.status === "testing" ? "test mode" : p.status})`}</option>)}
-                </select>
-              </label>
-            ) : <h1>{partner.name}</h1>}
-          </div>
-          <button type="button" className="qd-out" onClick={() => { void signOut(); }}>Sign out</button>
+    <div className="qd qd-shell bg-background" data-cofounder={withCofounder && cofounder ? "open" : undefined}>
+      <aside className="qd-rail">
+        <div className="qd-rail-who"><Link to="/" aria-label="Quarter home" className="qd-mark">Qtr</Link><div className="qd-name">{name}</div></div>
+        <Menu label="Dashboard" at={at}>{links(access.admin && partner ? [...menu, OWNER] : menu)}</Menu>
+        <div className="qd-rail-foot">
+          {partner && !staff ? <button type="button" className="qd-rail-btn qd-rail-ask" onClick={() => helper.current?.chat()}><Mic size={18} aria-hidden="true" /><span>{askName}</span></button> : null}
+          <button type="button" className="qd-rail-btn" onClick={() => { void signOut(); }}><LogOut size={18} aria-hidden="true" /><span>Sign out</span></button>
+          <p className="qd-rail-mail">{user?.email ?? ""}</p>
         </div>
-        <nav aria-label="Dashboard" className="qd-tabs">
-          {tabs.map((t) => (
-            <Link key={t.to} to={t.to} search={c.scope} activeOptions={{ exact: t.exact, includeSearch: false }} className="qd-tab" activeProps={{ className: "qd-tab qd-tab-on" }}>{t.label}{t.to === "/dashboard/inbox" && waiting > 0 ? <span className="qd-count">{waiting > 99 ? "99+" : waiting}<span className="sr-only"> waiting</span></span> : null}</Link>
-          ))}
-        </nav>
-      </header>
-      {!partner ? null : partner.status === "testing" ? (
-        <p role="status" className="qd-flag">
-          <strong>Test mode.</strong> Set everything up now. Real customers and money open once Quarter approves you.
-        </p>
-      ) : partner.status !== "active" ? (
-        <p role="status" className="qd-flag">This business is switched off. Contact Quarter to turn it back on.</p>
-      ) : null}
-      <main className="mx-auto max-w-4xl px-4 pb-28 pt-6 sm:px-6 sm:pt-10">
-        {!partner ? <p className="mb-6 text-sm text-muted-foreground">There are no businesses yet. Add the first one in <Link to="/dashboard/businesses" className="font-medium text-foreground underline underline-offset-4">Businesses</Link>.</p> : null}
-        <DeskGuideProvider value={desk}><DeskTalkProvider value={talk}>{offLimits ? null : <Outlet />}</DeskTalkProvider></DeskGuideProvider>
-      </main>
-      {partner && !staff ? <Copilot surface="dashboard" ideas={GUIDE_IDEAS} hint="Say what you want to do and I'll take you there." placeholder="What do you want to do?" miniLabel={cofounder ? `Ask ${cofounder.name}` : "Ask Quarter"} assistant={speakTo} control={helper} quiet={path.replace(/\/$/, "") === "/dashboard"}
+      </aside>
+      <div className="qd-body">
+        <header className="qd-top">
+          <Link to="/" aria-label="Quarter home" className="qd-mark">Qtr</Link>
+          <div className="qd-name">{name}</div>
+          <div className="qd-top-acts">
+            {partner && !staff ? <button type="button" className="qd-icon" aria-label={askName} onClick={() => helper.current?.chat()}><Mic size={20} aria-hidden="true" /></button> : null}
+            {access.admin && partner ? <Link to="/dashboard/businesses" search={c.scope} className="qd-icon" aria-label="Businesses"><Building2 size={20} aria-hidden="true" /></Link> : null}
+            <button type="button" className="qd-icon" aria-label="Sign out" onClick={() => { void signOut(); }}><LogOut size={20} aria-hidden="true" /></button>
+          </div>
+        </header>
+        <main className="qd-main">
+          {!partner ? <p className="mb-6 text-sm text-muted-foreground">There are no businesses yet. Add the first one in <Link to="/dashboard/businesses" className="font-medium text-foreground underline underline-offset-4">Businesses</Link>.</p>
+            : partner.status === "testing" ? <p role="status" className="qd-flag"><i aria-hidden="true" />{staff ? "This business is in test mode." : "You're in test mode. Real money starts once Quarter approves you."}</p>
+            : partner.status !== "active" ? <p role="status" className="qd-flag"><i aria-hidden="true" />This business is switched off. Write to Quarter to turn it back on.</p> : null}
+          <DeskGuideProvider value={desk}><DeskTalkProvider value={talk}>{offLimits ? null : <Outlet />}</DeskTalkProvider></DeskGuideProvider>
+        </main>
+      </div>
+      <Menu label="Dashboard" at={at} dock>{links(menu)}</Menu>
+      {partner && !staff ? <Copilot surface="dashboard" ideas={GUIDE_IDEAS} hint="Say what you want to do and I'll take you there." placeholder="What do you want to do?" miniLabel={askName} assistant={speakTo} control={helper} quiet
         onGo={(go) => { const to = GUIDE_TO[go], part = GUIDE_PART[go]; if (to) void navigate({ to, search: c.scope, ...(part ? { hash: part } : {}) }); }} /> : null}
       {partner && cofounder ? <Cofounder key={partner.id} business={partner.id} scope={c.scope} name={cofounder.name} shown={withCofounder} onClose={closeCofounder} frame={chief} /> : null}
     </div>
   );
+}
+
+/** The menu, with one highlight that slides to wherever the person is. */
+function Menu({ label, at, dock = false, children }: { label: string; at: string; dock?: boolean; children: React.ReactNode }) {
+  const ref = useSlider<HTMLElement>(at);
+  return <nav aria-label={label} className={dock ? "qd-dock" : undefined} ref={ref}>{children}</nav>;
 }
 
 function RegisterBusiness({ email, onSignOut }: { email: string; onSignOut: () => void }) {

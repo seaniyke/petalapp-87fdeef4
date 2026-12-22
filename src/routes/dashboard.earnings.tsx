@@ -1,10 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ChevronLeft } from "lucide-react";
 import { useEffect } from "react";
 import { quarterEarnings } from "@/lib/quarter-console.functions";
 import { PERIODS, PERIOD_LABEL, SERVICES, SERVICE_LABEL, inService, isMonth, isService, isWhen, kindName, whenLabel, type Service, type When } from "@/lib/quarter-earnings";
+import { MoneyTabs, PageHead } from "@/components/quarter/Shell";
 import { field, heading, hint, naira, panel, quietBtn, useQuarterConsole } from "@/components/quarter/use-console";
 
 const TITLE = "Earnings | Quarter";
@@ -64,11 +64,10 @@ function EarningsScreen() {
   const wait = earned.isError ? "—" : <span className="qd-wait" role="status" aria-label="Loading" />;
 
   return (
-    <div className="space-y-6">
-      <Link to="/dashboard" search={c.scope} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground">
-        <ChevronLeft size={18} aria-hidden="true" />Overview
-      </Link>
-
+    <div>
+      <PageHead title="Money" />
+      <MoneyTabs scope={c.scope} on="earnings" />
+      <div className="space-y-5">
       <section aria-labelledby="earned-h" className="qd-wallet">
         <div className="qd-wallet-top">
           <h2 id="earned-h">You earned</h2>
@@ -84,7 +83,7 @@ function EarningsScreen() {
         </dl>
       </section>
 
-      <div className="grid grid-cols-2 gap-2">
+      <div className="qd-filters">
         <label className="min-w-0"><span className="sr-only">Period</span>
           <select aria-label="Period" value={period} onChange={(e) => { if (isWhen(e.target.value)) set({ period: e.target.value }); }} className={field}>
             {PERIODS.map((p) => <option key={p} value={p}>{PERIOD_LABEL[p]}</option>)}
@@ -101,11 +100,11 @@ function EarningsScreen() {
       </div>
 
       <section aria-labelledby="svc-h" className={panel}>
-        <h2 id="svc-h" className={heading}>By service</h2>
+        <h2 id="svc-h" className={heading}>Where it came from</h2>
         {earned.isPending ? <p className={hint}>Loading…</p> : earned.isError ? (
-          <div className="mt-3 space-y-3"><p role="alert" className="text-sm text-destructive">Your earnings could not be loaded just now.</p><button type="button" className={quietBtn} onClick={() => { void earned.refetch(); }}>Try again</button></div>
+          <div className="mt-3 space-y-3"><p role="alert" className="text-sm text-destructive">We couldn't load your earnings.</p><button type="button" className={quietBtn} onClick={() => { void earned.refetch(); }}>Try again</button></div>
         ) : lines.length === 0 ? <p className={hint}>Nothing in this period.</p> : (
-          <ul className="mt-3 divide-y divide-border" data-testid="earned-lines">
+          <ul className="qd-rows" data-testid="earned-lines">
             {lines.map((l) => (
               <li key={l.group} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-3 text-sm">
                 <div className="min-w-0"><p className="truncate font-medium text-foreground">{kindName(l.kind)}</p><p className="truncate text-muted-foreground">{l.count} {l.count === 1 ? "payment" : "payments"} · {money(l.currency, l.volume)} moved</p></div>
@@ -117,6 +116,7 @@ function EarningsScreen() {
       </section>
 
       <Link to="/dashboard/payments" search={{ ...c.scope, ...(period === "this_month" ? {} : { period }), ...(service ? { service } : {}) }} className={`${quietBtn} w-full`} data-testid="see-payments">See every payment</Link>
+      </div>
     </div>
   );
 }

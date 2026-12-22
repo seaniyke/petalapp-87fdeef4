@@ -1,0 +1,91 @@
+import { Link } from "@tanstack/react-router";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
+
+type Scope = { partner?: string };
+
+/** Slides one highlight behind whichever child is marked `data-on="true"`. */
+export function useSlider<T extends HTMLElement>(key: string) {
+  const ref = useRef<T>(null);
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const place = () => {
+      const on = box.querySelector<HTMLElement>("[data-on='true']");
+      box.style.setProperty("--w", `${on?.offsetWidth ?? 0}px`);
+      box.style.setProperty("--h", `${on?.offsetHeight ?? 0}px`);
+      box.style.setProperty("--x", `${on?.offsetLeft ?? 0}px`);
+      box.style.setProperty("--y", `${on?.offsetTop ?? 0}px`);
+    };
+    place();
+    const watch = new ResizeObserver(place);
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, [key]);
+  return ref;
+}
+
+/** The name of a screen and, at most, one short line under it. */
+export function PageHead({ title, sub, children }: { title: string; sub?: string | undefined; children?: ReactNode }) {
+  return (
+    <header className="qd-head">
+      <div className="min-w-0">
+        <h1>{title}</h1>
+        {sub ? <p>{sub}</p> : null}
+      </div>
+      {children}
+    </header>
+  );
+}
+
+export type MoneyTab = "earnings" | "payments" | "cashout" | "credit";
+/** Everything about money sits behind one name: what was earned, each payment, cashing out and credits. */
+export function MoneyTabs({ scope, on }: { scope: Scope; on: MoneyTab }) {
+  const ref = useSlider<HTMLElement>(on);
+  const mark = (id: MoneyTab) => ({ "data-on": on === id, ...(on === id ? { "aria-current": "page" as const } : {}) });
+  return (
+    <nav aria-label="Money" className="qd-seg" ref={ref}>
+      <Link to="/dashboard/earnings" search={scope} {...mark("earnings")}>Earnings</Link>
+      <Link to="/dashboard/payments" search={scope} {...mark("payments")}>Payments</Link>
+      <Link to="/dashboard/cashout" search={scope} {...mark("cashout")}>Cash out</Link>
+      <Link to="/dashboard/credit" search={scope} {...mark("credit")}>Credits</Link>
+    </nav>
+  );
+}
+
+export const SETUP_TABS = ["brand", "prices", "team", "account"] as const;
+export type SetupTab = (typeof SETUP_TABS)[number];
+export const isSetupTab = (v: unknown): v is SetupTab => typeof v === "string" && (SETUP_TABS as readonly string[]).includes(v);
+/** Everything a business sets up sits behind one name: its look, prices, people, adding the bank to its product, and its own account. */
+export function SetupTabs({ scope, on }: { scope: Scope; on: SetupTab | "connect" }) {
+  const ref = useSlider<HTMLElement>(on);
+  const mark = (id: SetupTab | "connect") => ({ "data-on": on === id, ...(on === id ? { "aria-current": "page" as const } : {}) });
+  return (
+    <nav aria-label="Set up" className="qd-seg" ref={ref}>
+      <Link to="/dashboard/settings" search={scope} {...mark("brand")}>Brand</Link>
+      <Link to="/dashboard/settings" search={{ ...scope, tab: "prices" }} {...mark("prices")}>Prices</Link>
+      <Link to="/dashboard/settings" search={{ ...scope, tab: "team" }} {...mark("team")}>Team</Link>
+      <Link to="/dashboard/install" search={scope} {...mark("connect")}>Connect</Link>
+      <Link to="/dashboard/settings" search={{ ...scope, tab: "account" }} {...mark("account")}>Account</Link>
+    </nav>
+  );
+}
+
+/** A row of choices where one is picked, such as which customers or conversations to show. */
+export function Choices<T extends string | number>({ label, value, options, onPick }: { label: string; value: T; options: readonly { id: T; label: string }[]; onPick: (id: T) => void }) {
+  const ref = useSlider<HTMLDivElement>(String(value));
+  return (
+    <div role="group" aria-label={label} className="qd-seg" ref={ref}>
+      {options.map((o) => <button key={String(o.id)} type="button" aria-pressed={value === o.id} data-on={value === o.id} onClick={() => onPick(o.id)}>{o.label}</button>)}
+    </div>
+  );
+}
+
+/** A quiet line for a list with nothing in it. */
+export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="qd-empty">
+      <p>{title}</p>
+      {children ? <span>{children}</span> : null}
+    </div>
+  );
+}

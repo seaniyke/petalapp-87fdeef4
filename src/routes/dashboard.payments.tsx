@@ -6,7 +6,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { quarterActivity } from "@/lib/quarter-console.functions";
 import { isStaff } from "@/lib/quarter-team";
 import { PERIODS, PERIOD_LABEL, SERVICES, SERVICE_LABEL, activityCsv, isMonth, isService, isWhen, kindName, whenLabel, type ActivityRow, type Service, type When } from "@/lib/quarter-earnings";
-import { field, heading, hint, naira, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
+import { Empty, MoneyTabs, PageHead } from "@/components/quarter/Shell";
+import { field, heading, hint, naira, panel, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 
 const TITLE = "Payments | Quarter";
 const DESCRIPTION = "Every payment your customers made on Quarter: who paid, what it was, how it ended and what you earned.";
@@ -105,30 +106,33 @@ function PaymentsScreen() {
   function find(e: FormEvent) { e.preventDefault(); const v = term.trim(); if (!v) set({ ref: null }); else if (REFERENCE.test(v)) set({ ref: v }); }
 
   return (
-    <div className="space-y-5">
+    <div>
+      <PageHead title={staff ? "Payments" : "Money"} />
+      {staff ? null : <MoneyTabs scope={c.scope} on="payments" />}
+      <div className="space-y-4">
       <form onSubmit={find} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
         <label className="min-w-0"><span className="sr-only">Find a payment by its reference</span>
-          <input type="search" placeholder="Find by reference" value={term} onChange={(e) => setTerm(e.target.value)} className={field} />
+          <input type="search" placeholder="Find a payment by its reference" value={term} onChange={(e) => setTerm(e.target.value)} className={field} />
         </label>
         <button type="submit" className={quietBtn}>Find</button>
       </form>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <div className="qd-filters">
         <label className="min-w-0"><span className="sr-only">Period</span>
-          <select aria-label="Period" value={period} onChange={(e) => { if (isWhen(e.target.value)) set({ period: e.target.value }); }} className={field}>
+          <select aria-label="Period" value={period} onChange={(e) => { if (isWhen(e.target.value)) set({ period: e.target.value }); }} className={`${field} px-3`}>
             {PERIODS.map((p) => <option key={p} value={p}>{PERIOD_LABEL[p]}</option>)}
             {isMonth(period) ? <option value={period}>{whenLabel(period)}</option> : null}
           </select>
         </label>
         <label className="min-w-0"><span className="sr-only">Service</span>
-          <select aria-label="Service" value={service ?? ""} onChange={(e) => set({ service: isService(e.target.value) ? e.target.value : null })} className={field}>
-            <option value="">All services</option>
+          <select aria-label="Service" value={service ?? ""} onChange={(e) => set({ service: isService(e.target.value) ? e.target.value : null })} className={`${field} px-3`}>
+            <option value="">Everything</option>
             {(Object.keys(SERVICES) as Service[]).map((sv) => <option key={sv} value={sv}>{SERVICE_LABEL[sv]}</option>)}
           </select>
         </label>
         <label className="min-w-0"><span className="sr-only">Status</span>
-          <select aria-label="Status" value={status ?? ""} onChange={(e) => set({ status: isState(e.target.value) ? e.target.value : null })} className={field}>
-            <option value="">Any status</option>
+          <select aria-label="Status" value={status ?? ""} onChange={(e) => set({ status: isState(e.target.value) ? e.target.value : null })} className={`${field} px-3`}>
+            <option value="">Any result</option>
             {STATES.map((st) => <option key={st} value={st}>{PAY_STATE[st]}</option>)}
           </select>
         </label>
@@ -143,18 +147,18 @@ function PaymentsScreen() {
 
       <section aria-labelledby="pay-h" className={panel}>
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-          <h2 id="pay-h" className={heading}>Payments</h2>
-          <button type="button" className={`${primaryBtn} h-10 gap-2 px-4`} disabled={file === "busy" || rows.length === 0} onClick={() => { void download(); }}>
+          <h2 id="pay-h" className={heading}>{rows.length === 0 ? "Payments" : `${rows.length}${activity.hasNextPage ? "+" : ""} ${rows.length === 1 ? "payment" : "payments"}`}</h2>
+          <button type="button" className={`${quietBtn} h-10 gap-2 px-3.5`} disabled={file === "busy" || rows.length === 0} onClick={() => { void download(); }}>
             <Download size={16} aria-hidden="true" />{file === "busy" ? "Preparing…" : "Download"}
           </button>
         </div>
         {file === "failed" ? <p role="alert" className="mt-2 text-sm text-destructive">The file could not be prepared. Try again.</p> : null}
         {file === "cut" ? <p role="status" className="mt-2 text-sm text-muted-foreground">The file holds the newest {(MAX_PAGES * 50).toLocaleString("en-NG")} payments. Choose a shorter period for the rest.</p> : null}
         {activity.isPending ? <p className={hint}>Loading…</p> : activity.isError ? (
-          <div className="mt-3 space-y-3"><p role="alert" className="text-sm text-destructive">Your payments could not be loaded just now.</p><button type="button" className={quietBtn} onClick={() => { void activity.refetch(); }}>Try again</button></div>
-        ) : rows.length === 0 ? <p className={hint}>{ref ? "No payment has that reference." : "Nothing here for these choices."}</p> : (
+          <div className="mt-3 space-y-3"><p role="alert" className="text-sm text-destructive">We couldn't load your payments.</p><button type="button" className={quietBtn} onClick={() => { void activity.refetch(); }}>Try again</button></div>
+        ) : rows.length === 0 ? <Empty title={ref ? "No payment has that reference" : "No payments here"}>{ref ? null : "Try another period."}</Empty> : (
           <>
-            <ul className="mt-3 divide-y divide-border" data-testid="pay-rows">
+            <ul className="qd-rows" data-testid="pay-rows">
               {rows.map((r) => (
                 <li key={r.id} data-testid="pay-row">
                   <button type="button" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)} className="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-3 py-3 text-left text-sm">
@@ -172,6 +176,7 @@ function PaymentsScreen() {
           </>
         )}
       </section>
+      </div>
     </div>
   );
 }

@@ -3,12 +3,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { quarterCustomer, quarterInbox, quarterInboxClose, quarterInboxReply, quarterInboxThread } from "@/lib/quarter-console.functions";
+import { Choices, Empty, PageHead } from "@/components/quarter/Shell";
 import { field, naira, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 
 const TITLE = "Inbox | Quarter";
 const DESCRIPTION = "Customers waiting for an answer from your team, and every conversation you have had with them.";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const FILTERS = [{ id: "waiting", label: "Waiting for you" }, { id: "open", label: "All open" }, { id: "closed", label: "Closed" }] as const;
+const FILTERS = [{ id: "waiting", label: "Waiting" }, { id: "open", label: "Open" }, { id: "closed", label: "Closed" }] as const;
 type Filter = (typeof FILTERS)[number]["id"];
 const isFilter = (v: unknown): v is Filter => FILTERS.some((f) => f.id === v);
 const PAGE = 20;
@@ -50,29 +51,24 @@ function InboxPage() {
   const listed = open ? rows.some((r) => r.id === open) : true;
 
   return (
-    <div className="space-y-5">
-      <div role="group" aria-label="Show" className="flex gap-2 overflow-x-auto pb-1">
-        {FILTERS.map((f) => (
-          <button key={f.id} type="button" aria-pressed={show === f.id} onClick={() => go({ show: f.id })}
-            className={`h-9 shrink-0 rounded-lg px-3 text-sm font-semibold transition-colors ${show === f.id ? "bg-foreground text-background" : "border border-foreground/20 text-foreground hover:border-foreground"}`}>
-            {f.label}
-          </button>
-        ))}
-      </div>
+    <div>
+      <PageHead title="Inbox" />
+      <Choices label="Show" value={show} options={FILTERS} onPick={(id) => go({ show: id })} />
+      <div className="space-y-4">
       {open && !listed ? <section aria-label="Conversation" className={panel}><Conversation thread={open} scope={c.scope} onMoved={(id) => go({ show, page, open: id })} /></section> : null}
       <section aria-label="Conversations" className={panel}>
         {list.isPending ? <p role="status" className="text-sm text-muted-foreground">Loading your inbox…</p>
-          : list.isError || list.data?.ok === false ? <p role="alert" className="text-sm text-destructive">Your inbox could not be loaded. Refresh to try again.</p>
-          : rows.length === 0 ? <p className="text-sm text-muted-foreground">{show === "waiting" ? "Nobody is waiting. When a customer asks for a person, they appear here." : show === "open" ? "No open conversations." : "No closed conversations yet."}</p>
+          : list.isError || list.data?.ok === false ? <p role="alert" className="text-sm text-destructive">We couldn't load your inbox. Refresh to try again.</p>
+          : rows.length === 0 ? <Empty title={show === "waiting" ? "You're all caught up" : show === "open" ? "Nothing open" : "Nothing closed yet"}>{show === "waiting" ? "Customers who ask for a person show up here." : null}</Empty>
           : (
-            <ul className="divide-y divide-border">
+            <ul className="qd-rows -my-2">
               {rows.map((r) => (
                 <li key={r.id} className="py-4" data-testid="inbox-row">
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-foreground">{r.customer}{r.waiting ? <span className="ml-2 inline-block h-2 w-2 rounded-full bg-destructive align-middle"><span className="sr-only">Waiting for you</span></span> : null}</p>
                       <p className="truncate text-sm text-muted-foreground">{r.preview || "No message"}</p>
-                      <p className="mt-1 text-sm text-muted-foreground">{when(r.last_message_at)}{r.handed_over ? " · Handed over by the assistant" : ""}</p>
+                      <p className="mt-1 text-sm text-muted-foreground">{when(r.last_message_at)}{r.handed_over ? " · From the helper" : ""}</p>
                     </div>
                     <button type="button" className={`${quietBtn} shrink-0`} aria-expanded={open === r.id} onClick={() => go({ show, page, open: open === r.id ? null : r.id })}>{open === r.id ? "Close" : "Open"}</button>
                   </div>
@@ -89,6 +85,7 @@ function InboxPage() {
           <button type="button" className={quietBtn} disabled={page * PAGE >= total} onClick={() => go({ show, page: page + 1 })}>Next</button>
         </nav>
       ) : null}
+      </div>
     </div>
   );
 }
@@ -158,7 +155,7 @@ function Conversation({ thread, scope, onMoved }: { thread: string; scope: { par
         <label className="block"><span className="sr-only">Your reply</span>
           <textarea value={text} onChange={(e) => setText(e.target.value.slice(0, 2000))} rows={3} placeholder={d.thread.status === "closed" ? "Write to start a new conversation with this customer" : "Write your reply"} className={`${field} h-auto py-3 leading-relaxed`} />
         </label>
-        <p className="text-xs text-muted-foreground">The customer sees this in their app. Never ask for a PIN, a code or a full card number.</p>
+        <p className="text-xs text-muted-foreground">Never ask for a PIN, a code or a full card number.</p>
         {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
         <div className="flex flex-wrap gap-2">
           <button type="submit" className={primaryBtn} disabled={busy || !text.trim()}>{busy ? "Sending…" : "Send reply"}</button>

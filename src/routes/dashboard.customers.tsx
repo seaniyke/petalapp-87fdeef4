@@ -6,6 +6,7 @@ import { quarterCustomer, quarterCustomers, quarterOpenSession } from "@/lib/qua
 import { kindName } from "@/lib/quarter-earnings";
 import { isStaff } from "@/lib/quarter-team";
 import { toast } from "@/lib/notify";
+import { Choices, Empty, PageHead } from "@/components/quarter/Shell";
 import { field, naira, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 
 export const Route = createFileRoute("/dashboard/customers")({
@@ -52,27 +53,22 @@ function CustomersPage() {
   function submit(e: FormEvent) { e.preventDefault(); go({ q: term.trim(), level }); }
 
   return (
-    <div className="space-y-5">
+    <div>
+      <PageHead title="Customers" {...(total !== null && total > 0 ? { sub: `${total.toLocaleString("en-NG")} ${search.q || level !== null ? "found" : "so far"}` } : {})} />
+      <div className="space-y-4">
       <form onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
         <label className="min-w-0"><span className="sr-only">Search customers</span>
-          <input type="search" placeholder="Search by name, email, phone or your ID" value={term} onChange={(e) => setTerm(e.target.value)} className={field} />
+          <input type="search" placeholder="Name, email or phone" value={term} onChange={(e) => setTerm(e.target.value)} className={field} />
         </label>
         <button type="submit" className={quietBtn}>Search</button>
       </form>
-      <div role="group" aria-label="Level" className="flex gap-2 overflow-x-auto pb-1">
-        {[null, 0, 1, 2, 3].map((l) => (
-          <button key={l ?? "all"} type="button" aria-pressed={level === l} onClick={() => go({ ...(search.q ? { q: search.q } : {}), level: l })}
-            className={`h-9 shrink-0 rounded-lg px-3 text-sm font-semibold transition-colors ${level === l ? "bg-foreground text-background" : "border border-foreground/20 text-foreground hover:border-foreground"}`}>
-            {l === null ? "Everyone" : LEVEL[l]}
-          </button>
-        ))}
-      </div>
+      <Choices label="Level" value={level ?? -1} options={[{ id: -1, label: "Everyone" }, ...LEVEL.map((name, id) => ({ id, label: name }))]} onPick={(l) => go({ ...(search.q ? { q: search.q } : {}), level: l < 0 ? null : l })} />
       <section aria-label="Customers" className={panel}>
         {list.isPending ? <p role="status" className="text-sm text-muted-foreground">Loading customers…</p>
-          : list.isError || list.data?.ok === false ? <p role="alert" className="text-sm text-destructive">Your customers could not be loaded. Refresh to try again.</p>
-          : rows.length === 0 ? <p className="text-sm text-muted-foreground">{search.q || level !== null ? "No customer matches that." : "No customers yet. They appear here as soon as your app registers them."}</p>
+          : list.isError || list.data?.ok === false ? <p role="alert" className="text-sm text-destructive">We couldn't load your customers. Refresh to try again.</p>
+          : rows.length === 0 ? <Empty title={search.q || level !== null ? "Nobody matches that" : "No customers yet"}>{search.q || level !== null ? null : "They show up here as soon as they join."}</Empty>
           : (
-            <ul className="divide-y divide-border">
+            <ul className="qd-rows -my-2">
               {rows.map((r) => (
                 <li key={r.id} className="py-4" data-testid="customer-row">
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
@@ -100,6 +96,7 @@ function CustomersPage() {
           <button type="button" className={quietBtn} disabled={page * 25 >= total} onClick={() => go({ ...kept, page: page + 1 })}>Next</button>
         </nav>
       ) : null}
+      </div>
     </div>
   );
 }
@@ -198,7 +195,7 @@ function OpenPage({ customerId, scope, hasAgent }: { customerId: string; scope: 
 
   return (
     <div className="pb-3">
-      <p className="text-sm text-muted-foreground">Anyone holding the link sees what you tick, so send it only to this customer.</p>
+      <p className="text-sm text-muted-foreground">Anyone with the link sees what you tick. Send it only to them.</p>
       <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
         {SHOWS.filter((s) => s.id !== "support" || hasAgent).map((s) => (
           <label key={s.id} className="flex items-center gap-2 text-sm text-foreground">
