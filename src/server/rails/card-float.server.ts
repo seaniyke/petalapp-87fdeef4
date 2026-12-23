@@ -1,0 +1,172 @@
+/**
+ * Float cards (see card-float.ts): issuing a card paid from the company float, loading a card from the float,
+ * answering the card provider's payment requests, and settling what it reports afterwards.
+ * Router helpers arrive as `d`, so this module never imports the router.
+ */
+import { CardInput, CardTopupInput, cardRecord, cardRefused, ngnSettlementAccountId, publicCard, sudoCardPayload } from "./cards";
+import { attachedSource, balanceAnswer, floatSettlement, gatewayAnswer, gatewayRequest, payable } from "./card-float";
+import { computeFee, fromUnits, ruleFor, toUnits, type FeeSchedule } from "./economics";
+import { sudoWebhookToken } from "./card-events";
+import { safeEqual, sudo, sudoConfigured } from "./providers.server";
+import { closeTx, openTx, pooledBalance, type UsdCardDeps } from "./usd-cards.server";
+
+type Partner = { id: string; fee_schedule: FeeSchedule };
+type Deps = Pick<UsdCardDeps, "json" | "err" | "body" | "db" | "record" | "replay" | "transfer">;
+
+const answer = (a: { status: number; body: unknown }) => Response.json(a.body, { status: a.status, headers: { "Cache-Control": "no-store" } });
+
+/** The business's company float: its one pooled customer. */
+export async function floatCustomer(sb: any, partnerId: string): Promise<{ id: string } | null> {
+  const { data } = await sb.from("rails_customers").select("id").eq("partner_id", partnerId).eq("pooled", true).maybeSingle();
+  return data?.id ? { id: data.id as string } : null;
+}
+
+/** What a float card may still spend; null when it cannot be read. */
+export async function floatCardBalance(sb: any, cardId: string): Promise<string | null> {
+  const { data, error } = await sb.rpc("rails_card_balance", { p_card: cardId });
+  if (error || data === null || data === undefined) return null;
+  try { return fromUnits(toUnits(String(data)), 2); } catch { return null; }
+}
+
+/** GET /cards/float: where the business stands, and the customer id its collections must name to add to the float. */
+export async function floatSummary(sb: any, p: Partner, d: Deps): Promise<Response> {
+  const float = await floatCustomer(sb, p.id);
+  if (!float) return d.err(409, "float_not_set_up", "This business has no card float yet.");
+  const left = await pooledBalance(sb, float.id);
+  if (left === null) return d.err(503, "balance_unavailable");
+  return d.json({ float: { customer_id: float.id, currency: "ngn", available_balance: fromUnits(left > 0n ? left : 0n, 2) }, card_price: fromUnits(computeFee("0", ruleFor("card_issuance", p.fee_schedule)), 2), load_fee: ruleFor("card_topup", p.fee_schedule) });
+}
+
+/** Takes a pending float charge back: closed as failed, so the float has the money again. */
+const giveBack = (sb: any, tx: any, why: string) => closeTx(sb, tx, "failed", { refund: "refunded", refund_to: "float", reason: why });
+
+/** POST /customers/:id/cards for a float business: the card's price comes out of the float, and the card spends only what is loaded onto it. */
+export async function issueFloatCard(req: Request, p: Partner, c: any, d: Deps): Promise<Response> {
+  const sb = await d.db();
+  const b = await d.body(req, CardInput);
+  if (b instanceof Response) return b;
+  const { data: prev } = await sb.from("rails_cards").select("*").eq("partner_id", p.id).eq("idempotency_key", b.idempotency_key).maybeSingle();
+  if (prev) return d.json({ card: publicCard(prev), replayed: true });
+  const source = process.env["SUDO_GATEWAY_FUNDING_SOURCE_ID"];
+  if (!sudoConfigured() || !source) return d.err(503, "cards_not_configured", "Float cards are not switched on yet.");
+  const float = await floatCustomer(sb, p.id);
+  if (!float) return d.err(409, "float_not_set_up", "This business has no card float yet.");
+  const price = computeFee("0", ruleFor("card_issuance", p.fee_schedule));
+  const before = await pooledBalance(sb, float.id);
+  if (before === null) return d.err(503, "balance_unavailable");
+  if (before < price) return d.err(402, "insufficient_float", `The card costs ₦${fromUnits(price, 2)}. Add money to the float first.`);
+
+  // The pending row is the hold on the float; it stands only while the float, with it counted, is not below zero.
+  const open = await openTx(d as UsdCardDeps, p, { kind: "card_issuance", provider: "sudo", customer_id: float.id, currency: "ngn", amount: "0", fee: price, idempotency_key: `card-${b.idempotency_key}`, status: "pending", details: { funding: "float", cardholder_id: c.id, fee_collection: "collected" } });
+  if ("replayed" in open) return d.err(409, "card_in_progress", "A card request with this idempotency_key is already being handled.");
+  const tx = open.tx;
+  const left = await pooledBalance(sb, float.id);
+  if (left === null || left < 0n) { await giveBack(sb, tx, "float"); return d.err(402, "insufficient_float", `The card costs ₦${fromUnits(price, 2)}. Add money to the float first.`); }
+
+  let debit = process.env["SUDO_DEBIT_ACCOUNT_ID"] ?? null;
+  if (!debit) { const a = await sudo("GET", "/accounts?type=account&page=0&limit=50"); debit = a.ok ? ngnSettlementAccountId(a.data) : null; }
+  if (!debit) { await giveBack(sb, tx, "not_configured"); return d.err(503, "cards_not_configured", "No naira settlement account found for cards."); }
+  const r = await sudo("POST", "/cards", sudoCardPayload(c.sudo_customer_id, debit, source, b.brand));
+  if (cardRefused(r)) { await giveBack(sb, tx, "refused"); return d.err(422, "card_failed", typeof r.data?.message === "string" ? r.data.message : "The card was not created."); }
+  // No clear answer: a card may exist, so the charge stays held for Quarter to settle and nothing is asked twice.
+  if (!r.ok || !r.data?.data?._id) { await closeTx(sb, tx, "pending", { reconcile: "card_unconfirmed" }); return d.err(502, "card_unconfirmed", "The card could not be confirmed. Do not ask again; Quarter will settle this request."); }
+
+  const made = r.data.data;
+  // A card that did not take the float's funding source would spend outside our approval: it is switched off, not kept.
+  if (attachedSource(made) !== source) {
+    await sudo("PUT", `/cards/${encodeURIComponent(String(made._id))}`, { status: "inactive" });
+    await closeTx(sb, tx, "pending", { reconcile: "card_wrong_source" }, String(made._id));
+    return d.err(502, "card_unconfirmed", "The card could not be confirmed. Do not ask again; Quarter will settle this request.");
+  }
+  const { data: row, error } = await sb.from("rails_cards").insert({ partner_id: p.id, customer_id: c.id, idempotency_key: b.idempotency_key, ...cardRecord(made), funding: "float" }).select("*").single();
+  if (error || !row) { await closeTx(sb, tx, "pending", { reconcile: "card_not_saved" }, String(made._id)); return d.err(500, "card_store_failed"); }
+  await closeTx(sb, tx, "successful", { card_id: row.id }, row.sudo_card_id);
+  return d.json({ card: publicCard(row), balance: "0.00", fee: fromUnits(price, 2), fee_collection: "collected" }, 201);
+}
+
+/**
+ * POST /cards/:id/topup for a float card: the amount (and any load fee) leaves the float, the money is moved to
+ * where cards settle, and only then is the card's balance raised. An unclear bank answer leaves the load pending.
+ */
+export async function loadFloatCard(req: Request, p: Partner, card: any, d: Deps): Promise<Response> {
+  const sb = await d.db();
+  const b = await d.body(req, CardTopupInput);
+  if (b instanceof Response) return b;
+  const prev = await d.replay(p, b.idempotency_key);
+  if (prev) return d.json({ transaction: prev, replayed: true });
+  if (card.status !== "active") return d.err(409, "card_not_active");
+  const amount = toUnits(b.amount);
+  if (amount <= 0n) return d.err(400, "invalid_amount");
+  const float = await floatCustomer(sb, p.id);
+  if (!float) return d.err(409, "float_not_set_up", "This business has no card float yet.");
+  const from = process.env["SAFEHAVEN_REVENUE_ACCOUNT"], to = process.env["SUDO_SETTLEMENT_BANK_ACCOUNT"];
+  if (!from || !to) return d.err(503, "cards_not_configured", "Card funding account is not set.");
+  const fee = computeFee(b.amount, ruleFor("card_topup", p.fee_schedule));
+  const before = await pooledBalance(sb, float.id);
+  if (before === null) return d.err(503, "balance_unavailable");
+  const short = () => d.err(402, "insufficient_float", `Needs ₦${fromUnits(amount + fee, 2)} in the float${fee > 0n ? `, including the ₦${fromUnits(fee, 2)} fee` : ""}.`);
+  if (before < amount + fee) return short();
+
+  const open = await openTx(d as UsdCardDeps, p, { kind: "card_topup", provider: "sudo", customer_id: float.id, currency: "ngn", amount: b.amount, fee, idempotency_key: b.idempotency_key, status: "pending", details: { funding: "float", card_id: card.id, cardholder_id: card.customer_id, fee_collection: "collected", card_funding: "owed" } });
+  if ("replayed" in open) return d.json({ transaction: open.replayed, replayed: true });
+  const tx = open.tx;
+  const left = await pooledBalance(sb, float.id);
+  if (left === null || left < 0n) { await giveBack(sb, tx, "float"); return short(); }
+
+  const moved = from === to ? "confirmed" : await d.transfer(from, to, amount, `${b.idempotency_key}-float`, "Card float");
+  if (moved === "failed") { await giveBack(sb, tx, "transfer_refused"); return d.err(502, "card_load_failed", "The money could not be moved, so the card was not loaded and the float was not charged."); }
+  if (moved === "uncertain") return d.json({ transaction: await closeTx(sb, tx, "pending", { reconcile: "transfer_unconfirmed" }), reconciliation_required: true }, 202);
+  const { error } = await sb.rpc("rails_card_load", { p_card: card.id, p_amount: Number(fromUnits(amount, 2)), p_ref: tx.id });
+  if (error) return d.json({ transaction: await closeTx(sb, tx, "pending", { reconcile: "card_not_credited" }), reconciliation_required: true }, 202);
+  const done = await closeTx(sb, tx, "successful", { card_funding: "funded" });
+  return d.json({ transaction: done, card_balance: await floatCardBalance(sb, card.id) }, 201);
+}
+
+/** PATCH /admin/card-loads/:id — Quarter's owner settles a float load the bank never answered clearly. */
+export async function settleFloatLoad(sb: any, id: string, status: "successful" | "failed", d: Pick<Deps, "json" | "err">): Promise<Response> {
+  const { data: tx, error } = await sb.from("rails_transactions").select("*").eq("id", id).eq("kind", "card_topup").maybeSingle();
+  if (error) return d.err(503, "transaction_store_unavailable");
+  if (!tx || tx.details?.funding !== "float") return d.err(404, "not_found");
+  if (tx.status !== "pending") return d.err(409, "already_settled");
+  const now = new Date().toISOString();
+  if (status === "successful") {
+    const { error: loadError } = await sb.rpc("rails_card_load", { p_card: tx.details.card_id, p_amount: Number(tx.amount), p_ref: tx.id });
+    if (loadError) return d.err(503, "card_balance_unavailable");
+  }
+  const patch = status === "successful"
+    ? { status, details: { ...tx.details, card_funding: "funded", settled_by: "owner" }, updated_at: now }
+    : { status, fee: 0, partner_share: 0, platform_share: 0, details: { ...tx.details, refund: "refunded", refund_to: "float", settled_by: "owner" }, updated_at: now };
+  const { data: row } = await sb.from("rails_transactions").update(patch).eq("id", tx.id).eq("status", "pending").select("*").maybeSingle();
+  return row ? d.json({ transaction: row }) : d.err(409, "already_settled");
+}
+
+/**
+ * The card provider asking, as a payment happens, whether to let it through. Answered from the card's own balance
+ * in one database step that also holds the money. Anything that cannot be decided is refused.
+ */
+export async function handleCardGateway(req: Request, raw: string, db: () => Promise<any>): Promise<Response> {
+  const expected = process.env["SUDO_GATEWAY_TOKEN"] ?? "";
+  const got = sudoWebhookToken(req.headers.get("authorization"), null);
+  if (expected.length < 16 || !safeEqual(got, expected)) return Response.json({ error: "bad_token" }, { status: 401 });
+  let payload: any;
+  try { payload = JSON.parse(raw); } catch { return answer(gatewayAnswer({ approved: false, reason: "invalid_request" })); }
+  const ask = gatewayRequest(payload);
+  if (!ask) return answer(gatewayAnswer({ approved: false, reason: "invalid_request" }));
+  const sb = await db();
+  if (ask.kind === "balance") {
+    const { data, error } = await sb.rpc("rails_card_gateway_balance", { p_sudo_card: ask.sudoCardId });
+    return answer(balanceAnswer(error ? null : data));
+  }
+  if (!payable(ask)) return answer(gatewayAnswer({ approved: false, reason: "not_allowed" }));
+  const { data, error } = await sb.rpc("rails_card_authorize", { p_sudo_card: ask.sudoCardId, p_amount: ask.amount, p_auth: ask.authId, p_details: ask.details });
+  if (error) { console.error("card_gateway_unavailable", error.code ?? "error"); return answer(gatewayAnswer(null)); }
+  return answer(gatewayAnswer(data));
+}
+
+/** Applies a card alert to a float card's balance (each alert once); false when it could not be applied and must be sent again. */
+export async function settleFloatCard(sb: any, cardId: string, payload: unknown): Promise<boolean> {
+  const s = floatSettlement(payload);
+  if (!s) return true;
+  const { error } = await sb.rpc("rails_card_settle", { p_card: cardId, p_event: s.event, p_auth: s.auth, p_tx: s.tx, p_amount: s.amount });
+  return !error;
+}

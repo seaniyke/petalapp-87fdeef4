@@ -41,10 +41,10 @@ PORT=8787
 RAILS_RELAY_TOKEN=<random-secret-at-least-32-characters>
 QUIDAX_SECRET_KEY=<your-production-Quidax-key>
 SAFEHAVEN_BASE_URL=https://api.safehavenmfb.com
-QUIDAX_BASE_URL=https://www.quidax.com/api/v1
+QUIDAX_BASE_URL=https://openapi.quidax.io/exchange-open-api/api/v1
 ```
 
-Generate the shared token locally with `openssl rand -hex 32` and securely save it in Petal too. Do not send it to Monex. For sandbox change Safe Haven's origin to `https://api.sandbox.safehavenmfb.com` in both Petal and the relay. Quidax's adapter currently uses the `www.quidax.com/api/v1` API; if your provider account specifically uses the exchange API, set the confirmed base `https://openapi.quidax.io/exchange-open-api/api/v1` instead. Do not guess or switch API families during rollout.
+Generate the shared token locally with `openssl rand -hex 32` and securely save it in Petal too. Do not send it to Monex. For sandbox change Safe Haven's origin to `https://api.sandbox.safehavenmfb.com` in both Petal and the relay. Quidax is reached on its Exchange Open API (`openapi.quidax.io`, the base shown above); the old `www.quidax.com/api/v1` address no longer answers.
 
 ```bash
 sudo systemctl daemon-reload

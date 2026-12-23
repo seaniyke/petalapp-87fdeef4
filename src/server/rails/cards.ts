@@ -97,8 +97,9 @@ export function cardRecord(d: any) {
 export function publicCard(row: any) {
   const { id, customer_id, brand, masked_pan, expiry_month, expiry_year, status, currency, type, created_at } = row;
   // frozen_reason "zero_balance": the card was frozen because it is empty and is reactivated by its next load.
-  // funding "account": the card spends straight from the customer's bank account and is never loaded; "prepaid": it holds its own balance.
-  return { id, customer_id, name: row.card_name ?? null, brand, masked_pan, expiry_month, expiry_year, status, frozen_reason: row.frozen_reason ?? null, currency, type, funding: row.funding === "account" ? "account" : "prepaid", created_at };
+  // funding "account": the card spends straight from the customer's bank account and is never loaded; "prepaid": it holds its own balance;
+  // "float": it spends the balance Quarter keeps for it, loaded from the business's company float.
+  return { id, customer_id, name: row.card_name ?? null, brand, masked_pan, expiry_month, expiry_year, status, frozen_reason: row.frozen_reason ?? null, currency, type, funding: row.funding === "account" ? "account" : row.funding === "float" ? "float" : "prepaid", created_at };
 }
 
 /** First active NGN settlement account from GET /accounts (Sudo `data` array). */

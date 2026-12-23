@@ -107,7 +107,7 @@ export function quidaxConfigured(): boolean {
   return Boolean(process.env["QUIDAX_SECRET_KEY"] || relaySettings("QUIDAX"));
 }
 
-const qxBase = () => (process.env["QUIDAX_BASE_URL"] || "https://www.quidax.com/api/v1").replace(/\/$/, "");
+const qxBase = () => (process.env["QUIDAX_BASE_URL"] || "https://openapi.quidax.io/exchange-open-api/api/v1").replace(/\/$/, "");
 
 export async function quidax(method: string, path: string, body?: unknown): Promise<ProviderResult> {
   // Quidax only accepts allow-listed IPs; Workers have none, so calls go through

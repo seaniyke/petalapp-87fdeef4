@@ -582,6 +582,13 @@
       "when": 1797950026556,
       "tag": "0082_quarter_owner_signature",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1798067973107,
+      "tag": "0083_rails_card_float",
+      "breakpoints": true
     }
   ]
 }

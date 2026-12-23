@@ -11,7 +11,7 @@ const MAX_BYTES = 2 * 1024 * 1024;
 const same = (a, b) => crypto.timingSafeEqual(crypto.createHash('sha256').update(a).digest(), crypto.createHash('sha256').update(b).digest());
 const reply = (res, status, error) => res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ error }));
 
-export function createRelay({ token, quidaxKey, safehavenBase = 'https://api.safehavenmfb.com', quidaxBase = 'https://www.quidax.com/api/v1', sudoBase = 'https://api.sudo.africa', mapleradBase = 'https://api.maplerad.com/v1', fetchImpl = fetch }) {
+export function createRelay({ token, quidaxKey, safehavenBase = 'https://api.safehavenmfb.com', quidaxBase = 'https://openapi.quidax.io/exchange-open-api/api/v1', sudoBase = 'https://api.sudo.africa', mapleradBase = 'https://api.maplerad.com/v1', fetchImpl = fetch }) {
   if (typeof token !== 'string' || token.length < 32 || !quidaxKey) throw new Error('Set RAILS_RELAY_TOKEN (32+ characters) and QUIDAX_SECRET_KEY');
   for (const [base, hosts] of [[safehavenBase, ['api.safehavenmfb.com', 'api.sandbox.safehavenmfb.com']], [quidaxBase, ['www.quidax.com', 'openapi.quidax.io']], [sudoBase, ['api.sudo.africa', 'api.sandbox.sudo.cards']], [mapleradBase, ['api.maplerad.com']]]) {
     const url = new URL(base);
@@ -71,7 +71,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const server = createRelay({
     token: process.env.RAILS_RELAY_TOKEN || '', quidaxKey: process.env.QUIDAX_SECRET_KEY || '',
     safehavenBase: process.env.SAFEHAVEN_BASE_URL || 'https://api.safehavenmfb.com',
-    quidaxBase: process.env.QUIDAX_BASE_URL || 'https://www.quidax.com/api/v1',
+    quidaxBase: process.env.QUIDAX_BASE_URL || 'https://openapi.quidax.io/exchange-open-api/api/v1',
     sudoBase: process.env.SUDO_BASE_URL || 'https://api.sudo.africa',
     mapleradBase: process.env.MAPLERAD_BASE_URL || 'https://api.maplerad.com/v1',
   });

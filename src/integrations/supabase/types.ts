@@ -5766,6 +5766,51 @@ export type Database = {
           },
         ]
       }
+      rails_card_ledger: {
+        Row: {
+          auth: string | null
+          card_id: string
+          created_at: string
+          delta: number
+          details: NonNullable<Json>
+          id: string
+          kind: string
+          partner_id: string
+          ref: string
+        }
+        ComputedFields: never
+        Insert: {
+          auth?: string | null
+          card_id: string
+          created_at?: string
+          delta: number
+          details?: NonNullable<Json>
+          id?: string
+          kind: string
+          partner_id: string
+          ref: string
+        }
+        Update: {
+          auth?: string | null
+          card_id?: string
+          created_at?: string
+          delta?: number
+          details?: NonNullable<Json>
+          id?: string
+          kind?: string
+          partner_id?: string
+          ref?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_card_ledger_card_id_fkey"
+            columns: ["card_id"]
+            isOneToOne: false
+            referencedRelation: "rails_cards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_cards: {
         Row: {
           brand: string | null
@@ -6650,6 +6695,7 @@ export type Database = {
           brand_color: string | null
           brief: string | null
           card_details_access: boolean
+          card_funding: string | null
           created_at: string
           custard_link_checked_at: string | null
           custard_link_state: string | null
@@ -6702,6 +6748,7 @@ export type Database = {
           brand_color?: string | null
           brief?: string | null
           card_details_access?: boolean
+          card_funding?: string | null
           created_at?: string
           custard_link_checked_at?: string | null
           custard_link_state?: string | null
@@ -6753,6 +6800,7 @@ export type Database = {
           brand_color?: string | null
           brief?: string | null
           card_details_access?: boolean
+          card_funding?: string | null
           created_at?: string
           custard_link_checked_at?: string | null
           custard_link_state?: string | null
@@ -9240,6 +9288,10 @@ export type Database = {
         }
         Returns: Json
       }
+      quarter_enable_card_float: {
+        Args: { p_card_price: number; p_partner: string }
+        Returns: string
+      }
       quarter_hold_customer: {
         Args: {
           p_actor: string
@@ -9293,6 +9345,34 @@ export type Database = {
       rails_balance_move: {
         Args: { p_currency: string; p_delta: number; p_partner: string }
         Returns: number
+      }
+      rails_card_authorize: {
+        Args: {
+          p_amount: number
+          p_auth: string
+          p_details?: Json
+          p_sudo_card: string
+        }
+        Returns: Json
+      }
+      rails_card_balance: { Args: { p_card: string }; Returns: number }
+      rails_card_gateway_balance: {
+        Args: { p_sudo_card: string }
+        Returns: number
+      }
+      rails_card_load: {
+        Args: { p_amount: number; p_card: string; p_ref: string }
+        Returns: Json
+      }
+      rails_card_settle: {
+        Args: {
+          p_amount: number
+          p_auth: string
+          p_card: string
+          p_event: string
+          p_tx: string
+        }
+        Returns: Json
       }
       rails_claim_bank_fee: {
         Args: { p_partner: string; p_tx: string }

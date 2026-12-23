@@ -29,7 +29,7 @@ test('Safe Haven OAuth body and account headers preserved; shared token not forw
 });
 test('Quidax receives server key, never caller authorization', async () => {
   await run(async base => assert.equal((await fetch(base + '/quidax/users', { headers: { 'X-Relay-Token': token, Authorization: 'Bearer malicious-caller' } })).status, 200), async (url, init) => {
-    assert.equal(url, 'https://www.quidax.com/api/v1/users');
+    assert.equal(url, 'https://openapi.quidax.io/exchange-open-api/api/v1/users');
     assert.equal(init.headers.Authorization, 'Bearer test-only-quidax-key');
     assert.equal(init.headers['X-Relay-Token'], undefined);
     return new Response('{}');
