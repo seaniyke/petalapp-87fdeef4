@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CustomerInput, customerIdentity, identityResult, providerIdentityType, VerifyIdentity } from "../rails/identity";
+import { CustomerInput, customerIdentity, identityRefusal, identityResult, providerIdentityType, VerifyIdentity } from "../rails/identity";
 
 const state = vi.hoisted(() => ({
   partner: "partner-a", sessions: new Map<string, Record<string, unknown>>(), customers: [] as Record<string, unknown>[],
@@ -161,5 +161,38 @@ describe("business (corporate) accounts", () => {
     state.provider.mockResolvedValue({ ok: true, status: 201, data: { statusCode: 400, message: "Identity not found" } });
     const body = await (await post("customers", biz)).json();
     expect(body.customer.banking.status).toBe("failed");
+  });
+});
+
+describe("a check the bank refuses to start", () => {
+  const bvn = { type: "BVN", number: "22308498835" };
+  it("answers 422 when the bank says 201 with a 400 in the body, and keeps nothing", async () => {
+    state.provider.mockResolvedValue({ ok: true, status: 201, data: { statusCode: 400, message: "BVN 22308498835 not found for ada@example.com" } });
+    const r = await post("identity/verify", bvn), text = await r.text();
+    expect(r.status).toBe(422);
+    expect(JSON.parse(text)).toMatchObject({ error: "identity_verification_failed", provider_status: 400, success: false });
+    expect(text).not.toContain("22308498835"); expect(text).not.toContain("ada@example.com"); expect(text).not.toContain("not found for");
+    expect(state.sessions.size).toBe(0);
+  });
+  it("answers 503, not the customer's fault, when the checking account is short", async () => {
+    state.provider.mockResolvedValue({ ok: true, status: 201, data: { statusCode: 400, message: "Insufficient funds" } });
+    const r = await post("identity/verify", bvn);
+    expect(r.status).toBe(503); expect((await r.json()).error).toBe("identity_not_available");
+  });
+  it("answers 502 when the bank gives no reference", async () => {
+    state.provider.mockResolvedValue({ ok: true, status: 200, data: { statusCode: 200, data: {} } });
+    const r = await post("identity/verify", bvn);
+    expect(r.status).toBe(502); expect((await r.json()).error).toBe("invalid_identity_response");
+    expect(state.sessions.size).toBe(0);
+  });
+  it("starts the check when the bank answers 201 in the body with a reference", async () => {
+    state.provider.mockResolvedValue({ ok: true, status: 201, data: { statusCode: 201, data: { _id: "identity", status: "PENDING" } } });
+    const r = await post("identity/verify", bvn);
+    expect(r.status).toBe(200); expect(await r.json()).toMatchObject({ identity_id: "identity", requires_validation: true });
+    expect(state.sessions.has("identity")).toBe(true);
+  });
+  it("keeps numbers and emails out of the note written to the log", () => {
+    const note = identityRefusal({ statusCode: 400, message: "BVN 22308498835 not found for ada@example.com" })?.note ?? "";
+    expect(note).toBe("BVN [number] not found for [email]");
   });
 });

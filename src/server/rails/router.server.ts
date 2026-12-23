@@ -8,7 +8,7 @@
  */
 import { z } from "zod";
 import { validPartnerKey } from "./partner-key";
-import { CustomerInput, customerIdentity, registrationDigits, identityResult, providerIdentityType, ValidateIdentity, VerifyIdentity } from "./identity";
+import { CustomerInput, customerIdentity, registrationDigits, identityRefusal, identityResult, providerIdentityType, ValidateIdentity, VerifyIdentity } from "./identity";
 import { json as apiJson, verifyServiceKey } from "@/server/service-api.server";
 import {
   OPERATIONS, computeFee, decimalsFor, fromUnits, ruleFor, splitFee, tierSplit, toUnits,
@@ -555,9 +555,19 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       type: providerIdentityType(b.type), number: b.number, debitAccountNumber: process.env["SAFEHAVEN_DEBIT_ACCOUNT"], async: false,
       ...(b.otp ? { otp: b.otp } : {}), ...(b.verifier_id ? { verifierId: b.verifier_id } : {}),
     });
-    if (!r.ok) return json({ error: "identity_verification_failed", provider: "safehaven", provider_status: r.status, message: "Safe Haven could not initiate this identity check.", success: false }, r.status === 503 ? 503 : r.status >= 400 && r.status < 500 ? 422 : 502);
-    const id = r.data?.data?._id;
-    if (typeof id !== "string" || !id || id.length > 100 || (r.data?.statusCode !== undefined && r.data.statusCode !== 200)) return err(502, "invalid_identity_response");
+    // Recorded so a refused check can be explained later; never the number, the code or the bank's raw answer.
+    const notStarted = (bodyStatus: number | null, note: string) => console.warn("[rails] identity check not started", JSON.stringify({ partner: p.id, type: b.type, http: r.status, body_status: bodyStatus, note }));
+    if (!r.ok) {
+      notStarted(null, typeof r.data?.message === "string" ? r.data.message.replace(/\d{6,}/g, "[number]").replace(/\S+@\S+/g, "[email]").slice(0, 200) : "");
+      return json({ error: "identity_verification_failed", provider: "safehaven", provider_status: r.status, message: "Safe Haven could not initiate this identity check.", success: false }, r.status === 503 ? 503 : r.status >= 400 && r.status < 500 ? 422 : 502);
+    }
+    // The bank can answer 200/201 and still refuse in the body, so the body decides.
+    const refusal = identityRefusal(r.data);
+    if (refusal) {
+      notStarted(refusal.provider_status, refusal.note);
+      return json({ error: refusal.error, provider: "safehaven", provider_status: refusal.provider_status, message: refusal.message, success: false }, refusal.status);
+    }
+    const id = r.data.data._id as string;
     const instant = b.type === "VNIN" || b.type === "BVN_USSD" ? identityResult(r.data, b.type).success : false;
     const { error } = await sb.from("rails_identity_sessions").insert({ identity_id: id, partner_id: p.id, identity_type: b.type, number_hash: await sha256Hex(`${b.type}:${b.number}`), ...(instant ? { verified_at: new Date().toISOString() } : {}) });
     if (error) return err(503, "identity_store_unavailable", "Identity initiation could not be recorded. Do not automatically retry a billable verification.");

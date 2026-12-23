@@ -69,6 +69,26 @@ function object(value: unknown): Record<string, unknown> {
   if (typeof value === "string") { try { return object(JSON.parse(value)); } catch { return {}; } }
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
+/**
+ * Why the bank did not start a check. Safe Haven can answer HTTP 200/201 with a
+ * refusal in the body's statusCode, so the body decides. `note` is for the server
+ * log only: long digit runs and emails are removed, and it is never sent to a caller.
+ */
+export function identityRefusal(payload: unknown): { status: 422 | 502 | 503; error: string; message: string; provider_status: number | null; note: string } | null {
+  const root = object(payload), record = object(root["data"]);
+  const code = root["statusCode"] === undefined ? null : Number(root["statusCode"]);
+  const id = record["_id"];
+  const started = typeof id === "string" && id.length > 0 && id.length <= 100;
+  if (started && (code === null || (code >= 200 && code < 300))) return null;
+  const said = typeof root["message"] === "string" ? root["message"] : "";
+  const note = said.replace(/\d{6,}/g, "[number]").replace(/\S+@\S+/g, "[email]").slice(0, 200);
+  if (/insufficient|balance|funds/i.test(said))
+    return { status: 503, error: "identity_not_available", message: "Identity checks are not available right now. Try again later.", provider_status: code, note };
+  if (code !== null && code >= 400 && code < 500)
+    return { status: 422, error: "identity_verification_failed", message: "The bank could not start a check for this number. Check the digits and try again.", provider_status: code, note };
+  return { status: 502, error: "invalid_identity_response", message: "The bank's answer could not be read. Try again in a moment.", provider_status: code, note };
+}
+
 export function identityResult(payload: unknown, type: IdentityKind) {
   const root = object(payload), record = object(root["data"]);
   const status = String(record["status"] ?? "").toUpperCase();
