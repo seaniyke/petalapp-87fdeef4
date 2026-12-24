@@ -33,7 +33,7 @@ import { fundingOf, walletGate, blocksProduct, definiteRefusal, walletMark } fro
 import { storedRules, levelState } from "./levels.server";
 import { transactionEvent } from "./transaction-event";
 import { cardTransaction, sudoCardEvent, sudoWebhookToken } from "./card-events";
-import { CardTopupInput, bankSpendable, providerSpendable, cardAccountId, CardholderInput, CardInput, CardStatusInput, cardFunding, cardRecord, cardRefused, defaultFundingSourceId, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload, sudoFailure } from "./cards";
+import { CardTopupInput, bankSpendable, providerSpendable, cardListCurrency, readsBalance, sudoDone, withBalance, cardAccountId, CardholderInput, CardInput, CardStatusInput, cardFunding, cardRecord, cardRefused, defaultFundingSourceId, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload, sudoFailure } from "./cards";
 import { UsdRateInput } from "./usd-cards";
 import type { UsdCardDeps } from "./usd-cards.server";
 import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenBaseUrl, safeHavenConfigured, sha256Hex, sudo, sudoConfigured } from "./providers.server";
@@ -736,7 +736,7 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     const b = await body(req, CardInput);
     if (b instanceof Response) return b;
     const { data: prev } = await sb.from("rails_cards").select("*").eq("partner_id", p.id).eq("idempotency_key", b.idempotency_key).maybeSingle();
-    if (prev) return json({ card: publicCard(prev), replayed: true });
+    if (prev) { const balance = readsBalance(prev) ? await cardSpendable(sb, prev, null) : null; return json({ card: withBalance(publicCard(prev), balance), balance, replayed: true }); }
     { const no = await levelRefusal(sb, p, c, "ngn_card", levelDeps); if (no) return no; }
     if (!c.safehaven_account_number) return err(409, "customer_has_no_bank_account");
     const issueFee = computeFee("0", ruleFor("card_issuance", p.fee_schedule));
@@ -760,14 +760,24 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     if (error) return err(500, "card_store_failed");
     const feeCollection = await collectNgnFee(c.safehaven_account_number, issueFee, `card-${b.idempotency_key}`);
     await record(p, { kind: "card_issuance", provider: "sudo", customer_id: c.id, currency: "ngn", amount: "0", fee: issueFee, idempotency_key: `card-${b.idempotency_key}`, provider_ref: row.sudo_card_id, status: "successful", details: { card_id: row.id, fee_collection: feeCollection, funding } });
-    return json({ card: publicCard(row), fee: fromUnits(issueFee, 2), fee_collection: feeCollection }, 201);
+    // Read after the card's price was taken, so the figure is what the card can spend now.
+    const balance = await cardSpendable(sb, row, r.data.data);
+    return json({ card: withBalance(publicCard(row), balance), balance, fee: fromUnits(issueFee, 2), fee_collection: feeCollection }, 201);
   }
 
   if (m === "GET" && at("customers", "*", "cards")) {
     const c = await customerOf(p, seg[1]!);
     if (!c) return err(404, "not_found");
-    const { data } = await sb.from("rails_cards").select("*").eq("partner_id", p.id).eq("customer_id", c.id).order("created_at", { ascending: false }).limit(50);
-    return json({ data: (data ?? []).map(publicCard) });
+    const u = new URL(req.url), only = cardListCurrency(u.searchParams.get("currency"));
+    let q = sb.from("rails_cards").select("*").eq("partner_id", p.id).eq("customer_id", c.id);
+    if (only) q = q.ilike("currency", only);
+    const { data, error } = await q.order("created_at", { ascending: false }).limit(50);
+    if (error) return err(503, "cards_unavailable");
+    const rows: any[] = data ?? [];
+    // Each card carries what it can spend, read the same way as GET /cards/{id}; `balances=false` skips the reads.
+    if (u.searchParams.get("balances") === "false") return json({ data: rows.map(publicCard) });
+    const balances = await cardBalances(sb, rows);
+    return json({ data: rows.map((k, i) => withBalance(publicCard(k), balances[i])) });
   }
 
   if (m === "GET" && at("cards", "float")) return (await import("./card-float.server")).floatSummary(sb, p, usdDeps);
@@ -786,15 +796,18 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       if (r.ok && r.data?.data) {
         const live = cardRecord(r.data.data);
         if (live.status !== card.status) await sb.from("rails_cards").update({ status: live.status, updated_at: new Date().toISOString() }).eq("id", card.id);
-        return json({ card: publicCard({ ...card, status: live.status }), balance: await (early ?? cardSpendable(sb, card, r.data.data)) });
+        const balance = await (early ?? cardSpendable(sb, card, r.data.data));
+        return json({ card: withBalance(publicCard({ ...card, status: live.status }), balance), balance });
       }
-      return json({ card: publicCard(card), live: false, ...(early ? { balance: await early } : {}) });
+      const balance = early ? await early : null;
+      return json({ card: withBalance(publicCard(card), balance), live: false, balance });
     }
     if (m === "PATCH" && at("cards", "*")) {
       const b = await body(req, CardStatusInput);
       if (b instanceof Response) return b;
       const r = await sudo("PUT", `/cards/${encodeURIComponent(card.sudo_card_id)}`, { status: b.status });
-      if (!r.ok) return err(422, "card_update_failed");
+      // The provider can answer 200 and still refuse in the body: the card is only called frozen or active when it really is.
+      if (!sudoDone(r)) return err(422, "card_update_failed");
       const { data: row } = await sb.from("rails_cards").update({ status: b.status, updated_at: new Date().toISOString() }).eq("id", card.id).select("*").single();
       return json({ card: publicCard(row) });
     }
@@ -833,7 +846,8 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       if (!moved) return err(502, "card_topup_debit_failed", "The customer's account could not be debited. Nothing was charged.");
       // 2) Credit the card from the Sudo settlement account.
       const fund = await sudo("POST", "/accounts/transfer", { debitAccountId: settlementId, creditAccountId: cardAccount, amount: Number(fromUnits(amount, 2)), narration: "Card top-up", paymentReference: b.idempotency_key });
-      const funded = fund.ok;
+      // A refusal inside a 200 answer is not a funded card: the load stays pending rather than being called done.
+      const funded = sudoDone(fund);
       // 3) Fee into the platform revenue account (only once the card is funded).
       const feeCollection = funded ? await collectNgnFee(c.safehaven_account_number, fee, b.idempotency_key) : "none";
       const tx = await record(p, { kind: "card_topup", provider: "sudo", customer_id: c.id, currency: "ngn", amount: b.amount, fee: funded ? fee : 0n, idempotency_key: b.idempotency_key, provider_ref: fund.data?.data?._id ?? null, status: funded ? "successful" : "pending", details: { card_id: card.id, fee_collection: feeCollection, card_funding: funded ? "funded" : "owed" } });
@@ -1184,6 +1198,7 @@ async function attachedAccount(card: any): Promise<any | null> {
  */
 async function cardSpendable(sb: any, card: any, live: any | null): Promise<string | null> {
   try {
+    if (card.provider === "maplerad") return await (await import("./usd-cards.server")).usdCardBalance(card);
     if (card.funding === "float") return await (await import("./card-float.server")).floatCardBalance(sb, card.id);
     if (card.funding === "account") {
       const { data: c } = await sb.from("rails_customers").select("safehaven_account_id").eq("id", card.customer_id).maybeSingle();
@@ -1191,11 +1206,28 @@ async function cardSpendable(sb: any, card: any, live: any | null): Promise<stri
       const r = await safeHaven("GET", `/accounts/${encodeURIComponent(c.safehaven_account_id)}`);
       return r.ok ? bankSpendable(r.data?.data) : null;
     }
-    const id = cardAccountId(live);
+    let seen = live;
+    if (!seen) { const k = await sudo("GET", `/cards/${encodeURIComponent(card.sudo_card_id)}`); seen = k.ok ? k.data?.data : null; }
+    const id = cardAccountId(seen);
     if (!id) return null;
     const r = await sudo("GET", `/accounts/${encodeURIComponent(id)}/balance`);
     return r.ok ? providerSpendable(r.data?.data) : null;
   } catch { return null; }
+}
+
+/**
+ * What each card on one customer's list can spend, in list order. Cards tied to the bank account share one bank read
+ * (they spend the same balance); a card that was never made or is closed has nothing to read.
+ */
+async function cardBalances(sb: any, cards: any[]): Promise<(string | null)[]> {
+  const bank = new Map<string, Promise<string | null>>();
+  return Promise.all(cards.map((k) => {
+    if (!readsBalance(k)) return null;
+    if (k.provider === "maplerad" || k.funding !== "account") return cardSpendable(sb, k, null);
+    const key = String(k.customer_id);
+    if (!bank.has(key)) bank.set(key, cardSpendable(sb, k, null));
+    return bank.get(key)!;
+  }));
 }
 
 /** One page of Safe Haven's own bill records, newest first; null when the bank did not answer. */

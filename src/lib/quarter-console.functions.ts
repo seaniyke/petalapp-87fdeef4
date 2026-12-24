@@ -483,7 +483,7 @@ export const quarterCustomer = createServerFn({ method: "POST" })
     // A business in test mode has no real accounts, so the bank is only asked for a working business.
     const [who, balance, cards, activity] = await Promise.all([
       asPartner(partner.id, "GET", `/customers/${id}`), live ? asPartner(partner.id, "GET", `/customers/${id}/balance`) : none,
-      live ? asPartner(partner.id, "GET", `/customers/${id}/cards`) : none, asPartner(partner.id, "GET", `/transactions?customer_id=${id}&limit=5`),
+      live ? asPartner(partner.id, "GET", `/customers/${id}/cards?balances=false`) : none, asPartner(partner.id, "GET", `/transactions?customer_id=${id}&limit=5`),
     ]);
     if (who.status !== 200 || !who.data?.customer) return { ok: false as const, code: "not_found", message: "That customer could not be loaded." };
     const b = balance.status === 200 ? balance.data?.balance : null;

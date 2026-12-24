@@ -6,7 +6,7 @@
  * refused. An uncertain answer leaves the movement pending for reconciliation.
  */
 import type { z } from "zod";
-import { publicCard } from "./cards";
+import { publicCard, withBalance } from "./cards";
 import { usdSpreadBps, computeFee, fromUnits, markupOf, ruleFor, toUnits, usdCustomerRate, usdToNgn, type FeeSchedule, type Operation } from "./economics";
 import { isPooled, pooledBalanceUnits } from "./pooled";
 import { fundingOf, onLedger, walletMark } from "./wallet";
@@ -288,6 +288,15 @@ async function syncFreeze(sb: any, card: any, live?: any): Promise<{ card: any; 
 }
 
 /** /cards/:id… for a Maplerad card. */
+/** A dollar card's balance as the provider holds it now, in dollars; null when it cannot be read. Only reads: nothing is frozen or changed. */
+export async function usdCardBalance(card: any): Promise<string | null> {
+  const id = typeof card?.provider_card_id === "string" && card.provider_card_id ? encodeURIComponent(card.provider_card_id) : null;
+  if (!id) return null;
+  const r = await maplerad("GET", `/issuing/${id}`);
+  const cents = r.ok ? cardBalanceCents(r.data?.data) : null;
+  return cents === null ? null : fromCents(cents);
+}
+
 export async function usdCardRoute(req: Request, m: string, seg: string[], p: Partner, card: any, d: UsdCardDeps): Promise<Response> {
   const at = (...parts: string[]) => seg.length === parts.length && parts.every((x, i) => x === "*" || x === seg[i]);
   // Ownership is verified by the router before dispatch. Refuse without parsing, recording or moving funds.
@@ -305,7 +314,8 @@ export async function usdCardRoute(req: Request, m: string, seg: string[], p: Pa
     const row = status !== card.status ? await setStatus(status) : card;
     // An empty active card is frozen here too, in case the purchase alert that emptied it never arrived.
     const synced = await syncFreeze(sb, row, r.data.data);
-    return d.json({ card: publicCard(synced?.card ?? row), balance: fromCents(r.data.data.balance) });
+    const balance = fromCents(r.data.data.balance);
+    return d.json({ card: withBalance(publicCard(synced?.card ?? row), balance), balance });
   }
 
   // Full number, expiry and security code, for the card's own partner. Each read is logged; the details are never stored.

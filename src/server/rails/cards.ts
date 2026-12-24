@@ -44,6 +44,22 @@ export function providerSpendable(balance: any): string | null {
   return given(balance?.availableBalance) ? figure(Number(balance.availableBalance)) : null;
 }
 
+/** Cards that hold nothing to read: not made yet, or closed for good. */
+const NO_BALANCE = new Set(["pending", "failed", "terminated", "canceled", "cancelled"]);
+/** Whether a card's balance is worth asking for. */
+export const readsBalance = (card: { status?: unknown }): boolean => !NO_BALANCE.has(String(card?.status ?? "").toLowerCase());
+
+/** The `currency` filter on a card list: NGN or USD, anything else means every card. */
+export function cardListCurrency(param: string | null | undefined): "NGN" | "USD" | null {
+  const v = String(param ?? "").trim().toUpperCase();
+  return v === "NGN" || v === "USD" ? v : null;
+}
+
+/** A card with what it can spend beside it: a two-decimal amount, or null when it could not be read. Never a guess. */
+export function withBalance<T extends object>(card: T, balance: string | null | undefined): T & { balance: string | null } {
+  return { ...card, balance: typeof balance === "string" && /^\d+\.\d{2}$/.test(balance) ? balance : null };
+}
+
 export const CardStatusInput = z.object({ status: z.enum(["active", "inactive"]) });
 
 type Customer = { first_name: string; last_name: string; email: string; phone: string; external_ref: string };
@@ -94,6 +110,9 @@ export function cardFunding(account: any, customerAccountNumber: string | null |
 /** Sudo can answer 200/201 and still refuse in the body ({ statusCode: 400, message }), so the body is read too. */
 const bodyStatus = (d: any): number | null => (typeof d?.statusCode === "number" ? d.statusCode : null);
 const definite = (n: number | null): boolean => n === 400 || n === 422;
+
+/** Sudo did what was asked: a good HTTP answer whose body does not carry a refusal. */
+export const sudoDone = (r: { ok: boolean; data?: any }): boolean => r.ok && !((bodyStatus(r.data) ?? 0) >= 400);
 
 /** Sudo refused the request outright, so no card exists and asking again differently cannot make two. */
 export const cardRefused = (r: { ok: boolean; status: number; data?: any }): boolean => (r.ok ? definite(bodyStatus(r.data)) : definite(r.status));

@@ -4,7 +4,7 @@
  * Router helpers arrive as `d`, so this module never imports the router.
  */
 import { z } from "zod";
-import { CardInput, CardTopupInput, cardRecord, cardRefused, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoFailure } from "./cards";
+import { CardInput, CardTopupInput, cardRecord, cardRefused, ngnSettlementAccountId, publicCard, withBalance, sudoCardPayload, sudoFailure } from "./cards";
 import { attachedSource, balanceAnswer, floatSettlement, gatewayAnswer, gatewayRequest, payable } from "./card-float";
 import { computeFee, fromUnits, ruleFor, toUnits, type FeeSchedule } from "./economics";
 import { sudoWebhookToken } from "./card-events";
@@ -85,7 +85,7 @@ export async function issueFloatCard(req: Request, p: Partner, c: any, d: Deps):
   const { data: row, error } = await sb.from("rails_cards").insert({ partner_id: p.id, customer_id: c.id, idempotency_key: b.idempotency_key, ...cardRecord(made), funding: "float" }).select("*").single();
   if (error || !row) { await closeTx(sb, tx, "pending", { reconcile: "card_not_saved" }, String(made._id)); return d.err(500, "card_store_failed"); }
   await closeTx(sb, tx, "successful", { card_id: row.id }, row.sudo_card_id);
-  return d.json({ card: publicCard(row), balance: "0.00", fee: fromUnits(price, 2), fee_collection: "collected" }, 201);
+  return d.json({ card: withBalance(publicCard(row), "0.00"), balance: "0.00", fee: fromUnits(price, 2), fee_collection: "collected" }, 201);
 }
 
 /**

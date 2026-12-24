@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bankSpendable, providerSpendable, CardholderInput, cardFunding, cardRecord, cardRefused, defaultFundingSourceId, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload, sudoFailure } from "../rails/cards";
+import { bankSpendable, providerSpendable, cardListCurrency, readsBalance, sudoDone, withBalance, CardholderInput, cardFunding, cardRecord, cardRefused, defaultFundingSourceId, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload, sudoFailure } from "../rails/cards";
 
 const customer = { first_name: "Chijioke", last_name: "Ugwu", email: "c@example.com", phone: "09155710603", external_ref: "u1" };
 
@@ -73,6 +73,25 @@ describe("card fees (17 Dec 2026)", () => {
   it("gives no balance rather than a guess when the figure is missing or unreadable", () => {
     for (const a of [null, undefined, {}, { accountBalance: null }, { accountBalance: "" }, { accountBalance: "abc" }]) expect(bankSpendable(a)).toBeNull();
     for (const b of [null, {}, { currentBalance: 20 }, { availableBalance: "n/a" }]) expect(providerSpendable(b)).toBeNull();
+  });
+  it("puts the balance on the card itself, as a two-decimal amount or nothing", () => {
+    expect(withBalance({ id: "c1" }, "900.00")).toEqual({ id: "c1", balance: "900.00" });
+    for (const b of [null, undefined, "", "abc", "12", "-5.00"]) expect(withBalance({ id: "c1" }, b as any).balance).toBeNull();
+  });
+  it("asks for a balance only on a card that exists and is not closed", () => {
+    for (const s of ["active", "inactive"]) expect(readsBalance({ status: s })).toBe(true);
+    for (const s of ["pending", "failed", "terminated", "canceled"]) expect(readsBalance({ status: s })).toBe(false);
+  });
+  it("filters a card list by naira or dollars and ignores anything else", () => {
+    expect(cardListCurrency("usd")).toBe("USD");
+    expect(cardListCurrency("NGN")).toBe("NGN");
+    for (const v of [null, "", "eur", "ngn,usd"]) expect(cardListCurrency(v)).toBeNull();
+  });
+  it("never calls a freeze or a load done when the provider refused inside a good answer", () => {
+    expect(sudoDone({ ok: true, data: { statusCode: 200, data: {} } })).toBe(true);
+    expect(sudoDone({ ok: true, data: { data: {} } })).toBe(true);
+    expect(sudoDone({ ok: true, data: { statusCode: 400, message: "no" } })).toBe(false);
+    expect(sudoDone({ ok: false, data: {} })).toBe(false);
   });
   it("reads the card's balance account from Sudo", () => {
     expect(cardAccountId({ account: "acc1" })).toBe("acc1");
