@@ -1740,19 +1740,50 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
 .qd-sign a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 10px; background: oklch(.99 .002 85); color: oklch(.12 .003 80); font-size: 14.5px; font-weight: 650; }
 
 /* Compact wallet story and the same program choices at signup. */
-.q-crypto-layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: clamp(28px, 5vw, 72px); align-items: center; }
-.q-crypto-compact h2 { font-size: clamp(36px, 5.2vw, 72px); }
-.q-crypto-copy .q-lead { max-width: 510px; margin-top: 22px; }
-.q-crypto-copy .q-button { margin-top: 28px; }
-.q-crypto-product { min-width: 0; padding: 26px; border: 1px solid var(--q-rule); border-radius: 20px; background: oklch(1 0 0 / .035); }
-.q-crypto-coins { display: flex; justify-content: center; height: 180px; }
-.q-crypto-coins button { border: 0; padding: 0; width: 170px; background: none; transition: transform .6s var(--q-ease), opacity .4s; }
-.q-crypto-coins button[aria-pressed=false] { transform: scale(.8); opacity: .6; }
-.q-crypto-coins img { width: 100%; height: auto; filter: drop-shadow(0 14px 18px oklch(0 0 0 / .4)); }
-.q-crypto-asset { display: flex; justify-content: space-between; align-items: center; margin: 12px 0 18px; font-size: 20px; font-weight: 650; letter-spacing: -.03em; }
-.q-crypto-asset span { font-size: 14px; color: var(--q-soft); }
-.q-crypto-services p { display: grid; grid-template-columns: 80px minmax(0,1fr); gap: 12px; margin: 0; padding: 13px 0; border-top: 1px solid var(--q-rule); font-size: 15px; line-height: 1.5; }
-.q-crypto-services span { color: var(--q-soft); }
+.q-crypto-compact { --q-glass: oklch(.26 .006 80 / .85); --q-glass-edge: oklch(1 0 0 / .18); --q-ghost: oklch(1 0 0 / .045); --q-depth: oklch(0 0 0 / .45); }
+.q-crypto-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: clamp(28px, 5vw, 72px); align-items: center; }
+.q-crypto-compact h2 { font-size: clamp(44px, 5.5vw, 78px); line-height: 1.02; }
+.q-crypto-eyebrow { margin-bottom: 22px !important; font-size: 14px; font-weight: 600; color: var(--q-soft); }
+.q-crypto-copy .q-lead { max-width: 450px; margin-top: 24px; font-size: clamp(18px, 1.6vw, 22px); line-height: 1.5; color: var(--q-soft); }
+.q-crypto-copy .q-button { margin-top: 30px; }
+.q-crypto-product { min-width: 0; padding: 24px; border: 1px solid var(--q-glass-edge); border-radius: 24px; background: linear-gradient(145deg, var(--q-ghost), transparent 70%); overflow: hidden; }
+.q-crypto-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--q-soft); }
+.q-crypto-toolbar [role=group] { display: flex; gap: 4px; }
+.q-crypto-toolbar button { border: 1px solid transparent; border-radius: 6px; background: none; padding: 6px 10px; font-size: 12px; transition: background .3s, color .3s; }
+.q-crypto-toolbar button[aria-pressed=true] { color: var(--q-fg); border-color: var(--q-glass-edge); background: var(--q-ghost); }
+.q-crypto-scene { position: relative; height: 315px; perspective: 1000px; isolation: isolate; }
+.q-crypto-orbit { position: absolute; width: 290px; height: 290px; border: 1px solid var(--q-ghost); border-radius: 50%; left: 50%; top: 18px; transform: translateX(-50%) rotateX(58deg); }
+.q-crypto-orbit-two { width: 420px; height: 420px; top: -48px; }
+.q-crypto-coin { position: absolute; z-index: 3; width: 170px; height: 170px; left: calc(50% - 180px); top: 20px; transform: rotate(-14deg); transition: transform 1.4s var(--q-ease), left 1.4s var(--q-ease), top 1.4s var(--q-ease), opacity 1s; }
+.q-crypto-coin img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 22px 16px var(--q-depth)); animation: q-crypto-float 4.5s ease-in-out infinite; animation-play-state: paused; }
+.q-crypto-product[data-playing=true] .q-crypto-coin img { animation-play-state: running; }
+.q-crypto-slip { position: absolute; z-index: 2; width: 245px; top: 84px; left: calc(50% - 100px); padding: 20px; border: 1px solid var(--q-glass-edge); border-radius: 16px; background: var(--q-glass); backdrop-filter: blur(20px); box-shadow: 0 28px 45px -20px var(--q-depth), inset 0 1px 0 var(--q-glass-edge); transform: rotate(-6deg); animation: q-crypto-slip-in .8s var(--q-ease) both; }
+.q-crypto-slip-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+.q-crypto-slip-top span { font-size: 10px; color: var(--q-soft); font-variant-numeric: tabular-nums; }
+.q-crypto-slip-label { display: block; font-size: 11px; color: var(--q-soft); }
+.q-crypto-slip>strong { display: block; margin-block: 2px 18px; font-size: 39px; font-weight: 650; letter-spacing: -.04em; line-height: 1.2; }
+.q-crypto-slip-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-top: 12px; border-top: 1px solid var(--q-glass-edge); font-size: 11px; }
+.q-crypto-slip-foot svg { flex-shrink: 0; }
+.q-crypto-destination { position: absolute; bottom: 30px; right: 14px; display: grid; justify-items: center; gap: 6px; width: 65px; padding: 13px 8px; border: 1px solid var(--q-glass-edge); border-radius: 12px; font-size: 10px; background: var(--q-bg); transform: rotate(8deg); transition: transform 1s var(--q-ease), opacity 1s; opacity: .35; }
+.q-crypto-product[data-step="1"] .q-crypto-coin { left: calc(50% - 145px); top: 5px; transform: rotate(16deg) scale(.92); }
+.q-crypto-product[data-step="2"] .q-crypto-coin { left: calc(50% - 15px); top: 135px; transform: rotate(28deg) scale(.6); opacity: .75; }
+.q-crypto-product[data-step="2"] .q-crypto-destination { transform: translateY(-8px) rotate(0); opacity: 1; }
+.q-crypto-caption { min-height: 87px; position: relative; }
+.q-crypto-caption>strong { display: block; font-size: 20px; font-weight: 600; letter-spacing: -.025em; }
+.q-crypto-caption p { margin-top: 6px; font-size: 14px; line-height: 1.5; color: var(--q-soft); max-width: 350px; }
+.q-crypto-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+.q-crypto-steps button { display: block; padding: 0 0 5px; border: 0; background: none; text-align: left; font-size: 13px; color: var(--q-soft); }
+.q-crypto-steps button[aria-pressed=true] { color: var(--q-fg); }
+.q-crypto-steps button>span:last-child { display: flex; align-items: center; gap: 8px; margin-top: 12px; white-space: nowrap; }
+.q-crypto-steps small { font-size: 10px; color: var(--q-soft); }
+.q-crypto-progress { display: block; height: 2px; background: var(--q-rule); overflow: hidden; }
+.q-crypto-progress i { display: block; height: 100%; background: var(--q-fg); transform: scaleX(0); transform-origin: left; }
+.q-crypto-steps button[aria-pressed=true] i { transform: scaleX(1); }
+.q-crypto-product[data-playing=true] .q-crypto-steps button[aria-pressed=true] i { animation: q-crypto-progress 4.5s linear both; }
+@keyframes q-crypto-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes q-crypto-float { 0%,100% { transform: translateY(0) rotateY(-8deg); } 50% { transform: translateY(-12px) rotateY(8deg); } }
+@keyframes q-crypto-slip-in { from { opacity: 0; transform: translateY(18px) rotate(-2deg); } to { opacity: 1; transform: translateY(0) rotate(-6deg); } }
+@media (prefers-reduced-motion: reduce) { .q-crypto-product *, .q-crypto-product *::before { animation: none !important; transition: none !important; } }
 .q-programs { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
 .q-programs legend { margin-bottom: 12px; font-size: 15px; }
 .q-auth-fields .q-program { display: grid; grid-template-columns: 18px minmax(0,1fr); align-items: start; gap: 12px; padding: 14px; border: 1px solid var(--q-rule); border-radius: 8px; cursor: pointer; }
@@ -1760,4 +1791,23 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
 .q-auth-fields .q-program input { width: 17px; height: 17px; margin: 3px 0 0; accent-color: var(--q-fg); }
 .q-program strong { font-size: 15px; font-weight: 600; }
 .q-program small { display: block; margin-top: 4px; font-size: 13px; font-weight: 400; color: var(--q-soft); line-height: 1.45; }
-@media (max-width: 760px) { .q-crypto-layout { grid-template-columns: 1fr; } .q-crypto-product { padding: 20px; } .q-crypto-copy .q-button { width: 100%; } }
+@media (max-width: 760px) {
+  .q-crypto-layout { grid-template-columns: 1fr; gap: 32px; }
+  .q-crypto-product { padding: 20px; }
+  .q-crypto-copy .q-button { width: auto; min-height: 48px; font-size: 15px; }
+  .q-crypto-eyebrow { margin-bottom: 16px !important; }
+  .q-crypto-compact h2 { font-size: clamp(42px, 10.5vw, 62px); }
+  .q-crypto-copy .q-lead { margin-top: 18px; font-size: 17px; }
+  .q-crypto-scene { height: 295px; }
+  .q-crypto-coin { width: 140px; height: 140px; left: calc(50% - 140px); top: 26px; }
+  .q-crypto-slip { width: 210px; left: calc(50% - 90px); padding: 17px; }
+  .q-crypto-slip>strong { font-size: 34px; }
+  .q-crypto-destination { right: 0; bottom: 15px; }
+  .q-crypto-product[data-step="1"] .q-crypto-coin { left: calc(50% - 110px); }
+  .q-crypto-product[data-step="2"] .q-crypto-coin { left: calc(50% - 5px); top: 140px; }
+  .q-crypto-caption { min-height: 95px; }
+  .q-crypto-caption>strong { font-size: 19px; }
+  .q-crypto-steps { gap: 9px; }
+  .q-crypto-steps button { font-size: 12px; }
+  .q-crypto-steps button>span:last-child { gap: 5px; }
+}

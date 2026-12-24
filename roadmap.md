@@ -1,3 +1,7 @@
+# Crypto landing redesign (24 Dec)
+- [x] Replace the static coin box with a frosted motion scene and Receive, Collect, Cash out story.
+- [x] Checked the actual /quarter page at 1280px, 430px and 344px: asset selection, all three steps, automatic progression, reduced-motion still start, no sideways overflow and Start with a wallet navigation. Compilation passed. No financial behavior changed.
+
 # KeshPay login and float emails (24 Dec)
 - [x] Change sign-in email to support@keshonline.com without changing the password.
 - [x] Send a branded paid invoice and receipt for confirmed float top-ups, with durable retries. Tested with simulated email delivery; a real new top-up is not yet exercised. Publish for automatic emails.

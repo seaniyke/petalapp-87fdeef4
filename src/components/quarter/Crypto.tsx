@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Check, Landmark, ScanLine } from "lucide-react";
 import { keepIdea } from "@/lib/quarter-idea";
 import { PROGRAM_WORDS } from "@/lib/quarter-plan";
 import btc from "@/assets/quarter-coin-btc.webp.asset.json";
@@ -9,29 +9,71 @@ import usdt from "@/assets/quarter-coin-usdt.webp.asset.json";
 /** Kept for the existing assistant's request to bring the crypto example into view. */
 export type CoinAsk = { seq: number; asset?: string; amount?: number; stage?: string };
 
-/** A compact product story, not a simulated payment or a made-up balance. */
+const STEPS = [
+  { name: "Receive", title: "A wallet inside your app.", detail: "An address on your customer’s chosen network.", label: "Customer wallet", value: "Ready to receive", Icon: ArrowDownLeft },
+  { name: "Collect", title: "Every payment has a place.", detail: "Payment requests matched to your business’s reference.", label: "Payment request", value: "Your order reference", Icon: ScanLine },
+  { name: "Cash out", title: "From crypto to naira.", detail: "Naira paid to your customer’s own bank account.", label: "Customer’s own account", value: "Paid out in naira", Icon: Landmark },
+] as const;
+
+/** An animated explanation of the product, never a claim about a live payment. */
 export function CryptoStage({ ask = null }: { ask?: CoinAsk | null }) {
   const navigate = useNavigate();
   const [asset, setAsset] = useState<"USDT" | "BTC">("USDT");
+  const [step, setStep] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const root = useRef<HTMLElement>(null);
+  const current = STEPS[step] ?? STEPS[0];
+  useEffect(() => {
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setPlaying(!motion.matches);
+    update();
+    motion.addEventListener("change", update);
+    const observer = new IntersectionObserver(([entry]) => setVisible(Boolean(entry?.isIntersecting)), { threshold: .2 });
+    if (root.current) observer.observe(root.current);
+    return () => { observer.disconnect(); motion.removeEventListener("change", update); };
+  }, []);
+  useEffect(() => {
+    if (!playing || !visible) return;
+    const timer = window.setInterval(() => setStep((value) => (value + 1) % STEPS.length), 4500);
+    return () => window.clearInterval(timer);
+  }, [playing, visible]);
   useEffect(() => { if (ask?.asset) setAsset(ask.asset === "BTC" ? "BTC" : "USDT"); }, [ask]);
+  function chooseAsset(value: "USDT" | "BTC") { setAsset(value); setPlaying(false); }
+  function chooseStep(value: number) { setStep(value); setPlaying(false); }
   function start() { keepIdea(PROGRAM_WORDS.wallet.idea); void navigate({ to: "/dashboard" }); }
-  return <section className="q-band q-dark q-crypto-compact" id="crypto" aria-labelledby="q-crypto-title">
+  return <section ref={root} className="q-band q-dark q-crypto-compact" id="crypto" aria-labelledby="q-crypto-title">
     <div className="q-wrap q-crypto-layout">
       <div className="q-crypto-copy">
-        <h2 id="q-crypto-title">Crypto &<br/>stablecoin wallets.</h2>
-        <p className="q-lead">Let customers receive, hold and send inside your app. Collect stablecoin payments and offer cash-out to naira.</p>
+        <p className="q-crypto-eyebrow">Crypto & stablecoin wallets</p>
+        <h2 id="q-crypto-title">Crypto in.<br/>Possibilities out.</h2>
+        <p className="q-lead">Give your customers a wallet. Let them receive crypto, pay your business and cash out to naira. All inside your app.</p>
         <button type="button" className="q-button q-button-white" onClick={start}>Start with a wallet <ArrowUpRight size={18}/></button>
       </div>
-      <div className="q-crypto-product">
-        <div className="q-crypto-coins" role="group" aria-label="Explore wallet assets">
-          <button type="button" aria-label="Show USDT wallet" aria-pressed={asset === "USDT"} onClick={() => setAsset("USDT")}><img src={usdt.url} alt="" width={640} height={640} loading="lazy"/></button>
-          <button type="button" aria-label="Show Bitcoin wallet" aria-pressed={asset === "BTC"} onClick={() => setAsset("BTC")}><img src={btc.url} alt="" width={640} height={640} loading="lazy"/></button>
+      <div className="q-crypto-product" data-step={step} data-playing={playing && visible}>
+        <div className="q-crypto-toolbar">
+          <span>Inside your product</span>
+          <div role="group" aria-label="Explore wallet assets">
+            <button type="button" aria-label="Show USDT wallet" aria-pressed={asset === "USDT"} onClick={() => chooseAsset("USDT")}>USDT</button>
+            <button type="button" aria-label="Show Bitcoin wallet" aria-pressed={asset === "BTC"} onClick={() => chooseAsset("BTC")}>BTC</button>
+          </div>
         </div>
-        <p className="q-crypto-asset" role="status">{asset === "USDT" ? "Stablecoin wallet" : "Bitcoin wallet"}<span>{asset}</span></p>
-        <div className="q-crypto-services">
-          <p><strong>Receive</strong><span>An address on the chosen network.</span></p>
-          <p><strong>Collect</strong><span>Payment requests matched to your reference.</span></p>
-          <p><strong>Cash out</strong><span>Naira to the customer’s own bank account.</span></p>
+        <div className="q-crypto-scene" aria-hidden="true">
+          <div className="q-crypto-orbit q-crypto-orbit-one"/><div className="q-crypto-orbit q-crypto-orbit-two"/>
+          <div className="q-crypto-coin" key={asset}><img src={asset === "USDT" ? usdt.url : btc.url} alt="" width={640} height={640} loading="lazy"/></div>
+          <div className="q-crypto-slip" key={step}>
+            <div className="q-crypto-slip-top"><current.Icon size={22} strokeWidth={1.6}/><span>{String(step + 1).padStart(2, "0")} / 03</span></div>
+            <span className="q-crypto-slip-label">{current.label}</span>
+            <strong>{step === 2 ? "NGN" : asset}</strong>
+            <div className="q-crypto-slip-foot"><span>{current.value}</span><Check size={18}/></div>
+          </div>
+          <div className="q-crypto-destination"><Landmark size={22} strokeWidth={1.5}/><span>NGN</span></div>
+        </div>
+        <div className="q-crypto-caption" aria-live={playing ? "off" : "polite"}>
+          <strong>{current.title}</strong><p>{current.detail}</p>
+        </div>
+        <div className="q-crypto-steps" role="group" aria-label="Explore the wallet journey">
+          {STEPS.map((item, index) => <button key={item.name} type="button" aria-pressed={step === index} onClick={() => chooseStep(index)}><span className="q-crypto-progress"><i/></span><span><small>0{index + 1}</small>{item.name}</span></button>)}
         </div>
       </div>
     </div>
