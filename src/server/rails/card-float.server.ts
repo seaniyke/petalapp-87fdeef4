@@ -4,7 +4,7 @@
  * Router helpers arrive as `d`, so this module never imports the router.
  */
 import { z } from "zod";
-import { CardInput, CardTopupInput, cardRecord, cardRefused, ngnSettlementAccountId, publicCard, sudoCardPayload } from "./cards";
+import { CardInput, CardTopupInput, cardRecord, cardRefused, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoFailure } from "./cards";
 import { attachedSource, balanceAnswer, floatSettlement, gatewayAnswer, gatewayRequest, payable } from "./card-float";
 import { computeFee, fromUnits, ruleFor, toUnits, type FeeSchedule } from "./economics";
 import { sudoWebhookToken } from "./card-events";
@@ -68,7 +68,10 @@ export async function issueFloatCard(req: Request, p: Partner, c: any, d: Deps):
   if (!debit) { const a = await sudo("GET", "/accounts?type=account&page=0&limit=50"); debit = a.ok ? ngnSettlementAccountId(a.data) : null; }
   if (!debit) { await giveBack(sb, tx, "not_configured"); return d.err(503, "cards_not_configured", "No naira settlement account found for cards."); }
   const r = await sudo("POST", "/cards", sudoCardPayload(c.sudo_customer_id, debit, source, b.brand));
-  if (cardRefused(r)) { await giveBack(sb, tx, "refused"); return d.err(422, "card_failed", typeof r.data?.message === "string" ? r.data.message : "The card was not created."); }
+  // Recorded so a refusal can be explained later: statuses and the provider's words, never the request or the raw answer.
+  const fail = sudoFailure(r);
+  if (!r.ok || !r.data?.data?._id) console.warn("[rails] card not created", JSON.stringify({ partner: p.id, customer: c.id, step: "float", http: fail.http, body_status: fail.body_status, note: fail.note }));
+  if (cardRefused(r)) { await giveBack(sb, tx, "refused"); return d.err(422, "card_failed", fail.message ?? "The card was not created. Nothing was charged."); }
   // No clear answer: a card may exist, so the charge stays held for Quarter to settle and nothing is asked twice.
   if (!r.ok || !r.data?.data?._id) { await closeTx(sb, tx, "pending", { reconcile: "card_unconfirmed" }); return d.err(502, "card_unconfirmed", "The card could not be confirmed. Do not ask again; Quarter will settle this request."); }
 

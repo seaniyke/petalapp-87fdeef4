@@ -33,7 +33,7 @@ import { fundingOf, walletGate, blocksProduct, definiteRefusal, walletMark } fro
 import { storedRules, levelState } from "./levels.server";
 import { transactionEvent } from "./transaction-event";
 import { cardTransaction, sudoCardEvent, sudoWebhookToken } from "./card-events";
-import { CardTopupInput, cardAccountId, CardholderInput, CardInput, CardStatusInput, cardFunding, cardRecord, cardRefused, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload } from "./cards";
+import { CardTopupInput, cardAccountId, CardholderInput, CardInput, CardStatusInput, cardFunding, cardRecord, cardRefused, defaultFundingSourceId, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload, sudoFailure } from "./cards";
 import { UsdRateInput } from "./usd-cards";
 import type { UsdCardDeps } from "./usd-cards.server";
 import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenBaseUrl, safeHavenConfigured, sha256Hex, sudo, sudoConfigured } from "./providers.server";
@@ -706,7 +706,12 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     if (b instanceof Response) return b;
     const r = await sudo("POST", "/customers", sudoCardholderPayload(c, b));
     const id = r.data?.data?._id;
-    if (!r.ok || !id) return err(r.status === 403 ? 503 : 422, "cardholder_failed", typeof r.data?.message === "string" ? r.data.message : "Sudo did not create the cardholder.");
+    if (!r.ok || !id) {
+      // Recorded so a refusal can be explained later: statuses and the provider's words, never the request or the raw answer.
+      const f = sudoFailure(r);
+      console.warn("[rails] cardholder not created", JSON.stringify({ partner: p.id, customer: c.id, http: f.http, body_status: f.body_status, note: f.note }));
+      return err(r.status === 403 ? 503 : 422, "cardholder_failed", f.message ?? "The cardholder could not be created.");
+    }
     await sb.from("rails_customers").update({ sudo_customer_id: id }).eq("id", c.id);
     return json({ cardholder_id: id, status: r.data.data.status ?? "active" }, 201);
   }
@@ -740,12 +745,15 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     if (!debit) { const a = await sudo("GET", "/accounts?type=account&page=0&limit=50"); debit = a.ok ? ngnSettlementAccountId(a.data) : null; }
     if (!debit) return err(503, "cards_not_configured", "No NGN settlement account found on Sudo.");
     // The card is tied to the customer's own bank account, so it spends from that balance with nothing to load.
-    const source = process.env["SUDO_FUNDING_SOURCE_ID"] ?? null;
+    let source = process.env["SUDO_FUNDING_SOURCE_ID"] ?? null;
+    if (!source) { const f = await sudo("GET", "/fundingsources"); source = f.ok ? defaultFundingSourceId(f.data) : null; }
+    // Recorded so a refusal can be explained later: statuses and the provider's words, never the request or the raw answer.
+    const notMade = (step: "linked" | "own_balance", x: { status: number; data?: any }) => { const f = sudoFailure(x); console.warn("[rails] card not created", JSON.stringify({ partner: p.id, customer: c.id, step, http: f.http, body_status: f.body_status, note: f.note })); return f; };
     const link = { accountNumber: c.safehaven_account_number as string, bankCode: safeHavenBaseUrl().includes("sandbox") ? "999240" : "090286" };
     let r = await sudo("POST", "/cards", sudoCardPayload(c.sudo_customer_id, debit, source, b.brand, link));
     // Refused outright (no card was made): issue it with its own balance instead; the card says which kind it is.
-    if (cardRefused(r)) r = await sudo("POST", "/cards", sudoCardPayload(c.sudo_customer_id, debit, source, b.brand));
-    if (!r.ok || !r.data?.data?._id) return err(r.status === 403 ? 503 : 422, "card_failed", typeof r.data?.message === "string" ? r.data.message : "Sudo did not create the card.");
+    if (cardRefused(r)) { notMade("linked", r); r = await sudo("POST", "/cards", sudoCardPayload(c.sudo_customer_id, debit, source, b.brand)); }
+    if (!r.ok || !r.data?.data?._id) { const f = notMade("own_balance", r); return err(r.status === 403 ? 503 : 422, "card_failed", f.message ?? "The card could not be created. Nothing was charged."); }
     // Which kind it is comes from the account Sudo attached, never from what was asked for.
     const funding = cardFunding(await attachedAccount(r.data.data), c.safehaven_account_number);
     const { data: row, error } = await sb.from("rails_cards").insert({ partner_id: p.id, customer_id: c.id, idempotency_key: b.idempotency_key, ...cardRecord(r.data.data), funding }).select("*").single();

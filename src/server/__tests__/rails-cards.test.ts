@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CardholderInput, cardFunding, cardRecord, cardRefused, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload } from "../rails/cards";
+import { CardholderInput, cardFunding, cardRecord, cardRefused, defaultFundingSourceId, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload, sudoFailure } from "../rails/cards";
 
 const customer = { first_name: "Chijioke", last_name: "Ugwu", email: "c@example.com", phone: "09155710603", external_ref: "u1" };
 
@@ -64,5 +64,33 @@ describe("card fees (17 Dec 2026)", () => {
     expect(cardAccountId({ account: "acc1" })).toBe("acc1");
     expect(cardAccountId({ account: { _id: "acc2" } })).toBe("acc2");
     expect(cardAccountId({})).toBeNull();
+  });
+});
+
+describe("card requests the provider refuses", () => {
+  it("always names a card brand, the caller's when given", () => {
+    expect(sudoCardPayload("cus", "acc", null).brand).toBe("Verve");
+    expect(sudoCardPayload("cus", "acc", null, "AfriGo").brand).toBe("AfriGo");
+  });
+  it("reads a refusal carried in the body of a 201", () => {
+    expect(cardRefused({ ok: true, status: 201, data: { statusCode: 400, message: "Customer not found." } })).toBe(true);
+    expect(cardRefused({ ok: true, status: 201, data: { statusCode: 500 } })).toBe(false);
+    expect(cardRefused({ ok: true, status: 201, data: { data: { _id: "c" } } })).toBe(false);
+  });
+  it("logs a list of field complaints but shows the caller only a single sentence", () => {
+    const list = sudoFailure({ status: 400, data: { statusCode: 400, message: ["brand should not be empty", "brand must be a string"] } });
+    expect(list).toEqual({ http: 400, body_status: 400, note: "brand should not be empty; brand must be a string", message: null });
+    const one = sudoFailure({ status: 201, data: { statusCode: 400, message: "Customer not found." } });
+    expect(one.message).toBe("Customer not found.");
+    expect(sudoFailure({ status: 502, data: "<html>" })).toEqual({ http: 502, body_status: null, note: "", message: null });
+  });
+  it("never repeats a number or an email from the provider's words", () => {
+    const f = sudoFailure({ status: 400, data: { message: "Account 5010108009 of ada@example.com is not active" } });
+    expect(f.message).toBe("Account [number] of [email] is not active");
+    expect(f.note).toBe(f.message);
+  });
+  it("picks the standing funding source, never a gateway or a switched-off one", () => {
+    expect(defaultFundingSourceId({ data: [{ _id: "g", type: "gateway", status: "active" }, { _id: "x", type: "default", status: "inactive", isDefault: true }, { _id: "d", type: "default", status: "active", isDefault: true }] })).toBe("d");
+    expect(defaultFundingSourceId({ data: [{ _id: "g", type: "gateway", status: "active" }] })).toBeNull();
   });
 });

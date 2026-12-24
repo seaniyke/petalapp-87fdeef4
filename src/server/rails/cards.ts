@@ -57,10 +57,13 @@ export function sudoCardholderPayload(c: Customer, b: CardholderInput) {
 /** The customer's own bank account a card should spend from (Sudo: "map card to existing account"). */
 export type CardLink = { accountNumber: string; bankCode: string };
 
+/** Sudo refuses a card request that names no brand, so one is always sent. */
+export const DEFAULT_CARD_BRAND = "Verve";
+
 export function sudoCardPayload(sudoCustomerId: string, debitAccountId: string, fundingSourceId: string | null, brand?: string, link?: CardLink | null) {
   return {
     customerId: sudoCustomerId, type: "virtual", currency: "NGN", status: "active", issuerCountry: "NGA",
-    debitAccountId, ...(fundingSourceId ? { fundingSourceId } : {}), ...(brand ? { brand } : {}),
+    debitAccountId, ...(fundingSourceId ? { fundingSourceId } : {}), brand: brand ?? DEFAULT_CARD_BRAND,
     ...(link ? { accountNumber: link.accountNumber, bankCode: link.bankCode } : {}),
   };
 }
@@ -74,8 +77,36 @@ export function cardFunding(account: any, customerAccountNumber: string | null |
   return n && customerAccountNumber && n === customerAccountNumber ? "account" : "prepaid";
 }
 
+/** Sudo can answer 200/201 and still refuse in the body ({ statusCode: 400, message }), so the body is read too. */
+const bodyStatus = (d: any): number | null => (typeof d?.statusCode === "number" ? d.statusCode : null);
+const definite = (n: number | null): boolean => n === 400 || n === 422;
+
 /** Sudo refused the request outright, so no card exists and asking again differently cannot make two. */
-export const cardRefused = (r: { ok: boolean; status: number }): boolean => !r.ok && (r.status === 400 || r.status === 422);
+export const cardRefused = (r: { ok: boolean; status: number; data?: any }): boolean => (r.ok ? definite(bodyStatus(r.data)) : definite(r.status));
+
+const scrub = (t: string) => t.replace(/\S+@\S+/g, "[email]").replace(/\d{6,}/g, "[number]");
+
+/**
+ * What a failed Sudo answer may say about itself: statuses and Sudo's own words with numbers and emails removed, never the
+ * raw answer. `note` is for the log (a list of field complaints is joined); `message` is what the caller may be shown and is
+ * only Sudo's single sentence, because a field list describes our request, not the customer's.
+ */
+export function sudoFailure(r: { status: number; data?: any }): { http: number; body_status: number | null; note: string; message: string | null } {
+  const raw = r.data?.message;
+  const parts = (Array.isArray(raw) ? raw : [raw]).filter((x): x is string => typeof x === "string" && x.length > 0);
+  return {
+    http: r.status, body_status: bodyStatus(r.data),
+    note: scrub(parts.join("; ")).slice(0, 400),
+    message: typeof raw === "string" && raw ? scrub(raw).slice(0, 200) : null,
+  };
+}
+
+/** The business's standing funding source on Sudo (GET /fundingsources), used when none is set for cards. */
+export function defaultFundingSourceId(list: any): string | null {
+  const rows: any[] = Array.isArray(list?.data) ? list.data : [];
+  const hit = rows.find((f) => f?.type === "default" && f?.status === "active" && f?.isDefault === true && f?.isDeleted !== true);
+  return typeof hit?._id === "string" ? hit._id : null;
+}
 
 const s = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : null);
 
