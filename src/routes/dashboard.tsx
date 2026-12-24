@@ -12,7 +12,8 @@ import { AuthFrame, QuarterSignIn } from "@/components/quarter/SignIn";
 import { Copilot } from "@/components/quarter/Ask";
 import { Cofounder } from "@/components/quarter/Cofounder";
 import { QUARTER_AGENT, toolNames, type Tell } from "@/lib/guide-bridge";
-import { shows } from "@/lib/quarter-plan";
+import { PARTS, PROGRAMS, PROGRAM_WORDS, programFromBrief, programOf, shows, type Program } from "@/lib/quarter-plan";
+import { clearIdea, readIdea } from "@/lib/quarter-idea";
 import { isStaff, pathAllowed, roleMay } from "@/lib/quarter-team";
 import { useGuideBridge, type First } from "@/lib/use-guide-bridge";
 import { useAssistant } from "@/lib/custard-widget";
@@ -191,7 +192,7 @@ function DashboardLayout() {
   };
   const guide = useGuideBridge({
     surface: "partner_dashboard", on: Boolean(business) && !staff, tools: business ? toolNames("partner_dashboard") : [], frame: chief,
-    state: { partner_id: business?.id, environment: business?.status === "active" ? "live" : "test", screen: SCREEN[path.replace(/\/$/, "")] ?? "overview", available_routes: Object.keys(ASSISTANT_TAB), available_reports: ["earnings", "payments", "customer", "credit", "email"] },
+    state: { partner_id: business?.id, environment: business?.status === "active" ? "live" : "test", screen: SCREEN[path.replace(/\/$/, "")] ?? "overview", available_routes: Object.keys(ASSISTANT_TAB), available_reports: ["earnings", "payments", "customer", "credit", "email"], service_program: business ? programOf(business.parts) ?? "custom" : undefined, enabled_services: business ? PARTS.filter((part) => shows(business.parts, part)) : [], card_funding: business?.card_float ? "company_float" : "customer_account", onboarding_step: business?.status === "active" ? "connect_and_operate" : "test_then_apply", service_guidance: "Use only enabled services. Identity and approval are required. Do not require a new website for an existing app. Company float funding needs Quarter review. Never claim a payment is complete until confirmed." },
     run: async (req): Promise<First> => {
       const p = req.params;
       const show = async (place: Place | undefined, screen: string): Promise<First> => {
@@ -360,12 +361,16 @@ function RegisterBusiness({ email, onSignOut }: { email: string; onSignOut: () =
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [program, setProgram] = useState<Program>("bank");
+  const [idea, setIdea] = useState("");
+  useEffect(() => { const saved = readIdea(); if (saved) { setIdea(saved); setProgram(programFromBrief(saved)); } }, []);
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true); setError(null);
     try {
-      const r = await register({ data: { name, marketing } });
-      if (r.ok) await queryClient.invalidateQueries({ queryKey: ["quarter-console"] });
+      const r = await register({ data: { name, marketing, program, brief: idea.trim().length > 1 ? idea : PROGRAM_WORDS[program].idea } });
+      if (r.ok) { clearIdea(); await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }
       else setError(r.message);
     } catch { setError("Your business could not be registered. Try again."); }
     setBusy(false);
@@ -374,10 +379,17 @@ function RegisterBusiness({ email, onSignOut }: { email: string; onSignOut: () =
   return (
     <AuthFrame
       title="Name your business."
-      sub="You start in test mode, where you can set up your pages and keys. Real customers and money open once Quarter approves your business."
+      sub="Choose what you need. Keep your app, or start something new. You can add more later. Real money opens after Quarter reviews your business."
       foot={<p className="q-auth-signed">Signed in as {email}. <button type="button" className="q-text-link" onClick={onSignOut}>Sign out</button></p>}
     >
       <form onSubmit={(e) => { void submit(e); }} className="q-auth-fields">
+        <fieldset className="q-programs">
+          <legend>What are you here for?</legend>
+          {PROGRAMS.map((id) => <label key={id} className="q-program" data-on={program === id}>
+            <input type="radio" name="program" value={id} checked={program === id} onChange={() => setProgram(id)} />
+            <span><strong>{PROGRAM_WORDS[id].name}</strong><small>{PROGRAM_WORDS[id].does}</small></span>
+          </label>)}
+        </fieldset>
         <label>Business name
           <input required minLength={2} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
         </label>

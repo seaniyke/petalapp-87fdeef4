@@ -19,6 +19,50 @@ export function cleanParts(v: unknown): Part[] | null {
 }
 export const shows = (parts: Part[] | null, part: Part): boolean => parts === null || parts.includes(part);
 
+/** Programs are views of the existing saved parts, never a second permissions store. */
+export const PROGRAMS = ["bank", "cards", "wallet"] as const;
+export type Program = (typeof PROGRAMS)[number];
+export const PROGRAM_WORDS: Record<Program, { name: string; does: string; idea: string }> = {
+  bank: { name: "Full bank", does: "Accounts, cards, payments and more under your brand.", idea: "Build a full bank with accounts, transfers, cards and customer support under my brand." },
+  cards: { name: "Cards only", does: "Offer naira cards inside the app you already have.", idea: "Add naira card services to my existing app. I only need cards, not a new bank or website." },
+  wallet: { name: "Stablecoin wallet & checkout", does: "Receive stablecoins, collect payments and cash out to naira.", idea: "Add a stablecoin wallet and checkout to my existing app, with payment requests and cash-out to naira." },
+};
+export function programParts(program: Program): Part[] | null {
+  return program === "bank" ? null : program === "cards" ? ["cards"] : ["crypto"];
+}
+export function programOf(parts: Part[] | null): Program | null {
+  if (parts === null || parts.length === 0) return "bank";
+  if (parts.length === 1 && parts[0] === "cards") return "cards";
+  if (parts.length === 1 && parts[0] === "crypto") return "wallet";
+  return null;
+}
+export function programFromBrief(text: string): Program {
+  const plan = planFromBrief(text);
+  return programOf(cleanParts(plan.parts)) ?? "bank";
+}
+export function programGuide(parts: Part[] | null, float = false): string {
+  const program = programOf(parts);
+  if (program === "cards") return float
+    ? "Your card program uses a company float. Fund it, then load and manage your customers’ cards. Keep your existing app."
+    : "Your card program is ready to connect to your app. Customer identity and funding are still required. If you bank elsewhere, Quarter reviews company float funding before switching it on.";
+  if (program === "wallet") return "Connect stablecoin receiving and checkout to your app. Customers complete identity checks before sending or cashing out. Payments being processed keep their original reference.";
+  return "Connect the services you chose to your app, or use your branded bank. Add more whenever you need them.";
+}
+/** One safe link into the same signed-in bank, focused on the selected service. */
+export function serviceAddress(bank: string, parts: Part[] | null): string {
+  const program = programOf(parts);
+  if (program !== "cards" && program !== "wallet") return bank;
+  const url = new URL(bank);
+  // Own-domain roots redirect to /bank without query parameters; link there directly.
+  if (url.pathname === "/") url.pathname = "/bank";
+  url.searchParams.set("view", program);
+  return url.toString();
+}
+/** Customer security and payment approval are dependencies, not extra products. */
+export function serviceCapabilities(parts: Part[] | null, support = false): string[] {
+  return ["identity", "account", "payments", ...(shows(parts, "cards") ? ["cards"] : []), ...(shows(parts, "crypto") ? ["crypto"] : []), ...(shows(parts, "dollars") ? ["usd"] : []), ...(support ? ["support"] : [])];
+}
+
 const WHOLE = /neo\s?bank|digital bank|full bank|whole bank|everything|super\s?app|all in one/i;
 const NAMED: Record<Part, RegExp> = {
   crypto: /crypto|usdt|bitcoin|\bbtc\b|stablecoin|web3|\bcoins?\b/i,

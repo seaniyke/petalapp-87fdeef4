@@ -12,6 +12,7 @@ import { CryptoStage, type CoinAsk } from "./Crypto";
 import { Desk } from "./Desk";
 import { Sectors } from "./Sectors";
 import { Wallets } from "./Wallets";
+import { PROGRAM_WORDS } from "@/lib/quarter-plan";
 
 export const QUARTER_TITLE = "Quarter | Launch financial services in Nigeria";
 export const QUARTER_DESCRIPTION = "Launch financial services in Nigeria with founder assistance and customer support built in. Identity checks, accounts, cards, crypto, bills and dollar accounts, all under your brand.";
@@ -50,20 +51,20 @@ type CardKind = keyof typeof CARD_COPY;
 const CORE = [
   ["Sign in", "Safe customer sign in with payment PINs."],
   ["Identity checks", "Levels 0 to 3. Identity, document, face and screening checks, already built in."],
-  ["Accounts & transfers", "An account number in each customer’s name. Send and receive naira."],
-  ["Bills", "Your customers pay for airtime, data, electricity and TV inside your app."],
   ["Customer support", "A voice and chat helper inside your app to answer questions and help resolve problems."],
 ] as const;
 const EXTRAS = [
-  ["Cards", "Naira cards that spend from the account balance, and dollar cards for paying abroad."],
-  ["Crypto", "Your customers buy, hold and send crypto with naira. You add your fee and keep all of it."],
+  ["Cards", "Offer naira cards in your existing app, or alongside your bank. Company float funding is reviewed by Quarter."],
+  ["Crypto & stablecoin wallets", "Receive and hold, collect payments, and cash out to naira. Use it on its own or with your other services."],
+  ["Accounts & transfers", "An account number in each customer’s name. Send and receive naira."],
+  ["Bills", "Your customers pay for airtime, data, electricity and TV inside your app."],
   ["Multicurrency wallets", "Coming soon. More currencies for your customers, in one place."],
 ] as const;
 
 const STARTERS = [
-  { label: "A neobank", idea: "Build a neobank with accounts, transfers, cards and customer support under my brand." },
-  { label: "A crypto app", idea: "Build a crypto app where customers can buy, hold and send crypto, with naira accounts and customer support." },
-  { label: "Dollar cards", idea: "Build an app for dollar accounts and dollar cards, with customer support included." },
+  { label: "Full bank", idea: PROGRAM_WORDS.bank.idea },
+  { label: "Cards only", idea: PROGRAM_WORDS.cards.idea },
+  { label: "Stablecoin wallet", idea: PROGRAM_WORDS.wallet.idea },
   { label: "My own idea", idea: "I want to add financial services to my business. Help me shape the experience for my customers." },
 ] as const;
 
@@ -437,13 +438,7 @@ export function QuarterHome() {
 
       <div id="cards"><Cards ask={cardAsk}/></div>
 
-      <section className="q-band q-dark q-crypto" id="crypto">
-        <div className="q-wrap">
-          <Reveal><h2>Crypto, inside<br/>your app.</h2></Reveal>
-          <Reveal delay={90}><p className="q-lead">Your customers buy, hold and send from their naira balance without leaving your app. You add your own fee and keep all of it.</p></Reveal>
-        </div>
-        <CryptoStage ask={coinAsk}/>
-      </section>
+      <CryptoStage ask={coinAsk}/>
 
       <Wallets/>
 
@@ -462,9 +457,9 @@ export function QuarterHome() {
       </div></section>
 
       <section className="q-band q-paper"><div className="q-wrap">
-        <Reveal><h2>One foundation.<br/>Your pick on top.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">Every business stands on the same ground. Then you add what yours needs.</p></Reveal>
-        {([["Comes with everything", CORE], ["Add what fits", EXTRAS]] as const).map(([cap, rows]) => <div key={cap}>
+        <Reveal><h2>Start with what<br/>you need.</h2></Reveal>
+        <Reveal delay={90}><p className="q-lead">Just cards. A stablecoin wallet. Or the whole bank. Keep your app and add more when you’re ready.</p></Reveal>
+        {([["Security and support stay with you", CORE], ["Choose what fits", EXTRAS]] as const).map(([cap, rows]) => <div key={cap}>
           <Reveal><p className="q-everyday-cap">{cap}</p></Reveal>
           <div className="q-everyday">{rows.map(([title, text], i) => <Reveal key={title} delay={i * 60}><div className="q-everyday-row"><h3>{title}</h3><p>{text}</p></div></Reveal>)}</div>
         </div>)}

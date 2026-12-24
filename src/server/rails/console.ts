@@ -5,7 +5,7 @@
  * read-and-cash-out routes listed here; the few owner-only changes (page settings, keys, payout account) are
  * validated here. Nothing in the dashboard sends a customer's money.
  */
-import { BRIEF_MAX, PARTS, cleanParts } from "@/lib/quarter-plan";
+import { BRIEF_MAX, PARTS, PROGRAMS, cleanParts } from "@/lib/quarter-plan";
 import { z } from "zod";
 import { brandColor, brandLogo, embedOrigin, onColor, supportAgent } from "./hosted";
 import { MARKUP_LIMITS, MARKUP_OPS, cleanMarkups, type FeeRule, type FeeSchedule, type MarkupOp } from "./economics";
@@ -46,6 +46,8 @@ export function testRouteAllowed(method: string, seg: readonly string[]): boolea
 export const SignUpInput = z.object({
   name: z.string().trim().min(2).max(120).regex(/^[\p{L}\p{N} .,&'()-]+$/u, "letters, numbers and simple punctuation only"),
   marketing: z.boolean().default(false),
+  program: z.enum(PROGRAMS).optional(),
+  brief: z.string().trim().min(2).max(BRIEF_MAX).optional(),
 });
 export const ApproveInput = z.object({ revenue_share_pct: z.number().min(0).max(100) });
 

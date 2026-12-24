@@ -4,6 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { StoreDetails } from "./quarter-store";
 import type { When } from "@/lib/quarter-earnings";
 import { STAFF_ROLES, isStaff, roleMay, type Area } from "@/lib/quarter-team";
+import { SignUpInput } from "@/server/rails/console";
 
 /**
  * The Quarter partner dashboard. Every function checks who is signed in and which business they may open
@@ -332,11 +333,11 @@ export const quarterSetOwner = createServerFn({ method: "POST" })
 /** Registers the signed-in person's business. It starts in test mode until the platform owner approves it. */
 export const quarterSignUp = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ name: z.string().max(200), marketing: z.boolean().default(false) }).parse(d))
+  .inputValidator((d) => SignUpInput.parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { signUp } = await import("@/server/rails/console.server");
-    const done = await signUp(supabaseAdmin, context.userId, { name: data.name, marketing: data.marketing });
+    const done = await signUp(supabaseAdmin, context.userId, data);
     if (done.ok) await emailOwner(supabaseAdmin, done.partner.id, "welcome", await dashboardOrigin());
     return done;
   });

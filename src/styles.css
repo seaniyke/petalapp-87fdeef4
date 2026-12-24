@@ -1094,18 +1094,6 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
 .q-wide { width: min(1500px, 100%); margin: clamp(32px, 4vw, 64px) auto 0; perspective: 1600px; }
 .q-tilt { transform: rotateX(var(--q-rx, 0deg)) rotateY(var(--q-ry, 0deg)); transition: transform .9s var(--q-ease); transform-style: preserve-3d; }
 .q-wide img { display: block; width: 100%; height: auto; }
-/* Crypto: four minted coins that move, and a panel where the visitor buys and sends like a customer */
-.q-mint { display: flex; justify-content: center; margin-top: clamp(40px, 5vw, 72px); padding-block: 28px 44px; perspective: 1400px; overflow: clip; }
-.q-mint-coin { flex: none; width: clamp(118px, 24vw, 340px); aspect-ratio: 1; margin-inline: clamp(-34px, -2.6vw, -14px); padding: 0; border: 0; border-radius: 50%; background: none; animation: q-bob 5.2s ease-in-out infinite alternate; }
-.q-mint-turn { display: block; width: 100%; height: 100%; transition: transform 1.3s var(--q-ease); }
-.q-mint-coin img { display: block; width: 100%; height: 100%; border-radius: 50%; filter: drop-shadow(0 30px 24px oklch(0 0 0 / .75)); animation: q-rock 6.8s ease-in-out infinite alternate; }
-.q-mint-coin:active img { filter: drop-shadow(0 14px 14px oklch(0 0 0 / .8)); }
-.q-swap-kicker { margin-bottom: 14px !important; font-size: 16px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--q-soft); }
-.q-swap-amounts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.q-swap-amounts button { min-height: 48px; padding: 0 16px; border: 2px solid var(--q-rule); border-radius: 8px; background: none; font-size: 17px; font-weight: 700; transition: border-color .2s, opacity .2s; }
-.q-swap-amounts button[aria-pressed=true] { border-color: var(--q-fg); }.q-swap-amounts button:disabled { opacity: .5; cursor: default; }
-.q-swap .q-button { margin-top: 20px; }.q-swap .q-button:disabled { opacity: .6; transform: none; cursor: default; }
-.q-swap-note { margin-top: 14px !important; font-size: 15px; color: var(--q-soft); }
 /* Cards: real objects in a moving stack. The mark is pressed into the metal, never a sticker. */
 .q-deck { --q-card: clamp(260px, 38vw, 540px); width: 100%; margin-top: clamp(40px, 5vw, 80px); padding-block: calc(var(--q-card) * .52) calc(var(--q-card) * .16); display: grid; place-items: center; perspective: 1800px; overflow: clip; }
 .q-deck .q-tilt { width: var(--q-card); }
@@ -1292,36 +1280,6 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
 .q-chart-week i { display: block; width: min(26px, 72%); height: calc(var(--q-v) * 1px); border-radius: 7px; background: oklch(1 0 0 / .24); transform-origin: bottom; animation: q-grow .9s var(--q-ease) calc(var(--q-i) * 70ms + 250ms) both; }
 .q-chart span[data-on=true] { color: var(--q-white); }.q-chart span[data-on=true] i { background: var(--q-white); }
 .q-desk .q-run-card p { min-height: 2.7em; }
-/* Crypto: the customer's exchange screen, with what the business keeps beside it */
-.q-swap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); grid-template-areas: "pick sheet"; align-items: center; gap: 28px clamp(24px, 5vw, 80px); margin-top: clamp(24px, 3vw, 48px); }
-.q-swap-pick { grid-area: pick; }
-.q-xs { grid-area: sheet; justify-self: center; width: min(100%, 520px); padding: clamp(16px, 2vw, 24px); }
-.q-xs-top { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
-.q-xs-top strong { font-size: 19px; font-weight: 800; letter-spacing: -.03em; }
-.q-xs-top p { font-size: 14.5px; font-weight: 600; color: var(--q-soft); animation: q-fade .45s var(--q-ease) both; }
-.q-xs-rows { position: relative; display: grid; gap: 8px; margin-top: 14px; perspective: 700px; animation: q-fade .5s var(--q-ease) both; }
-.q-xs-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; height: 78px; padding: 0 14px; }
-.q-xs-row>img,.q-xs-row>i { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; }
-.q-xs-row>i { background: oklch(1 0 0 / .12); }
-.q-xs-row b { display: block; font-size: 16.5px; font-weight: 700; letter-spacing: -.02em; }
-.q-xs-row small { display: block; margin-top: 1px; font-size: 13.5px; font-weight: 600; color: var(--q-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.q-xs-row em { font-style: normal; font-size: clamp(17px, 1.9vw, 23px); font-weight: 800; letter-spacing: -.03em; white-space: nowrap; }
-.q-xs-mid { position: absolute; left: 50%; top: 50%; z-index: 1; display: grid; place-items: center; width: 34px; height: 34px; margin: -17px; border: 1px solid oklch(1 0 0 / .2); border-radius: 50%; background: oklch(.2 .012 262); }
-.q-xs-rows[data-busy=true] .q-xs-mid svg { animation: q-nudge .45s ease-in-out infinite alternate; }
-.q-xs-fly { position: absolute; left: 37px; top: 50%; z-index: 2; width: 46px; height: 46px; margin: -23px; opacity: 0; pointer-events: none; transform-style: preserve-3d; }
-.q-xs-fly img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; backface-visibility: hidden; }
-.q-xs-fly img:last-child { transform: rotateY(180deg); }
-.q-xs-rows[data-busy=true] .q-xs-fly { animation: q-fly 1.5s var(--q-ease) .15s both; }
-.q-xs-rows[data-busy=true] .q-xs-row:first-child { animation: q-give .5s var(--q-ease) .1s both; }
-.q-xs-rows[data-busy=true] .q-xs-row:nth-child(2) { animation: q-take .7s var(--q-spring) 1.45s both; }
-.q-xs-track { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 18px 0 0; padding: 0; animation: q-fade .5s var(--q-ease) both; }
-.q-xs-track li { display: grid; gap: 8px; font-size: 13.5px; font-weight: 700; line-height: 1.2; color: oklch(1 0 0 / .5); transition: color .3s; }
-.q-xs-track li[data-state=on],.q-xs-track li[data-state=go] { color: var(--q-white); }
-.q-xs-track i { display: block; height: 3px; border-radius: 3px; background: oklch(1 0 0 / .18); overflow: hidden; }
-.q-xs-track b { display: block; height: 100%; background: var(--q-white); transform-origin: left; transform: scaleX(0); transition: transform .45s var(--q-ease); }
-.q-xs-track li[data-state=on] b { transform: none; }
-.q-xs-track li[data-state=go] b { animation: q-bar 2s linear both; }
-.q-xs .q-button { width: 100%; min-height: 56px; margin-top: 18px; }
 @keyframes q-word { from { opacity: 0; filter: blur(6px); transform: translateY(8px); } }
 @keyframes q-tap { 40% { transform: scale(.8); } }
 @keyframes q-touch { from { opacity: 0; transform: scale(1.8); } 60% { opacity: 1; } to { opacity: 0; transform: scale(.7); } }
@@ -1350,9 +1308,8 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
 @media (max-width: 960px) {
   .q-wrap { width: calc(100% - 48px); }
   .q-nav,.q-signin { display: none; }.q-menu { display: flex; }
-  .q-for,.q-swap,.q-run { grid-template-columns: 1fr; }
+  .q-for,.q-run { grid-template-columns: 1fr; }
   .q-for { grid-template-areas: "wheel" "built" "go"; }
-  .q-swap { grid-template-areas: "pick" "sheet"; }
   .q-wheel { --q-f: clamp(42px, 11.4vw, 84px); }
   .q-demo { grid-template-columns: 1fr; justify-items: center; }.q-demo-list { width: 100%; order: 2; }
   .q-everyday-row { grid-template-columns: 1fr; gap: 8px; }
@@ -1370,8 +1327,7 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
   .q-phone { zoom: .92; }
   .q-segment { width: 100%; }.q-segment button { flex: 1; }
   .q-demo-compact .q-phone { zoom: .67; }
-  .q-last-row .q-button,.q-for-go .q-button,.q-dock-actions .q-button,.q-swap .q-button { width: 100%; }
-  .q-swap .q-segment { width: 100%; }.q-swap-amounts button { flex: 1; padding: 0 8px; }
+  .q-last-row .q-button,.q-for-go .q-button,.q-dock-actions .q-button { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .q-site *, .q-site *::before, .q-site *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
@@ -1776,3 +1732,26 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
 .qd-sign p { font-size: 15.5px; font-weight: 600; letter-spacing: -.01em; }
 .qd-sign small { display: block; margin-top: 2px; font-size: 13.5px; font-weight: 450; color: oklch(1 0 0 / .66); }
 .qd-sign a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 10px; background: oklch(.99 .002 85); color: oklch(.12 .003 80); font-size: 14.5px; font-weight: 650; }
+
+/* Compact wallet story and the same program choices at signup. */
+.q-crypto-layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: clamp(28px, 5vw, 72px); align-items: center; }
+.q-crypto-compact h2 { font-size: clamp(36px, 5.2vw, 72px); }
+.q-crypto-copy .q-lead { max-width: 510px; margin-top: 22px; }
+.q-crypto-copy .q-button { margin-top: 28px; }
+.q-crypto-product { min-width: 0; padding: 26px; border: 1px solid var(--q-rule); border-radius: 20px; background: oklch(1 0 0 / .035); }
+.q-crypto-coins { display: flex; justify-content: center; height: 180px; }
+.q-crypto-coins button { border: 0; padding: 0; width: 170px; background: none; transition: transform .6s var(--q-ease), opacity .4s; }
+.q-crypto-coins button[aria-pressed=false] { transform: scale(.8); opacity: .6; }
+.q-crypto-coins img { width: 100%; height: auto; filter: drop-shadow(0 14px 18px oklch(0 0 0 / .4)); }
+.q-crypto-asset { display: flex; justify-content: space-between; align-items: center; margin: 12px 0 18px; font-size: 20px; font-weight: 650; letter-spacing: -.03em; }
+.q-crypto-asset span { font-size: 14px; color: var(--q-soft); }
+.q-crypto-services p { display: grid; grid-template-columns: 80px minmax(0,1fr); gap: 12px; margin: 0; padding: 13px 0; border-top: 1px solid var(--q-rule); font-size: 15px; line-height: 1.5; }
+.q-crypto-services span { color: var(--q-soft); }
+.q-programs { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
+.q-programs legend { margin-bottom: 12px; font-size: 15px; }
+.q-auth-fields .q-program { display: grid; grid-template-columns: 18px minmax(0,1fr); align-items: start; gap: 12px; padding: 14px; border: 1px solid var(--q-rule); border-radius: 8px; cursor: pointer; }
+.q-auth-fields .q-program[data-on=true] { border-color: var(--q-fg); background: oklch(1 0 0 / .06); }
+.q-auth-fields .q-program input { width: 17px; height: 17px; margin: 3px 0 0; accent-color: var(--q-fg); }
+.q-program strong { font-size: 15px; font-weight: 600; }
+.q-program small { display: block; margin-top: 4px; font-size: 13px; font-weight: 400; color: var(--q-soft); line-height: 1.45; }
+@media (max-width: 760px) { .q-crypto-layout { grid-template-columns: 1fr; } .q-crypto-product { padding: 20px; } .q-crypto-copy .q-button { width: 100%; } }

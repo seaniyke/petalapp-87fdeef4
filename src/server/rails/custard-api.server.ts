@@ -4,6 +4,7 @@
  * never logged or returned. A business Custard AI has not linked to Quarter has no co-founder; nothing is made up.
  */
 import { chiefUrl, cofounderName, helperActivity, openingRequest, readOpening, OPENING_RETRY_MINUTES, OPENING_WAIT_HOURS, type HelperActivity } from "./custard";
+import { cleanParts, programGuide, programOf } from "@/lib/quarter-plan";
 
 const BASE = "https://custardai.dev/api/public/v1";
 // Redirects are never followed: "manual", not "error", which the live server refuses outright and so reached nothing.
@@ -95,14 +96,16 @@ export type CofounderSetup = { state: "linked" | "connecting" | "waiting" | "non
  */
 export async function openBusiness(sb: any, partnerId: string): Promise<CofounderSetup> {
   try {
-    const { data: p } = await sb.from("rails_partners").select("id, name, status, brief, owner_user_id, custard_workspace_id, support_agent_id, custard_link_state").eq("id", partnerId).maybeSingle();
+    const { data: p } = await sb.from("rails_partners").select("id, name, status, brief, parts, card_funding, owner_user_id, custard_workspace_id, support_agent_id, custard_link_state").eq("id", partnerId).maybeSingle();
     if (!p) return { state: "none" };
     if (typeof p.custard_workspace_id === "string" && p.custard_workspace_id) return { state: "linked" };
     const held: CofounderSetup = { state: p.custard_link_state === "owner_has_account" ? "connecting" : "waiting" };
     if (!p.owner_user_id || (p.status !== "testing" && p.status !== "active")) return { state: "none" };
     const { data: account } = await sb.auth.admin.getUserById(p.owner_user_id);
     const user = account?.user, meta = (user?.user_metadata ?? {}) as Record<string, unknown>;
-    const body = openingRequest({ id: p.id, name: p.name, brief: p.brief, email: user?.email, emailConfirmed: Boolean(user?.email_confirmed_at), ownerName: meta["full_name"] ?? meta["name"] });
+    const parts = cleanParts(p.parts);
+    const brief = typeof p.brief === "string" && p.brief.trim() ? `${p.brief.slice(0, 600)}\nSelected program: ${programOf(parts) ?? "custom"}. ${programGuide(parts, p.card_funding === "float")} Only use the services selected in Quarter. No new website is required to connect an existing app. Business approval, identity checks and payment security remain required.` : null;
+    const body = openingRequest({ id: p.id, name: p.name, brief, email: user?.email, emailConfirmed: Boolean(user?.email_confirmed_at), ownerName: meta["full_name"] ?? meta["name"] });
     if (!body) return { state: "none" };
     // One asker at a time: the row is claimed before Custard AI is called, so two open screens send one request.
     const wait = p.custard_link_state === "owner_has_account" ? OPENING_WAIT_HOURS * 60 : OPENING_RETRY_MINUTES;

@@ -6,11 +6,11 @@ import { ArrowUp, ArrowUpRight, ChevronDown, ChevronUp, Landmark, Mic } from "lu
 import { quarterBuildProduct, quarterInvoiceOpen, quarterProduct, quarterStudioSave } from "@/lib/quarter-console.functions";
 import { clearFiles, readFiles } from "@/lib/quarter-files";
 import { clearIdea, readIdea } from "@/lib/quarter-idea";
-import { BRIEF_MAX, PARTS, PART_WORDS, planFromBrief, shows, type Part } from "@/lib/quarter-plan";
+import { BRIEF_MAX, PARTS, PART_WORDS, PROGRAM_WORDS, planFromBrief, programGuide, programOf, serviceAddress, shows, type Part } from "@/lib/quarter-plan";
 import { toast } from "@/lib/notify";
 import { useDeskTalk, useProposal, type Proposal } from "./desk-guide";
 
-type Business = { id: string; name: string; status: string; site_slug: string | null; brief: string | null; parts: Part[] | null; assistant_enabled: boolean; asked_live_at: string | null; launch_paid_at: string | null; cofounder_connecting?: boolean };
+type Business = { id: string; name: string; status: string; site_slug: string | null; brief: string | null; parts: Part[] | null; assistant_enabled: boolean; asked_live_at: string | null; launch_paid_at: string | null; cofounder_connecting?: boolean; card_float?: boolean };
 /** What going live costs and how far a preview bank may still go, as the server worked it out. */
 type Launch = { fee_usd: string | null; available: boolean; paid: boolean; paid_at: string | null; customers: number; slots_left: number | null };
 /** Where the go-live application stands, and the invoice that follows approval of a built product. */
@@ -38,6 +38,10 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
   // The launch price stays out of sight until the owner asks for it.
   const [pricing, setPricing] = useState(false);
   const live = partner.status === "active";
+  const program = programOf(partner.parts);
+  const standalone = program === "cards" || program === "wallet";
+  const view = standalone ? program : undefined;
+  const nameOfProgram = program ? PROGRAM_WORDS[program].name : "Your services";
   // The bank beside the box is drawn again after each change, so it always shows what was just saved.
   const [stamp, setStamp] = useState(0);
 
@@ -155,8 +159,9 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
         </div>
       </div>
       <div className="qs-desk">
-        <h2>{live ? "What do you need?" : partner.brief ? "Shape your product." : "Start with an idea."}</h2>
-        <p className="qs-intro">{live ? "Ask about your customers, money or setup." : partner.brief ? "Tell Quarter what to change." : "Describe it. Your bank is already here."}</p>
+        <h2>{live ? "What do you need?" : standalone ? nameOfProgram : partner.brief ? "Shape your product." : "Start with an idea."}</h2>
+        <p className="qs-intro">{live ? "Ask about your customers, money or setup." : standalone ? "Keep your app. Connect only what you came for." : partner.brief ? "Tell Quarter what to change." : "Describe it. Your bank is already here."}</p>
+        {!live && standalone ? <div className="qs-said" data-testid="program-guide"><span>Your next step</span>{programGuide(partner.parts, partner.card_float)} <Link to="/dashboard/install" search={scope} className="qs-next">Connect {program === "cards" ? "cards" : "your wallet"} <ArrowUpRight size={17}/></Link></div> : null}
         {!live && partner.brief ? (
           <p className="qs-said" data-testid="kept-idea"><span>Your idea</span>{partner.brief} <button type="button" onClick={() => { setRewrite(true); setText(partner.brief ?? ""); document.getElementById("qs-say")?.focus(); }}>Change</button></p>
         ) : null}
@@ -188,9 +193,9 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
           <p className="qs-said" data-testid="cofounder-connecting"><span>Your co-founder</span>We're connecting your Custard AI account.</p>
         ) : null}
         {live && partner.site_slug ? (
-          <Link to="/bank/$slug" params={{ slug: partner.site_slug }} target="_blank" rel="noreferrer" className="qs-chief" data-testid="open-bank">
+          <Link to="/bank/$slug" params={{ slug: partner.site_slug }} search={{ ...(view ? { view } : {}) }} target="_blank" rel="noreferrer" className="qs-chief" data-testid="open-bank">
             <i aria-hidden="true"><Landmark size={18} /></i>
-            <span><b>Your bank</b><small>See it as your customers do</small></span>
+            <span><b>{standalone ? nameOfProgram : "Your bank"}</b><small>See it as your customers do</small></span>
             <ArrowUpRight size={18} aria-hidden="true" />
           </Link>
         ) : null}
@@ -238,7 +243,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
           <p className="qs-asked" role="status" data-testid="product-building">
             {product.state === "delayed" ? "Taking longer than usual. We'll email you when it's ready." : "Building now. We'll email you when it's ready."}
           </p>
-        ) : !live && partner.brief && !existing && built.isSuccess ? (
+        ) : !live && partner.brief && !existing && !standalone && built.isSuccess ? (
           <div className="qs-launch" data-testid="product-offer">
             <p><b>Your own website</b><small>Built around your bank. Try it before you pay.</small></p>
             <button type="button" className="qs-live" disabled={busy} onClick={() => { void build(); }}>Build it</button>
@@ -248,7 +253,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
         {live ? null : (
           <div className="qs-go-live">
             <div className="qs-links">
-              {existing ? <Link to="/dashboard/install" search={scope} className="qs-next">Add Quarter to your product <ArrowUpRight size={17} aria-hidden="true" /></Link> : null}
+              {existing || standalone ? <Link to="/dashboard/install" search={scope} className="qs-next">Add Quarter to your product <ArrowUpRight size={17} aria-hidden="true" /></Link> : null}
               <Link to="/dashboard/settings" search={scope} className="qs-next">Choose what customers get <ArrowUpRight size={17} aria-hidden="true" /></Link>
             </div>
             {stage === "submitted" ? <p className="qs-asked" role="status" data-testid="golive-state">In review. We'll email you within 48 hours.</p>
@@ -270,12 +275,12 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
       </div>
 
       {live ? null : (
-        <aside className="qs-view" aria-label="Your bank preview">
-          <div className="qs-preview-head"><span>Try your bank</span>{partner.site_slug ? <Link to="/bank/$slug" params={{ slug: partner.site_slug }} target="_blank" rel="noreferrer" className="qs-open">Open <ArrowUpRight size={15} aria-hidden="true" /></Link> : null}</div>
+        <aside className="qs-view" aria-label={standalone ? "Your service preview" : "Your bank preview"}>
+          <div className="qs-preview-head"><span>{standalone ? "Preview your service" : "Try your bank"}</span>{partner.site_slug ? <Link to="/bank/$slug" params={{ slug: partner.site_slug }} search={{ ...(view ? { view } : {}) }} target="_blank" rel="noreferrer" className="qs-open">Open <ArrowUpRight size={15} aria-hidden="true" /></Link> : null}</div>
           <div className="qs-phone">
             <div className="qs-screen">
-              {partner.site_slug ? <iframe key={stamp} title={`${partner.name} as your customers see it`} src={`/bank/${partner.site_slug}`} loading="lazy" />
-                : <p role="status">Getting your bank ready</p>}
+              {partner.site_slug ? <iframe key={stamp} title={`${partner.name} as your customers see it`} src={serviceAddress(`http://localhost/bank/${partner.site_slug}`, partner.parts).replace("http://localhost", "")} loading="lazy" />
+                : <p role="status">Getting your preview ready</p>}
             </div>
           </div>
         </aside>

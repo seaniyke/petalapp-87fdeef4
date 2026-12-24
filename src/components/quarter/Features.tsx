@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { quarterStudioSave } from "@/lib/quarter-console.functions";
-import { PARTS, PART_WORDS, shows, type Part } from "@/lib/quarter-plan";
+import { PARTS, PART_WORDS, PROGRAM_WORDS, programOf, shows, type Part } from "@/lib/quarter-plan";
 import { toast } from "@/lib/notify";
 import { Toggle } from "./console-ui";
 import { useDeskTalk } from "./desk-guide";
@@ -25,10 +25,10 @@ export function Features({ partner, scope }: { partner: Business; scope: { partn
   const talks = helped && helped.conversations_month > 0 ? `${helped.conversations_month} ${helped.conversations_month === 1 ? "conversation" : "conversations"} in 30 days` : "Answers your customers' questions";
   return (
     <section aria-labelledby="features-h" className={panel} data-testid="features">
-      <h2 id="features-h" className={heading}>What customers get</h2>
-      <p className={hint}>Accounts, transfers, bills and identity are always on.</p>
+        <h2 id="features-h" className={heading}>{programOf(partner.parts) ? PROGRAM_WORDS[programOf(partner.parts)!].name : "What customers get"}</h2>
+      <p className={hint}>Only your chosen services are shown. Identity and payment security stay included.</p>
       <div className="mt-3 divide-y divide-border border-t border-border">
-        {PARTS.filter((p) => shows(partner.parts, p)).map((p) => <Toggle key={p} label={PART_WORDS[p].name} hint={PART_SHORT[p]} checked onChange={(on) => flip(p, on)} />)}
+        {PARTS.filter((p) => shows(partner.parts, p)).map((p) => <Toggle key={p} label={p === "crypto" ? "Crypto & stablecoin wallet" : PART_WORDS[p].name} hint={PART_SHORT[p]} checked onChange={(on) => flip(p, on)} />)}
         <Toggle label="Customer helper" hint={talks} checked={partner.assistant_enabled} onChange={(on) => { if (!save.isPending) save.mutate({ helper: on }); }} />
       </div>
       {/* What this business has not switched on stays out of the way until it wants more. */}

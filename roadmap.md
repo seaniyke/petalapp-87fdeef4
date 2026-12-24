@@ -1,3 +1,8 @@
+# Modular service signup and compact landing (24 Dec)
+- [x] Compact crypto and stablecoin wallet story; multicurrency stays Coming soon.
+- [x] Carry program choice through signup, studio, connection prompts and assistant state.
+- [x] Verify program persistence, ownership and legacy compatibility. Real temporary-account signup, reload and service changes checked; focused customer views checked with simulated answers. No real card, deposit or payment made.
+
 # Cards finished, crypto wallet built (24 Dec)
 - [x] Owner's Float screen (Businesses → Float): the cards account number and what it holds, read live. Read live 24 Dec: ₦2,468.25 at the bank and ready for cards. Not seen on screen (needs the owner's own sign-in).
 - [x] A float business (Keshpay) gets Money → Cards: the float, the card price, adding money by bank transfer with a live "received", and its cards a page at a time. Not seen on screen; no transfer was sent.

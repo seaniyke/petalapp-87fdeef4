@@ -51,10 +51,10 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
     { id: "crypto" as const, label: "Crypto", icon: Bitcoin, on: wallet.sections.crypto },
     { id: "dollars" as const, label: "Dollars", icon: DollarSign, on: wallet.sections.dollars },
     { id: "me" as const, label: "Me", icon: UserRound, on: true },
-  ]).filter((t) => t.on).filter((t, _i, all) => !only || !all.some((x) => x.id === only) || t.id === only), [wallet.cards, wallet.sections.crypto, wallet.sections.dollars, only]);
+  ]).filter((t) => t.on).filter((t) => !only || t.id === only || t.id === "me"), [wallet.cards, wallet.sections.crypto, wallet.sections.dollars, only]);
   const focused = tabs.length === 1 ? tabs[0]!.id : null;
   const wanted = onTab ? tab : local;
-  const current: BankTab = focused ?? tabs.find((t) => t.id === wanted)?.id ?? "home";
+  const current: BankTab = tabs.find((t) => t.id === wanted)?.id ?? (only && tabs.some((t) => t.id === only) ? only : focused ?? "home");
   const go = (t: BankTab) => { if (onTab) onTab(t); else setLocal(t); window.scrollTo({ top: 0 }); };
   const waiting = returned && wallet.upgrade.state === "in_progress" && !gaveUp;
 
@@ -206,7 +206,7 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
     else if (action === "airtime") open({ kind: "bill", bill: "airtime" });
   };
   const name = wallet.first_name ?? "";
-  const titles: Record<BankTab, string> = { home: name ? `Hello, ${name}` : "Your account", cards: "Cards", crypto: focused === "crypto" ? "Buy and sell" : "Crypto", dollars: "Dollars", me: "Account" };
+  const titles: Record<BankTab, string> = { home: name ? `Hello, ${name}` : "Your account", cards: "Cards", crypto: only === "crypto" ? "Your wallet" : "Crypto", dollars: "Dollars", me: "Account" };
 
   return (
     <BankProvider value={bank}>
@@ -232,7 +232,7 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
           </div>
         </main>
 
-        {tabs.length > 2 ? (
+        {tabs.length >= 2 ? (
           <nav aria-label="Sections" className="fixed inset-x-0 bottom-0 z-40 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             <div className="qb-glass qb-dock relative mx-auto grid w-full max-w-md rounded-2xl border border-border/60 p-1.5 shadow-(--qb-shadow)" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
               <span aria-hidden="true" className="absolute inset-y-1.5 left-1.5 rounded-lg bg-primary/10 transition-transform duration-500 ease-[cubic-bezier(0.22,1.15,0.36,1)]" style={{ width: `calc((100% - 0.75rem) / ${tabs.length})`, transform: `translateX(${tabs.findIndex((t) => t.id === current) * 100}%)` }} />

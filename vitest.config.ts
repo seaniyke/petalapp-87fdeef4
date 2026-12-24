@@ -13,6 +13,7 @@ export default defineConfig({
     // Vitest run only files that use an actual test-runner API instead of
     // importing scripts that call process.exit at module scope.
     include: [
+      "src/lib/__tests__/quarter-programs.test.ts", "src/server/__tests__/quarter-program-signup.test.ts",
       "src/server/__tests__/rails-collections.test.ts", "src/server/__tests__/rails-credit-topup.test.ts", "src/server/__tests__/rails-earnings.test.ts",
       "src/server/__tests__/rails-pricing.test.ts", "src/server/__tests__/rails-vas-commission.test.ts",
       "src/server/__tests__/rails-wallet.test.ts", "src/server/__tests__/rails-wallet-flow.test.ts",

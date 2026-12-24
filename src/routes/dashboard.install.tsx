@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type FormEvent } from "react";
 import { quarterCreateKey, quarterInstall, quarterKeys, quarterRevokeKey, quarterSaveSettings } from "@/lib/quarter-console.functions";
 import { toast } from "@/lib/notify";
+import { PROGRAM_WORDS, programGuide, programOf, serviceAddress, serviceCapabilities } from "@/lib/quarter-plan";
 import { StoreGuide } from "@/components/quarter/StoreGuide";
 import { BankAddress } from "@/components/quarter/BankAddress";
 import { Code, CopyButton, More } from "@/components/quarter/console-ui";
@@ -43,7 +44,10 @@ function ConnectPage() {
   if (facts.isError || !facts.data) return <p role="alert" className="text-sm text-destructive">This page could not be loaded. Refresh to try again.</p>;
 
   const f: Facts = facts.data;
-  const bank = f.own_url ?? f.short_url;
+  const rawBank = f.own_url ?? f.short_url;
+  const bank = rawBank ? serviceAddress(rawBank, partner.parts) : null;
+  const program = programOf(partner.parts);
+  const standalone = program === "cards" || program === "wallet";
   const live = partner.status === "active";
 
   return (
@@ -51,7 +55,12 @@ function ConnectPage() {
       <PageHead title="Set up" />
       <SetupTabs scope={c.scope} on="connect" />
       <div className="space-y-5">
-      {bank ? <PromptCard prompt={quarterPrompt({ name: partner.name, bank, color: partner.brand_color })} /> : null}
+      {bank ? <PromptCard prompt={quarterPrompt({ name: partner.name, bank, color: partner.brand_color, parts: partner.parts, live, float: partner.card_float, api: f.api_base })} /> : null}
+      {standalone ? <section className={panel} aria-label="Your service connection">
+        <h2 className={heading}>{PROGRAM_WORDS[program].name}</h2>
+        <p className="mt-2 text-sm text-muted-foreground">{programGuide(partner.parts, partner.card_float)}</p>
+        <p className="mt-3 text-sm text-muted-foreground">{live ? "Keep your existing app. You do not need to build another website." : "Prepare your connection in test mode, then apply from Home. Sign your agreement after approval. Only a built product or an own domain name needs a launch invoice."}</p>
+      </section> : null}
       <BankAddress key={partner.id} partner={partner} scope={c.scope} facts={f} launch={c.data?.launch ?? null} free={c.data?.role === "admin"} />
 
       <section aria-labelledby="more-h" className={panel}>
@@ -73,8 +82,8 @@ function ConnectPage() {
           ) : null}
           <More title="Skip sign-in for customers you know" hint="For your developer.">
             <p className="text-sm text-muted-foreground">Uses a key (in Keys, below) and the ID Quarter gave that customer.{live ? "" : " Opens once Quarter approves your business."}</p>
-            <Code label="On your server" code={serverCode(f.api_base, Boolean(partner.support_agent_id))} />
-            <Code label="Or from a terminal" code={curlCode(f.api_base)} />
+            <Code label="On your server" code={serverCode(f.api_base, serviceCapabilities(partner.parts, Boolean(partner.support_agent_id)))} />
+            <Code label="Or from a terminal" code={curlCode(f.api_base, serviceCapabilities(partner.parts, Boolean(partner.support_agent_id)))} />
             <Code label="Then show the address you got back" code={frameCode(partner.name)} />
             <FrameSites key={partner.id} partner={partner} scope={c.scope} />
           </More>
@@ -94,7 +103,7 @@ function ConnectPage() {
 function PromptCard({ prompt }: { prompt: string }) {
   return (
     <section aria-labelledby="prompt-h" className={`${panel} qd-hero`}>
-      <h2 id="prompt-h" className="font-display text-2xl font-bold tracking-[-0.03em] text-foreground sm:text-3xl">Paste one prompt. Your bank is in your product.</h2>
+      <h2 id="prompt-h" className="font-display text-2xl font-bold tracking-[-0.03em] text-foreground sm:text-3xl">Paste one prompt. Your services fit your product.</h2>
       <p className="mt-2 text-sm text-muted-foreground">Works in {toolList()}.</p>
       <CopyButton text={prompt} label="Copy the prompt" done="Prompt copied" className={`${primaryBtn} mt-5`} />
       <details className="qd-more qd-more-dark group mt-5">
@@ -258,22 +267,22 @@ final bank = WebViewController()
   ..loadRequest(Uri.parse('${bank}'));
 
 // In your screen:  WebViewWidget(controller: bank)`;
-const serverCode = (api: string, support: boolean) => `// On YOUR server. Never put your key in a web page or a phone app.
+const serverCode = (api: string, capabilities: string[]) => `// On YOUR server. Never put your key in a web page or a phone app.
 const res = await fetch("${api}/sessions", {
   method: "POST",
   headers: { "Authorization": "Bearer " + process.env.QUARTER_KEY, "Content-Type": "application/json" },
   body: JSON.stringify({
     customer_id: "THE-CUSTOMER'S-QUARTER-ID",
-    capabilities: ["account", "payments", "cards", "identity"${support ? ', "support"' : ""}],
+    capabilities: ${JSON.stringify(capabilities)},
     return_url: "https://yourbusiness.com/done"
   })
 });
 const { session } = await res.json();
 // Give session.url to that customer's screen. It works for up to two hours.`;
-const curlCode = (api: string) => `curl -X POST "${api}/sessions" \\
+const curlCode = (api: string, capabilities: string[]) => `curl -X POST "${api}/sessions" \\
   -H "Authorization: Bearer $QUARTER_KEY" \\
   -H "Content-Type: application/json" \\
-  -d '{"customer_id":"THE-CUSTOMER-QUARTER-ID","capabilities":["account","payments","cards","identity"]}'`;
+  -d '{"customer_id":"THE-CUSTOMER-QUARTER-ID","capabilities":${JSON.stringify(capabilities)}}'`;
 const frameCode = (name: string) => `<!-- In a web view in your app, or on a website you allowed in your dashboard -->
 <iframe src="SESSION_URL_FROM_YOUR_SERVER" title="${name} account"
         style="width:100%;height:760px;border:0;border-radius:16px" allow="clipboard-write"></iframe>`;

@@ -78,7 +78,7 @@ export function QuarterSignIn() {
     if (r.error) { setError("Google sign-in did not finish. Try again."); setBusy(false); }
   }
 
-  const title = mode === "signin" ? "Welcome back." : mode === "signup" ? "Start your bank." : "Reset your password.";
+  const title = mode === "signin" ? "Welcome back." : mode === "signup" ? "Start with Quarter." : "Reset your password.";
   const sub = mode === "signin" ? "Sign in to your dashboard. Earnings, customers, page settings and keys for your business."
     : mode === "signup" ? "Create your business account. You start in test mode. Real customers and money open once Quarter approves your business."
       : "Enter your account email and we will send you a secure reset link.";

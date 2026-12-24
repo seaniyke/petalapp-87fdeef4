@@ -6,11 +6,13 @@ import { ArrowUpRight, Check, Copy } from "lucide-react";
 import { quarterInvoiceOpen, quarterSaveAddress, quarterSiteHostCheck } from "@/lib/quarter-console.functions";
 import { toast } from "@/lib/notify";
 import { recordName } from "@/lib/quarter-address";
+import { programOf, serviceAddress, type Part } from "@/lib/quarter-plan";
 import { field, heading, hint, panel, primaryBtn, quietBtn } from "./use-console";
 
 type Scope = { partner?: string };
 type Business = {
   id: string; status: string; site_slug: string | null; site_host: string | null; site_host_status: string | null; launch_paid_at: string | null;
+  parts?: Part[] | null;
 };
 /** What the one-time charge for an own domain name is, as the server worked it out. */
 type Launch = { fee_usd: string | null; available: boolean; built?: boolean };
@@ -67,6 +69,9 @@ export function BankAddress({ partner, scope, facts, launch, free }: { partner: 
   const [error, setError] = useState<string | null>(null);
   const [since, setSince] = useState(() => Date.now());
   const approved = partner.status === "active";
+  const parts = partner.parts ?? null;
+  const program = programOf(parts);
+  const standalone = program === "cards" || program === "wallet";
   const host = partner.site_host;
   const waiting = Boolean(host) && partner.site_host_status !== "active";
   const status = useQuery({
@@ -113,12 +118,12 @@ export function BankAddress({ partner, scope, facts, launch, free }: { partner: 
   const short = recordName(host);
   return (
     <section id="address" aria-labelledby="address-h" className={`${panel} scroll-mt-28`}>
-      <h2 id="address-h" className={heading}>{partner.site_slug ? "Your bank's link" : "Name your bank"}</h2>
+      <h2 id="address-h" className={heading}>{partner.site_slug ? standalone ? "Your service link" : "Your bank's link" : "Name your service"}</h2>
       <p className={hint}>{partner.site_slug ? "Share it anywhere. Tap to copy." : "A short name gives your bank its link straight away."}</p>
 
       <div className="mt-4 space-y-2">
-        {host ? <Address url={`https://${host}`} title="Your domain name" live={step === "live"} state={step === "live" ? "Live" : step === "certificate" ? "Securing it" : "Waiting for your record"} /> : null}
-        {facts.short_url ? <Address url={facts.short_url} title={host ? "Always works" : "Your link"} state="Live" live /> : null}
+        {host ? <Address url={serviceAddress(`https://${host}`, parts)} title="Your domain name" live={step === "live"} state={step === "live" ? "Live" : step === "certificate" ? "Securing it" : "Waiting for your record"} /> : null}
+        {facts.short_url ? <Address url={serviceAddress(facts.short_url, parts)} title={host ? "Your Quarter link" : "Your link"} state={approved ? "Live" : "Test mode"} live={approved} /> : null}
       </div>
 
       {host && editing === null && step !== "live" ? (

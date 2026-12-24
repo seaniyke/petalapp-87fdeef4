@@ -3,7 +3,7 @@
  * is then read through the partner's own routes (`asPartner` → `handleRailsAsPartner`), so the dashboard and the
  * API share one copy of every rule. Only page settings, keys, the payout account and the owner link are written here.
  */
-import { cleanParts, planFromBrief, plansItself, type Part } from "@/lib/quarter-plan";
+import { cleanParts, planFromBrief, plansItself, programParts, type Part } from "@/lib/quarter-plan";
 import { AddBusinessInput, ApproveInput, BankAddressInput, BankSettingsInput, bankPatch, ConsoleSettingsInput, MAX_ACTIVE_KEYS, SignUpInput, StudioInput, claimableEmail, consoleRouteAllowed, inviteEmail, OwnerBvn, OwnerBvnCode, payoutNameMatches, personNameMatches, pickPartner, siteHostStep, publicConsolePartner, publicKey, publicLookup, settingsPatch, verifiedOwnerName, type ConsoleAccess } from "./console";
 import { siteHost, siteSlug, slugFromName } from "./bank";
 import { launchFeeWords, launchPaid } from "./launch";
@@ -430,6 +430,8 @@ export async function signUp(sb: any, userId: string, input: unknown) {
   // No alert secret yet: it is made, and shown once, when the first alert address is saved.
   const { data, error } = await sb.from("rails_partners").insert({
     name: parsed.data.name, status: "testing", revenue_share_pct: 0, fee_schedule: {}, owner_user_id: userId,
+    parts: parsed.data.program ? programParts(parsed.data.program) : parsed.data.brief ? cleanParts(planFromBrief(parsed.data.brief).parts) : null,
+    brief: parsed.data.brief ?? null,
     marketing_opt_in: Boolean(marketingEmail), marketing_email: marketingEmail, marketing_opted_at: marketingEmail ? new Date().toISOString() : null,
   }).select(PARTNER).single();
   if (error || !data) return fail("not_saved", "Your business could not be registered. Try again.");
