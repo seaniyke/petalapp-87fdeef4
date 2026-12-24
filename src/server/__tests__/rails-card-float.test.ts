@@ -67,14 +67,14 @@ describe("float cards: later alerts", () => {
 });
 
 describe("float cards: total processing fee", () => {
-  it("charges ₦10 in all when Sudo charges ₦5 plus ₦0.38 VAT, leaving ₦4.62 for Quarter", () => {
-    expect(cardPurchaseFee(computeFee("0", ruleFor("card_purchase", null)), 5, 0.375)).toEqual({ quarterFee: "4.62", totalFee: "10.00", providerCost: "5.38" });
+  it("charges ₦20 in all when Sudo charges ₦5 plus ₦0.38 VAT, leaving ₦14.62 for Quarter", () => {
+    expect(cardPurchaseFee(computeFee("0", ruleFor("card_purchase", null)), 5, 0.375)).toEqual({ quarterFee: "14.62", totalFee: "20.00", providerCost: "5.38" });
   });
-  it("never adds a second ₦10 on top of the provider's charge, and never takes a negative margin", () => {
-    expect(cardPurchaseFee(computeFee("0", ruleFor("card_purchase", null)), 10, 0.75)).toEqual({ quarterFee: "0.00", totalFee: "10.75", providerCost: "10.75" });
+  it("never adds a second ₦20 on top of the provider's charge, and never takes a negative margin", () => {
+    expect(cardPurchaseFee(computeFee("0", ruleFor("card_purchase", null)), 25, 1.875)).toEqual({ quarterFee: "0.00", totalFee: "26.88", providerCost: "26.88" });
   });
   it("keeps the whole processing fee for Quarter", () => {
-    expect(ruleFor("card_purchase", null)).toMatchObject({ flat: "10", partner_pct: 0, platform_only: true });
+    expect(ruleFor("card_purchase", null)).toMatchObject({ flat: "20", partner_pct: 0, platform_only: true });
   });
 });
 

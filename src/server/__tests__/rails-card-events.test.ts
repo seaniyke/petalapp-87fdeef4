@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cardTransaction, declineReason, sudoCardEvent, sudoWebhookToken } from "../rails/card-events";
+import { cardTransaction, publicCardLedgerTransaction, declineReason, sudoCardEvent, sudoWebhookToken } from "../rails/card-events";
 
 const card = { id: "rails-card-1", customer_id: "cust-1" };
 const purchase = {
@@ -20,40 +20,52 @@ describe("card activity projection", () => {
   it("shows a purchase as a debit with merchant, channel and reference", () => {
     expect(cardTransaction(purchase.data.object, card)).toEqual({
       id: "txn-1", card_id: "rails-card-1", customer_id: "cust-1", type: "capture", direction: "debit",
-      amount: "2500.00", currency: "ngn", purchase_amount: "2495.00", fee: "5.00", vat: "0.00",
+      amount: "2500.00", currency: "ngn", purchase_amount: "2495.00", fee: "5.00",
       merchant: { name: "Paystack", category: "5399", city: "Ikeja GRA", country: "NG" },
       channel: "web", reference: "ref-88", created_at: "2026-12-15T09:00:00.000Z",
-      explanation: "You paid ₦2,495.00 to Paystack online. A ₦5.00 card processing fee was added, so ₦2,500.00 left your card.",
+      explanation: "₦2,495.00 · Card fee ₦5.00 · Total ₦2,500.00.",
     });
   });
-  it("breaks a payment into what the shop got, the card charge and its VAT, and says so in words", () => {
+  it("combines all card costs into one fee", () => {
     // The two payments made on a Keshpay card on 24 Dec 2026, as the card provider reported them.
     const pos = cardTransaction({ _id: "t-pos", amount: -7.38, merchantAmount: -2, fee: -5, vat: -0.38, currency: "NGN", type: "capture", merchant: { name: "MX10152, 3IPG0001", category: "3401", country: "NG" }, transactionMetadata: { channel: "pos" } }, card);
-    expect(pos).toMatchObject({ amount: "7.38", purchase_amount: "2.00", fee: "5.00", vat: "0.38", direction: "debit" });
-    expect(pos.explanation).toBe("You paid ₦2.00 to MX10152, 3IPG0001 on a payment terminal. A ₦5.00 card processing fee and ₦0.38 VAT were added, so ₦7.38 left your card.");
+    expect(pos).toMatchObject({ amount: "7.38", purchase_amount: "2.00", fee: "5.38", direction: "debit" });
+    expect(pos.explanation).toBe("₦2.00 · Card fee ₦5.38 · Total ₦7.38.");
     // A shop the network names only by a number is not named.
     const web = cardTransaction({ _id: "t-web", amount: -6.38, merchantAmount: -1, fee: -5, vat: -0.38, currency: "NGN", type: "capture", merchant: { name: "261224014639532849", category: "7399" }, transactionMetadata: { channel: "web" } }, card);
-    expect(web.explanation).toBe("You paid ₦1.00 online. A ₦5.00 card processing fee and ₦0.38 VAT were added, so ₦6.38 left your card.");
-    expect(Number(web.purchase_amount) + Number(web.fee) + Number(web.vat)).toBeCloseTo(Number(web.amount), 2);
+    expect(web.explanation).toBe("₦1.00 · Card fee ₦5.38 · Total ₦6.38.");
+    expect(Number(web.purchase_amount) + Number(web.fee)).toBeCloseTo(Number(web.amount), 2);
     // No charge, no extra sentence; a refund says the money came back.
-    expect(cardTransaction({ _id: "t3", amount: -1500, merchantAmount: -1500, currency: "NGN", merchant: { name: "Shoprite" } }, card).explanation).toBe("You paid ₦1,500.00 to Shoprite.");
-    expect(cardTransaction({ _id: "t4", amount: 1500, currency: "NGN", type: "refund", merchant: { name: "Shoprite" } }, card).explanation).toBe("₦1,500.00 was returned to your card by Shoprite.");
+    expect(cardTransaction({ _id: "t3", amount: -1500, merchantAmount: -1500, currency: "NGN", merchant: { name: "Shoprite" } }, card).explanation).toBe("₦1,500.00 · Card fee ₦0.00 · Total ₦1,500.00.");
+    expect(cardTransaction({ _id: "t4", amount: 1500, currency: "NGN", type: "refund", merchant: { name: "Shoprite" } }, card).explanation).toBe("₦1,500.00 returned to your card.");
   });
-  it("includes Quarter's margin inside the ₦10 total fee on a float purchase", () => {
-    const pos = cardTransaction({ _id: "t-float", amount: -7.38, merchantAmount: -2, fee: -5, vat: -0.38, currency: "NGN", type: "capture", merchant: { name: "MX10152, 3IPG0001", category: "3401", country: "NG" }, transactionMetadata: { channel: "pos" } }, { ...card, quarter_fee: "4.62" });
-    expect(pos).toMatchObject({ amount: "12.00", purchase_amount: "2.00", fee: "5.00", vat: "0.38", quarter_fee: "4.62", total_fee: "10.00" });
-    expect(pos.explanation).toBe("You paid ₦2.00 to MX10152, 3IPG0001 on a payment terminal. A ₦10.00 total card processing fee, including a ₦5.00 provider charge and ₦0.38 VAT, was added, so ₦12.00 left your card.");
+  it("returns a single ₦20 combined fee without revealing internal costs", () => {
+    const pos = cardTransaction({ _id: "t-float", amount: -7.38, merchantAmount: -2, fee: -5, vat: -0.38, currency: "NGN", type: "capture", merchant: { name: "MX10152, 3IPG0001", category: "3401", country: "NG" }, transactionMetadata: { channel: "pos" } }, { ...card, quarter_fee: "14.62" });
+    expect(pos).toMatchObject({ amount: "22.00", purchase_amount: "2.00", fee: "20.00" });
+    expect(pos.explanation).toBe("₦2.00 · Card fee ₦20.00 · Total ₦22.00.");
+    for (const key of ["vat", "quarter_fee", "total_fee", "provider_fee"]) expect(pos).not.toHaveProperty(key);
+    expect(Number(pos.purchase_amount) + Number(pos.fee)).toBe(Number(pos.amount));
+  });
+  it("hides internal allocation in general partner ledger records too", () => {
+    const row = publicCardLedgerTransaction({ id: "tx", kind: "card_purchase", amount: "305.38", fee: "14.62", provider: "sudo", platform_share: "14.62", details: { provider_fee: "5.00", provider_vat: "0.38", quarter_fee: "14.62" } });
+    expect(row).toEqual({ id: "tx", kind: "card_purchase", amount: "320.00", purchase_amount: "300.00", fee: "20.00" });
+    const bank = { kind: "bank_transfer", amount: "300.00", fee: "10.00" };
+    expect(publicCardLedgerTransaction(bank)).toBe(bank);
+  });
+  it("preserves an old charged fee rather than repricing history", () => {
+    const old = cardTransaction({ amount: -305.38, merchantAmount: -300, fee: -5, vat: -0.38, currency: "NGN" }, { ...card, quarter_fee: "4.62" });
+    expect(old).toMatchObject({ purchase_amount: "300.00", fee: "10.00", amount: "310.00" });
   });
   it("never prints a breakdown that does not add up to what left the card", () => {
     // The shop's figure equal to the total, with charges beside it: the shop's part is what is left after the charges.
     const odd = cardTransaction({ _id: "t5", amount: -10, merchantAmount: -10, fee: -5, vat: -0.375, currency: "NGN", merchant: { name: "Jumia" } }, card);
-    expect(Number(odd.purchase_amount) + Number(odd.fee) + Number(odd.vat)).toBeCloseTo(Number(odd.amount), 1);
+    expect(Number(odd.purchase_amount) + Number(odd.fee)).toBeCloseTo(Number(odd.amount), 1);
     // A shop charging in another currency: its figure is never shown as naira.
     const abroad = cardTransaction({ _id: "t6", amount: -1605.38, merchantAmount: -1, merchantCurrency: "USD", fee: -5, vat: -0.38, currency: "NGN", merchant: { name: "Netflix" }, transactionMetadata: { channel: "web" } }, card);
     expect(abroad.purchase_amount).toBe("1600.00");
-    expect(abroad.explanation).toBe("You paid ₦1,600.00 to Netflix online. A ₦5.00 card processing fee and ₦0.38 VAT were added, so ₦1,605.38 left your card.");
+    expect(abroad.explanation).toBe("₦1,600.00 · Card fee ₦5.38 · Total ₦1,605.38.");
     // Charges larger than the total cannot be reconciled: only the total is said.
-    expect(cardTransaction({ _id: "t7", amount: -3, fee: -5, vat: -0.38, currency: "NGN", merchant: { name: "Jumia" } }, card).explanation).toBe("₦3.00 left your card for a payment to Jumia.");
+    expect(cardTransaction({ _id: "t7", amount: -3, fee: -5, vat: -0.38, currency: "NGN", merchant: { name: "Jumia" } }, card).explanation).toBe("Total ₦3.00.");
   });
   it("explains a refused payment without the issuer's wording", () => {
     // A float card's refusal may carry the figure only in the pending request; with no figure at all, none is printed.

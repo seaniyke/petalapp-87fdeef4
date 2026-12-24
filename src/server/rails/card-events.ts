@@ -18,28 +18,13 @@ function merchantOf(o: any) {
 const grouped = (n: number): string => { const [whole = "0", part = "00"] = Math.abs(n).toFixed(2).split("."); return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${part}`; };
 /** An amount in words a customer reads: "₦1,250.00", "$12.00", otherwise the figure and its currency code. */
 const words = (n: number, currency: string): string => (currency === "ngn" ? `₦${grouped(n)}` : currency === "usd" ? `$${grouped(n)}` : `${grouped(n)} ${currency.toUpperCase()}`);
-/** How a payment was made, in plain words; unknown channels say nothing. */
-const HOW: Record<string, string> = { web: "online", pos: "on a payment terminal", atm: "at a cash machine" };
-/** A shop's name only when it reads as one: the card network sometimes sends a bare number. */
-const shopName = (m: { name: string | null } | null): string | null => (m?.name && /[A-Za-z]/.test(m.name) ? m.name.slice(0, 60) : null);
-
-/**
- * One sentence a business can show its customer as it is: what was paid, where, what the card provider added
- * (its charge and the VAT on that charge) and what left the card in all. Built only from the figures beside it.
- */
+/** One compact transaction summary; internal cost allocation never enters partner wording. */
 export function explainCardTransaction(t: { type: string; direction: string; total: number; purchase: number; fee: number; vat: number; quarter?: number; currency: string; merchant: { name: string | null } | null; channel: string | null }): string {
-  const w = (n: number) => words(n, t.currency), shop = shopName(t.merchant), how = t.channel ? HOW[t.channel.toLowerCase()] : undefined, quarter = Math.abs(t.quarter ?? 0);
-  if (t.direction === "credit") return t.type === "refund" ? `${w(t.total)} was returned to your card${shop ? ` by ${shop}` : ""}.` : `${w(t.total)} was added to your card.`;
-  const totalFee = t.fee + t.vat + quarter;
-  const extra = quarter > 0
-    ? [`a ${w(totalFee)} total card processing fee${totalFee > 0 ? `, including ${t.fee > 0 ? `a ${w(t.fee)} provider charge` : "the provider's charge"}${t.vat > 0 ? ` and ${w(t.vat)} VAT` : ""}` : ""}`]
-    : [...(t.fee > 0 ? [`a ${w(t.fee)} card processing fee`] : []), ...(t.vat > 0 ? [`${w(t.vat)} VAT`] : [])];
-  // Figures that do not add up to the total are not broken down: only what left the card is said.
-  if (Math.abs(t.purchase + totalFee - t.total) >= 0.005) return `${w(t.total)} left your card${shop ? ` for a payment to ${shop}` : ""}${how ? ` ${how}` : ""}.`;
-  const first = t.purchase > 0 ? `You paid ${w(t.purchase)}${shop ? ` to ${shop}` : ""}${how ? ` ${how}` : ""}.` : "A card charge was taken.";
-  if (!extra.length) return first;
-  const added = `${extra.join(" and ")}${quarter > 0 ? "," : ""} ${extra.length > 1 ? "were" : "was"} added`;
-  return `${first} ${added.charAt(0).toUpperCase()}${added.slice(1)}, so ${w(t.total)} left your card.`;
+  const w = (n: number) => words(n, t.currency);
+  if (t.direction === "credit") return t.type === "refund" ? `${w(t.total)} returned to your card.` : `${w(t.total)} added to your card.`;
+  const totalFee = t.fee + t.vat + Math.abs(t.quarter ?? 0);
+  if (Math.abs(t.purchase + totalFee - t.total) >= 0.005) return `Total ${w(t.total)}.`;
+  return `${w(t.purchase)} · Card fee ${w(totalFee)} · Total ${w(t.total)}.`;
 }
 
 /** One sentence for a refused payment. Only a naira card is told nothing was taken: a dollar card's provider may charge for a refusal. */
@@ -47,11 +32,8 @@ export function explainDecline(amount: number, currency: string, reason: string)
   return `${amount > 0 ? `A payment of ${words(amount, currency)}` : "A payment"} was not approved. ${reason}${currency === "ngn" ? " No money was taken." : ""}`;
 }
 
-/**
- * One card purchase, refund or fee, as shown in history and sent in alerts. `amount` is everything that left (or
- * came back to) the card; `purchase_amount` is what the shop got, `fee` the card provider's charge for the payment
- * and `vat` the tax on that charge. A float purchase also carries `quarter_fee` and `total_fee`, so
- * purchase_amount + fee + vat + quarter_fee = amount. `explanation` says the same in words.
+/** One activity row per actual payment: amount = purchase_amount + combined fee.
+ * Provider cost, tax and margin remain internal to settlement, never in this public projection.
  */
 export function cardTransaction(o: any, card: CardRef) {
   const providerTotal = Math.abs(num(o?.amount)), fee = Math.abs(num(o?.fee)), vat = Math.abs(num(o?.vat));
@@ -67,12 +49,21 @@ export function cardTransaction(o: any, card: CardRef) {
   return {
     id: str(o?._id), card_id: card.id, customer_id: card.customer_id,
     type, direction,
-    amount: total.toFixed(2), currency, purchase_amount: purchase.toFixed(2), fee: fee.toFixed(2), vat: vat.toFixed(2),
-    ...(quarter > 0 ? { quarter_fee: quarter.toFixed(2), total_fee: (fee + vat + quarter).toFixed(2) } : {}),
+    amount: total.toFixed(2), currency, purchase_amount: purchase.toFixed(2), fee: (fee + vat + quarter).toFixed(2),
     merchant, channel, reference: str(o?.transactionMetadata?.reference),
     explanation: explainCardTransaction({ type, direction, total, purchase, fee, vat, quarter, currency, merchant, channel }),
     created_at: str(o?.createdAt),
   };
+}
+
+/** The general partner ledger also lists float-card payments; never expose settlement allocation there. */
+export function publicCardLedgerTransaction(row: Record<string, any>): Record<string, any> {
+  if (row["kind"] !== "card_purchase") return row;
+  const { details, platform_share: _platform, provider: _provider, ...safe } = row;
+  const providerAmount = Math.abs(num(row["amount"]));
+  const margin = Math.abs(num(row["fee"]));
+  const cost = Math.abs(num(details?.provider_fee)) + Math.abs(num(details?.provider_vat));
+  return { ...safe, amount: (providerAmount + margin).toFixed(2), purchase_amount: Math.max(0, providerAmount - cost).toFixed(2), fee: (cost + margin).toFixed(2) };
 }
 
 /** Safe decline classification; the issuer's own wording is never forwarded. */

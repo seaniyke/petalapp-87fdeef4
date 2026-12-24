@@ -69,7 +69,7 @@ describe("Maplerad mappers", () => {
   });
   it("shows purchases without provider internals", () => {
     const out = usdCardTransaction({ event: "issuing.transaction", amount: 80, fee: 0, card_id: "m-1", card_acceptor_mcc: "5818", card_acceptor_mid: "3057DL", merchant: { city: "Lagos ", country: "NG", name: "GOOGLE" }, mode: "DEBIT", reference: "ref-1", status: "SUCCESS", type: "AUTHORIZATION", created_at: "2026-12-15" }, card);
-    expect(out).toEqual({ id: "ref-1", card_id: "rails-card-1", customer_id: "cust-1", type: "authorization", direction: "debit", amount: "0.80", currency: "usd", purchase_amount: "0.80", fee: "0.00", vat: "0.00", merchant: { name: "GOOGLE", category: "5818", city: "Lagos", country: "NG" }, channel: null, reference: "ref-1", explanation: "You paid $0.80 to GOOGLE.", created_at: "2026-12-15" });
+    expect(out).toEqual({ id: "ref-1", card_id: "rails-card-1", customer_id: "cust-1", type: "authorization", direction: "debit", amount: "0.80", currency: "usd", purchase_amount: "0.80", fee: "0.00", vat: "0.00", merchant: { name: "GOOGLE", category: "5818", city: "Lagos", country: "NG" }, channel: null, reference: "ref-1", explanation: "$0.80 · Card fee $0.00 · Total $0.80.", created_at: "2026-12-15" });
     expect(JSON.stringify(out)).not.toContain("3057DL");
   });
   it("returns full card details only through the secure projection", () => {

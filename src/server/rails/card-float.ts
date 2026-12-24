@@ -41,7 +41,7 @@ export function gatewayRequest(payload: any): GatewayRequest | null {
 
 /**
  * Quarter's part of the total card-processing fee. The provider's charge and VAT come first; the customer's
- * total fee is the configured target (₦10 today), or the provider's cost if that alone is already higher.
+ * total fee is the configured target, or the provider's cost if that alone is already higher.
  */
 export function cardPurchaseFee(target: bigint, providerFee: number, providerVat: number): { quarterFee: string; totalFee: string; providerCost: string } {
   const kobo = toUnits("0.01");

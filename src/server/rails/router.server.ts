@@ -32,7 +32,7 @@ import { HELD_REFUSAL, actingCard, actingCustomer, holdApplies } from "./owner-a
 import { fundingOf, walletGate, blocksProduct, definiteRefusal, walletMark } from "./wallet";
 import { storedRules, levelState } from "./levels.server";
 import { transactionEvent } from "./transaction-event";
-import { cardTransaction, sudoCardEvent, sudoWebhookToken } from "./card-events";
+import { cardTransaction, publicCardLedgerTransaction, sudoCardEvent, sudoWebhookToken } from "./card-events";
 import { CardPinInput, pinChanged, pinRefusal, sudoPinPayload, CardTopupInput, bankSpendable, providerSpendable, cardListCurrency, readsBalance, sudoDone, withBalance, cardAccountId, CardholderInput, CardInput, CardStatusInput, cardFunding, cardRecord, cardRefused, defaultFundingSourceId, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload, sudoFailure } from "./cards";
 import { UsdRateInput } from "./usd-cards";
 import type { UsdCardDeps } from "./usd-cards.server";
@@ -435,7 +435,7 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
   if (m === "GET" && at("transactions", "*")) {
     if (!UUID.test(seg[1]!)) return err(422, "invalid_transaction_id");
     const { data: transaction, error } = await sb.from("rails_transactions").select("*").eq("partner_id", p.id).eq("id", seg[1]!).maybeSingle();
-    return error ? err(503, "transaction_store_unavailable") : transaction ? json({ transaction }) : err(404, "transaction_not_found");
+    return error ? err(503, "transaction_store_unavailable") : transaction ? json({ transaction: publicCardLedgerTransaction(transaction) }) : err(404, "transaction_not_found");
   }
   if (m === "GET" && at("transactions")) {
     const u = new URL(req.url);
@@ -475,7 +475,10 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       for (const c of cs ?? []) people.set(c.id, { id: c.id, name: c.company_name || [c.first_name, c.last_name].filter(Boolean).join(" ") || "", external_ref: c.external_ref ?? null });
     }
     const expand = u.searchParams.get("expand") === "customer";
-    const rows = (data ?? []).map(({ details, ...t }: any) => ({ ...t, ...earnedOf({ ...t, details }), ...(expand ? { customer: people.get(t.customer_id) ?? null } : {}) }));
+    const rows = (data ?? []).map(({ details, ...t }: any) => {
+      const publicRow = t.kind === "card_purchase" ? publicCardLedgerTransaction({ ...t, details }) : t;
+      return { ...publicRow, ...earnedOf({ ...t, details }), ...(expand ? { customer: people.get(t.customer_id) ?? null } : {}) };
+    });
     const last = rows.length === limit ? rows[rows.length - 1] : null;
     return json({ data: rows, next: last ? `${last.created_at}|${last.id}` : null });
   }

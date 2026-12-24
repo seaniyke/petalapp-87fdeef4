@@ -1,3 +1,8 @@
+# Combined card fee (24 Dec, 21:01 UTC)
+- [x] Set the live card purchase rule to ₦20; preserve historical charges.
+- [x] Return one combined card fee and short wording in card activity, alerts and general partner card ledger records; no internal allocation fields.
+- [x] Fee and contract tests passed; build OK. No real card purchase made for this change.
+
 # Crypto limits and landing clarity (24 Dec, 16:29 UTC)
 - [x] Check Quidax Exchange Open API docs and non-executing live quotes; keep instant swap, external send and Ramp limits separate.
 - [x] Add current quotation eligibility before buys and sells, including auto convert; small deposits stay in the wallet.
