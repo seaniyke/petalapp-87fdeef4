@@ -2,8 +2,25 @@
 type Transaction = {
   id: string; customer_id: string | null; idempotency_key: string | null;
   kind: string; amount: string | number; currency: string; fee: string | number;
-  provider_ref: string | null; created_at: string; transfer_id?: string;
+  provider_ref: string | null; created_at: string; transfer_id?: string; crypto?: unknown;
 };
+
+const TEXT = (v: unknown, max: number) => (typeof v === "string" && v.length <= max ? v : null);
+/**
+ * The crypto facts a business is told with a deposit or a sale: only these named fields, each of a known shape.
+ * Null when the line carries none.
+ */
+export function cryptoFacts(v: unknown): Record<string, unknown> | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const f = v as Record<string, unknown>, out: Record<string, unknown> = {};
+  for (const [k, max] of [["coin", 10], ["network", 20], ["txid", 120], ["coins", 30], ["rate", 30], ["checkout_id", 36]] as const) { const t = TEXT(f[k], max); if (t !== null) out[k] = t; }
+  const k = f["checkout"];
+  if (k && typeof k === "object" && !Array.isArray(k)) {
+    const c = k as Record<string, unknown>, id = TEXT(c["id"], 36), status = TEXT(c["status"], 20);
+    if (id && status) out["checkout"] = { id, status, reference: TEXT(c["reference"], 120), amount: TEXT(c["amount"], 30), received: TEXT(c["received"], 30), metadata: c["metadata"] && typeof c["metadata"] === "object" && !Array.isArray(c["metadata"]) ? c["metadata"] : {} };
+  }
+  return Object.keys(out).length ? out : null;
+}
 
 export function rejectionReason(payload: unknown): string {
   if (!payload || typeof payload !== "object") return "Provider rejected the transaction.";
@@ -18,6 +35,7 @@ export function rejectionReason(payload: unknown): string {
 }
 
 export function transactionEvent(tx: Transaction, status: string, updatedAt: string, providerPayload: unknown) {
+  const crypto = cryptoFacts(tx.crypto);
   return {
     type: `transaction.${status}`,
     data: {
@@ -25,6 +43,7 @@ export function transactionEvent(tx: Transaction, status: string, updatedAt: str
       kind: tx.kind, amount: String(tx.amount), currency: tx.currency, fee: String(tx.fee),
       status, provider_ref: tx.provider_ref, created_at: tx.created_at, updated_at: updatedAt,
       ...(tx.transfer_id ? { transfer_id: tx.transfer_id } : {}),
+      ...(crypto ? { crypto } : {}),
       ...(status === "failed" ? { reason: rejectionReason(providerPayload) } : {}),
     },
   };

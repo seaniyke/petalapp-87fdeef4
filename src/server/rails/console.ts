@@ -22,6 +22,9 @@ const CONSOLE_ROUTES: readonly [string, readonly string[]][] = [
   ["GET", ["customers", "*", "balance"]], ["GET", ["customers", "*", "cards"]],
   // The owner's own BVN check, to confirm the name a personal payout account must carry.
   ["POST", ["identity", "verify"]], ["POST", ["identity", "validate"]],
+  // A float business's Cards screen: what the float holds, and adding to it by bank transfer.
+  // Only the float can be paid into from here: these routes fix the customer themselves, and plain collections stay closed.
+  ["GET", ["cards", "float"]], ["POST", ["cards", "float", "topups"]], ["GET", ["cards", "float", "topups", "*"]],
 ];
 export function consoleRouteAllowed(method: string, seg: readonly string[]): boolean {
   return CONSOLE_ROUTES.some(([m, parts]) => m === method && parts.length === seg.length && parts.every((x, i) => x === "*" || x === seg[i]));
@@ -185,6 +188,8 @@ export function publicConsolePartner(p: any) {
     email_from: typeof p?.email_from === "string" && p.email_from ? p.email_from : null, has_email_key: typeof p?.email_key === "string" && p.email_key.length > 0,    // The studio: what the owner said they are building, the added parts customers see (null: everything) and when they asked to go live.
     brief: typeof p?.brief === "string" && p.brief.trim() ? p.brief.trim() : null, parts: cleanParts(p?.parts),
     asked_live_at: typeof p?.go_live_requested_at === "string" ? p.go_live_requested_at : null,
+    // Its cards spend from a company float it funds, rather than from each customer's own bank account.
+    card_float: p?.card_funding === "float",
     // Whether this business has paid to put its bank on its own web address.
     launch_paid_at: typeof p?.launch_paid_at === "string" ? p.launch_paid_at : null,
   };

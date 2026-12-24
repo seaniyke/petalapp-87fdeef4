@@ -14,7 +14,9 @@ const meta = (name: string | null) => {
 
 /** A business's bank on Quarter's own address, by its short name. */
 export const Route = createFileRoute("/bank/$slug")({
-  validateSearch: (s: Record<string, unknown>): { verificationSessionId?: string; tab?: string } => ({
+  validateSearch: (s: Record<string, unknown>): { verificationSessionId?: string; tab?: string; view?: "ramp" } => ({
+    // `view=ramp` is the buy-and-sell page a business links to from its own product: the same bank, sign in and PIN, showing crypto only.
+    ...(s["view"] === "ramp" ? { view: "ramp" as const } : {}),
     ...(typeof s["verificationSessionId"] === "string" ? { verificationSessionId: s["verificationSessionId"] } : {}),
     ...(typeof s["tab"] === "string" && /^[a-z]{2,10}$/.test(s["tab"]) ? { tab: s["tab"] } : {}),
   }),
@@ -30,7 +32,7 @@ function Page() {
   const search = Route.useSearch();
   const { slug } = Route.useParams();
   const navigate = Route.useNavigate();
-  return <BankPage data={data} slug={slug} returned={Boolean(search.verificationSessionId)} tab={search.tab} onTab={(tab) => { void navigate({ to: ".", search: (prev) => ({ ...prev, tab }), replace: true, resetScroll: false }); }} />;
+  return <BankPage data={data} slug={slug} returned={Boolean(search.verificationSessionId)} tab={search.tab} {...(search.view === "ramp" ? { only: "crypto" as const } : {})} onTab={(tab) => { void navigate({ to: ".", search: (prev) => ({ ...prev, tab }), replace: true, resetScroll: false }); }} />;
 }
 
 function Failed({ reset }: ErrorComponentProps) {

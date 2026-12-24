@@ -72,6 +72,12 @@ export async function handleBuildWatchdog(request: Request): Promise<Response> {
     .then(([m, c]) => m.settleCryptoOrders(c.supabaseAdmin, new URL(request.url).origin))
     .catch(() => { console.error("[cron/build-watchdog] crypto orders unavailable"); return null; });
 
+  // Crypto sold for naira that is still waiting to be paid, and crypto payment requests still waiting, are moved on here.
+  await import("@/server/rails/router.server")
+    .then((m) => m.sweepCryptoRamp(new URL(request.url).origin))
+    .then(() => import("@/server/rails/wallet.server")).then((m) => m.drainWalletEvents())
+    .catch(() => { console.error("[cron/build-watchdog] crypto wallet unavailable"); });
+
   const stalled = await listStalledBuilds(QUIET_MS, MAX_PER_TICK);
   if (stalled.length === 0) {
     return Response.json({ ok: true, checked: 0, retried: 0, webhooks, collections, cryptoOrders, creditTopups, ownerNotices, billCommissions });

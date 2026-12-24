@@ -9,11 +9,12 @@ import { kindName } from "@/lib/quarter-earnings";
 import { Applications, type ApplicationRow } from "@/components/quarter/Applications";
 import { Agreements } from "@/components/quarter/Agreements";
 import { Invoices } from "@/components/quarter/Invoices";
+import { Treasury } from "@/components/quarter/Treasury";
 import { Choices, Empty, OwnerTabs, PageHead } from "@/components/quarter/Shell";
 import { field, heading, naira, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 
 const TITLE = "Businesses · Quarter", DESCRIPTION = "Every Quarter business, customer, payment and product update in one place.";
-const VIEWS = ["all", "applications", "invoices", "agreements", "people", "activity", "updates", "add"] as const;
+const VIEWS = ["all", "applications", "float", "invoices", "agreements", "people", "activity", "updates", "add"] as const;
 type BusinessView = (typeof VIEWS)[number];
 const isView = (v: unknown): v is BusinessView => typeof v === "string" && (VIEWS as readonly string[]).includes(v);
 export const Route = createFileRoute("/dashboard/businesses")({
@@ -55,7 +56,7 @@ function BusinessesPage() {
         {view === "add" ? <Link to="/dashboard/businesses" search={c.scope} className={quietBtn}>Back</Link> : <Link to="/dashboard/businesses" search={{ ...c.scope, view: "add" }} className={`${primaryBtn} gap-2`}><Plus size={17} aria-hidden="true" />Add business</Link>}
       </PageHead>
       <OwnerTabs scope={c.scope} on="businesses" />
-      {view !== "add" ? <Choices<BusinessView> label="Business views" value={view} options={[{ id: "all", label: "Businesses" }, { id: "applications", label: waiting ? `Applications (${waiting})` : "Applications" }, { id: "invoices", label: "Invoices" }, { id: "agreements", label: "Agreements" }, { id: "people", label: "Customers" }, { id: "activity", label: "Activity" }, { id: "updates", label: "Updates" }]} onPick={(id) => { void navigate({ to: "/dashboard/businesses", search: { ...c.scope, ...(id === "all" ? {} : { view: id }) } }); }} /> : null}
+      {view !== "add" ? <Choices<BusinessView> label="Business views" value={view} options={[{ id: "all", label: "Businesses" }, { id: "applications", label: waiting ? `Applications (${waiting})` : "Applications" }, { id: "float", label: "Float" }, { id: "invoices", label: "Invoices" }, { id: "agreements", label: "Agreements" }, { id: "people", label: "Customers" }, { id: "activity", label: "Activity" }, { id: "updates", label: "Updates" }]} onPick={(id) => { void navigate({ to: "/dashboard/businesses", search: { ...c.scope, ...(id === "all" ? {} : { view: id }) } }); }} /> : null}
 
       {view === "all" ? <section aria-labelledby="all-h" className={panel}>
         <h2 id="all-h" className={heading}>All businesses</h2>
@@ -88,6 +89,7 @@ function BusinessesPage() {
           )}
       </section> : null}
       {view === "applications" ? <Applications rows={appRows} loading={apps.isPending} failed={apps.isError || apps.data?.ok === false} /> : null}
+      {view === "float" ? <Treasury /> : null}
       {view === "invoices" ? <Invoices scope={c.scope} all /> : null}
       {view === "agreements" ? <Agreements /> : null}
       {view === "people" ? <Everyone /> : null}

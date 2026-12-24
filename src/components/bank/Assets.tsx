@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Bitcoin, Clock, DollarSign, Landmark, Plus } from "lucide-react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Banknote, Bitcoin, Check, Clock, DollarSign, Landmark, Plus } from "lucide-react";
 import type { Explained } from "@/server/rails/insights";
 import { Confirm } from "./Pay";
 import { Btn, CopyButton, Empty, Field, Group, Notice, Pick, Row, Sheet, Skeleton, Success, coinAmount, dollars, lost, money, naira, newKey, quiet, useAct, useBank, useLoad, type Tell } from "./kit";
@@ -7,14 +7,15 @@ import { Btn, CopyButton, Empty, Field, Group, Notice, Pick, Row, Sheet, Skeleto
 // ───── Crypto ─────
 type Networks = Record<string, { id: string; label: string }[]>;
 type Order = { id: string; coin: string; coins: string; naira: string; at: string | null };
-type CryptoHome = { open: boolean; wallets: { coin: string; balance: string }[] | null; prices: { coin: string; buy: string; sell: string; market: string }[]; orders: Order[]; networks: Networks; exchange_fee_pct: number; exchange_fee_usdt?: number; can_pay: boolean; can_buy: boolean };
-const COIN: Record<string, string> = { usdt: "Tether", btc: "Bitcoin", eth: "Ethereum", ngn: "Naira" };
+type Sale = { id: string; coin: string; coins: string; naira: string; status: "processing" | "completed" | "failed"; step: number; message: string | null; ending: string | null; at: string | null };
+type CryptoHome = { sales?: Sale[]; can_sell?: boolean; open: boolean; wallets: { coin: string; balance: string }[] | null; prices: { coin: string; buy: string; sell: string; market: string }[]; orders: Order[]; networks: Networks; exchange_fee_pct: number; exchange_fee_usdt?: number; can_pay: boolean; can_buy: boolean };
+const COIN: Record<string, string> = { usdt: "Tether", usdc: "USD Coin", btc: "Bitcoin", eth: "Ethereum", ngn: "Naira" };
 const Coin = ({ c }: { c: string }) => <span className="text-[12px] font-bold uppercase">{c.slice(0, 4)}</span>;
 
 export function CryptoTab() {
   const { data, reload } = useLoad<CryptoHome>("crypto.home");
   const act = useAct(), { ask, askClosed, report } = useBank();
-  const [panel, setPanel] = useState<"buy" | "send" | "swap" | "receive" | null>(null);
+  const [panel, setPanel] = useState<"buy" | "sell" | "send" | "swap" | "receive" | null>(null);
   /** The assistant's request this tab is showing a form for, and the last one it looked at. */
   const guided = useRef<number | null>(null), looked = useRef(0);
   const [fill, setFill] = useState<Record<string, string>>({});
@@ -38,7 +39,7 @@ export function CryptoTab() {
     return () => { here.current = false; const seq = guided.current ?? pending.current; if (seq !== null) window.setTimeout(() => { if (!here.current) askClosed(seq); }, 0); };
   }, [askClosed]);
   const tell: Tell = guided.current !== null ? report : quiet;
-  const waiting = data ? data.orders?.length ?? 0 : 0;
+  const waiting = data ? (data.orders?.length ?? 0) + (data.sales?.length ?? 0) : 0;
   // While an order is being completed, look again every 20 seconds so it moves into the wallet by itself.
   useEffect(() => { if (!waiting) return; const t = window.setInterval(reload, 20_000); return () => window.clearInterval(t); }, [waiting, reload]);
   const [busy, setBusy] = useState(false);
@@ -70,10 +71,18 @@ export function CryptoTab() {
     <div className="flex flex-col gap-5">
       <div className="grid grid-cols-2 gap-2.5">
         <Btn onClick={() => setPanel("buy")} disabled={!data.can_pay || !data.can_buy}><Plus className="h-4 w-4" />Buy</Btn>
+        <Btn onClick={() => setPanel("sell")} disabled={!data.can_pay || !data.can_sell}><Banknote className="h-4 w-4" />Sell</Btn>
+      </div>
+      <div className="-mt-2.5 grid grid-cols-3 gap-2.5">
         <Btn tone="soft" className="bg-card shadow-(--qb-shadow)" onClick={() => setPanel("send")} disabled={!data.can_pay}><ArrowUpRight className="h-4 w-4" />Send</Btn>
         <Btn tone="soft" className="bg-card shadow-(--qb-shadow)" onClick={() => setPanel("swap")} disabled={!data.can_pay}><ArrowLeftRight className="h-4 w-4" />Swap</Btn>
         <Btn tone="soft" className="bg-card shadow-(--qb-shadow)" onClick={() => setPanel("receive")}><ArrowDownLeft className="h-4 w-4" />Receive</Btn>
       </div>
+      {data.sales?.length ? (
+        <Group title="Being processed">
+          {data.sales.map((o) => <div key={o.id} className="p-4"><div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3"><p className="min-w-0 truncate text-[15px] font-semibold text-foreground">{coinAmount(o.coins, o.coin)} for {naira(o.naira)}</p><span className="text-[13px] font-semibold text-muted-foreground">Processing</span></div><Steps step={o.step} message={o.message} /></div>)}
+        </Group>
+      ) : null}
       {data.orders?.length ? (
         <Group title="Being completed">
           {data.orders.map((o) => <Row key={o.id} icon={<Clock className="h-5 w-5 animate-pulse" />} title={coinAmount(o.coins, o.coin)} sub={`Paid ${naira(o.naira)} · arrives within minutes`} right={<span className="text-[13px] font-semibold text-muted-foreground">Processing</span>} />)}
@@ -88,10 +97,105 @@ export function CryptoTab() {
       {data.exchange_fee_pct > 0 ? <p className="px-1 text-[13px] text-muted-foreground">Prices include a {data.exchange_fee_pct}% exchange fee.</p> : null}
       {(data.exchange_fee_usdt ?? 0) > 0 ? <p className="px-1 text-[13px] text-muted-foreground">Each swap has a {data.exchange_fee_usdt} USDT exchange fee.</p> : null}
       <Sheet open={panel === "buy"} onClose={shut} title="Buy crypto">{panel === "buy" ? <Buy onDone={() => { shut(); reload(); }} tell={tell} fill={guided.current !== null ? fill : {}} /> : null}</Sheet>
+      <Sheet open={panel === "sell"} onClose={() => { setPanel(null); reload(); }} title="Sell crypto">{panel === "sell" ? <Sell wallets={data.wallets ?? []} onDone={() => { setPanel(null); reload(); }} /> : null}</Sheet>
       <Sheet open={panel === "send"} onClose={() => setPanel(null)} title="Send crypto">{panel === "send" ? <Send wallets={data.wallets ?? []} networks={data.networks ?? {}} onDone={() => { setPanel(null); reload(); }} /> : null}</Sheet>
       <Sheet open={panel === "swap"} onClose={shut} title="Swap">{panel === "swap" ? <Swap wallets={data.wallets ?? []} onDone={() => { shut(); reload(); }} tell={tell} fill={guided.current !== null ? fill : {}} /> : null}</Sheet>
       <Sheet open={panel === "receive"} onClose={() => setPanel(null)} title="Receive crypto">{panel === "receive" ? <Receive /> : null}</Sheet>
     </div>
+  );
+}
+
+const STEPS = ["Received", "Converting", "Sending", "Paid"] as const;
+/** Where a sale is, as four steps. The one being worked on breathes; nothing here ever reads as a failure. */
+function Steps({ step, message }: { step: number; message: string | null }) {
+  const done = step >= STEPS.length;
+  return (
+    <div className="mt-3" role="status" aria-live="polite">
+      <ol className="grid grid-cols-4 gap-1.5" aria-label={`Step ${Math.min(step, STEPS.length)} of ${STEPS.length}`}>
+        {STEPS.map((label, i) => {
+          const n = i + 1, past = n < step || done, now = n === step && !done;
+          return (
+            <li key={label} className="flex min-w-0 flex-col gap-1.5">
+              <span className="relative block h-1.5 overflow-hidden rounded-full bg-muted">
+                <span className={`absolute inset-y-0 left-0 rounded-full bg-[var(--qb-good)] transition-[width] duration-700 ease-out ${past ? "w-full" : now ? "w-2/3 motion-safe:animate-pulse" : "w-0"}`} />
+              </span>
+              <span className={`flex items-center gap-1 truncate text-[12px] font-semibold ${past || now ? "text-foreground" : "text-muted-foreground"}`}>{past ? <Check className="h-3 w-3 shrink-0 text-[var(--qb-good)]" aria-hidden="true" /> : null}{label}</span>
+            </li>
+          );
+        })}
+      </ol>
+      {message ? <p className="mt-2.5 text-[13px] leading-snug text-muted-foreground">{message}</p> : null}
+    </div>
+  );
+}
+
+const SELLABLE = ["usdt", "usdc", "btc", "eth"];
+type SellQuote = { coin: string; give: string; rate: string; get: string; exchange_fee: string };
+/** Sells a coin into the customer's own bank account. Once approved it is paid at once, or shown as being processed until the money lands. */
+function Sell({ wallets, onDone }: { wallets: { coin: string; balance: string }[]; onDone: () => void }) {
+  const act = useAct(), { refresh } = useBank();
+  const mine = wallets.filter((w) => SELLABLE.includes(w.coin) && Number(w.balance) > 0);
+  const [coin, setCoin] = useState(mine[0]?.coin ?? "usdt");
+  const [amount, setAmount] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<Explained | null>(null);
+  const [quote, setQuote] = useState<SellQuote | null>(null);
+  const [key, setKey] = useState(newKey);
+  const [sale, setSale] = useState<Sale | null>(null);
+  const have = wallets.find((w) => w.coin === coin)?.balance ?? "0";
+  // While the money is on its way, look again every few seconds so the steps move by themselves.
+  const watching = sale && sale.status === "processing" ? sale.id : null;
+  useEffect(() => {
+    if (!watching) return;
+    const t = window.setInterval(() => { act("crypto.sale", { id: watching }).then((r) => { if (r?.ok && r.sale) setSale(r.sale as Sale); }, () => undefined); }, 6000);
+    return () => window.clearInterval(t);
+  }, [watching, act]);
+  useEffect(() => { if (sale?.status === "completed") void refresh(); }, [sale?.status, refresh]);
+  async function price(keep?: Explained) {
+    setBusy(true); setRefusal(keep ?? null);
+    try { const r = await act("crypto.sell_quote", { coin, amount }); if (r?.ok) setQuote(r); else { setQuote(null); setRefusal(r?.explained ?? lost); } } catch { setRefusal(lost); }
+    setBusy(false);
+  }
+  async function go(pin: string) {
+    if (!quote) return;
+    setBusy(true); setRefusal(null);
+    try {
+      const r = await act("crypto.sell", { coin, amount, rate: quote.rate, pin, key });
+      if (r?.ok && r.sale) { void refresh(); setSale(r.sale as Sale); }
+      else if (r?.moved) { setKey(newKey()); await price(r.explained); return; }
+      else { if (r?.explained?.nothingMoved) setKey(newKey()); setRefusal(r?.explained ?? lost); }
+    } catch { setRefusal(lost); }
+    setBusy(false);
+  }
+  if (sale?.status === "completed") return <Success title="Paid" body={`${naira(sale.naira)} is in your bank account${sale.ending ? ` ending ${sale.ending}` : ""}.`} onDone={onDone} />;
+  if (sale) {
+    return (
+      <div className="flex flex-col gap-5 pb-1 pt-2">
+        <div className="qb-rise rounded-2xl bg-muted p-4">
+          <p className="text-[13px] font-medium text-muted-foreground">Being processed</p>
+          <p className="mt-1 text-[24px] font-bold tabular-nums text-foreground">{naira(sale.naira)}</p>
+          <p className="text-[13px] text-muted-foreground">for {coinAmount(sale.coins, sale.coin)}{sale.ending ? ` · to your account ending ${sale.ending}` : ""}</p>
+          <Steps step={sale.step} message={sale.message} />
+        </div>
+        <p className="text-center text-[13px] leading-snug text-muted-foreground">Your price is fixed. You can close this; we'll finish it and email you when the money lands.</p>
+        <Btn tone="soft" onClick={onDone}>Close</Btn>
+      </div>
+    );
+  }
+  if (quote) {
+    return <Confirm busy={busy} refusal={refusal} cta={`Sell ${coin.toUpperCase()}`} onPay={(pin) => { void go(pin); }} onBack={() => { setQuote(null); setRefusal(null); }}
+      rows={[["You sell", coinAmount(quote.give, coin)], ["Price", `${naira(quote.rate)} per ${coin.toUpperCase()}`], ...(Number(quote.exchange_fee) > 0 ? [["Exchange fee (included)", naira(quote.exchange_fee)] as [string, string]] : []), ["You get", naira(quote.get), true]]}>
+      <p className="text-center text-[13px] text-muted-foreground">Paid into your bank account. This is the price you get once you approve.</p>
+    </Confirm>;
+  }
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); if (!busy) void price(); }} className="flex flex-col gap-4">
+      <Pick label="Coin" value={coin} onChange={(e) => { setCoin(e.target.value); setAmount(""); }}>{(mine.length ? mine.map((w) => w.coin) : SELLABLE).map((c) => <option key={c} value={c}>{COIN[c]} ({c.toUpperCase()})</option>)}</Pick>
+      <Field label={`Amount (${coin.toUpperCase()})`} required inputMode="decimal" placeholder="0" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1").slice(0, 20))} className="text-[22px] font-bold tabular-nums" hint={`You have ${coinAmount(have, coin)}.`} />
+      {Number(have) > 0 ? <button type="button" className="-mt-2 self-start text-[13px] font-semibold text-foreground underline underline-offset-4" onClick={() => setAmount(String(have))}>Sell all</button> : null}
+      <Btn type="submit" busy={busy} disabled={!(Number(amount) > 0) || Number(amount) > Number(have)}>See the price</Btn>
+      {refusal ? <Notice e={refusal} /> : null}
+    </form>
   );
 }
 
@@ -242,22 +346,28 @@ function Swap({ wallets, onDone, tell = quiet, fill = {} }: { wallets: { coin: s
 }
 function Receive() {
   const [coin, setCoin] = useState("usdt");
-  const { data } = useLoad<{ ok: boolean; address?: string | null; network?: string | null; tag?: string | null; explained?: Explained }>("crypto.address", { coin });
+  const [network, setNetwork] = useState("");
+  const nets = useLoad<{ ok: boolean; standard?: string | null; networks: { id: string; name: string }[] }>("crypto.networks", { coin });
+  const list = nets.data && nets.data.ok ? nets.data.networks : [];
+  const chosen = network && list.some((n) => n.id === network) ? network : "";
+  const { data } = useLoad<{ ok: boolean; address?: string | null; network?: string | null; tag?: string | null; explained?: Explained }>("crypto.address", chosen ? { coin, network: chosen } : { coin });
+  const on = data && data.ok && data.network ? list.find((n) => n.id === data.network)?.name ?? data.network.toUpperCase() : null;
   return (
     <div className="flex flex-col gap-4">
-      <Pick label="Coin" value={coin} onChange={(e) => setCoin(e.target.value)}>{["usdt", "btc", "eth"].map((c) => <option key={c} value={c}>{COIN[c]} ({c.toUpperCase()})</option>)}</Pick>
+      <Pick label="Coin" value={coin} onChange={(e) => { setCoin(e.target.value); setNetwork(""); }}>{["usdt", "usdc", "btc", "eth"].map((c) => <option key={c} value={c}>{COIN[c]} ({c.toUpperCase()})</option>)}</Pick>
+      {list.length > 1 ? <Pick label="Network" value={chosen} onChange={(e) => setNetwork(e.target.value)}><option value="">Standard</option>{list.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</Pick> : null}
       {data === null ? <Skeleton className="h-24" />
         : data === false || !data.ok ? <Notice e={(data !== false && data.explained) || { title: "The address can't be shown right now", body: "Please try again in a moment.", nothingMoved: true, actions: [] }} />
         : !data.address ? <p className="rounded-2xl bg-muted p-4 text-[14px] text-muted-foreground">Your address is being made. Close this and open it again in a few seconds.</p>
         : (
           <div className="qb-rise rounded-2xl bg-muted p-4">
-            <p className="text-[12px] font-medium text-muted-foreground">Your {coin.toUpperCase()} address{data.network ? ` · ${data.network.toUpperCase()} network` : ""}</p>
+            <p className="text-[12px] font-medium text-muted-foreground">Your {coin.toUpperCase()} address{on ? ` · ${on}` : ""}</p>
             <p className="mt-1.5 break-all font-mono text-[15px] font-semibold leading-snug text-foreground">{data.address}</p>
             {data.tag ? <p className="mt-2 text-[13px] text-muted-foreground">Memo / tag: <span className="font-mono font-semibold text-foreground">{data.tag}</span></p> : null}
             <div className="mt-3"><CopyButton text={data.address} label="Copy address" /></div>
           </div>
         )}
-      <p className="text-[13px] leading-snug text-muted-foreground">Send only {coin.toUpperCase()}{data && data.ok && data.network ? ` on the ${data.network.toUpperCase()} network` : ""} to this address. Anything else sent here is lost.</p>
+      <p className="text-[13px] leading-snug text-muted-foreground">Send only {coin.toUpperCase()}{on ? ` on ${on}` : ""} to this address. Anything else sent here is lost.</p>
     </div>
   );
 }

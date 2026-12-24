@@ -1120,6 +1120,67 @@ export const quarterOwnerAgreements = createServerFn({ method: "POST" })
     return ownerAgreements(supabaseAdmin);
   });
 
+/** A float business's Cards screen: the float, the price of a card and its cards, a page at a time. */
+export const quarterCardDesk = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ page: z.number().int().min(1).max(10_000).default(1) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner } = await open(context.userId, data.partner);
+    if (!partner) return NOT_YOURS;
+    const { cardDesk } = await import("@/server/rails/card-desk.server");
+    return cardDesk(sb, partner.id, data.page);
+  });
+
+/** Opens an account to pay into, to add money to the float. Only a live business can. */
+export const quarterCardFloatAdd = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ amount: z.number().int().min(1_000).max(50_000_000) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { partner, refusal } = await manage(context.userId, data.partner, true);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { cardDeskAdd } = await import("@/server/rails/card-desk.server");
+    return cardDeskAdd(partner.id, data.amount);
+  });
+
+/** Whether a transfer to the float has arrived. */
+export const quarterCardFloatCheck = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ transfer: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { partner } = await open(context.userId, data.partner);
+    if (!partner) return NOT_YOURS;
+    const { cardDeskCheck } = await import("@/server/rails/card-desk.server");
+    return cardDeskCheck(partner.id, data.transfer);
+  });
+
+/** Platform owner only: the account behind every card payment, and crypto sales waiting for naira. */
+export const quarterOwnerTreasury = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { consoleAccess } = await import("@/server/rails/console.server");
+    if (!(await consoleAccess(supabaseAdmin, context.userId)).admin) return NOT_YOURS;
+    const { ownerTreasury } = await import("@/server/rails/router.server");
+    return { ok: true as const, ...(await ownerTreasury()) };
+  });
+
+/** Platform owner only: settles a crypto sale the bank or the crypto account never answered clearly, or pays the waiting ones now. */
+export const quarterOwnerSale = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ sale: z.string().uuid().optional(), action: z.enum(["taken", "not_taken", "paid", "retry", "settle"]) }).refine((v) => v.action === "settle" || Boolean(v.sale), "choose a sale").parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { consoleAccess } = await import("@/server/rails/console.server");
+    if (!(await consoleAccess(supabaseAdmin, context.userId)).admin) return NOT_YOURS;
+    const { ownerSaleAction } = await import("@/server/rails/router.server");
+    const { trustedAppOrigin } = await import("@/server/public-origin");
+    const { getRequest } = await import("@tanstack/react-start/server");
+    const r = await ownerSaleAction(data.sale ?? null, data.action, trustedAppOrigin(getRequest().url));
+    // Every owner change is kept under the person who made it.
+    if (r.ok && data.action !== "settle") { try { await supabaseAdmin.from("quarter_owner_actions").insert({ actor_user_id: context.userId, action: `crypto_sale_${data.action}`, detail: { sale: data.sale } }); } catch { /* the change itself stands */ } }
+    return r.ok ? { ok: true as const } : { ok: false as const, message: r.error === "not_allowed_now" || /does not apply/.test(r.error ?? "") ? "That no longer applies to this sale. Refresh to see where it is." : "That could not be done. Try again." };
+  });
+
 /** Platform owner only: the signature saved for Quarter's side of every agreement. */
 export const quarterOwnerSignature = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

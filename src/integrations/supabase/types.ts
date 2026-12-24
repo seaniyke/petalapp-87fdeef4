@@ -6121,6 +6121,149 @@ export type Database = {
           },
         ]
       }
+      rails_crypto_addresses: {
+        Row: {
+          address: string
+          address_id: string | null
+          coin: string
+          created_at: string
+          customer_id: string
+          destination_tag: string | null
+          id: string
+          network: string
+          partner_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          address: string
+          address_id?: string | null
+          coin: string
+          created_at?: string
+          customer_id: string
+          destination_tag?: string | null
+          id?: string
+          network: string
+          partner_id: string
+        }
+        Update: {
+          address?: string
+          address_id?: string | null
+          coin?: string
+          created_at?: string
+          customer_id?: string
+          destination_tag?: string | null
+          id?: string
+          network?: string
+          partner_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_crypto_addresses_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_crypto_addresses_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_crypto_checkouts: {
+        Row: {
+          address: string | null
+          address_id: string | null
+          amount: number | null
+          checked_at: string
+          coin: string
+          created_at: string
+          customer_id: string
+          destination_tag: string | null
+          expires_at: string
+          id: string
+          idempotency_key: string
+          metadata: NonNullable<Json>
+          network: string
+          paid_at: string | null
+          partner_id: string
+          received: number
+          reference: string | null
+          sale_id: string | null
+          settle: string
+          settle_note: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          address?: string | null
+          address_id?: string | null
+          amount?: number | null
+          checked_at?: string
+          coin: string
+          created_at?: string
+          customer_id: string
+          destination_tag?: string | null
+          expires_at: string
+          id?: string
+          idempotency_key: string
+          metadata?: NonNullable<Json>
+          network: string
+          paid_at?: string | null
+          partner_id: string
+          received?: number
+          reference?: string | null
+          sale_id?: string | null
+          settle?: string
+          settle_note?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          address?: string | null
+          address_id?: string | null
+          amount?: number | null
+          checked_at?: string
+          coin?: string
+          created_at?: string
+          customer_id?: string
+          destination_tag?: string | null
+          expires_at?: string
+          id?: string
+          idempotency_key?: string
+          metadata?: NonNullable<Json>
+          network?: string
+          paid_at?: string | null
+          partner_id?: string
+          received?: number
+          reference?: string | null
+          sale_id?: string | null
+          settle?: string
+          settle_note?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_crypto_checkouts_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_crypto_checkouts_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_customer_pins: {
         Row: {
           customer_id: string
@@ -9391,6 +9534,39 @@ export type Database = {
       rails_code_attempt: {
         Args: { p_id: string; p_max: number }
         Returns: boolean
+      }
+      rails_crypto_checkout_apply: {
+        Args: { p_checkout: string }
+        Returns: {
+          address: string | null
+          address_id: string | null
+          amount: number | null
+          checked_at: string
+          coin: string
+          created_at: string
+          customer_id: string
+          destination_tag: string | null
+          expires_at: string
+          id: string
+          idempotency_key: string
+          metadata: NonNullable<Json>
+          network: string
+          paid_at: string | null
+          partner_id: string
+          received: number
+          reference: string | null
+          sale_id: string | null
+          settle: string
+          settle_note: string | null
+          status: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "rails_crypto_checkouts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       rails_partner_credit_balance: {
         Args: { p_partner: string }

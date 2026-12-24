@@ -15,7 +15,7 @@ import { HostedWallet, type BankTab } from "./HostedWallet";
 export type BankData = { site: { id: string; live: boolean; name: string; color: string | null; on_color: string | null; logo: string | null; signup: boolean; agent: string | null } | null; wallet: Wallet | null };
 
 /** A business's own bank: the welcome screen (sign in or open an account), then the customer's account. `slug` is set on Quarter's own address only. */
-export function BankPage({ data, slug, returned, tab, onTab }: { data: BankData; slug?: string; returned: boolean; tab?: string | undefined; onTab?: (t: BankTab) => void }) {
+export function BankPage({ data, slug, returned, tab, onTab, only }: { data: BankData; slug?: string; returned: boolean; tab?: string | undefined; onTab?: (t: BankTab) => void; only?: BankTab | undefined }) {
   if (!data.site) {
     return (
       <main className="qb flex min-h-dvh items-center justify-center bg-background px-5">
@@ -27,7 +27,7 @@ export function BankPage({ data, slug, returned, tab, onTab }: { data: BankData;
     );
   }
   return <>
-    {data.wallet ? <HostedWallet token={null} {...(slug ? { slug } : {})} wallet={data.wallet} returned={returned} tab={tab} {...(onTab ? { onTab } : {})} /> : <Welcome site={data.site} {...(slug ? { slug } : {})} />}
+    {data.wallet ? <HostedWallet token={null} {...(slug ? { slug } : {})} wallet={data.wallet} returned={returned} tab={tab} {...(onTab ? { onTab } : {})} {...(only ? { only } : {})} /> : <Welcome site={data.site} {...(slug ? { slug } : {})} />}
     <Launch site={data.site} />
   </>;
 }

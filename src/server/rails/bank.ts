@@ -200,6 +200,11 @@ export const SwapInput = z.object({ quote_id: z.string().regex(/^[A-Za-z0-9_-]{4
 /** Buying crypto with naira from the bank balance: `rate` is the price the customer was shown and approved. */
 export const BuyQuoteRequest = z.object({ coin: z.enum(["usdt", "btc", "eth"]), amount: z.string().regex(/^\d{3,9}(\.\d{1,2})?$/, "an amount in naira, at least 100") });
 export const BuyRequest = BuyQuoteRequest.extend({ rate: z.string().regex(/^\d{1,12}(\.\d{1,8})?$/), pin: Pin, key: Key });
+/** Selling a coin for naira: the amount is in coins, the price is the one the customer was shown. */
+export const SellQuoteRequest = z.object({ coin: z.enum(["usdt", "usdc", "btc", "eth"]), amount: z.string().regex(/^\d{1,12}(\.\d{1,8})?$/, "an amount of coins").refine((v) => Number(v) > 0, "more than zero") });
+export const SellRequest = SellQuoteRequest.extend({ rate: z.string().regex(/^\d{1,12}(\.\d{1,8})?$/), pin: Pin, key: Key });
+/** The coins a customer can receive from outside. */
+export const RECEIVABLE = ["usdt", "usdc", "btc", "eth"] as const;
 /** The networks a coin can be sent out on; the first is the default. `id` is what the crypto provider calls it (none = the coin's own network). */
 export const SEND_NETWORKS: Record<string, { id: string; label: string; send?: string }[]> = {
   usdt: [{ id: "trc20", label: "Tron (TRC20)", send: "trc20" }, { id: "bep20", label: "BNB (BEP20)", send: "bep20" }, { id: "erc20", label: "Ethereum (ERC20)", send: "erc20" }],

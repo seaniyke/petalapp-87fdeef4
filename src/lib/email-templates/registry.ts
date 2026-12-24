@@ -28,6 +28,7 @@ import { template as partnerLowBalance } from './partner-low-balance'
 import { template as aiGatewayDown } from './ai-gateway-down'
 import { template as customerSignInCode } from './customer-sign-in-code'
 import { template as cryptoOrdersWaiting } from './crypto-orders-waiting'
+import { template as cryptoSalesWaiting } from './crypto-sales-waiting'
 import { template as quarterBusinessWelcome } from './quarter-business-welcome'
 import { template as customerAlert } from './customer-alert'
 
@@ -47,6 +48,7 @@ export const TEMPLATES: Record<string, TemplateEntry> = {
   'ai-gateway-down': aiGatewayDown,
   'customer-sign-in-code': customerSignInCode,
   'crypto-orders-waiting': cryptoOrdersWaiting,
+  'crypto-sales-waiting': cryptoSalesWaiting,
   'quarter-business-welcome': quarterBusinessWelcome,
   'customer-alert': customerAlert,
 }

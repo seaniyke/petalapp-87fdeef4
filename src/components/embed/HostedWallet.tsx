@@ -31,7 +31,7 @@ type Panel = { kind: "send" | "pin" | "add" | "ask" | "help" } | { kind: "bill";
  * A customer's bank. `token` is the session link's secret; null when the customer signed in themselves on a
  * business's banking address (`slug` names it on Quarter's own address). `tab` lives in the page address.
  */
-export function HostedWallet({ token, slug, wallet, returned, tab, onTab, sample }: { token: string | null; slug?: string; wallet: Wallet; returned: boolean; tab?: string | undefined; onTab?: (t: BankTab) => void; /** Example answers for a still picture; see `sample` in the bank kit. */ sample?: Record<string, unknown> }) {
+export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, sample }: { token: string | null; slug?: string; wallet: Wallet; returned: boolean; tab?: string | undefined; onTab?: (t: BankTab) => void; /** Show one part only, such as buying and selling crypto, when it is switched on. */ only?: BankTab | undefined; /** Example answers for a still picture; see `sample` in the bank kit. */ sample?: Record<string, unknown> }) {
   const router = useRouter();
   const start = useServerFn(startHostedUpgrade), startOwn = useServerFn(bankStartUpgrade), signOut = useServerFn(bankSignOut);
   const [busy, setBusy] = useState(false);
@@ -51,9 +51,10 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, sample
     { id: "crypto" as const, label: "Crypto", icon: Bitcoin, on: wallet.sections.crypto },
     { id: "dollars" as const, label: "Dollars", icon: DollarSign, on: wallet.sections.dollars },
     { id: "me" as const, label: "Me", icon: UserRound, on: true },
-  ]).filter((t) => t.on), [wallet.cards, wallet.sections.crypto, wallet.sections.dollars]);
+  ]).filter((t) => t.on).filter((t, _i, all) => !only || !all.some((x) => x.id === only) || t.id === only), [wallet.cards, wallet.sections.crypto, wallet.sections.dollars, only]);
+  const focused = tabs.length === 1 ? tabs[0]!.id : null;
   const wanted = onTab ? tab : local;
-  const current: BankTab = tabs.find((t) => t.id === wanted)?.id ?? "home";
+  const current: BankTab = focused ?? tabs.find((t) => t.id === wanted)?.id ?? "home";
   const go = (t: BankTab) => { if (onTab) onTab(t); else setLocal(t); window.scrollTo({ top: 0 }); };
   const waiting = returned && wallet.upgrade.state === "in_progress" && !gaveUp;
 
@@ -205,7 +206,7 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, sample
     else if (action === "airtime") open({ kind: "bill", bill: "airtime" });
   };
   const name = wallet.first_name ?? "";
-  const titles: Record<BankTab, string> = { home: name ? `Hello, ${name}` : "Your account", cards: "Cards", crypto: "Crypto", dollars: "Dollars", me: "Account" };
+  const titles: Record<BankTab, string> = { home: name ? `Hello, ${name}` : "Your account", cards: "Cards", crypto: focused === "crypto" ? "Buy and sell" : "Crypto", dollars: "Dollars", me: "Account" };
 
   return (
     <BankProvider value={bank}>
@@ -218,7 +219,7 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, sample
               <h1 key={current} className="qb-fade truncate text-[26px] font-extrabold leading-tight tracking-[-0.04em] text-foreground">{titles[current]}</h1>
             </div>
             {wallet.return_url ? <a href={wallet.return_url} className="qb-press shrink-0 rounded-xl bg-card px-4 py-2.5 text-[14px] font-bold text-foreground shadow-(--qb-shadow)">Back to app</a>
-              : <button type="button" aria-label="Account" onClick={() => go("me")} className="qb-press flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-[16px] font-bold text-primary-foreground">{(name || wallet.partner.name || "A").charAt(0).toUpperCase()}</button>}
+              : focused ? null : <button type="button" aria-label="Account" onClick={() => go("me")} className="qb-press flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-[16px] font-bold text-primary-foreground">{(name || wallet.partner.name || "A").charAt(0).toUpperCase()}</button>}
           </header>
 
           <div key={current} className="flex flex-col gap-5">

@@ -148,6 +148,10 @@ function cryptoAlert(tx: Tx, businessName: string): Alert | null {
     gave = positive(tx.amount); gaveIn = "ngn"; got = positive(tx.details?.coins); gotIn = word(tx.details?.coin, 10)?.toLowerCase() ?? null;
     const fixed = positive(tx.details?.rate);
     if (fixed && gotIn) rate = `${nairaText(fixed)} per 1 ${gotIn.toUpperCase()}`;
+  } else if (kind === "crypto_sell" && cur === "ngn") {
+    gave = positive(tx.details?.coins); gaveIn = word(tx.details?.coin, 10)?.toLowerCase() ?? null; got = positive(tx.amount); gotIn = "ngn";
+    const fixed = positive(tx.details?.rate);
+    if (fixed && gaveIn) rate = `${nairaText(fixed)} per 1 ${gaveIn.toUpperCase()}`;
   } else return null;
   if (!gave || !got || !gaveIn || !gotIn || gaveIn === gotIn) return null;
   // A rate is shown only where one side is naira, as naira for one coin.

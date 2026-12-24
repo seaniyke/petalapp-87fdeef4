@@ -139,7 +139,7 @@ async function chargeLookup(sb: any, p: Partner, identityId: string) {
 /** Records a ledger row with the fee split; returns the existing row on idempotent replay. */
 async function record(p: Partner, row: { kind: Operation; provider: string; customer_id: string | null; currency: string; amount: string; fee: bigint; flat_fee?: bigint; partner_fee?: bigint; markup?: bigint; idempotency_key?: string | undefined; provider_ref?: string | null; status: string; details: unknown }) {
   const dec = decimalsFor(row.currency), rule = ruleFor(row.kind, p.fee_schedule);
-  const swap = row.kind === "conversion" || row.kind === "crypto_buy";
+  const swap = row.kind === "conversion" || row.kind === "crypto_buy" || row.kind === "crypto_sell";
   // The partner's own price inside the fee (`markup`, in the row's currency; worked out from the rule when the caller
   // gives none) is all the partner's and never more than what was charged. The rest is split as the rule says.
   const asked = swap ? 0n : row.markup ?? markupOf(row.amount, rule);
@@ -351,6 +351,8 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       return json({ data: summarize(all, (r) => `${r.partner_id}:${r.currency}`), complete });
     }
     if (seg[1] === "crypto-orders") return (await import("./crypto-orders.server")).adminCryptoOrders(req, m, seg, cryptoDeps);
+    if (seg[1] === "crypto-sales") return (await import("./crypto-ramp.server")).adminCryptoSales(req, m, seg, rampDeps);
+    if (m === "GET" && at("admin", "card-settlement")) return (await import("./card-float.server")).cardSettlement({ json, err });
     return err(404, "not_found");
   }
 
@@ -408,6 +410,10 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
 
   // Buying crypto with naira: pay first, the coins follow (at once, or within minutes when the platform is short).
   if (seg[0] === "customers" && seg[2] === "crypto" && (seg[3] === "buy" || seg[3] === "orders")) return (await import("./crypto-orders.server")).handleCryptoOrders(req, m, seg, p, cryptoDeps);
+  // Selling crypto for naira: the coins move first, the naira follows (at once, or as soon as it is there). Never failed once the coins are taken.
+  if (seg[0] === "customers" && seg[2] === "crypto" && (seg[3] === "sell" || seg[3] === "sales")) return (await import("./crypto-ramp.server")).handleCryptoSales(req, m, seg, p, rampDeps);
+  // Crypto payment requests: one address for one payment, matched to the business's own reference.
+  if (seg[0] === "crypto" && seg[1] === "checkouts") return (await import("./crypto-ramp.server")).handleCryptoCheckouts(req, m, seg, p, rampDeps);
 
   const wallet = await handlePartnerWallet(req, m, seg, p, walletDeps);
   if (wallet) return wallet;
@@ -757,6 +763,8 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
   }
 
   if (m === "GET" && at("cards", "float")) return (await import("./card-float.server")).floatSummary(sb, p, usdDeps);
+  // Adding to the float by bank transfer: the float is the only customer these can name.
+  if ((m === "POST" && at("cards", "float", "topups")) || (m === "GET" && at("cards", "float", "topups", "*"))) return (await import("./card-float.server")).floatTopup(req, m, seg[3] ?? null, p, usdDeps);
   if (m === "GET" && at("cards", "usd", "quote")) return (await import("./usd-cards.server")).usdQuote(req, p, usdDeps);
 
   if (seg[0] === "cards" && seg[1]) {
@@ -1020,14 +1028,23 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     if (!c?.quidax_user_id) return err(409, "customer_has_no_crypto_account");
     const cur = seg[3]!.toLowerCase();
     if (!/^[a-z0-9]{2,10}$/.test(cur)) return err(422, "invalid_currency");
-    const network = new URL(req.url).searchParams.get("network");
-    let r = await quidax("GET", `/users/${c.quidax_user_id}/wallets/${cur}/address`);
-    if (!r.ok || !r.data?.data?.address) {
-      r = await quidax("POST", `/users/${c.quidax_user_id}/wallets/${cur}/addresses${network ? `?network=${encodeURIComponent(network)}` : ""}`);
-      if (!r.ok) return providerFail("quidax", r);
-    }
-    const a = r.data?.data ?? {};
-    return json({ currency: cur, network: a.network ?? network, address: a.address ?? null, destination_tag: a.destination_tag ?? null });
+    const asked = (new URL(req.url).searchParams.get("network") ?? "").trim().toLowerCase();
+    if (asked && !/^[a-z0-9]{2,20}$/.test(asked)) return err(422, "unsupported_network");
+    // The network asked for is the network answered: an address is never given for a different one.
+    const got = await (await import("./crypto-ramp.server")).depositAddress(sb, c, cur, asked || null);
+    if ("refusal" in got) return err(got.refusal.status, got.refusal.code, got.refusal.message);
+    return json({ currency: cur, network: got.network || null, address: got.address?.address ?? null, destination_tag: got.address?.tag ?? null });
+  }
+
+  if (m === "GET" && at("customers", "*", "wallets", "*", "networks")) {
+    const c = await customerOf(p, seg[1]!);
+    if (!c?.quidax_user_id) return err(409, "customer_has_no_crypto_account");
+    const cur = seg[3]!.toLowerCase();
+    if (!/^[a-z0-9]{2,10}$/.test(cur)) return err(422, "invalid_currency");
+    const r = await quidax("GET", `/users/${c.quidax_user_id}/wallets/${cur}`);
+    if (!r.ok) return providerFail("quidax", r);
+    const { networksOf, defaultNetwork } = await import("./crypto-ramp");
+    return json({ currency: cur, default_network: defaultNetwork(r.data?.data), data: networksOf(r.data?.data) });
   }
 
   if (m === "GET" && at("customers", "*", "wallets")) {
@@ -1313,10 +1330,23 @@ export async function handleRailsWebhook(req: Request, provider: string): Promis
   try { payload = JSON.parse(raw); } catch { return err(400, "invalid_json"); }
   const d = payload?.data ?? payload;
   const eventType = payload?.eventType ?? payload?.event ?? payload?.type ?? d?.type ?? null;
-  const eventId = String(d?.id ?? d?._id ?? d?.sessionId ?? d?.paymentReference ?? (await sha256Hex(raw)));
+  const baseId = String(d?.id ?? d?._id ?? d?.sessionId ?? d?.paymentReference ?? (await sha256Hex(raw)));
+  // The crypto provider sends several alerts about one deposit (seen, then settled) under one id: each is its own event.
+  const eventId = provider === "quidax" && eventType ? `${baseId}:${String(eventType).slice(0, 60)}` : baseId;
   const sb = await db();
   const { error: dup } = await sb.from("rails_webhook_events").insert({ provider, event_id: eventId, event_type: eventType, payload });
   if (dup && dup.code !== "23505") return err(500, "webhook_store_failed");
+
+  // A crypto deposit is booked once by the provider's own id, counted toward its payment request, and the
+  // business is told through the kept, signed alerts. A repeated alert books nothing twice.
+  if (provider === "quidax" && /deposit/i.test(String(eventType ?? ""))) {
+    const ramp = await import("./crypto-ramp.server");
+    let booked: Awaited<ReturnType<typeof ramp.bookDeposit>>;
+    try { booked = await ramp.bookDeposit(sb, d, "webhook", rampDeps); } catch { return err(503, "deposit_store_unavailable"); }
+    await sb.from("rails_webhook_events").update({ processed_at: new Date().toISOString() }).eq("provider", provider).eq("event_id", eventId);
+    if (booked?.tx?.partner_id) { try { await (await import("./wallet.server")).drainWalletEvents(2, booked.tx.partner_id); } catch { /* queued */ } }
+    return json({ ok: true, ...(booked ? {} : { ignored: true }) });
+  }
 
   const ref = String(d?.paymentReference ?? d?.reference ?? d?.sessionId ?? d?.id ?? "");
   const status = mapStatus(d?.status);
@@ -1462,4 +1492,38 @@ function bankTransferDeps(p: Partner, sb: any): import("./bank-transfer.server")
 }
 const cryptoDeps: import("./crypto-orders.server").CryptoOrderDeps = { json, err, body: body as any, db, record, replay, hasFunds, transfer: transferOutcome, customerOf, level: async (p, c) => levelRefusal(await db(), p, c, "crypto", levelDeps) };
 const walletDeps = { json, err, body, db, resolveBank: resolveBankAccount, sendBank: sendBankOutcome };
+/** A business with the prices it is charged, for work that starts without a request from it (alerts and sweeps). */
+async function pricedPartner(id: string): Promise<Partner | null> {
+  const sb = await db();
+  const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, markups, webhook_url, blocked_products, level_enforcement, level_enforced_from, exchange_fee_bps, exchange_fee_usdt, card_funding").eq("id", id).maybeSingle();
+  return p ? (await withPricing(sb, p)) as Partner : null;
+}
+const rampDeps: import("./crypto-ramp.server").RampDeps = { json, err, body: body as any, db, record, replay, customerOf, level: async (p, c) => levelRefusal(await db(), p, c, "crypto", levelDeps), resolveBank: resolveBankAccount, sendBank: sendBankOutcome, partnerOf: pricedPartner as any };
+/** Quarter's owner's money desk: the account behind every card payment, and crypto sales waiting to be paid. */
+export async function ownerTreasury() {
+  const read = async (r: Promise<Response>) => { try { const x = await r; return x.ok ? await x.json() : null; } catch { return null; } };
+  const ask = (path: string[]) => new Request(`https://internal/${path.join("/")}`);
+  const [cards, sales, buys] = await Promise.all([
+    read((await import("./card-float.server")).cardSettlement({ json, err })),
+    read((await import("./crypto-ramp.server")).adminCryptoSales(ask(["admin", "crypto-sales"]), "GET", ["admin", "crypto-sales"], rampDeps)),
+    read((await import("./crypto-orders.server")).adminCryptoOrders(ask(["admin", "crypto-orders"]), "GET", ["admin", "crypto-orders"], cryptoDeps)),
+  ]);
+  return { cards, sales, buys: buys ? { waiting: buys.waiting, overdue: buys.overdue, coins_owed: buys.coins_owed, platform_balances: buys.platform_balances } : null };
+}
+/** The owner settles a sale the code could not prove either way, or runs the pass over waiting sales now. */
+export async function ownerSaleAction(id: string | null, action: "taken" | "not_taken" | "paid" | "retry" | "settle", origin: string): Promise<{ ok: boolean; error?: string }> {
+  const ramp = await import("./crypto-ramp.server");
+  const seg = action === "settle" ? ["admin", "crypto-sales", "settle"] : ["admin", "crypto-sales", id ?? "", "resolve"];
+  const r = await ramp.adminCryptoSales(new Request(`${origin}/internal`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) }), "POST", seg, rampDeps);
+  if (r.ok) return { ok: true };
+  const b: any = await r.json().catch(() => ({}));
+  return { ok: false, error: String(b?.message ?? b?.error ?? "not_done") };
+}
+/** The watchdog's pass over the crypto wallet: sales waiting to be paid, and payment requests still waiting. */
+export async function sweepCryptoRamp(origin?: string) {
+  const sb = await db(), ramp = await import("./crypto-ramp.server");
+  const sales = await ramp.settleCryptoSales(sb, rampDeps, origin);
+  const checkouts = await ramp.sweepCryptoCheckouts(sb, rampDeps);
+  return { sales, checkouts };
+}
 const usdDeps: UsdCardDeps = { json, err, body, db, record, replay, hasFunds, transfer: transferOutcome, resolveBank: resolveBankAccount, sendBank: sendBankOutcome, banks: nigerianBanks, forward: forwardToPartner, claimEvent: claimCardEvent };

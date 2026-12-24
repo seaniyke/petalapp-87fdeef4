@@ -1,3 +1,17 @@
+# Cards finished, crypto wallet built (24 Dec)
+- [x] Owner's Float screen (Businesses → Float): the cards account number and what it holds, read live. Read live 24 Dec: ₦2,468.25 at the bank and ready for cards. Not seen on screen (needs the owner's own sign-in).
+- [x] A float business (Keshpay) gets Money → Cards: the float, the card price, adding money by bank transfer with a live "received", and its cards a page at a time. Not seen on screen; no transfer was sent.
+- [x] Keshpay is set to cards only; what a business has not switched on sits under "Add more" in Set up → Brand.
+- [x] "USDC on Arbitrum" now gets its own Arbitrum address (asked from the real provider 24 Dec: it answers ARBITRUM), kept per customer.
+- [x] Selling crypto for naira: coins first, naira to the customer's own account, waits as "being processed" when naira is short and is paid by itself once it is in; you are emailed. Tested with pretend bank and crypto answers (22 tests) and a practice run in the real database. No real sale made.
+- [x] Crypto payment requests with the business's own reference and notes, each on its own address; alerts kept and retried until the business accepts them. Tested the same way. No real deposit received.
+- [x] Customer's bank: Sell with a four step tracker, Receive with a network choice, USDC added. A buy and sell only page at /bank/<name>?view=ramp. Not seen on screen (needs a signed-in customer with crypto).
+- [ ] A real card: issue one, load it, pay with it. Waits on money in Keshpay's float and a real verified cardholder.
+- [ ] A real crypto deposit and a real sale. Waits on a real customer with crypto switched on.
+- [ ] Moving money from a card back to the float. Not built: it needs a card-provider transfer I have not proven with real money.
+- [ ] Buy and sell inside another site's page (a framed widget). Today it is a page to link to. Framing a page where people type a PIN needs your decision.
+- [ ] Turning the coins into naira automatically at the crypto provider (today you do it by hand; the Float screen and the email say how much).
+
 # Wallet redesign and uncluttered motion (22 Dec)
 - [x] Replace balance cards with a large physical wallet and currency passes.
 - [x] Remove standalone pause controls throughout the landing page.

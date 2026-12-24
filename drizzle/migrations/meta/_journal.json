@@ -589,6 +589,20 @@
       "when": 1798067973107,
       "tag": "0083_rails_card_float",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1798072414454,
+      "tag": "0084_rails_crypto_ramp",
+      "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1798072576058,
+      "tag": "0085_rails_crypto_addresses",
+      "breakpoints": true
     }
   ]
 }

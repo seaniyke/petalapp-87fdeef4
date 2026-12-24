@@ -7,7 +7,7 @@ import { fromHeader } from "./rails/partner-email";
 export type MailBrand = "quarter" | "petal";
 
 /** Templates written for Quarter, its businesses and their customers. */
-const QUARTER_TEMPLATES: ReadonlySet<string> = new Set(["customer-sign-in-code", "customer-alert", "quarter-business-welcome", "crypto-orders-waiting"]);
+const QUARTER_TEMPLATES: ReadonlySet<string> = new Set(["customer-sign-in-code", "customer-alert", "quarter-business-welcome", "crypto-orders-waiting", "crypto-sales-waiting"]);
 export const mailBrand = (templateName: string): MailBrand => (QUARTER_TEMPLATES.has(templateName) ? "quarter" : "petal");
 
 const ADDRESS = /^[^\s@<>,;"']+@[^\s@<>,;"']+\.[a-z]{2,24}$/i;

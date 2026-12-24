@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useQuarterConsole } from "./use-console";
 
 type Scope = { partner?: string };
 
@@ -37,13 +38,16 @@ export function PageHead({ title, sub, children }: { title: string; sub?: string
   );
 }
 
-export type MoneyTab = "earnings" | "payments" | "cashout" | "credit" | "invoices";
+export type MoneyTab = "earnings" | "payments" | "cashout" | "credit" | "invoices" | "cards";
 /** Everything about money sits behind one name: what was earned, each payment, cashing out, credits and Quarter's invoices. */
 export function MoneyTabs({ scope, on }: { scope: Scope; on: MoneyTab }) {
   const ref = useSlider<HTMLElement>(on);
+  // A business whose cards spend from a company float gets a place for that float; nobody else sees it.
+  const float = useQuarterConsole().data?.partner?.card_float === true;
   const mark = (id: MoneyTab) => ({ "data-on": on === id, ...(on === id ? { "aria-current": "page" as const } : {}) });
   return (
     <nav aria-label="Money" className="qd-seg" ref={ref}>
+      {float ? <Link to="/dashboard/cards" search={scope} {...mark("cards")}>Cards</Link> : null}
       <Link to="/dashboard/earnings" search={scope} {...mark("earnings")}>Earnings</Link>
       <Link to="/dashboard/payments" search={scope} {...mark("payments")}>Payments</Link>
       <Link to="/dashboard/cashout" search={scope} {...mark("cashout")}>Cash out</Link>

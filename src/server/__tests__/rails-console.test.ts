@@ -13,7 +13,7 @@ describe("who may open which business", () => {
 
 describe("what the dashboard may do for a signed-in owner", () => {
   it("reads earnings, customers and cash-outs and may cash out and open a hosted page", () => {
-    for (const [m, p] of [["GET", "/wallet"], ["GET", "/payouts"], ["POST", "/payouts"], ["GET", "/customers"], ["GET", "/customers/x"], ["POST", "/sessions"], ["GET", "/statement"]] as const) expect(consoleRouteAllowed(m, seg(p))).toBe(true);
+    for (const [m, p] of [["GET", "/wallet"], ["GET", "/payouts"], ["POST", "/payouts"], ["GET", "/customers"], ["GET", "/customers/x"], ["POST", "/sessions"], ["GET", "/statement"], ["GET", "/cards/float"], ["POST", "/cards/float/topups"], ["GET", "/cards/float/topups/x"]] as const) expect(consoleRouteAllowed(m, seg(p))).toBe(true);
   });
   it("cannot send a customer's money, issue cards or reach owner-key routes", () => {
     for (const [m, p] of [["POST", "/transfers"], ["POST", "/customers"], ["POST", "/customers/x/cards"], ["POST", "/vas/airtime"], ["GET", "/admin/partners"], ["PUT", "/admin/fees/bank_transfer"], ["POST", "/collections"]] as const) expect(consoleRouteAllowed(m, seg(p))).toBe(false);

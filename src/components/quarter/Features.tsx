@@ -28,9 +28,18 @@ export function Features({ partner, scope }: { partner: Business; scope: { partn
       <h2 id="features-h" className={heading}>What customers get</h2>
       <p className={hint}>Accounts, transfers, bills and identity are always on.</p>
       <div className="mt-3 divide-y divide-border border-t border-border">
-        {PARTS.map((p) => <Toggle key={p} label={PART_WORDS[p].name} hint={PART_SHORT[p]} checked={shows(partner.parts, p)} onChange={(on) => flip(p, on)} />)}
+        {PARTS.filter((p) => shows(partner.parts, p)).map((p) => <Toggle key={p} label={PART_WORDS[p].name} hint={PART_SHORT[p]} checked onChange={(on) => flip(p, on)} />)}
         <Toggle label="Customer helper" hint={talks} checked={partner.assistant_enabled} onChange={(on) => { if (!save.isPending) save.mutate({ helper: on }); }} />
       </div>
+      {/* What this business has not switched on stays out of the way until it wants more. */}
+      {PARTS.some((p) => !shows(partner.parts, p)) ? (
+        <details className="mt-4 border-t border-border pt-4" data-testid="add-more">
+          <summary className="cursor-pointer list-none text-[15px] font-semibold text-foreground [&::-webkit-details-marker]:hidden">Add more <span className="font-normal text-muted-foreground">· {PARTS.filter((p) => !shows(partner.parts, p)).map((p) => PART_WORDS[p].name).join(", ")}</span></summary>
+          <div className="mt-2 divide-y divide-border">
+            {PARTS.filter((p) => !shows(partner.parts, p)).map((p) => <Toggle key={p} label={PART_WORDS[p].name} hint={PART_SHORT[p]} checked={false} onChange={(on) => flip(p, on)} />)}
+          </div>
+        </details>
+      ) : null}
     </section>
   );
 }

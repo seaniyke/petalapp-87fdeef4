@@ -4,7 +4,7 @@
  * the ledger and repeat protection are the API's. This file decides only who may ask, checks the PIN before
  * anything that moves money, and never lets a customer touch a card that is not theirs.
  */
-import { BILL_ROUTE, BillInput, BuyQuoteRequest, BuyRequest, SEND_NETWORKS, SendCryptoCheck, SendCryptoInput, addressProblem, CardFreezeInput, CardSecretInput, CardTopupRequest, DollarAccountInput, DollarCardInput, DollarConvertInput, NairaCardInput, SwapInput, SwapQuoteInput, billBody, cardName, lastFour, paymentKey, type BillKind } from "./bank";
+import { BILL_ROUTE, BillInput, BuyQuoteRequest, BuyRequest, RECEIVABLE, SellQuoteRequest, SellRequest, SEND_NETWORKS, SendCryptoCheck, SendCryptoInput, addressProblem, CardFreezeInput, CardSecretInput, CardTopupRequest, DollarAccountInput, DollarCardInput, DollarConvertInput, NairaCardInput, SwapInput, SwapQuoteInput, billBody, cardName, lastFour, paymentKey, type BillKind } from "./bank";
 import { EXPIRED, call, checkPin, done, gate, has, refusalContext, type Gate, type PaymentResult } from "./bank.server";
 import { computeFee, fromUnits, type FeeRule } from "./economics";
 import { explainRefusal, type Explained } from "./insights";
@@ -23,6 +23,12 @@ const PLAIN: Record<string, [string, string]> = {
   usd_rate_unavailable: ["There's no exchange rate right now", "Nothing was moved. Try again in a few minutes."],
   customer_has_no_crypto_account: ["Turn on crypto first", "Your crypto wallet isn't open yet."],
   crypto_buy_not_configured: ["Buying crypto isn't available here yet", "Nothing was taken. Please check back soon."],
+  crypto_sell_not_configured: ["Selling crypto isn't available here yet", "Nothing was taken. Please check back soon."],
+  coins_not_taken: ["That sale didn't start", "Your crypto is still in your wallet and nothing was sold. You can try again."],
+  no_payout_account: ["You need your bank account first", "Finish opening your account, then you can sell into it."],
+  unsupported_network: ["That network isn't available for this coin", "Choose another network."],
+  network_deposits_off: ["That network is paused right now", "Choose another network, or try again later."],
+  crypto_unavailable: ["Crypto can't be reached right now", "Nothing was moved. Try again in a moment."],
   customer_has_no_bank_account: ["You need your bank account first", "Finish opening your account, then you can buy with your balance."],
   payment_failed: ["The bank didn't take the payment", "Nothing was taken and no order was placed. You can try again."],
   amount_below_fee: ["That amount is too small", "Try a larger amount. Nothing was swapped."],
@@ -202,7 +208,7 @@ async function cardActivity(c: Ctx, input: unknown) {
 }
 
 // ───── Crypto ─────
-const COINS = ["usdt", "btc", "eth", "ngn"];
+const COINS = ["usdt", "usdc", "btc", "eth", "ngn"];
 async function cryptoHome(c: Ctx) {
   const open = Boolean(c.g.customer.quidax_user_id);
   const [rates, wallets] = await Promise.all([
@@ -214,7 +220,47 @@ async function cryptoHome(c: Ctx) {
   held.sort((a, b) => (COINS.indexOf(a.coin) + 99) % 99 - (COINS.indexOf(b.coin) + 99) % 99);
   const list = open ? await call(c.g.partner.id, c.baseUrl, "GET", `${me(c)}/crypto/orders`) : null;
   const orders = list ? rows(list).filter((o) => o?.status === "processing").slice(0, 10).map((o) => ({ id: String(o.id), coin: String(o.coin), coins: String(o.coins), naira: String(o.naira), at: text(o.created_at, 40) })) : [];
-  return { open, wallets: wallets && wallets.status !== 200 ? null : held, prices, orders, networks: Object.fromEntries(Object.entries(SEND_NETWORKS).map(([k, v]) => [k, v.map((n) => ({ id: n.id, label: n.label }))])), exchange_fee_pct: Number(rates.data?.exchange_fee_pct ?? 0), exchange_fee_usdt: Number(rates.data?.exchange_fee_usdt ?? 0) || 0, can_pay: has(c.g.s, "payments"), can_buy: Boolean(c.g.customer.safehaven_account_number) };
+  const sold = open ? await call(c.g.partner.id, c.baseUrl, "GET", `${me(c)}/crypto/sales`) : null;
+  const sales = sold ? rows(sold).filter((o) => o?.status === "processing").slice(0, 10).map(saleView) : [];
+  return { open, wallets: wallets && wallets.status !== 200 ? null : held, prices, orders, sales, can_sell: Boolean(c.g.customer.safehaven_account_number), networks: Object.fromEntries(Object.entries(SEND_NETWORKS).map(([k, v]) => [k, v.map((n) => ({ id: n.id, label: n.label }))])), exchange_fee_pct: Number(rates.data?.exchange_fee_pct ?? 0), exchange_fee_usdt: Number(rates.data?.exchange_fee_usdt ?? 0) || 0, can_pay: has(c.g.s, "payments"), can_buy: Boolean(c.g.customer.safehaven_account_number) };
+}
+/** A sale as the bank's screens show it: where it is, in four steps, and never anything about how it is priced. */
+function saleView(o: any) {
+  const p = o?.progress ?? null;
+  return { id: String(o?.id ?? ""), coin: String(o?.coin ?? ""), coins: String(o?.coins ?? "0"), naira: String(o?.naira ?? "0"), status: o?.status === "completed" ? "completed" : o?.status === "failed" ? "failed" : "processing", step: Math.min(4, Math.max(1, Number(p?.step) || 1)), message: text(p?.message, 160), ending: text(o?.paid_to?.account_ending, 4), at: text(o?.created_at, 40) };
+}
+async function sellQuote(c: Ctx, input: unknown) {
+  const b = SellQuoteRequest.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/crypto/sell/quote`, b.data);
+  if (r.status !== 200 || !r.data?.rate) return sorry(c, r);
+  return { ok: true as const, coin: b.data.coin, give: String(r.data.give), rate: String(r.data.rate), get: String(r.data.get), exchange_fee: String(r.data.exchange_fee?.amount ?? "0") };
+}
+/** Sells a coin into the customer's own bank account. The naira arrives at once, or the sale is shown as being processed until it does. */
+async function sell(c: Ctx, input: unknown) {
+  const b = SellRequest.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const stop = await withPin(c, b.data.pin);
+  if (stop) return stop;
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/crypto/sell`, { coin: b.data.coin, amount: b.data.amount, min_rate: b.data.rate, idempotency_key: key(c, b.data.key) });
+  if (r.status === 409 && r.data?.error === "price_moved") return { ...no("The price just moved", "Nothing was taken. Look at the new price and approve again."), moved: true };
+  if ([200, 201, 202].includes(r.status) && r.data?.sale) return { ok: true as const, sale: saleView(r.data.sale) };
+  return sorry(c, r);
+}
+/** One sale, read again while the customer watches it. */
+async function saleNow(c: Ctx, input: unknown) {
+  const b = z.object({ id: z.string().uuid() }).safeParse(input);
+  if (!b.success) return { ok: false as const };
+  const r = await call(c.g.partner.id, c.baseUrl, "GET", `${me(c)}/crypto/sales/${b.data.id}`);
+  return r.status === 200 && r.data?.sale ? { ok: true as const, sale: saleView(r.data.sale) } : { ok: false as const };
+}
+/** The networks a coin can be received on right now, as the provider lists them. */
+async function receiveNetworks(c: Ctx, input: unknown) {
+  const b = z.object({ coin: z.enum(RECEIVABLE) }).safeParse(input);
+  if (!b.success) return { ok: false as const, networks: [] };
+  const r = await call(c.g.partner.id, c.baseUrl, "GET", `${me(c)}/wallets/${b.data.coin}/networks`);
+  if (r.status !== 200) return { ok: false as const, networks: [] };
+  return { ok: true as const, standard: text(r.data?.default_network, 20), networks: rows(r).filter((n) => n?.deposits === true).map((n) => ({ id: String(n.id), name: String(n.name) })) };
 }
 async function cryptoOpen(c: Ctx) {
   const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/crypto/activate`);
@@ -347,7 +393,8 @@ const ACTIONS: Record<string, { cap: string; run: (c: Ctx, input: unknown) => Pr
   "cards.home": { cap: "cards", run: cardsHome }, "cards.naira": { cap: "cards", run: nairaCard }, "cards.dollar_quote": { cap: "cards", run: dollarCardQuote }, "cards.dollar": { cap: "cards", run: dollarCard },
   "cards.topup": { cap: "cards", run: cardTopup }, "cards.freeze": { cap: "cards", run: cardFreeze }, "cards.secret": { cap: "cards", run: cardSecret }, "cards.activity": { cap: "cards", run: cardActivity },
   "crypto.home": { cap: "crypto", run: cryptoHome }, "crypto.open": { cap: "crypto", run: cryptoOpen }, "crypto.address": { cap: "crypto", run: cryptoAddress }, "crypto.quote": { cap: "crypto", run: swapQuote }, "crypto.swap": { cap: "crypto", run: swap },
-  "crypto.buy_quote": { cap: "crypto", run: buyQuote }, "crypto.buy": { cap: "crypto", run: buy }, "crypto.send_check": { cap: "crypto", run: sendCheck }, "crypto.send": { cap: "crypto", run: sendCrypto },
+  "crypto.buy_quote": { cap: "crypto", run: buyQuote }, "crypto.buy": { cap: "crypto", run: buy },
+  "crypto.sell_quote": { cap: "crypto", run: sellQuote }, "crypto.sell": { cap: "crypto", run: sell }, "crypto.sale": { cap: "crypto", run: saleNow }, "crypto.networks": { cap: "crypto", run: receiveNetworks }, "crypto.send_check": { cap: "crypto", run: sendCheck }, "crypto.send": { cap: "crypto", run: sendCrypto },
   "support.home": { cap: "account", run: supportHome }, "support.send": { cap: "account", run: supportSend },
   "dollars.home": { cap: "usd", run: dollarsHome }, "dollars.apply": { cap: "usd", run: dollarsApply }, "dollars.quote": { cap: "usd", run: dollarsQuote }, "dollars.convert": { cap: "usd", run: dollarsConvert },
 };

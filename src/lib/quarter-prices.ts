@@ -7,7 +7,7 @@ export type PriceRule = Record<string, unknown>;
 
 export const PRICE_NAME: Record<string, string> = {
   virtual_account: "Opening a naira account", bank_transfer: "Bank transfer", bank_deposit: "Money received by bank",
-  crypto_withdrawal: "Sending crypto out", crypto_deposit: "Crypto received", conversion: "Crypto swap", crypto_buy: "Buying crypto with naira",
+  crypto_withdrawal: "Sending crypto out", crypto_deposit: "Crypto received", conversion: "Crypto swap", crypto_buy: "Buying crypto with naira", crypto_sell: "Selling crypto for naira",
   vas_airtime: "Airtime", vas_data: "Data", vas_cable_tv: "TV", vas_utility: "Electricity",
   card_issuance: "Naira card", card_topup: "Naira card load",
   usd_card_issuance: "Dollar card", usd_card_topup: "Dollar card load", usd_card_withdrawal: "Dollar card withdrawal",
@@ -18,7 +18,7 @@ export const PRICE_NAME: Record<string, string> = {
 };
 const DOLLAR = new Set(["usd_card_issuance", "usd_card_topup", "usd_card_withdrawal", "usd_account_opening", "usd_deposit", "usd_conversion", "kyc_verification", "starting_credit", "support_resolution", "cloud_day"]);
 /** The sign in front of this price's amounts. */
-export const priceSign = (operation: string): string => (DOLLAR.has(operation) ? "$" : operation === "conversion" || operation === "crypto_buy" ? "USDT " : "₦");
+export const priceSign = (operation: string): string => (DOLLAR.has(operation) ? "$" : operation === "conversion" || operation === "crypto_buy" || operation === "crypto_sell" ? "USDT " : "₦");
 
 /** Every figure the owner can change, in the order shown. `platform_only` is fixed and never offered. */
 export const PRICE_FIELDS = [

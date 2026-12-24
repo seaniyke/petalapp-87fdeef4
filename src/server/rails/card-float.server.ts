@@ -3,6 +3,7 @@
  * answering the card provider's payment requests, and settling what it reports afterwards.
  * Router helpers arrive as `d`, so this module never imports the router.
  */
+import { z } from "zod";
 import { CardInput, CardTopupInput, cardRecord, cardRefused, ngnSettlementAccountId, publicCard, sudoCardPayload } from "./cards";
 import { attachedSource, balanceAnswer, floatSettlement, gatewayAnswer, gatewayRequest, payable } from "./card-float";
 import { computeFee, fromUnits, ruleFor, toUnits, type FeeSchedule } from "./economics";
@@ -169,4 +170,42 @@ export async function settleFloatCard(sb: any, cardId: string, payload: unknown)
   if (!s) return true;
   const { error } = await sb.rpc("rails_card_settle", { p_card: cardId, p_event: s.event, p_auth: s.auth, p_tx: s.tx, p_amount: s.amount });
   return !error;
+}
+
+/**
+ * GET /admin/card-settlement — the account that backs every card payment, for Quarter's owner: its number and
+ * what it holds, read live from the bank and from the card provider (the provider's list figure is not live, so
+ * its balance route is asked). A payment is refused by the provider before Quarter is asked when this runs dry.
+ */
+export async function cardSettlement(d: Pick<Deps, "json" | "err">): Promise<Response> {
+  const number = process.env["SUDO_SETTLEMENT_BANK_ACCOUNT"] ?? null;
+  const { ownAccount } = await import("./crypto-ramp.server");
+  let id = process.env["SUDO_DEBIT_ACCOUNT_ID"] ?? null;
+  const [bank, list] = await Promise.all([ownAccount(number), id ? Promise.resolve(null) : sudo("GET", "/accounts?type=account&page=0&limit=50")]);
+  if (!id && list?.ok) id = ngnSettlementAccountId(list.data);
+  const live = id ? await sudo("GET", `/accounts/${encodeURIComponent(id)}/balance`) : null;
+  const atProvider = live?.ok && Number.isFinite(Number(live.data?.data?.availableBalance)) ? Number(live.data.data.availableBalance).toFixed(2) : null;
+  if (!number && !bank && atProvider === null) return d.err(503, "cards_not_configured");
+  return d.json({ account_number: number, account_name: bank?.name ?? null, bank: "Safe Haven MFB", bank_balance: bank ? fromUnits(bank.balance, 2) : null, card_balance: atProvider });
+}
+
+const FloatTopup = z.object({ amount: z.string().regex(/^\d+(\.0{1,2})?$/, 'Whole naira only; e.g. "5000.00"'), idempotency_key: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/), validity_minutes: z.number().int().min(5).max(1440).optional() }).strict();
+/**
+ * POST /cards/float/topups and GET /cards/float/topups/:id — a bank transfer into the float. These are collections
+ * whose customer is always the business's own float, so a caller can never aim one at somebody else's account.
+ */
+export async function floatTopup(req: Request, m: string, id: string | null, p: Partner, d: Deps): Promise<Response> {
+  const sb = await d.db();
+  const float = await floatCustomer(sb, p.id);
+  if (!float) return d.err(409, "float_not_set_up", "This business has no card float yet.");
+  const { handleCollections } = await import("./collections.server");
+  if (m === "GET") {
+    const { data: row } = id && /^[0-9a-f-]{36}$/i.test(id) ? await sb.from("rails_collections").select("id").eq("partner_id", p.id).eq("customer_id", float.id).eq("id", id).maybeSingle() : { data: null };
+    if (!row) return d.err(404, "not_found");
+    return handleCollections(new Request(req.url, { method: "GET" }), ["collections", row.id], p.id);
+  }
+  const b = await d.body(req, FloatTopup);
+  if (b instanceof Response) return b;
+  const body = { customer_id: float.id, amount: b.amount, external_reference: `float-${b.idempotency_key}`.slice(0, 100), idempotency_key: b.idempotency_key, ...(b.validity_minutes ? { validity_minutes: b.validity_minutes } : {}) };
+  return handleCollections(new Request(req.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), ["collections"], p.id);
 }

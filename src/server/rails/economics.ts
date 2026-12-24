@@ -20,6 +20,7 @@ export const OPERATIONS = [
   "crypto_deposit",
   "conversion",
   "crypto_buy",
+  "crypto_sell",
   "vas_airtime",
   "vas_data",
   "vas_cable_tv",
@@ -113,6 +114,7 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   conversion: { spread_bps: 200, usdt_fee: "0", partner_max_bps: 500, partner_max_usdt: "5" },
   // Buying crypto with naira: priced by the conversion rule (rate margin + the partner's own exchange fee); no fee of its own.
   crypto_buy: { flat: "0" },
+  crypto_sell: { flat: "0" },
   // Floor prices (17 Dec 2026): the platform's price is all the platform's; each partner adds its own price on top and keeps all of that.
   // Airtime and data carry no fee from anyone; the provider's commission is the one thing shared with the partner.
   vas_airtime: { flat: "0", commission_partner_pct: 50 },
