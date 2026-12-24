@@ -1811,3 +1811,71 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
   .q-crypto-steps button { font-size: 12px; }
   .q-crypto-steps button>span:last-child { gap: 5px; }
 }
+
+/* ───── The crypto wallet stage (src/components/bank/CryptoStage.tsx): frosted glass over a dim dusk, in the business's colour. ───── */
+.qw-stage {
+  --qw-ink: oklch(0.985 0.002 265);
+  --qw-dim: oklch(0.985 0.002 265 / 0.66);
+  --qw-line: oklch(1 0 0 / 0.14);
+  --qw-glass: oklch(1 0 0 / 0.075);
+  position: relative; isolation: isolate; overflow: hidden; border-radius: 28px; padding: 22px 18px 18px; color: var(--qw-ink);
+  background:
+    linear-gradient(oklch(1 0 0 / 0.035) 1px, transparent 1px) 0 0 / 100% 34px,
+    linear-gradient(90deg, oklch(1 0 0 / 0.035) 1px, transparent 1px) 0 0 / 34px 100%,
+    linear-gradient(180deg, oklch(0.2 0.014 265), oklch(0.145 0.012 265) 52%, color-mix(in oklab, var(--qb-brand) 42%, oklch(0.16 0.02 265)));
+  box-shadow: 0 1px 0 oklch(1 0 0 / 0.08) inset, 0 24px 48px -28px oklch(0 0 0 / 0.55);
+}
+.qw-eyebrow { position: relative; z-index: 2; font-size: 13px; font-weight: 650; letter-spacing: 0.02em; color: var(--qw-dim); }
+.qw-figure { position: relative; z-index: 2; margin-top: 6px; max-width: calc(100% - 100px); font-family: var(--font-display); font-size: clamp(24px, 7.6vw, 40px); white-space: nowrap; font-weight: 800; line-height: 1.05; letter-spacing: -0.045em; }
+.qw-sub { position: relative; z-index: 2; margin-top: 8px; font-size: 14px; color: var(--qw-dim); }
+.qw-held { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; max-width: calc(100% - 84px); }
+.qw-held li { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px 6px 6px; border-radius: 10px; border: 1px solid var(--qw-line); background: var(--qw-glass); backdrop-filter: blur(18px) saturate(160%); font-size: 13px; font-weight: 650; white-space: nowrap; }
+.qw-coins { position: absolute; z-index: 1; top: 14px; right: -6px; width: 150px; height: 150px; pointer-events: none; }
+.qw-coin { display: block; flex: none; border-radius: 50%; object-fit: contain; filter: drop-shadow(0 10px 10px oklch(0 0 0 / 0.5)); }
+.qw-coin-struck { display: grid; place-items: center; font-weight: 800; letter-spacing: -0.02em; color: oklch(0.2 0.01 265); background: linear-gradient(140deg, oklch(0.97 0.004 265), oklch(0.8 0.006 265) 55%, oklch(0.93 0.004 265)); box-shadow: 0 0 0 1.5px oklch(1 0 0 / 0.5) inset, 0 0 0 4px oklch(0 0 0 / 0.07) inset; }
+.qw-float { position: absolute; top: 0; right: 14px; animation: qw-bob 6s ease-in-out infinite; }
+.qw-float-b { top: 78px; right: 96px; animation-duration: 7.5s; animation-delay: -2.4s; opacity: 0.92; }
+@keyframes qw-bob { 0%, 100% { transform: translateY(0) rotate(-10deg); } 50% { transform: translateY(-9px) rotate(6deg); } }
+
+.qw-rail { position: relative; z-index: 2; margin-top: 20px; padding: 14px 14px 12px; border-radius: 20px; border: 1px solid var(--qw-line); background: var(--qw-glass); backdrop-filter: blur(22px) saturate(170%); }
+.qw-rail ol { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.qw-rail li { display: grid; justify-items: center; gap: 8px; font-size: 12px; color: var(--qw-dim); }
+.qw-rail li:first-child { justify-items: start; }
+.qw-rail li:last-child { justify-items: end; }
+.qw-rail li b { font-weight: 650; }
+.qw-rail li[data-state="now"] b, .qw-rail li[data-state="past"] b { color: var(--qw-ink); }
+.qw-stop { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: oklch(0.2 0.014 265); border: 1px solid var(--qw-line); transition: background-color 0.4s ease, transform 0.5s cubic-bezier(0.22, 1.15, 0.36, 1); }
+.qw-stop i { width: 6px; height: 6px; border-radius: 50%; background: oklch(1 0 0 / 0.4); }
+.qw-rail li[data-state="past"] .qw-stop { background: var(--qw-ink); color: oklch(0.16 0.012 265); border-color: transparent; }
+.qw-rail li[data-state="now"] .qw-stop { border-color: transparent; background: transparent; transform: scale(1.12); animation: qw-breathe 1.8s ease-in-out infinite; }
+@keyframes qw-breathe { 0%, 100% { transform: scale(1.06); } 50% { transform: scale(1.2); } }
+.qw-track { position: absolute; z-index: 1; left: 28px; right: 28px; top: 27px; height: 2px; border-radius: 2px; background: oklch(1 0 0 / 0.16); overflow: hidden; }
+.qw-track span { display: block; height: 100%; border-radius: 2px; background: var(--qw-ink); transition: width 0.9s cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* With auto convert on and nothing moving, a soft light travels the journey to show it is armed. Decoration only. */
+.qw-rail[data-at="rest"][data-auto="on"] .qw-track::after { content: ""; position: absolute; inset: 0; width: 34%; background: linear-gradient(90deg, transparent, oklch(1 0 0 / 0.75), transparent); animation: qw-travel 3.2s cubic-bezier(0.45, 0, 0.2, 1) infinite; }
+@keyframes qw-travel { from { transform: translateX(-110%); } to { transform: translateX(310%); } }
+.qw-rail p { position: relative; z-index: 2; margin-top: 12px; font-size: 13px; line-height: 1.35; color: var(--qw-dim); }
+
+.qw-acts { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.qw-acts button { display: grid; justify-items: center; gap: 6px; min-width: 0; padding: 12px 0 10px; letter-spacing: -0.02em; border-radius: 14px; border: 1px solid var(--qw-line); background: var(--qw-glass); backdrop-filter: blur(18px) saturate(160%); color: var(--qw-ink); font-size: 12px; font-weight: 650; }
+.qw-acts button:first-child { background: var(--qw-ink); color: oklch(0.16 0.012 265); border-color: transparent; }
+.qw-acts button:disabled { opacity: 0.38; }
+.qw-acts button:focus-visible, .qw-switch:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.qw-acts button span { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
+
+.qw-auto { border-radius: 22px; padding: 16px; background: var(--card); box-shadow: var(--qb-shadow); }
+.qw-switch { appearance: none; position: relative; flex: none; width: 52px; height: 32px; border-radius: 16px; background: var(--input); cursor: pointer; transition: background-color 0.25s ease; }
+.qw-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px oklch(0 0 0 / 0.25); transition: transform 0.32s cubic-bezier(0.22, 1.15, 0.36, 1); }
+.qw-switch:checked { background: var(--qb-good); }
+.qw-switch:checked::after { transform: translateX(20px); }
+.qw-switch:disabled { opacity: 0.6; }
+@media (max-width: 380px) {
+  .qw-coins { transform: scale(0.74); transform-origin: top right; right: -2px; top: 10px; }
+  .qw-figure { max-width: calc(100% - 78px); }
+  .qw-acts { gap: 6px; }
+  .qw-acts button { font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qw-float, .qw-rail li[data-state="now"] .qw-stop, .qw-rail[data-at="rest"][data-auto="on"] .qw-track::after { animation: none; }
+  .qw-track span, .qw-stop, .qw-switch::after { transition: none; }
+}

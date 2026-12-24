@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Banknote, Bitcoin, Check, Clock, DollarSign, Landmark, Plus } from "lucide-react";
+import { ArrowLeftRight, Bitcoin, Check, Clock, DollarSign, Landmark } from "lucide-react";
 import type { Explained } from "@/server/rails/insights";
+import { AutoConvertCard, WalletStage, type Auto, type StageAct } from "./CryptoStage";
 import { Confirm } from "./Pay";
 import { Btn, CopyButton, Empty, Field, Group, Notice, Pick, Row, Sheet, Skeleton, Success, coinAmount, dollars, lost, money, naira, newKey, quiet, useAct, useBank, useLoad, type Tell } from "./kit";
 
@@ -14,6 +15,10 @@ const Coin = ({ c }: { c: string }) => <span className="text-[12px] font-bold up
 
 export function CryptoTab() {
   const { data, reload } = useLoad<CryptoHome>("crypto.home");
+  // The customer's own auto-convert choice; the card is simply not shown when it can't be read.
+  const autoLoad = useLoad<{ ok: boolean; auto?: Auto }>("crypto.auto");
+  const [autoNow, setAutoNow] = useState<Auto | null>(null);
+  const auto = autoNow ?? (autoLoad.data && autoLoad.data.ok && autoLoad.data.auto ? autoLoad.data.auto : null);
   const act = useAct(), { ask, askClosed, report } = useBank();
   const [panel, setPanel] = useState<"buy" | "sell" | "send" | "swap" | "receive" | null>(null);
   /** The assistant's request this tab is showing a form for, and the last one it looked at. */
@@ -69,15 +74,9 @@ export function CryptoTab() {
   }
   return (
     <div className="flex flex-col gap-5">
-      <div className="grid grid-cols-2 gap-2.5">
-        <Btn onClick={() => setPanel("buy")} disabled={!data.can_pay || !data.can_buy}><Plus className="h-4 w-4" />Buy</Btn>
-        <Btn onClick={() => setPanel("sell")} disabled={!data.can_pay || !data.can_sell}><Banknote className="h-4 w-4" />Sell</Btn>
-      </div>
-      <div className="-mt-2.5 grid grid-cols-3 gap-2.5">
-        <Btn tone="soft" className="bg-card shadow-(--qb-shadow)" onClick={() => setPanel("send")} disabled={!data.can_pay}><ArrowUpRight className="h-4 w-4" />Send</Btn>
-        <Btn tone="soft" className="bg-card shadow-(--qb-shadow)" onClick={() => setPanel("swap")} disabled={!data.can_pay}><ArrowLeftRight className="h-4 w-4" />Swap</Btn>
-        <Btn tone="soft" className="bg-card shadow-(--qb-shadow)" onClick={() => setPanel("receive")}><ArrowDownLeft className="h-4 w-4" />Receive</Btn>
-      </div>
+      <WalletStage held={data.wallets} prices={data.prices} moving={data.sales?.[0] ?? null} auto={auto}
+        can={{ receive: true, sell: data.can_pay && Boolean(data.can_sell), send: data.can_pay, swap: data.can_pay, buy: data.can_pay && data.can_buy }} onAct={(a: StageAct) => setPanel(a)} />
+      {auto ? <AutoConvertCard auto={auto} onChange={setAutoNow} /> : null}
       {data.sales?.length ? (
         <Group title="Being processed">
           {data.sales.map((o) => <div key={o.id} className="p-4"><div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3"><p className="min-w-0 truncate text-[15px] font-semibold text-foreground">{coinAmount(o.coins, o.coin)} for {naira(o.naira)}</p><span className="text-[13px] font-semibold text-muted-foreground">Processing</span></div><Steps step={o.step} message={o.message} /></div>)}

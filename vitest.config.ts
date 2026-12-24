@@ -42,6 +42,7 @@ export default defineConfig({
       "src/server/__tests__/rails-card-events.test.ts",
       "src/server/__tests__/rails-card-float.test.ts",
       "src/server/__tests__/rails-crypto-ramp.test.ts",
+      "src/server/__tests__/rails-crypto-auto.test.ts",
       "src/server/__tests__/safehaven-assertion.test.ts",
       "src/server/__tests__/mobile-wrapper.test.ts",
       "src/server/__tests__/dev54-native-runtime.test.ts",

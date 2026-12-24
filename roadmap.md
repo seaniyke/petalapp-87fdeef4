@@ -1,3 +1,12 @@
+# Auto-convert, crypto autopilot, crypto widget and prompts (24 Dec, afternoon)
+- [x] Auto-convert for every coin that can be sold (USDT, USDC, Bitcoin, Ethereum): business switch on Set up, customer switch in the wallet, payout account in the customer's own name. Tested with a pretend bank and crypto account. No real deposit yet.
+- [x] Autopilot, on from the first sale: sold coins swapped to naira at the crypto account, the main account topped up with only what is missing. Tested the same way; the crypto account's bank list, past payouts and a live price were read for real on 24 Dec. No real swap or top-up yet.
+- [x] Owner's Float screen: autopilot switch and what it did. Not seen on screen (needs the owner's sign-in).
+- [x] Frosted wallet stage with the live Receive, Convert, Cash out journey, in the bank's Crypto tab and at ?view=wallet. Seen with an example customer at three sizes; not with a signed-in customer.
+- [x] Copy-and-paste prompts updated for auto-convert, live status and modern app quality.
+- [ ] One small real deposit with auto-convert on, watched through to the bank. Waits on a real customer with crypto and a bank account.
+- [ ] Buy and sell inside another site's page (a framed widget). Still a page to link to or open in the app; framing a page where people type a PIN needs your decision.
+
 # Crypto landing redesign (24 Dec)
 - [x] Replace the static coin box with a frosted motion scene and Receive, Collect, Cash out story.
 - [x] Checked the actual /quarter page at 1280px, 430px and 344px: asset selection, all three steps, automatic progression, reduced-motion still start, no sideways overflow and Start with a wallet navigation. Compilation passed. No financial behavior changed.

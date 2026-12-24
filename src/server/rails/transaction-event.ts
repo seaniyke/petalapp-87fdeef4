@@ -13,7 +13,7 @@ const TEXT = (v: unknown, max: number) => (typeof v === "string" && v.length <= 
 export function cryptoFacts(v: unknown): Record<string, unknown> | null {
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const f = v as Record<string, unknown>, out: Record<string, unknown> = {};
-  for (const [k, max] of [["coin", 10], ["network", 20], ["txid", 120], ["coins", 30], ["rate", 30], ["checkout_id", 36]] as const) { const t = TEXT(f[k], max); if (t !== null) out[k] = t; }
+  for (const [k, max] of [["coin", 10], ["network", 20], ["txid", 120], ["coins", 30], ["rate", 30], ["checkout_id", 36], ["deposit_id", 36], ["auto_convert", 5]] as const) { const t = TEXT(f[k], max); if (t !== null) out[k] = t; }
   const k = f["checkout"];
   if (k && typeof k === "object" && !Array.isArray(k)) {
     const c = k as Record<string, unknown>, id = TEXT(c["id"], 36), status = TEXT(c["status"], 20);

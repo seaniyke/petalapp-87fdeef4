@@ -277,6 +277,29 @@ async function receiveNetworks(c: Ctx, input: unknown) {
   if (r.status !== 200) return { ok: false as const, networks: [] };
   return { ok: true as const, standard: text(r.data?.default_network, 20), networks: rows(r).filter((n) => n?.deposits === true).map((n) => ({ id: String(n.id), name: String(n.name) })) };
 }
+/** The customer's own auto-convert choice and where the naira is paid. */
+async function autoConvertNow(c: Ctx) {
+  const r = await call(c.g.partner.id, c.baseUrl, "GET", `${me(c)}/crypto/auto-convert`);
+  return r.status === 200 && r.data?.auto_convert ? { ok: true as const, auto: autoView(r.data.auto_convert) } : { ok: false as const };
+}
+const autoView = (a: any) => ({ on: a?.enabled === true, mine: a?.choice === true || a?.choice === false, minimum: text(a?.minimum_ngn, 12) ?? "0", bank: text(a?.pays_into?.bank, 60), ending: text(a?.pays_into?.account_ending, 4), own_account: a?.pays_into?.own_account === true, has_account: Boolean(a?.pays_into) });
+const AutoSet = z.object({ on: z.boolean(), pin: z.string().max(12).optional(), bank_code: z.string().regex(/^\d{3,6}$/).optional(), account_number: z.string().regex(/^\d{10}$/).optional(), bank_name: z.string().max(60).optional() });
+/** Switches auto-convert for this customer. Naming or changing the bank account the naira goes to needs their PIN. */
+async function autoConvertSet(c: Ctx, input: unknown) {
+  const b = AutoSet.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const account = b.data.bank_code && b.data.account_number ? { bank_code: b.data.bank_code, account_number: b.data.account_number, ...(b.data.bank_name ? { bank_name: b.data.bank_name.replace(/[^\p{L}\p{N} .,&'()-]/gu, "").trim().slice(0, 60) } : {}) } : null;
+  if (account) {
+    const stop = await withPin(c, b.data.pin ?? "");
+    if (stop) return stop;
+  }
+  const r = await call(c.g.partner.id, c.baseUrl, "PUT", `${me(c)}/crypto/auto-convert`, { enabled: b.data.on, ...(account ? { destination: account } : {}) });
+  if (r.status === 200 && r.data?.auto_convert) return { ok: true as const, auto: autoView(r.data.auto_convert) };
+  if (r.data?.error === "destination_not_found") return no("We couldn't find that account", "Check the bank and the account number. Nothing was changed.");
+  if (r.data?.error === "destination_name_mismatch") return no("That account is in another name", "Naira from your crypto can only be paid to an account in your own name. Nothing was changed.");
+  if (r.data?.error === "no_payout_account") return { ...no("Add your bank account first", "Tell us which account in your own name the naira should go to."), needs_account: true };
+  return sorry(c, r);
+}
 async function cryptoOpen(c: Ctx) {
   const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/crypto/activate`);
   return r.status === 200 || r.status === 201 ? { ok: true as const } : sorry(c, r);
@@ -409,7 +432,7 @@ const ACTIONS: Record<string, { cap: string; run: (c: Ctx, input: unknown) => Pr
   "cards.topup": { cap: "cards", run: cardTopup }, "cards.freeze": { cap: "cards", run: cardFreeze }, "cards.secret": { cap: "cards", run: cardSecret }, "cards.pin": { cap: "cards", run: cardPin }, "cards.activity": { cap: "cards", run: cardActivity },
   "crypto.home": { cap: "crypto", run: cryptoHome }, "crypto.open": { cap: "crypto", run: cryptoOpen }, "crypto.address": { cap: "crypto", run: cryptoAddress }, "crypto.quote": { cap: "crypto", run: swapQuote }, "crypto.swap": { cap: "crypto", run: swap },
   "crypto.buy_quote": { cap: "crypto", run: buyQuote }, "crypto.buy": { cap: "crypto", run: buy },
-  "crypto.sell_quote": { cap: "crypto", run: sellQuote }, "crypto.sell": { cap: "crypto", run: sell }, "crypto.sale": { cap: "crypto", run: saleNow }, "crypto.networks": { cap: "crypto", run: receiveNetworks }, "crypto.send_check": { cap: "crypto", run: sendCheck }, "crypto.send": { cap: "crypto", run: sendCrypto },
+  "crypto.sell_quote": { cap: "crypto", run: sellQuote }, "crypto.sell": { cap: "crypto", run: sell }, "crypto.sale": { cap: "crypto", run: saleNow }, "crypto.auto": { cap: "crypto", run: autoConvertNow }, "crypto.auto_set": { cap: "crypto", run: autoConvertSet }, "crypto.networks": { cap: "crypto", run: receiveNetworks }, "crypto.send_check": { cap: "crypto", run: sendCheck }, "crypto.send": { cap: "crypto", run: sendCrypto },
   "support.home": { cap: "account", run: supportHome }, "support.send": { cap: "account", run: supportSend },
   "dollars.home": { cap: "usd", run: dollarsHome }, "dollars.apply": { cap: "usd", run: dollarsApply }, "dollars.quote": { cap: "usd", run: dollarsQuote }, "dollars.convert": { cap: "usd", run: dollarsConvert },
 };

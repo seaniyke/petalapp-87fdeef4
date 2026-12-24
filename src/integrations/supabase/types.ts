@@ -6378,6 +6378,7 @@ export type Database = {
       rails_customers: {
         Row: {
           account_type: string
+          auto_convert: boolean | null
           company_name: string | null
           country: string
           created_at: string
@@ -6394,6 +6395,10 @@ export type Database = {
           last_name: string
           occupation: string | null
           partner_id: string
+          payout_account_name: string | null
+          payout_account_number: string | null
+          payout_bank_code: string | null
+          payout_bank_name: string | null
           phone: string
           pooled: boolean
           profile_declared_at: string | null
@@ -6409,6 +6414,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           account_type?: string
+          auto_convert?: boolean | null
           company_name?: string | null
           country?: string
           created_at?: string
@@ -6425,6 +6431,10 @@ export type Database = {
           last_name: string
           occupation?: string | null
           partner_id: string
+          payout_account_name?: string | null
+          payout_account_number?: string | null
+          payout_bank_code?: string | null
+          payout_bank_name?: string | null
           phone: string
           pooled?: boolean
           profile_declared_at?: string | null
@@ -6439,6 +6449,7 @@ export type Database = {
         }
         Update: {
           account_type?: string
+          auto_convert?: boolean | null
           company_name?: string | null
           country?: string
           created_at?: string
@@ -6455,6 +6466,10 @@ export type Database = {
           last_name?: string
           occupation?: string | null
           partner_id?: string
+          payout_account_name?: string | null
+          payout_account_number?: string | null
+          payout_bank_code?: string | null
+          payout_bank_name?: string | null
           phone?: string
           pooled?: boolean
           profile_declared_at?: string | null
@@ -6909,6 +6924,7 @@ export type Database = {
       rails_partners: {
         Row: {
           assistant_enabled: boolean
+          auto_convert: boolean
           blocked_products: string[]
           brand_color: string | null
           brief: string | null
@@ -6962,6 +6978,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           assistant_enabled?: boolean
+          auto_convert?: boolean
           blocked_products?: string[]
           brand_color?: string | null
           brief?: string | null
@@ -7014,6 +7031,7 @@ export type Database = {
         }
         Update: {
           assistant_enabled?: boolean
+          auto_convert?: boolean
           blocked_products?: string[]
           brand_color?: string | null
           brief?: string | null
@@ -7437,6 +7455,66 @@ export type Database = {
             columns: ["partner_id"]
             isOneToOne: false
             referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_treasury_moves: {
+        Row: {
+          coin: string | null
+          coins: number | null
+          created_at: string
+          fee: number
+          id: string
+          kind: string
+          naira: number
+          note: string | null
+          provider_id: string | null
+          quotation_id: string | null
+          reference: string
+          sale_id: string | null
+          state: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          coin?: string | null
+          coins?: number | null
+          created_at?: string
+          fee?: number
+          id?: string
+          kind: string
+          naira?: number
+          note?: string | null
+          provider_id?: string | null
+          quotation_id?: string | null
+          reference: string
+          sale_id?: string | null
+          state?: string
+          updated_at?: string
+        }
+        Update: {
+          coin?: string | null
+          coins?: number | null
+          created_at?: string
+          fee?: number
+          id?: string
+          kind?: string
+          naira?: number
+          note?: string | null
+          provider_id?: string | null
+          quotation_id?: string | null
+          reference?: string
+          sale_id?: string | null
+          state?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_treasury_moves_sale_id_fkey"
+            columns: ["sale_id"]
+            isOneToOne: false
+            referencedRelation: "rails_transactions"
             referencedColumns: ["id"]
           },
         ]

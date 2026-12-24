@@ -624,6 +624,13 @@
       "when": 1798115414586,
       "tag": "0088_rails_card_purchase_fee_totals",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1798127103399,
+      "tag": "0089_rails_auto_convert_and_treasury",
+      "breakpoints": true
     }
   ]
 }

@@ -177,7 +177,7 @@ export const quarterSaveLogo = createServerFn({ method: "POST" })
 /** The business's own bank: short name, own web address, its exchange fee on crypto swaps and the assistant. */
 export const quarterSaveBank = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => Partner.extend({ bank: z.object({ site_slug: z.string().max(60).nullable(), site_host: z.string().max(260).nullable(), exchange_fee_pct: z.number().min(0).max(100), exchange_fee_usdt: z.string().max(8).optional(), assistant_enabled: z.boolean(), signup_enabled: z.boolean().optional(), customer_alerts_enabled: z.boolean().optional(), sender_name: z.string().max(60).nullable().optional(), reply_to_email: z.string().max(200).nullable().optional(), markups: z.record(z.string().max(40), z.object({ flat: z.string().max(12).optional(), percent: z.number().min(0).max(100).optional() })).optional() }) }).parse(d))
+  .inputValidator((d) => Partner.extend({ bank: z.object({ site_slug: z.string().max(60).nullable(), site_host: z.string().max(260).nullable(), exchange_fee_pct: z.number().min(0).max(100), exchange_fee_usdt: z.string().max(8).optional(), assistant_enabled: z.boolean(), signup_enabled: z.boolean().optional(), customer_alerts_enabled: z.boolean().optional(), auto_convert: z.boolean().optional(), sender_name: z.string().max(60).nullable().optional(), reply_to_email: z.string().max(200).nullable().optional(), markups: z.record(z.string().max(40), z.object({ flat: z.string().max(12).optional(), percent: z.number().min(0).max(100).optional() })).optional() }) }).parse(d))
   .handler(async ({ data, context }) => {
     const { sb, access, partner, refusal } = await manage(context.userId, data.partner);
     if (!partner) return refusal ?? NOT_YOURS;
@@ -1163,6 +1163,20 @@ export const quarterOwnerTreasury = createServerFn({ method: "POST" })
     if (!(await consoleAccess(supabaseAdmin, context.userId)).admin) return NOT_YOURS;
     const { ownerTreasury } = await import("@/server/rails/router.server");
     return { ok: true as const, ...(await ownerTreasury()) };
+  });
+
+/** Platform owner only: switches the crypto autopilot, or says what happened to one of its moves that never got a clear answer. */
+export const quarterOwnerAutopilot = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.union([z.object({ on: z.boolean() }), z.object({ move: z.string().uuid(), happened: z.boolean() })]).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { consoleAccess } = await import("@/server/rails/console.server");
+    if (!(await consoleAccess(supabaseAdmin, context.userId)).admin) return NOT_YOURS;
+    const { ownerAutopilot } = await import("@/server/rails/router.server");
+    const r = await ownerAutopilot(data, context.userId);
+    if (r.ok) { try { await supabaseAdmin.from("quarter_owner_actions").insert({ actor_user_id: context.userId, action: "on" in data ? `crypto_autopilot_${data.on ? "on" : "off"}` : `crypto_move_${data.happened ? "happened" : "did_not_happen"}`, detail: "on" in data ? {} : { move: data.move } }); } catch { /* the change itself stands */ } }
+    return r.ok ? { ok: true as const } : { ok: false as const, message: "That no longer applies. Refresh to see where it is." };
   });
 
 /** Platform owner only: settles a crypto sale the bank or the crypto account never answered clearly, or pays the waiting ones now. */

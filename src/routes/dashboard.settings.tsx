@@ -11,6 +11,7 @@ import { More, Toggle } from "@/components/quarter/console-ui";
 import { PageHead, SetupTabs, isSetupTab, type SetupTab } from "@/components/quarter/Shell";
 import { Features } from "@/components/quarter/Features";
 import { Team } from "@/components/quarter/Team";
+import { shows, type Part } from "@/lib/quarter-plan";
 import { field, heading, hint, label, panel, primaryBtn, quietBtn, useQuarterConsole } from "@/components/quarter/use-console";
 
 const TITLE = "Set up | Quarter";
@@ -174,7 +175,7 @@ type B = {
   id: string; name: string; status: string; site_slug: string | null; site_host: string | null; exchange_fee_pct: number; exchange_fee_usdt: number; assistant_enabled: boolean; signup_enabled: boolean;
   sender_name: string | null; reply_to_email: string | null; brand_color: string | null; logo_url: string | null; support_agent_id: string | null; embed_origins: string[]; webhook_url: string | null;
   markups: Record<string, { flat?: string; percent?: number }>;
-  marketing_opt_in: boolean; customer_alerts_enabled: boolean;
+  marketing_opt_in: boolean; customer_alerts_enabled: boolean; auto_convert: boolean; parts?: Part[] | null;
 };
 type Price = { op: string; label: string; currency: string; quarter: string; max_flat: string; max_percent: number };
 type Own = Record<string, { unit: "flat" | "percent"; value: string }>;
@@ -204,6 +205,7 @@ function BankSettings({ partner, scope, prices, show }: { partner: B; scope: { p
   const assistant = partner.assistant_enabled;
   const [signup, setSignup] = useState(partner.signup_enabled);
   const [alerts, setAlerts] = useState(partner.customer_alerts_enabled);
+  const [autoConvert, setAutoConvert] = useState(partner.auto_convert);
   const [sender, setSender] = useState(partner.sender_name ?? "");
   const [reply, setReply] = useState(partner.reply_to_email ?? "");
   const [color, setColor] = useState(partner.brand_color ?? "");
@@ -220,10 +222,10 @@ function BankSettings({ partner, scope, prices, show }: { partner: B; scope: { p
 
   const markups = markupsOf(prices, own);
   // The bank's name and address are set on Connect; they are sent back as they are.
-  const bank = { site_slug: partner.site_slug, site_host: partner.site_host, exchange_fee_pct: feeUnit === "percent" ? Number(fee) || 0 : 0, exchange_fee_usdt: feeUnit === "usdt" ? (Number(fee) || 0).toFixed(2) : "0", assistant_enabled: assistant, signup_enabled: signup, customer_alerts_enabled: alerts, sender_name: sender.trim() || null, reply_to_email: reply.trim().toLowerCase() || null, markups };
+  const bank = { site_slug: partner.site_slug, site_host: partner.site_host, exchange_fee_pct: feeUnit === "percent" ? Number(fee) || 0 : 0, exchange_fee_usdt: feeUnit === "usdt" ? (Number(fee) || 0).toFixed(2) : "0", assistant_enabled: assistant, signup_enabled: signup, customer_alerts_enabled: alerts, auto_convert: autoConvert, sender_name: sender.trim() || null, reply_to_email: reply.trim().toLowerCase() || null, markups };
   const look = { brand_color: color.trim() || null, support_agent_id: agent.trim() || null };
   const bankChanged = bank.exchange_fee_pct !== partner.exchange_fee_pct || Number(bank.exchange_fee_usdt) !== partner.exchange_fee_usdt || assistant !== partner.assistant_enabled
-    || signup !== partner.signup_enabled || alerts !== partner.customer_alerts_enabled || bank.sender_name !== partner.sender_name || bank.reply_to_email !== partner.reply_to_email || !sameMarkups(markups, partner.markups);
+    || signup !== partner.signup_enabled || alerts !== partner.customer_alerts_enabled || autoConvert !== partner.auto_convert || bank.sender_name !== partner.sender_name || bank.reply_to_email !== partner.reply_to_email || !sameMarkups(markups, partner.markups);
   const lookChanged = (look.brand_color ?? "").toLowerCase() !== (partner.brand_color ?? "").toLowerCase() || look.support_agent_id !== partner.support_agent_id;
 
   async function submit(e: FormEvent) {
@@ -259,6 +261,7 @@ function BankSettings({ partner, scope, prices, show }: { partner: B; scope: { p
         <div className="mt-3 divide-y divide-border border-t border-border">
           <Toggle label="Let new customers join" {...(live ? {} : { hint: "Starts once you're approved." })} checked={signup} onChange={setSignup} />
           <Toggle label="Email customers when money moves" hint="Security emails always go out." checked={alerts} onChange={setAlerts} />
+          {shows(partner.parts ?? null, "crypto") ? <Toggle label="Turn arriving crypto into naira" hint="Paid to each customer's own bank account. A customer can choose to keep theirs as crypto." checked={autoConvert} onChange={setAutoConvert} /> : null}
         </div>
       </section>
 

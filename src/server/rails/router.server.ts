@@ -68,7 +68,7 @@ async function partnerFromKey(req: Request): Promise<Partner | Response> {
   const sb = await db();
   const { data: k } = await sb.from("rails_partner_keys").select("id, partner_id, revoked_at").eq("key_hash", await sha256Hex(key)).maybeSingle();
   if (!k || k.revoked_at) return err(401, "unauthorized");
-  const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, markups, webhook_url, blocked_products, level_enforcement, level_enforced_from, exchange_fee_bps, exchange_fee_usdt, card_funding").eq("id", k.partner_id).maybeSingle();
+  const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, markups, webhook_url, blocked_products, level_enforcement, level_enforced_from, exchange_fee_bps, exchange_fee_usdt, card_funding, auto_convert").eq("id", k.partner_id).maybeSingle();
   if (!p || !mayCall(p.status)) return err(403, "partner_inactive");
   void sb.from("rails_partner_keys").update({ last_used_at: new Date().toISOString() }).eq("id", k.id).then(() => undefined, () => undefined);
   return withPricing(sb, p);
@@ -207,7 +207,7 @@ export const handleRails = (req: Request, path: string): Promise<Response> => ro
  */
 export async function handleRailsAsPartner(partnerId: string, req: Request, path: string): Promise<Response> {
   const sb = await db();
-  const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, markups, webhook_url, blocked_products, level_enforcement, level_enforced_from, exchange_fee_bps, exchange_fee_usdt, card_funding").eq("id", partnerId).maybeSingle();
+  const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, markups, webhook_url, blocked_products, level_enforcement, level_enforced_from, exchange_fee_bps, exchange_fee_usdt, card_funding, auto_convert").eq("id", partnerId).maybeSingle();
   if (!p) return err(404, "not_found");
   if (!mayCall(p.status)) return err(403, "partner_inactive");
   return route(req, path, await withPricing(sb, p));
@@ -411,6 +411,7 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
   // Buying crypto with naira: pay first, the coins follow (at once, or within minutes when the platform is short).
   if (seg[0] === "customers" && seg[2] === "crypto" && (seg[3] === "buy" || seg[3] === "orders")) return (await import("./crypto-orders.server")).handleCryptoOrders(req, m, seg, p, cryptoDeps);
   // Selling crypto for naira: the coins move first, the naira follows (at once, or as soon as it is there). Never failed once the coins are taken.
+  if (seg[0] === "customers" && seg[2] === "crypto" && seg[3] === "auto-convert" && seg.length === 4) return (await import("./crypto-ramp.server")).handleAutoConvert(req, m, seg, p, rampDeps);
   if (seg[0] === "customers" && seg[2] === "crypto" && (seg[3] === "sell" || seg[3] === "sales")) return (await import("./crypto-ramp.server")).handleCryptoSales(req, m, seg, p, rampDeps);
   // Crypto payment requests: one address for one payment, matched to the business's own reference.
   if (seg[0] === "crypto" && seg[1] === "checkouts") return (await import("./crypto-ramp.server")).handleCryptoCheckouts(req, m, seg, p, rampDeps);
@@ -1585,7 +1586,7 @@ const walletDeps = { json, err, body, db, resolveBank: resolveBankAccount, sendB
 /** A business with the prices it is charged, for work that starts without a request from it (alerts and sweeps). */
 async function pricedPartner(id: string): Promise<Partner | null> {
   const sb = await db();
-  const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, markups, webhook_url, blocked_products, level_enforcement, level_enforced_from, exchange_fee_bps, exchange_fee_usdt, card_funding").eq("id", id).maybeSingle();
+  const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, markups, webhook_url, blocked_products, level_enforcement, level_enforced_from, exchange_fee_bps, exchange_fee_usdt, card_funding, auto_convert").eq("id", id).maybeSingle();
   return p ? (await withPricing(sb, p)) as Partner : null;
 }
 const rampDeps: import("./crypto-ramp.server").RampDeps = { json, err, body: body as any, db, record, replay, customerOf, level: async (p, c) => levelRefusal(await db(), p, c, "crypto", levelDeps), resolveBank: resolveBankAccount, sendBank: sendBankOutcome, partnerOf: pricedPartner as any };
@@ -1598,7 +1599,14 @@ export async function ownerTreasury() {
     read((await import("./crypto-ramp.server")).adminCryptoSales(ask(["admin", "crypto-sales"]), "GET", ["admin", "crypto-sales"], rampDeps)),
     read((await import("./crypto-orders.server")).adminCryptoOrders(ask(["admin", "crypto-orders"]), "GET", ["admin", "crypto-orders"], cryptoDeps)),
   ]);
-  return { cards, sales, buys: buys ? { waiting: buys.waiting, overdue: buys.overdue, coins_owed: buys.coins_owed, platform_balances: buys.platform_balances } : null };
+  const autopilot = await (await import("./crypto-treasury.server")).treasuryDesk(await db()).catch(() => null);
+  return { cards, sales, autopilot, buys: buys ? { waiting: buys.waiting, overdue: buys.overdue, coins_owed: buys.coins_owed, platform_balances: buys.platform_balances } : null };
+}
+/** The owner switches the autopilot, or says what happened to one of its moves that never got a clear answer. */
+export async function ownerAutopilot(input: { on: boolean } | { move: string; happened: boolean }, by: string): Promise<{ ok: boolean }> {
+  const t = await import("./crypto-treasury.server"), sb = await db();
+  if ("on" in input) { await t.setAutopilot(sb, input.on, by); return { ok: true }; }
+  return { ok: await t.resolveMove(sb, input.move, input.happened) };
 }
 /** The owner settles a sale the code could not prove either way, or runs the pass over waiting sales now. */
 export async function ownerSaleAction(id: string | null, action: "taken" | "not_taken" | "paid" | "retry" | "settle", origin: string): Promise<{ ok: boolean; error?: string }> {
@@ -1612,8 +1620,12 @@ export async function ownerSaleAction(id: string | null, action: "taken" | "not_
 /** The watchdog's pass over the crypto wallet: sales waiting to be paid, and payment requests still waiting. */
 export async function sweepCryptoRamp(origin?: string) {
   const sb = await db(), ramp = await import("./crypto-ramp.server");
+  // Crypto that arrived for customers who asked for naira is sold first, so its coins are counted in the same pass.
+  const auto = await ramp.sweepAutoConvert(sb, rampDeps).catch(() => null);
+  // The autopilot turns the coins already taken into naira and tops up the main account before waiting sales are paid.
+  const autopilot = await (await import("./crypto-treasury.server")).sweepTreasury(sb, ramp.ownAccount).catch(() => null);
   const sales = await ramp.settleCryptoSales(sb, rampDeps, origin);
   const checkouts = await ramp.sweepCryptoCheckouts(sb, rampDeps);
-  return { sales, checkouts };
+  return { auto, autopilot, sales, checkouts };
 }
 const usdDeps: UsdCardDeps = { json, err, body, db, record, replay, hasFunds, transfer: transferOutcome, resolveBank: resolveBankAccount, sendBank: sendBankOutcome, banks: nigerianBanks, forward: forwardToPartner, claimEvent: claimCardEvent };

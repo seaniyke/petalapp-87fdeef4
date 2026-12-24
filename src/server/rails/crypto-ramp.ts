@@ -1,10 +1,12 @@
 /**
- * The crypto wallet a business builds on — pure rules, no I/O. Three things live here:
+ * The crypto wallet a business builds on — pure rules, no I/O. Four things live here:
  *  - which network a coin is received on, and which of a wallet's addresses belongs to it;
  *  - selling crypto for naira: the customer's coins move to the platform first, then naira is paid to their bank.
  *    A sale that has taken the coins is never failed or reversed by code; when the platform is short of naira it
  *    waits as "processing" and is paid as soon as the money is there (owner decision 24 Dec 2026);
- *  - payment requests: one address for one request, so a deposit can be matched to what it paid for.
+ *  - payment requests: one address for one request, so a deposit can be matched to what it paid for;
+ *  - auto-convert: crypto arriving on a customer's own permanent address is sold for naira by itself, when the
+ *    business or the customer has asked for that (owner decision 24 Dec 2026: every coin that can be sold).
  */
 import { z } from "zod";
 import { customerRate, decimalsFor, fromUnits, markupRate, toUnits } from "./economics";
@@ -156,11 +158,11 @@ export function publicSale(tx: any) {
   return {
     id: String(tx?.id ?? ""), coin: String(d.coin ?? ""), coins: String(d.coins ?? "0"), naira: fromUnits(toUnits(String(tx?.amount ?? "0")), 2), rate: String(d.rate ?? ""), status,
     progress: status === "failed" ? null : saleProgress(tx), paid_to: { bank: typeof d.destination?.bank_name === "string" ? d.destination.bank_name : null, account_ending: lastFour(d.destination?.account_number) },
-    ...(typeof d.checkout_id === "string" ? { checkout_id: d.checkout_id } : {}), created_at: tx?.created_at ?? null,
+    ...(typeof d.checkout_id === "string" ? { checkout_id: d.checkout_id } : {}), ...(typeof d.deposit_id === "string" ? { deposit_id: d.deposit_id, auto_convert: true } : {}), created_at: tx?.created_at ?? null,
   };
 }
 /** What a business is told about a sale in its signed alert. */
-export const saleFacts = (coin: string, coins: string, rate: string, checkoutId?: string | null) => ({ coin, coins, rate, ...(checkoutId ? { checkout_id: checkoutId } : {}) });
+export const saleFacts = (coin: string, coins: string, rate: string, checkoutId?: string | null, depositId?: string | null) => ({ coin, coins, rate, ...(checkoutId ? { checkout_id: checkoutId } : {}), ...(depositId ? { deposit_id: depositId, auto_convert: "true" } : {}) });
 /** The same sale for the owner: what is waiting on what. */
 export function ownerSale(tx: any, now: number) {
   const d = tx?.details ?? {};
@@ -220,4 +222,70 @@ export function checkoutFor(dep: Deposit, checkouts: any[]): any | null {
   if (!dep.address) return null;
   const mine = checkouts.filter((k) => typeof k?.address === "string" && k.coin === dep.coin && sameAddress(k.address, dep.address!));
   return mine.find((k) => k.status === "pending") ?? mine.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] ?? null;
+}
+
+// ───────────────────────── auto-convert ─────────────────────────
+
+/** A deposit worth less than this in naira is left in the wallet as crypto: too small to be worth a bank payment. */
+export const AUTO_CONVERT_MIN_NGN = "1000";
+/** How long a deposit that could not be sold yet (no price, the provider not answering) keeps being tried. */
+export const AUTO_CONVERT_TRY_HOURS = 24;
+/** A deposit older than this when first seen is never sold by itself: switching auto-convert on does not reach back. */
+export const AUTO_CONVERT_FRESH_HOURS = 24;
+
+/** Whether arriving crypto is sold for this customer: their own choice when they made one, otherwise the business's. */
+export function autoConvertOn(partner: { auto_convert?: unknown } | null | undefined, customer: { auto_convert?: unknown } | null | undefined): boolean {
+  if (customer?.auto_convert === true || customer?.auto_convert === false) return customer.auto_convert;
+  return partner?.auto_convert === true;
+}
+/** Where a deposit stands with auto-convert. `due`: to be sold. `sold`: a sale was opened for it. `kept`: left as crypto. `off`: nobody asked. */
+export type AutoState = "due" | "sold" | "kept" | "off";
+export const autoState = (tx: { details?: any }): AutoState | null => (["due", "sold", "kept", "off"].includes(tx?.details?.auto?.state) ? tx.details.auto.state : null);
+/** The one key a deposit's sale is opened under, so one deposit can only ever be sold once. */
+export const autoKey = (depositTxId: string) => `auto-${depositTxId}`;
+/**
+ * The coins of a deposit to sell: what arrived less the fee taken for receiving it, and never more than the wallet
+ * holds now (the customer may have moved some). Null when nothing is left to sell.
+ */
+export function autoAmount(arrived: string, fee: string | number | null | undefined, balance: bigint, coin: string): string | null {
+  const net = toUnits(arrived) - toUnits(String(fee ?? "0") || "0"), have = balance > 0n ? balance : 0n;
+  const sell = floorTo(net < have ? net : have, decimalsFor(coin));
+  return sell > 0n ? fromUnits(sell, decimalsFor(coin)) : null;
+}
+/** Whether a deposit is recent enough to be sold by itself. */
+export function freshDeposit(at: unknown, now: number): boolean {
+  const t = Date.parse(String(at ?? ""));
+  return Number.isFinite(t) && now - t < AUTO_CONVERT_FRESH_HOURS * 3_600_000;
+}
+const TRY_AGAIN = new Set(["fee_rate_unavailable", "crypto_unavailable", "unavailable", "crypto_sell_not_configured"]);
+/**
+ * What to do with a deposit whose sale could not be opened. Something passing (no price, no answer) is tried again
+ * until the time is up; anything else leaves the coins in the wallet as crypto, where the customer can still sell
+ * them by hand. Nothing is ever taken for a sale that did not open.
+ */
+export function autoAfterRefusal(status: number, code: string, since: unknown, now: number): { next: "retry" } | { next: "kept"; reason: string } {
+  const passing = TRY_AGAIN.has(code) || status === 408 || status === 429 || status >= 500;
+  const t = Date.parse(String(since ?? "")), expired = !Number.isFinite(t) || now - t >= AUTO_CONVERT_TRY_HOURS * 3_600_000;
+  if (passing && !expired) return { next: "retry" };
+  const reason = code === "below_auto_minimum" || code === "amount_below_fee" ? "too_small" : code === "no_payout_account" || code === "destination_not_found" || code === "destination_name_mismatch" ? "no_bank_account"
+    : code === "insufficient_funds" ? "already_moved" : passing ? "not_available" : status === 403 || code === "level_required" ? "not_allowed" : "not_available";
+  return { next: "kept", reason };
+}
+const PayoutAccount = z.object({ bank_code: z.string().regex(/^\d{3,6}$/), account_number: z.string().regex(/^\d{10}$/), bank_name: z.string().trim().max(60).regex(/^[\p{L}\p{N} .,&'()-]*$/u).optional() });
+/** A customer's auto-convert choice: on, off, or null to follow the business; and the bank account in their own name to be paid into. */
+export const AutoConvertInput = z.object({ enabled: z.boolean().nullable().optional(), destination: PayoutAccount.nullable().optional() }).refine((v) => v.enabled !== undefined || v.destination !== undefined, "send `enabled`, `destination` or both");
+/** Where a customer's converted naira goes: the account they named, otherwise their own account here; null when they have neither. */
+export function payoutOf(c: any): { own: boolean; bank_code?: string; account_number: string; bank: string | null; name: string | null } | null {
+  if (/^\d{10}$/.test(String(c?.payout_account_number ?? "")) && /^\d{3,6}$/.test(String(c?.payout_bank_code ?? ""))) return { own: false, bank_code: String(c.payout_bank_code), account_number: String(c.payout_account_number), bank: typeof c.payout_bank_name === "string" && c.payout_bank_name ? c.payout_bank_name : null, name: typeof c.payout_account_name === "string" && c.payout_account_name ? c.payout_account_name : null };
+  if (/^\d{10}$/.test(String(c?.safehaven_account_number ?? ""))) return { own: true, account_number: String(c.safehaven_account_number), bank: null, name: null };
+  return null;
+}
+/** A customer's auto-convert setting as the customer and the business see it: never the full account number. */
+export function publicAutoConvert(partner: { auto_convert?: unknown } | null, c: any) {
+  const to = payoutOf(c);
+  return {
+    enabled: autoConvertOn(partner, c), choice: c?.auto_convert === true || c?.auto_convert === false ? (c.auto_convert as boolean) : null, business_default: partner?.auto_convert === true,
+    coins: [...SELL_COINS], minimum_ngn: AUTO_CONVERT_MIN_NGN,
+    pays_into: to ? { own_account: to.own, bank: to.bank, account_name: to.name, account_ending: lastFour(to.account_number) } : null,
+  };
 }

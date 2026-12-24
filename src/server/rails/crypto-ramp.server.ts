@@ -14,8 +14,8 @@
  */
 import { z } from "zod";
 import {
-  CheckoutInput, OVERDUE_MINUTES, RECHECK_SECONDS, SELL_COINS, SellInput, SellQuoteInput, checkoutFacts, checkoutFor, definiteRefusal, findMove, isOverdue,
-  lockedSellRate, moveState, ownerSale, payoutRef, publicCheckout, publicSale, readAddress, readDeposit, receiveNetwork, saleFacts, saleStage, saleStep,
+  AUTO_CONVERT_MIN_NGN, AutoConvertInput, CheckoutInput, OVERDUE_MINUTES, RECHECK_SECONDS, SELL_COINS, SellInput, SellQuoteInput, checkoutFacts, checkoutFor, definiteRefusal, findMove, isOverdue,
+  autoAfterRefusal, autoAmount, autoConvertOn, autoKey, autoState, freshDeposit, lockedSellRate, moveState, payoutOf, publicAutoConvert, ownerSale, payoutRef, publicCheckout, publicSale, readAddress, readDeposit, receiveNetwork, saleFacts, saleStage, saleStep,
   sameAddress, sellAt, sellRate, takeRef, type Address, type Deposit, type SaleStage,
 } from "./crypto-ramp";
 import { computeFee, decimalsFor, fromUnits, partnerExchange, ruleFor, toUnits, type FeeSchedule, type Operation } from "./economics";
@@ -23,7 +23,7 @@ import { bankTransferStatus } from "./bank-transfer.server";
 import { quidax, safeHaven } from "./providers.server";
 import { sameHolder } from "./usd-accounts";
 
-type Partner = { id: string; name: string; fee_schedule: FeeSchedule; platform_schedule?: FeeSchedule; exchange_fee_bps?: number | null; exchange_fee_usdt?: number | string | null };
+type Partner = { id: string; name: string; fee_schedule: FeeSchedule; platform_schedule?: FeeSchedule; exchange_fee_bps?: number | null; exchange_fee_usdt?: number | string | null; auto_convert?: boolean | null };
 type Outcome = "confirmed" | "failed" | "uncertain";
 export type RampDeps = {
   json: (data: unknown, status?: number) => Response;
@@ -214,7 +214,7 @@ async function checkPay(sb: any, tx: any) {
   return note(sb, tx, { waiting_on: old({ updated_at: tx.details?.pay_started_at }, OVERDUE_MINUTES * 60) ? "owner" : "confirmation" });
 }
 
-type SaleAsk = { coin: string; amount: string; min_rate?: string | undefined; destination?: { bank_code: string; account_number: string } | undefined; idempotency_key: string; checkout_id?: string };
+type SaleAsk = { coin: string; amount: string; min_rate?: string | undefined; destination?: { bank_code: string; account_number: string } | undefined; idempotency_key: string; checkout_id?: string; /** The deposit this sale was opened for by auto-convert, and the least naira it must be worth. */ deposit_id?: string; min_naira?: string };
 type Priced = { bid: string; rate: bigint; live: bigint; price: NonNullable<ReturnType<typeof sellAt>>; own: number; usdt: string };
 async function priceSale(p: Partner, coin: string, amount: string, shown: string | undefined): Promise<Priced | { refusal: Refusal }> {
   const spread = ruleFor("conversion", p.fee_schedule).spread_bps ?? 0, mine = partnerExchange(p.exchange_fee_bps, p.exchange_fee_usdt, p.platform_schedule);
@@ -249,6 +249,7 @@ export async function openSale(p: Partner, c: any, ask: SaleAsk, d: RampDeps): P
 
   const priced = await priceSale(p, ask.coin, ask.amount, ask.min_rate);
   if ("refusal" in priced) return priced;
+  if (ask.min_naira && priced.price.naira < toUnits(ask.min_naira)) return refuse(422, "below_auto_minimum");
   const have = await coinBalance(c.quidax_user_id, ask.coin);
   if (have === null) return refuse(503, "crypto_unavailable");
   if (have < toUnits(ask.amount)) return refuse(402, "insufficient_funds", "The wallet does not hold that much.");
@@ -258,7 +259,7 @@ export async function openSale(p: Partner, c: any, ask: SaleAsk, d: RampDeps): P
   try {
     tx = await d.record(p, {
       kind: "crypto_sell", provider: "quidax", customer_id: c.id, currency: "ngn", amount: fromUnits(priced.price.naira, 2), fee: priced.price.spread, partner_fee: priced.price.partnerFee, idempotency_key: ask.idempotency_key, status: "pending",
-      details: { stage: "opened", coin: ask.coin, coins, rate, market_rate: priced.bid, gross_ngn: fromUnits(priced.price.gross, 2), destination, exchange_fee: { bps: priced.own, usdt: priced.usdt, amount: fromUnits(priced.price.partnerFee, 2) }, ...(ask.checkout_id ? { checkout_id: ask.checkout_id } : {}), public: saleFacts(ask.coin, coins, rate, ask.checkout_id) },
+      details: { stage: "opened", coin: ask.coin, coins, rate, market_rate: priced.bid, gross_ngn: fromUnits(priced.price.gross, 2), destination, exchange_fee: { bps: priced.own, usdt: priced.usdt, amount: fromUnits(priced.price.partnerFee, 2) }, ...(ask.checkout_id ? { checkout_id: ask.checkout_id } : {}), ...(ask.deposit_id ? { deposit_id: ask.deposit_id } : {}), public: saleFacts(ask.coin, coins, rate, ask.checkout_id, ask.deposit_id) },
     });
   } catch (e) {
     const again = await d.replay(p, ask.idempotency_key);
@@ -426,6 +427,8 @@ export async function bookDeposit(sb: any, raw: unknown, source: "webhook" | "re
     const { data: moved } = await sb.from("rails_transactions").update({ status: dep.status, details: { ...(tx.details ?? {}), public: facts(dep.status) }, updated_at: now() }).eq("id", tx.id).eq("status", "pending").select("*").maybeSingle();
     if (moved) { tx = moved; if (moved.status === "successful") await (await import("./customer-alert.server")).emailCustomerAlert(sb, moved).catch(() => undefined); }
   }
+  // Crypto that arrived on the customer's own address (not for a payment request) is sold for naira when they or their business asked for that.
+  if (!k && tx.status === "successful") tx = await autoConvert(sb, tx, p, d).catch(() => tx);
   if (!k || tx.status !== "successful") return { tx, checkout: k };
   const { data: applied } = await sb.rpc("rails_crypto_checkout_apply", { p_checkout: k.id });
   const row = Array.isArray(applied) ? applied[0] : applied;
@@ -527,4 +530,91 @@ export async function sweepCryptoCheckouts(sb: any, d: RampDeps): Promise<{ chec
     try { const p = await d.partnerOf(k.partner_id); if (p && (await settleCheckout(sb, k, p, d)).sale_id) settled++; } catch { /* next pass */ }
   }
   return { checked: (data ?? []).length, ended, settled };
+}
+
+// ───────────────────────── auto-convert ─────────────────────────
+
+/** Writes where a deposit stands with auto-convert; null when another attempt got there first. */
+async function markAuto(sb: any, tx: any, from: "due" | null, auto: Record<string, unknown>) {
+  let q = sb.from("rails_transactions").update({ details: { ...(tx.details ?? {}), auto }, updated_at: now() }).eq("id", tx.id).eq("kind", "crypto_deposit");
+  q = from === null ? q.is("details->auto", null) : q.eq("details->auto->>state", from);
+  const { data } = await q.select("*").maybeSingle();
+  return data ?? null;
+}
+/**
+ * Sells a deposit that arrived on the customer's own address, once. The choice is made when the deposit is first
+ * seen settled (switching auto-convert on later never reaches back), the sale is opened under the deposit's own
+ * key, and a deposit that cannot be sold stays in the wallet as crypto: nothing here can take coins without a sale.
+ */
+export async function autoConvert(sb: any, tx: any, p: Partner, d: RampDeps): Promise<any> {
+  const state = autoState(tx);
+  if (state !== null && state !== "due") return tx;
+  const c = tx.customer_id ? await d.customerOf(p, tx.customer_id) : null;
+  let mine = tx;
+  if (state === null) {
+    const wanted = Boolean(c) && autoConvertOn(p, c) && (SELL_COINS as readonly string[]).includes(String(tx.currency)) && freshDeposit(tx.created_at, Date.now());
+    const first = await markAuto(sb, tx, null, wanted ? { state: "due", since: now(), tries: 0 } : { state: "off" });
+    if (!first || !wanted) return first ?? tx;
+    mine = first;
+  }
+  if (!c?.quidax_user_id) return (await markAuto(sb, mine, "due", { ...mine.details.auto, state: "kept", reason: "not_available" })) ?? mine;
+  const coin = String(mine.currency), have = await coinBalance(c.quidax_user_id, coin);
+  const since = mine.details?.auto?.since, tries = (Math.floor(Number(mine.details?.auto?.tries)) || 0) + 1;
+  const settle = async (refusal: Refusal) => {
+    const after = autoAfterRefusal(refusal.status, refusal.code, since, Date.now());
+    return (await markAuto(sb, mine, "due", after.next === "retry" ? { state: "due", since, tries, note: refusal.code } : { state: "kept", since, tries, reason: after.reason })) ?? mine;
+  };
+  if (have === null) return settle({ status: 503, code: "crypto_unavailable" });
+  const amount = autoAmount(String(mine.amount), mine.fee, have, coin);
+  if (!amount) return settle({ status: 402, code: "insufficient_funds" });
+  const to = payoutOf(c);
+  if (!to) return settle({ status: 409, code: "no_payout_account" });
+  const r = await openSale(p, c, { coin, amount, idempotency_key: autoKey(mine.id), deposit_id: mine.id, min_naira: AUTO_CONVERT_MIN_NGN, ...(to.own ? {} : { destination: { bank_code: to.bank_code!, account_number: to.account_number } }) }, d).catch(() => refuse(503, "unavailable"));
+  if ("refusal" in r) return settle(r.refusal);
+  // A sale whose coins the provider refused to move took nothing: the coins are still the customer's, as crypto.
+  if (r.tx.status === "failed") return (await markAuto(sb, mine, "due", { state: "kept", since, tries, reason: "not_available", sale_id: r.tx.id })) ?? mine;
+  return (await markAuto(sb, mine, "due", { state: "sold", since, tries, sale_id: r.tx.id })) ?? mine;
+}
+/** One pass over the deposits still waiting to be sold (no price yet, the provider not answering), least recently tried first. */
+export async function sweepAutoConvert(sb: any, d: RampDeps): Promise<{ checked: number; sold: number; kept: number }> {
+  const { data } = await sb.from("rails_transactions").select("*").eq("kind", "crypto_deposit").eq("status", "successful").eq("details->auto->>state", "due").order("updated_at", { ascending: true }).limit(15);
+  let sold = 0, kept = 0;
+  for (const tx of data ?? []) {
+    try {
+      const p = await d.partnerOf(tx.partner_id);
+      if (!p) continue;
+      const end = autoState(await autoConvert(sb, tx, p, d));
+      if (end === "sold") sold++; else if (end === "kept") kept++;
+    } catch { /* tried again on the next pass */ }
+  }
+  return { checked: (data ?? []).length, sold, kept };
+}
+
+/** The partner routes for one customer's auto-convert choice: read it, or change it and the account the naira is paid into. */
+export async function handleAutoConvert(req: Request, m: string, seg: string[], p: Partner, d: RampDeps): Promise<Response> {
+  const c = await d.customerOf(p, seg[1]!);
+  if (!c) return d.err(404, "not_found");
+  if (m === "GET") return d.json({ auto_convert: publicAutoConvert(p, c) });
+  if (m !== "PUT") return d.err(404, "not_found");
+  const b = await d.body(req, AutoConvertInput);
+  if (b instanceof Response) return b;
+  const patch: Record<string, unknown> = {};
+  if (b.destination === null) Object.assign(patch, { payout_bank_code: null, payout_account_number: null, payout_account_name: null, payout_bank_name: null });
+  else if (b.destination) {
+    // Naira from a sale is paid only to an account in the customer's own name, checked with the bank now and again at every sale.
+    const found = await d.resolveBank(b.destination.bank_code, b.destination.account_number);
+    if (!found) return d.err(422, "destination_not_found", "That bank account could not be found.");
+    if (!sameHolder(c, found.name)) return d.err(422, "destination_name_mismatch", "Naira from a sale is paid only to an account in the customer's own name.");
+    Object.assign(patch, { payout_bank_code: b.destination.bank_code, payout_account_number: b.destination.account_number, payout_account_name: found.name, payout_bank_name: b.destination.bank_name || null });
+  }
+  if (b.enabled !== undefined) patch["auto_convert"] = b.enabled;
+  const next = { ...c, ...patch };
+  if (b.enabled === true) {
+    if (!c.quidax_user_id) return d.err(409, "customer_has_no_crypto_account");
+    if (!payoutOf(next)) return d.err(409, "no_payout_account", "Send `destination` with a bank account in the customer's own name, so there is somewhere to pay the naira.");
+  }
+  const sb = await d.db();
+  const { data, error } = await sb.from("rails_customers").update(patch).eq("id", c.id).eq("partner_id", p.id).select("*").maybeSingle();
+  if (error || !data) return d.err(503, "not_saved");
+  return d.json({ auto_convert: publicAutoConvert(p, data) });
 }

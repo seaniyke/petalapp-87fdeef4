@@ -2,8 +2,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { RefreshCw } from "lucide-react";
-import { quarterOwnerSale, quarterOwnerTreasury } from "@/lib/quarter-console.functions";
-import { CopyButton } from "./console-ui";
+import { quarterOwnerAutopilot, quarterOwnerSale, quarterOwnerTreasury } from "@/lib/quarter-console.functions";
+import { CopyButton, Toggle } from "./console-ui";
 import { Empty } from "./Shell";
 import { heading, hint, naira, panel, primaryBtn, quietBtn, when } from "./use-console";
 
@@ -12,6 +12,17 @@ type Desk = {
   cards: { account_number: string | null; account_name: string | null; bank: string; bank_balance: string | null; card_balance: string | null } | null;
   sales: { waiting: number; naira_owed: string; main_balance: string | null; naira_short: string | null; coins_to_convert: Record<string, string>; data: Sale[] } | null;
   buys: { waiting: number; overdue: number; coins_owed: Record<string, string> } | null;
+  autopilot: { on: boolean; note: string | null; crypto_naira: string | null; unclear: number; moves: Move[] } | null;
+};
+type Move = { id: string; kind: "swap" | "topup"; coin: string | null; coins: string | null; naira: string; fee: string; state: "claimed" | "sent" | "done" | "failed" | "unclear"; created_at: string | null };
+const MOVE: Record<Move["state"], string> = { claimed: "Starting", sent: "On its way", done: "Done", failed: "Didn't happen", unclear: "Needs you" };
+const NOTE: Record<string, string> = {
+  waiting_for_price: "Some coins are waiting for a better price before they are swapped. You can swap them yourself any time.",
+  crypto_account_short: "The crypto account doesn't hold enough naira to top up yet.",
+  crypto_account_unreadable: "The crypto account couldn't be read on the last check.",
+  main_account_not_found: "The crypto account couldn't find the main bank account, so nothing was moved.",
+  main_account_name_differs: "The main bank account's name didn't match on the crypto account, so nothing was moved.",
+  payout_refused: "The crypto account refused the last top-up. Nothing left it.",
 };
 type Action = "taken" | "not_taken" | "paid" | "retry";
 const WAITING: Record<string, string> = { naira: "Waiting for naira", bank: "The bank will be tried again", confirmation: "Waiting for a clear answer", owner: "Needs you" };
@@ -22,7 +33,7 @@ const coins = (m: Record<string, string> | undefined) => Object.entries(m ?? {})
 /** Quarter's owner's money desk: the account that backs every card payment, and crypto sold for naira that is still to be paid. */
 export function Treasury() {
   const queryClient = useQueryClient();
-  const load = useServerFn(quarterOwnerTreasury), act = useServerFn(quarterOwnerSale);
+  const load = useServerFn(quarterOwnerTreasury), act = useServerFn(quarterOwnerSale), pilot = useServerFn(quarterOwnerAutopilot);
   const desk = useQuery({ queryKey: ["quarter-treasury"], queryFn: () => load(), refetchInterval: 30_000 });
   const [busy, setBusy] = useState<string | null>(null), [error, setError] = useState<string | null>(null);
   const d = desk.data && desk.data.ok ? (desk.data as unknown as Desk) : null;
@@ -32,6 +43,17 @@ export function Treasury() {
     setBusy(sale ?? "all"); setError(null);
     try {
       const r = await act({ data: { action, ...(sale ? { sale } : {}) } });
+      if (!r.ok) setError(r.message);
+      await queryClient.invalidateQueries({ queryKey: ["quarter-treasury"] });
+    } catch { setError("That could not be done. Try again."); }
+    setBusy(null);
+  }
+
+  async function steer(input: { on: boolean } | { move: string; happened: boolean }) {
+    if (busy) return;
+    setBusy("pilot"); setError(null);
+    try {
+      const r = await pilot({ data: input });
       if (!r.ok) setError(r.message);
       await queryClient.invalidateQueries({ queryKey: ["quarter-treasury"] });
     } catch { setError("That could not be done. Try again."); }
@@ -61,6 +83,38 @@ export function Treasury() {
           </dl>
         ) : <Empty title="The cards account can't be read right now">Refresh in a moment.</Empty>}
       </section>
+
+      {d.autopilot ? (
+        <section aria-labelledby="pilot-h" className={panel} data-testid="autopilot">
+          <h2 id="pilot-h" className={heading}>Autopilot</h2>
+          <div className="mt-2 border-t border-border">
+            <Toggle label="Swap sold coins and top up by itself" hint="Coins from a sale are swapped to naira. When the main account is short, the naira is moved across." checked={d.autopilot.on} onChange={(on) => { void steer({ on }); }} />
+          </div>
+          <dl className="mt-3 grid gap-5 sm:grid-cols-3">
+            <div><dt className="text-sm text-muted-foreground">Naira in the crypto account</dt><dd className="mt-1 font-display text-2xl font-semibold tabular-nums tracking-tight text-foreground">{amount(d.autopilot.crypto_naira)}</dd></div>
+          </dl>
+          {d.autopilot.on && d.autopilot.note && NOTE[d.autopilot.note] ? <p className="mt-4 text-sm text-foreground">{NOTE[d.autopilot.note]}</p> : null}
+          {d.autopilot.moves.length ? (
+            <ul className="qd-rows mt-3">
+              {d.autopilot.moves.map((m) => (
+                <li key={m.id} className="py-4">
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3">
+                    <p className="min-w-0 font-semibold text-foreground">{m.kind === "swap" ? <>{Number(m.coins ?? 0).toLocaleString("en-US", { maximumFractionDigits: 8 })} {(m.coin ?? "").toUpperCase()} <span className="font-normal text-muted-foreground">swapped for {naira(m.naira)}</span></> : <>{naira(m.naira)} <span className="font-normal text-muted-foreground">to the main account</span></>}</p>
+                    <span className="qd-status" data-status={m.state === "unclear" ? "suspended" : m.state === "done" ? "active" : "testing"}>{MOVE[m.state]}</span>
+                  </div>
+                  <p className="mt-1 text-sm text-muted-foreground">{when(m.created_at)}{Number(m.fee) > 0 ? ` · ${naira(m.fee)} charge` : ""}</p>
+                  {m.state === "unclear" ? (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button type="button" className={primaryBtn} disabled={busy !== null} onClick={() => { void steer({ move: m.id, happened: true }); }}>It happened</button>
+                      <button type="button" className={quietBtn} disabled={busy !== null} onClick={() => { void steer({ move: m.id, happened: false }); }}>It didn't happen</button>
+                    </div>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : <p className={`${hint} mt-4`}>Nothing yet. It starts with the next sale.</p>}
+        </section>
+      ) : null}
 
       <section aria-labelledby="sales-h" className={panel}>
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
