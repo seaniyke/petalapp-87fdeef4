@@ -7,7 +7,7 @@ export type InvoiceDoc = {
   number: string; issued: string; status: "open" | "paid"; paidOn?: string | null;
   billedTo: { name: string; lines: string[] };
   items: { title: string; detail?: string; amount: string }[];
-  total: string; payUrl: string;
+  total: string; payUrl: string; currencyLabel?: string;
 };
 
 // Helvetica and Helvetica-Bold advance widths for characters 32 to 126, in thousandths of the font size.
@@ -105,7 +105,7 @@ export function invoicePdf(doc: InvoiceDoc): Uint8Array {
   box(LEFT, cardTop, RIGHT - LEFT, 112, 20, BLACK);
   say(doc.status === "paid" ? "PAID" : "TOTAL DUE", LEFT + 26, cardTop + 34, 9, { bold: true, color: doc.status === "paid" ? GREEN : AMBER });
   say(doc.total, LEFT + 26, cardTop + 80, 40, { bold: true, color: WHITE });
-  say("US dollars", RIGHT - 26, cardTop + 80, 11, { color: [0.63, 0.63, 0.65], align: "right" });
+  say(doc.currencyLabel ?? "US dollars", RIGHT - 26, cardTop + 80, 11, { color: [0.63, 0.63, 0.65], align: "right" });
 
   // How to pay, with a link a person can tap.
   const payTop = cardTop + 150;
@@ -123,7 +123,7 @@ export function invoicePdf(doc: InvoiceDoc): Uint8Array {
   }
 
   rule(H - 76);
-  say("Quarter is a product of HashIT App Limited, Enugu State, Nigeria. Amounts are in US dollars. Questions: hello@usequarter.com", LEFT, H - 56, 8.5, { color: SOFT });
+  say(`Quarter is a product of HashIT App Limited, Enugu State, Nigeria. Amounts are in ${doc.currencyLabel ?? "US dollars"}. Questions: hello@usequarter.com`, LEFT, H - 56, 8.5, { color: SOFT });
 
   const stream = ops.join("\n");
   const objects = [

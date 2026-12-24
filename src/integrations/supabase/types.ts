@@ -5344,6 +5344,81 @@ export type Database = {
         }
         Relationships: []
       }
+      quarter_float_alert_state: {
+        Row: {
+          dip: number
+          low: boolean
+          partner_id: string
+          threshold: number
+        }
+        ComputedFields: never
+        Insert: {
+          dip?: number
+          low?: boolean
+          partner_id: string
+          threshold?: number
+        }
+        Update: {
+          dip?: number
+          low?: boolean
+          partner_id?: string
+          threshold?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quarter_float_alert_state_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: true
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quarter_float_notices: {
+        Row: {
+          attempts: number
+          created_at: string
+          facts: NonNullable<Json>
+          id: string
+          kind: string
+          next_at: string
+          partner_id: string
+          reference: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          created_at?: string
+          facts: NonNullable<Json>
+          id?: string
+          kind: string
+          next_at?: string
+          partner_id: string
+          reference: string
+          status?: string
+        }
+        Update: {
+          attempts?: number
+          created_at?: string
+          facts?: NonNullable<Json>
+          id?: string
+          kind?: string
+          next_at?: string
+          partner_id?: string
+          reference?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quarter_float_notices_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       quarter_invoices: {
         Row: {
           amount_usd: number
@@ -9413,6 +9488,10 @@ export type Database = {
           p_reference: string
         }
         Returns: boolean
+      }
+      quarter_check_float_notices: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
       }
       quarter_cloud_days_due: {
         Args: { p_from: string; p_to: string }

@@ -1,3 +1,8 @@
+# KeshPay login and float emails (24 Dec)
+- [x] Change sign-in email to support@keshonline.com without changing the password.
+- [x] Send a branded paid invoice and receipt for confirmed float top-ups, with durable retries. Tested with simulated email delivery; a real new top-up is not yet exercised. Publish for automatic emails.
+- [x] Send low-float reminders once per dip below ₦2,000; 29 related tests passed. Resend accepted KeshPay’s first reminder to support@keshonline.com; repeat sent nothing. Publish for automatic background checks.
+
 # Modular service signup and compact landing (24 Dec)
 - [x] Compact crypto and stablecoin wallet story; multicurrency stays Coming soon.
 - [x] Carry program choice through signup, studio, connection prompts and assistant state.

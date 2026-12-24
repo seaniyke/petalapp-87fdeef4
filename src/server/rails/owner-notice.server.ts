@@ -174,6 +174,7 @@ const MAX_HOSTS = 5, HOST_DAYS = 3, PAGE = 200, STATEMENT_MS = 15_000;
  */
 export async function sweepOwnerNotices(sb: any, now = new Date()): Promise<{ addresses: number; statements: number }> {
   let addresses = 0, statements = 0;
+  await (await import("./float-notice.server")).sweepFloatNotices(sb, now);
   await (await import("./trial.server")).sweepTrialNotices(sb, now);
   const minute = now.getUTCMinutes();
   if (minute % 5 === 0) {

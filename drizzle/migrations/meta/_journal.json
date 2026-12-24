@@ -603,6 +603,13 @@
       "when": 1798072576058,
       "tag": "0085_rails_crypto_addresses",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1798103341624,
+      "tag": "0086_quarter_float_email_notices",
+      "breakpoints": true
     }
   ]
 }
