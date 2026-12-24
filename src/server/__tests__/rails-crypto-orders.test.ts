@@ -99,6 +99,7 @@ beforeEach(() => {
   tables = { rails_transactions: [], rails_customers: [customer], system_settings: [] }; sb = fakeDb(tables); bank = "confirmed"; coins = "0"; sent = []; sendStatus = 200; sendState = "done";
   h.safeHaven.mockReset(); h.quidax.mockReset();
   h.quidax.mockImplementation(async (method: string, path: string, body?: Row) => {
+    if (method === "POST" && path === "/users/me/swap_quotation") return res({ data: { id: "preflight", from_currency: body!["from_currency"], to_currency: body!["to_currency"], from_amount: "10000", to_amount: body!["to_amount"] ?? "5" } });
     if (path.startsWith("/markets/tickers/")) return res({ data: { ticker: { sell: "1600", last: "1600" } } });
     if (path === "/users/me/wallets/usdt") return res({ data: { balance: coins } });
     if (path === "/users/me/wallets/ngn") return res({ data: { balance: "0" } });
@@ -109,6 +110,14 @@ beforeEach(() => {
 });
 
 describe("pay first, coins follow", () => {
+  it("a current minimum refusal starts no order and makes no bank payment", async () => {
+    const original = h.quidax.getMockImplementation()!;
+    h.quidax.mockImplementation(async (m: string, p: string, b?: Row) => p === "/users/me/swap_quotation" ? res({ message: "The minimum swap amount is 100 USDT" }, 400) : original(m, p, b));
+    const d = deps(), transfer = vi.fn(d.transfer); d.transfer = transfer;
+    const r = await handleCryptoOrders(new Request("https://x/customers/c1/crypto/buy", { method: "POST", body: JSON.stringify({ coin: "usdt", amount: "50000", max_rate: "9999999", idempotency_key: "buy-small-1" }) }), "POST", ["customers", "c1", "crypto", "buy"], partner, d);
+    expect(r.status).toBe(422); expect(await r.json()).toMatchObject({ error: "crypto_below_minimum", minimum: "100" });
+    expect(tables["rails_transactions"]).toHaveLength(0); expect(transfer).not.toHaveBeenCalled(); expect(sent).toHaveLength(0);
+  });
   it("hands the coins over at once when the platform holds them", async () => {
     coins = "1000";
     const r = await order(), j: any = await r.json();

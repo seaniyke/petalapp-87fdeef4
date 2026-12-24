@@ -145,6 +145,7 @@ beforeEach(() => {
   h.safeHaven.mockReset(); h.quidax.mockReset();
   h.safeHaven.mockImplementation(async (_m: string, path: string) => path.startsWith("/accounts") ? res({ data: [{ accountNumber: "0000000001", accountBalance: naira, lienBalance: 0, accountName: "MAIN" }] }) : res({ statusCode: 404 }, 200));
   h.quidax.mockImplementation(async (method: string, path: string, body?: Row) => {
+    if (method === "POST" && path === "/users/me/swap_quotation") return res({ data: { id: "preflight", from_currency: body!["from_currency"], to_currency: body!["to_currency"], from_amount: body!["from_amount"], to_amount: "145000" } });
     if (path.startsWith("/markets/tickers/")) return res({ data: { ticker: { buy: "1450", last: "1451" } } });
     if (method === "GET" && path === "/users/qx-c1/wallets/usdt") return res({ data: { balance: held } });
     if (method === "GET" && path === "/users/qx-c1/wallets/usdc") return res({ data: { balance: "0", ...USDC } });

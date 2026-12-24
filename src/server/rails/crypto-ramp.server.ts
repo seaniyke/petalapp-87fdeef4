@@ -22,6 +22,7 @@ import { computeFee, decimalsFor, fromUnits, partnerExchange, ruleFor, toUnits, 
 import { bankTransferStatus } from "./bank-transfer.server";
 import { quidax, safeHaven } from "./providers.server";
 import { sameHolder } from "./usd-accounts";
+import { checkSwapAmount } from "./crypto-limits.server";
 
 type Partner = { id: string; name: string; fee_schedule: FeeSchedule; platform_schedule?: FeeSchedule; exchange_fee_bps?: number | null; exchange_fee_usdt?: number | string | null; auto_convert?: boolean | null };
 type Outcome = "confirmed" | "failed" | "uncertain";
@@ -217,6 +218,10 @@ async function checkPay(sb: any, tx: any) {
 type SaleAsk = { coin: string; amount: string; min_rate?: string | undefined; destination?: { bank_code: string; account_number: string } | undefined; idempotency_key: string; checkout_id?: string; /** The deposit this sale was opened for by auto-convert, and the least naira it must be worth. */ deposit_id?: string; min_naira?: string };
 type Priced = { bid: string; rate: bigint; live: bigint; price: NonNullable<ReturnType<typeof sellAt>>; own: number; usdt: string };
 async function priceSale(p: Partner, coin: string, amount: string, shown: string | undefined): Promise<Priced | { refusal: Refusal }> {
+  // Validate and price the exact coins the saved sale will hand over, not a higher-precision request.
+  amount = fromUnits(toUnits(amount), decimalsFor(coin));
+  const limits = await checkSwapAmount(coin, "ngn", amount);
+  if (limits) return refuse(limits.status, limits.code, limits.message, { ...(limits.minimum ? { minimum: limits.minimum, currency: limits.currency } : {}) });
   const spread = ruleFor("conversion", p.fee_schedule).spread_bps ?? 0, mine = partnerExchange(p.exchange_fee_bps, p.exchange_fee_usdt, p.platform_schedule);
   const bid = await bidPrice(coin);
   if (!bid) return refuse(503, "fee_rate_unavailable");

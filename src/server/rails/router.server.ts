@@ -37,6 +37,8 @@ import { CardPinInput, pinChanged, pinRefusal, sudoPinPayload, CardTopupInput, b
 import { UsdRateInput } from "./usd-cards";
 import type { UsdCardDeps } from "./usd-cards.server";
 import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenBaseUrl, safeHavenConfigured, sha256Hex, sudo, sudoConfigured } from "./providers.server";
+import { checkCryptoSend } from "./crypto-limits.server";
+import { cryptoLimitRefusal } from "./crypto-limits";
 
 /** `fee_schedule` is what the partner is charged (its own rules over the platform's); `platform_schedule` is the platform rules in force. */
 type Partner = { id: string; name: string; status: string; revenue_share_pct: number; fee_schedule: FeeSchedule; platform_schedule?: FeeSchedule; webhook_url: string | null; blocked_products?: string[]; level_enforcement?: string; level_enforced_from?: string | null; exchange_fee_bps?: number | null; exchange_fee_usdt?: number | string | null; card_funding?: string | null };
@@ -1118,10 +1120,12 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     { const no = await levelRefusal(sb, p, c, "crypto", levelDeps); if (no) return no; }
     const cur = b.currency.toLowerCase();
     const fee = computeFee(b.amount, ruleFor("crypto_withdrawal", p.fee_schedule));
+    const limits = await checkCryptoSend(c.quidax_user_id, cur, b.amount, b.network, fee);
+    if (limits) return json({ error: limits.code, message: limits.message, ...(limits.minimum ? { minimum: limits.minimum, currency: limits.currency } : {}) }, limits.status);
     const r = await quidax("POST", `/users/${c.quidax_user_id}/withdraws`, {
       currency: cur, amount: b.amount, fund_uid: b.address, fund_uid2: b.destination_tag, network: b.network, reference: b.idempotency_key, transaction_note: "withdrawal",
     });
-    if (!r.ok) return providerFail("quidax", r);
+    if (!r.ok || r.data?.status === "error" || r.data?.data?.code) { const limit = cryptoLimitRefusal(r.data); return limit ? json({ error: limit.code, message: limit.message, ...(limit.minimum ? { minimum: limit.minimum, currency: limit.currency } : {}) }, limit.status) : providerFail("quidax", r); }
     const feeCollection = await collectCryptoFee(c.quidax_user_id, cur, fee, `${b.idempotency_key}-fee`);
     const tx = await record(p, { kind: "crypto_withdrawal", provider: "quidax", customer_id: c.id, currency: cur, amount: b.amount, fee, idempotency_key: b.idempotency_key, provider_ref: r.data?.data?.id ?? null, status: mapStatus(r.data?.data?.status), details: { address: b.address, network: b.network, fee_collection: feeCollection } });
     return json({ transaction: tx }, 201);
@@ -1134,7 +1138,7 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     const c = await customerOf(p, b.customer_id);
     if (!c?.quidax_user_id) return err(409, "customer_has_no_crypto_account");
     const r = await quidax("POST", `/users/${c.quidax_user_id}/swap_quotation`, { from_currency: b.from_currency.toLowerCase(), to_currency: b.to_currency.toLowerCase(), from_amount: b.from_amount });
-    if (!r.ok) return providerFail("quidax", r);
+    if (!r.ok || r.data?.status === "error" || r.data?.data?.code) { const limit = cryptoLimitRefusal(r.data); return limit ? json({ error: limit.code, message: limit.message, ...(limit.minimum ? { minimum: limit.minimum, currency: limit.currency } : {}) }, limit.status) : providerFail("quidax", r); }
     const q = r.data?.data ?? {};
     const to = b.to_currency.toLowerCase();
     const rule = ruleFor("conversion", p.fee_schedule);

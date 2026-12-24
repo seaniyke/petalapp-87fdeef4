@@ -96,8 +96,10 @@ async function checkSwaps(sb: any): Promise<void> {
 
 /** Looks again at the top-up in flight; true while one still is. */
 async function checkTopup(sb: any): Promise<boolean> {
-  const { data: m } = await sb.from("rails_treasury_moves").select("*").eq("kind", "topup").in("state", ["claimed", "sent"]).maybeSingle();
+  const { data: m, error } = await sb.from("rails_treasury_moves").select("*").eq("kind", "topup").in("state", ["claimed", "sent", "unclear"]).maybeSingle();
+  if (error) return true;
   if (!m) return false;
+  if (m.state === "unclear") return true; // only the owner's explicit resolution releases this hold
   const age = minutesSince(m.created_at, Date.now());
   if (m.state === "claimed" && age < 3) return true;
   let seen: any = null;
@@ -107,7 +109,7 @@ async function checkTopup(sb: any): Promise<boolean> {
   } else {
     const r = await quidax("GET", "/users/me/withdraws?currency=ngn");
     seen = r.ok && Array.isArray(r.data?.data) ? r.data.data.find((w: any) => w?.reference === m.reference) ?? null : null;
-    if (r.ok && !seen && findMove(r.data?.data, m.reference) === "unknown" && age >= TOPUP_UNCLEAR_MINUTES) return !(await patchMove(sb, m, ["claimed", "sent"], { state: "unclear" }));
+    if (r.ok && !seen && findMove(r.data?.data, m.reference) === "unknown" && age >= TOPUP_UNCLEAR_MINUTES) { await patchMove(sb, m, ["claimed", "sent"], { state: "unclear" }); return true; }
   }
   if (!seen) return true;
   const state = payoutState(seen), id = seen.id == null ? m.provider_id ?? null : String(seen.id);
@@ -173,7 +175,7 @@ export async function sweepTreasury(sb: any, readMain: (n: string | null) => Pro
     }
   }
 
-  let toppedUp: string | null = null, note: string | null = null;
+  let toppedUp: string | null = null, note: string | null = flying ? "topup_unconfirmed" : null;
   if (!flying) {
     // The bank is only asked what the main account holds when a sale is actually waiting for naira.
     const { data: waiting } = await sb.from("rails_transactions").select("amount, details").eq("kind", "crypto_sell").eq("status", "pending").eq("details->>stage", "taken").limit(200);

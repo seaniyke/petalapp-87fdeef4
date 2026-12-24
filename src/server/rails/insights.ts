@@ -75,6 +75,10 @@ type Ctx = { amount?: string; balance?: string | null; fee?: string; level: Rung
  */
 export function explainRefusal(status: number, data: any, c: Ctx): Explained {
   const code = String(data?.error ?? "");
+  if (["crypto_below_minimum", "crypto_amount_precision", "crypto_network_unavailable", "crypto_amount_plus_fee", "crypto_limits_unavailable"].includes(code)) return {
+    title: code === "crypto_below_minimum" ? "This amount is too small" : code === "crypto_network_unavailable" ? "Choose another network" : code === "crypto_limits_unavailable" ? "We couldn't check this yet" : "Check the crypto amount",
+    body: typeof data?.message === "string" ? data.message.slice(0, 240) : "Nothing has been started. Your crypto stays in your wallet.", nothingMoved: true, actions: [],
+  };
   const need = typeof data?.required_level === "number" ? c.ladder.find((r) => r.level === data.required_level) ?? null : null;
   const upgrade = need && c.canUpgrade ? [{ kind: "upgrade" as const, label: `Upgrade to level ${need.level}` }] : [];
   const gain = need && c.level ? nextLevelGain(c.level, need) : "";

@@ -19,7 +19,7 @@ function fakeDb(tables: Record<string, Row[]>) {
     for (const p of parts) v = v == null ? undefined : v[p];
     return v;
   };
-  const clash = (t: string, row: Row) => t === "rails_treasury_moves" && ((row["kind"] === "swap" && tables[t]!.some((m) => m["kind"] === "swap" && m["sale_id"] === row["sale_id"] && m["state"] !== "failed")) || (row["kind"] === "topup" && tables[t]!.some((m) => m["kind"] === "topup" && ["claimed", "sent"].includes(m["state"]))));
+  const clash = (t: string, row: Row) => t === "rails_treasury_moves" && ((row["kind"] === "swap" && tables[t]!.some((m) => m["kind"] === "swap" && m["sale_id"] === row["sale_id"] && m["state"] !== "failed")) || (row["kind"] === "topup" && tables[t]!.some((m) => m["kind"] === "topup" && ["claimed", "sent", "unclear"].includes(m["state"]))));
   return {
     rpc: async () => ({ data: null }),
     from(t: string) {
@@ -81,6 +81,7 @@ beforeEach(() => {
   h.safeHaven.mockReset(); h.quidax.mockReset();
   h.safeHaven.mockImplementation(async (_m: string, path: string) => path.startsWith("/accounts") ? res({ data: [{ accountNumber: "0000000001", accountBalance: naira, lienBalance: 0, accountName: "MAIN ACCOUNT" }] }) : res({ statusCode: 404 }, 200));
   h.quidax.mockImplementation(async (method: string, path: string, body?: Row) => {
+    if (method === "POST" && path === "/users/me/swap_quotation" && body?.["from_currency"] !== "usdt") return res({ data: { id: "preflight", from_currency: body?.["from_currency"], to_currency: body?.["to_currency"], from_amount: body?.["from_amount"] ?? "100", to_amount: body?.["to_amount"] ?? quote } });
     if (path.startsWith("/markets/tickers/")) return res({ data: { ticker: { buy: "1450", last: "1451" } } });
     if (method === "GET" && path === "/users/qx-c1/wallets/usdt") return res({ data: { balance: held } });
     if (method === "POST" && path === "/users/qx-c1/withdraws") { taken.push(body!); return res({ data: { id: "w1", status: "done" } }); }
@@ -124,6 +125,13 @@ describe("who gets auto-convert, and how much is sold", () => {
 });
 
 describe("crypto arriving on a customer's own address", () => {
+  it("keeps a deposit as crypto when the current swap minimum rejects it, before taking any coins", async () => {
+    const original = h.quidax.getMockImplementation()!;
+    h.quidax.mockImplementation(async (m: string, p: string, b?: Row) => p === "/users/me/swap_quotation" ? res({ message: "The minimum swap amount is 101 USDT" }, 400) : original(m, p, b));
+    await arrive();
+    expect(deposit()["details"].auto).toMatchObject({ state: "kept", reason: "too_small" });
+    expect(sales()).toHaveLength(0); expect(taken).toHaveLength(0); expect(paid).toHaveLength(0);
+  });
   it("is sold once and paid into their own account when the business has auto-convert on; a repeated alert sells nothing more", async () => {
     await arrive();
     expect(sales()).toHaveLength(1);
@@ -245,6 +253,17 @@ describe("the autopilot's rules", () => {
 describe("the autopilot, end to end", () => {
   const since = () => tables["system_settings"]!.push({ key: "rails_crypto_autopilot", value: { on: true, since: new Date(Date.now() - 3_600_000).toISOString() } });
   const moves = (kind: string) => tables["rails_treasury_moves"]!.filter((m) => m["kind"] === kind);
+  it("an unanswered top-up stays reserved after 30 minutes and never allows a replacement", async () => {
+    since(); naira = 0; cryptoNaira = "200000";
+    await arrive();
+    tables["rails_treasury_moves"]!.push({ id: "old-topup", kind: "topup", state: "sent", reference: "old-ref", created_at: new Date(Date.now() - 3600000).toISOString() });
+    const original = h.quidax.getMockImplementation()!;
+    h.quidax.mockImplementation(async (m: string, p: string, b?: Row) => p === "/users/me/withdraws?currency=ngn" ? res({ data: [] }) : original(m, p, b));
+    expect(await sweepTreasury(sb, ownAccount)).toMatchObject({ topped_up: null, note: "topup_unconfirmed" });
+    expect(moves("topup")[0]!["state"]).toBe("unclear");
+    await sweepTreasury(sb, ownAccount);
+    expect(topups).toHaveLength(0); expect(moves("topup")).toHaveLength(1);
+  });
   it("with the main account empty: the sale waits, its coins are swapped, the main account is topped up once, and the customer is paid once", async () => {
     since(); naira = 0;
     await arrive();

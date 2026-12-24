@@ -1,3 +1,12 @@
+# Crypto limits and landing clarity (24 Dec, 16:29 UTC)
+- [x] Check Quidax Exchange Open API docs and non-executing live quotes; keep instant swap, external send and Ramp limits separate.
+- [x] Add current quotation eligibility before buys and sells, including auto convert; small deposits stay in the wallet.
+- [x] Add send minimum baselines, live network/fee checks and readable customer explanations. Quidax publishes no complete live send-minimum endpoint; the published table omits USDT. No minimum is invented for it.
+- [x] Reserve unclear top-ups until confirmed, including a database guard; explain the hold on the owner money desk.
+- [x] Mention the standalone wallet and auto convert in the landing crypto story and connection prompts.
+- [x] Verified financial regression suite (901 tests), compilation and actual desktop/phone landing interaction. Independent review returned no critical/high findings.
+- [ ] Real deposit through conversion to bank: waits on a real customer and funded wallet.
+
 # Auto-convert, crypto autopilot, crypto widget and prompts (24 Dec, afternoon)
 - [x] Auto-convert for every coin that can be sold (USDT, USDC, Bitcoin, Ethereum): business switch on Set up, customer switch in the wallet, payout account in the customer's own name. Tested with a pretend bank and crypto account. No real deposit yet.
 - [x] Autopilot, on from the first sale: sold coins swapped to naira at the crypto account, the main account topped up with only what is missing. Tested the same way; the crypto account's bank list, past payouts and a live price were read for real on 24 Dec. No real swap or top-up yet.

@@ -104,7 +104,7 @@ export function AutoConvertCard({ auto, onChange }: { auto: Auto; onChange: (a: 
       </label>
       {auto.on ? (
         <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-border/70 pt-3">
-          <p className="min-w-0 text-[13px] leading-snug text-muted-foreground">Works for USDT, USDC, Bitcoin and Ethereum worth {naira(auto.minimum, 0)} or more. Smaller amounts stay in your wallet.</p>
+          <p className="min-w-0 text-[13px] leading-snug text-muted-foreground">Each coin must meet the current exchange minimum and be worth at least {naira(auto.minimum, 0)}. Smaller amounts stay in your wallet.</p>
           <button type="button" onClick={() => setSheet(true)} className="qb-press shrink-0 rounded-lg bg-muted px-3 py-2 text-[13px] font-bold text-foreground">{auto.has_account && !auto.own_account ? "Change account" : "Use another account"}</button>
         </div>
       ) : null}

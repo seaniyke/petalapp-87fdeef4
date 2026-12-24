@@ -11,6 +11,7 @@ import { BUY_COINS, BuyInput, BuyQuoteInput, RECHECK_SECONDS, buyAt, buyRate, de
 import { OVERDUE_MINUTES } from "./crypto-orders";
 import { decimalsFor, fromUnits, partnerExchange, ruleFor, toUnits, type FeeSchedule, type Operation } from "./economics";
 import { quidax } from "./providers.server";
+import { checkSwapAmount } from "./crypto-limits.server";
 
 type Partner = { id: string; name: string; fee_schedule: FeeSchedule; platform_schedule?: FeeSchedule; exchange_fee_bps?: number | null; exchange_fee_usdt?: number | string | null };
 export type CryptoOrderDeps = {
@@ -157,6 +158,8 @@ export async function handleCryptoOrders(req: Request, m: string, seg: string[],
     if (fixed === null) return d.err(503, "fee_rate_unavailable");
     const rate = buyRate(ask, spread, own), price = buyAt(b.amount, b.coin, rate, ask, own, fixed);
     if (!price) return d.err(400, "amount_below_fee");
+    const limits = await checkSwapAmount("ngn", b.coin, fromUnits(price.coins, decimalsFor(b.coin)), "to");
+    if (limits) return d.json({ error: limits.code, message: limits.message, ...(limits.minimum ? { minimum: limits.minimum, currency: limits.currency } : {}) }, limits.status);
     return d.json({ coin: b.coin, pay: fromUnits(toUnits(b.amount), 2), rate: fromUnits(rate, 2), get: fromUnits(price.coins, decimalsFor(b.coin)), exchange_fee: { pct: own / 100, usdt: mine.usdt, amount: fromUnits(price.partnerFee, 2), currency: "ngn" } });
   }
 
@@ -176,6 +179,8 @@ export async function handleCryptoOrders(req: Request, m: string, seg: string[],
   if (fixed === null) return d.err(503, "fee_rate_unavailable");
   const price = buyAt(b.amount, b.coin, rate, ask, own, fixed);
   if (!price) return d.err(400, "amount_below_fee");
+  const limits = await checkSwapAmount("ngn", b.coin, fromUnits(price.coins, decimalsFor(b.coin)), "to");
+  if (limits) return d.json({ error: limits.code, message: limits.message, ...(limits.minimum ? { minimum: limits.minimum, currency: limits.currency } : {}) }, limits.status);
   const naira = toUnits(b.amount);
   if (!(await d.hasFunds(c, naira))) return d.err(402, "insufficient_funds");
 

@@ -17,6 +17,7 @@ type Desk = {
 type Move = { id: string; kind: "swap" | "topup"; coin: string | null; coins: string | null; naira: string; fee: string; state: "claimed" | "sent" | "done" | "failed" | "unclear"; created_at: string | null };
 const MOVE: Record<Move["state"], string> = { claimed: "Starting", sent: "On its way", done: "Done", failed: "Didn't happen", unclear: "Needs you" };
 const NOTE: Record<string, string> = {
+  topup_unconfirmed: "A top-up is still being confirmed. No other top-up will be sent until it is confirmed or you resolve it below.",
   waiting_for_price: "Some coins are waiting for a better price before they are swapped. You can swap them yourself any time.",
   crypto_account_short: "The crypto account doesn't hold enough naira to top up yet.",
   crypto_account_unreadable: "The crypto account couldn't be read on the last check.",

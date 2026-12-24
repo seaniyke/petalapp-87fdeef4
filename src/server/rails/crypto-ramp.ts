@@ -257,7 +257,7 @@ export function freshDeposit(at: unknown, now: number): boolean {
   const t = Date.parse(String(at ?? ""));
   return Number.isFinite(t) && now - t < AUTO_CONVERT_FRESH_HOURS * 3_600_000;
 }
-const TRY_AGAIN = new Set(["fee_rate_unavailable", "crypto_unavailable", "unavailable", "crypto_sell_not_configured"]);
+const TRY_AGAIN = new Set(["fee_rate_unavailable", "crypto_unavailable", "crypto_limits_unavailable", "unavailable", "crypto_sell_not_configured"]);
 /**
  * What to do with a deposit whose sale could not be opened. Something passing (no price, no answer) is tried again
  * until the time is up; anything else leaves the coins in the wallet as crypto, where the customer can still sell
@@ -267,7 +267,7 @@ export function autoAfterRefusal(status: number, code: string, since: unknown, n
   const passing = TRY_AGAIN.has(code) || status === 408 || status === 429 || status >= 500;
   const t = Date.parse(String(since ?? "")), expired = !Number.isFinite(t) || now - t >= AUTO_CONVERT_TRY_HOURS * 3_600_000;
   if (passing && !expired) return { next: "retry" };
-  const reason = code === "below_auto_minimum" || code === "amount_below_fee" ? "too_small" : code === "no_payout_account" || code === "destination_not_found" || code === "destination_name_mismatch" ? "no_bank_account"
+  const reason = code === "below_auto_minimum" || code === "amount_below_fee" || code === "crypto_below_minimum" || code === "crypto_amount_precision" ? "too_small" : code === "no_payout_account" || code === "destination_not_found" || code === "destination_name_mismatch" ? "no_bank_account"
     : code === "insufficient_funds" ? "already_moved" : passing ? "not_available" : status === 403 || code === "level_required" ? "not_allowed" : "not_available";
   return { next: "kept", reason };
 }

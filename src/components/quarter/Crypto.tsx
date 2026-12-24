@@ -12,7 +12,7 @@ export type CoinAsk = { seq: number; asset?: string; amount?: number; stage?: st
 const STEPS = [
   { name: "Receive", title: "A wallet inside your app.", detail: "An address on your customer’s chosen network.", label: "Customer wallet", value: "Ready to receive", Icon: ArrowDownLeft },
   { name: "Collect", title: "Every payment has a place.", detail: "Payment requests matched to your business’s reference.", label: "Payment request", value: "Your order reference", Icon: ScanLine },
-  { name: "Cash out", title: "From crypto to naira.", detail: "Naira paid to your customer’s own bank account.", label: "Customer’s own account", value: "Paid out in naira", Icon: Landmark },
+  { name: "Cash out", title: "From crypto to naira.", detail: "With auto convert on, arriving crypto becomes naira in your customer’s own account when it meets the current minimum.", label: "Customer’s own account", value: "Paid out in naira", Icon: Landmark },
 ] as const;
 
 /** An animated explanation of the product, never a claim about a live payment. */
@@ -47,7 +47,7 @@ export function CryptoStage({ ask = null }: { ask?: CoinAsk | null }) {
       <div className="q-crypto-copy">
         <p className="q-crypto-eyebrow">Crypto & stablecoin wallets</p>
         <h2 id="q-crypto-title">Crypto in.<br/>Possibilities out.</h2>
-        <p className="q-lead">Give your customers a wallet. Let them receive crypto, pay your business and cash out to naira. All inside your app.</p>
+        <p className="q-lead">Give your customers a wallet inside your app or a standalone wallet with your name. Let them receive crypto, pay your business and choose auto convert to naira.</p>
         <button type="button" className="q-button q-button-white" onClick={start}>Start with a wallet <ArrowUpRight size={18}/></button>
       </div>
       <div className="q-crypto-product" data-step={step} data-playing={playing && visible}>

@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX rails_treasury_one_unresolved_topup ON public.rails_treasury_moves (kind) WHERE kind = 'topup' AND state IN ('claimed','sent','unclear'); COMMENT ON INDEX public.rails_treasury_one_unresolved_topup IS 'An unanswered top-up remains reserved until the provider or owner confirms its outcome; never send a replacement just because time elapsed.';
