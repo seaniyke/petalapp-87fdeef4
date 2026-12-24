@@ -30,6 +30,20 @@ export function cardAccountId(d: any): string | null {
   return typeof a === "string" ? a : typeof a?._id === "string" ? a._id : null;
 }
 
+const figure = (n: number): string | null => (Number.isFinite(n) ? Math.max(0, n).toFixed(2) : null);
+const given = (v: unknown): boolean => (typeof v === "number" || (typeof v === "string" && v.trim() !== ""));
+
+/** What a card tied to a bank account can spend: the account's balance less what the bank is holding. Null when the bank gave no balance. */
+export function bankSpendable(account: any): string | null {
+  if (!given(account?.accountBalance)) return null;
+  return figure(Number(account.accountBalance) - Number(account.lienBalance ?? 0));
+}
+
+/** What a prepaid card holds, from the provider's balance read for the card's own account (never the card or account list). */
+export function providerSpendable(balance: any): string | null {
+  return given(balance?.availableBalance) ? figure(Number(balance.availableBalance)) : null;
+}
+
 export const CardStatusInput = z.object({ status: z.enum(["active", "inactive"]) });
 
 type Customer = { first_name: string; last_name: string; email: string; phone: string; external_ref: string };

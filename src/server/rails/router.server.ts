@@ -33,7 +33,7 @@ import { fundingOf, walletGate, blocksProduct, definiteRefusal, walletMark } fro
 import { storedRules, levelState } from "./levels.server";
 import { transactionEvent } from "./transaction-event";
 import { cardTransaction, sudoCardEvent, sudoWebhookToken } from "./card-events";
-import { CardTopupInput, cardAccountId, CardholderInput, CardInput, CardStatusInput, cardFunding, cardRecord, cardRefused, defaultFundingSourceId, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload, sudoFailure } from "./cards";
+import { CardTopupInput, bankSpendable, providerSpendable, cardAccountId, CardholderInput, CardInput, CardStatusInput, cardFunding, cardRecord, cardRefused, defaultFundingSourceId, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload, sudoFailure } from "./cards";
 import { UsdRateInput } from "./usd-cards";
 import type { UsdCardDeps } from "./usd-cards.server";
 import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenBaseUrl, safeHavenConfigured, sha256Hex, sudo, sudoConfigured } from "./providers.server";
@@ -780,15 +780,15 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     if (!card) return err(404, "not_found");
     if (card.provider === "maplerad") return (await import("./usd-cards.server")).usdCardRoute(req, m, seg, p, card, usdDeps);
     if (m === "GET" && at("cards", "*")) {
+      // Where the money sits decides whose figure is the balance, so a bank or ledger balance is read even when the card read fails.
+      const early = card.funding === "prepaid" ? null : cardSpendable(sb, card, null);
       const r = await sudo("GET", `/cards/${encodeURIComponent(card.sudo_card_id)}`);
       if (r.ok && r.data?.data) {
         const live = cardRecord(r.data.data);
         if (live.status !== card.status) await sb.from("rails_cards").update({ status: live.status, updated_at: new Date().toISOString() }).eq("id", card.id);
-        // A float card's balance is the one Quarter keeps, never the provider's.
-        const balance = card.funding === "float" ? await (await import("./card-float.server")).floatCardBalance(sb, card.id) : r.data.data.balance ?? null;
-        return json({ card: publicCard({ ...card, status: live.status }), balance });
+        return json({ card: publicCard({ ...card, status: live.status }), balance: await (early ?? cardSpendable(sb, card, r.data.data)) });
       }
-      return json({ card: publicCard(card), live: false, ...(card.funding === "float" ? { balance: await (await import("./card-float.server")).floatCardBalance(sb, card.id) } : {}) });
+      return json({ card: publicCard(card), live: false, ...(early ? { balance: await early } : {}) });
     }
     if (m === "PATCH" && at("cards", "*")) {
       const b = await body(req, CardStatusInput);
@@ -1175,6 +1175,27 @@ async function attachedAccount(card: any): Promise<any | null> {
   if (typeof a !== "string") return null;
   const r = await sudo("GET", `/accounts/${encodeURIComponent(a)}`);
   return r.ok && r.data?.data ? r.data.data : null;
+}
+
+/**
+ * What a naira card can spend right now, read from where its money really sits: the customer's bank account for a card
+ * tied to it, Quarter's own card ledger for a float card, and the card's own account at the provider for a prepaid one
+ * (`live` is the card as the provider returned it). Null when it cannot be read; never a guess.
+ */
+async function cardSpendable(sb: any, card: any, live: any | null): Promise<string | null> {
+  try {
+    if (card.funding === "float") return await (await import("./card-float.server")).floatCardBalance(sb, card.id);
+    if (card.funding === "account") {
+      const { data: c } = await sb.from("rails_customers").select("safehaven_account_id").eq("id", card.customer_id).maybeSingle();
+      if (!c?.safehaven_account_id) return null;
+      const r = await safeHaven("GET", `/accounts/${encodeURIComponent(c.safehaven_account_id)}`);
+      return r.ok ? bankSpendable(r.data?.data) : null;
+    }
+    const id = cardAccountId(live);
+    if (!id) return null;
+    const r = await sudo("GET", `/accounts/${encodeURIComponent(id)}/balance`);
+    return r.ok ? providerSpendable(r.data?.data) : null;
+  } catch { return null; }
 }
 
 /** One page of Safe Haven's own bill records, newest first; null when the bank did not answer. */

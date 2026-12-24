@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CardholderInput, cardFunding, cardRecord, cardRefused, defaultFundingSourceId, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload, sudoFailure } from "../rails/cards";
+import { bankSpendable, providerSpendable, CardholderInput, cardFunding, cardRecord, cardRefused, defaultFundingSourceId, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload, sudoFailure } from "../rails/cards";
 
 const customer = { first_name: "Chijioke", last_name: "Ugwu", email: "c@example.com", phone: "09155710603", external_ref: "u1" };
 
@@ -59,6 +59,20 @@ describe("card fees (17 Dec 2026)", () => {
   });
   it("charges nothing to load a naira card", () => {
     for (const a of ["2000", "10000", "100000"]) expect(computeFee(a, ruleFor("card_topup", {}))).toBe(0n);
+  });
+  it("shows a bank-tied card the bank account's spendable balance", () => {
+    expect(bankSpendable({ accountBalance: 900, lienBalance: 0 })).toBe("900.00");
+    expect(bankSpendable({ accountBalance: "1500.5", lienBalance: 200 })).toBe("1300.50");
+    expect(bankSpendable({ accountBalance: 0 })).toBe("0.00");
+    expect(bankSpendable({ accountBalance: 50, lienBalance: 80 })).toBe("0.00");
+  });
+  it("shows a prepaid card the balance of its own account", () => {
+    expect(providerSpendable({ availableBalance: 468.25, currentBalance: 0 })).toBe("468.25");
+    expect(providerSpendable({ availableBalance: "0" })).toBe("0.00");
+  });
+  it("gives no balance rather than a guess when the figure is missing or unreadable", () => {
+    for (const a of [null, undefined, {}, { accountBalance: null }, { accountBalance: "" }, { accountBalance: "abc" }]) expect(bankSpendable(a)).toBeNull();
+    for (const b of [null, {}, { currentBalance: 20 }, { availableBalance: "n/a" }]) expect(providerSpendable(b)).toBeNull();
   });
   it("reads the card's balance account from Sudo", () => {
     expect(cardAccountId({ account: "acc1" })).toBe("acc1");
