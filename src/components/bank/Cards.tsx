@@ -353,34 +353,55 @@ function Line({ label, value, copy }: { label: string; value: string; copy?: str
     </div>
   );
 }
-/** A naira card's number and code come straight from the card maker into its own frames; they never pass through this app. */
+/**
+ * A naira card's number and code come straight from the card maker into its own frames; they never pass through this app.
+ * The maker's frame draws nothing at all unless `serializers` is a list, takes its look only as plain CSS pairs, and never
+ * reports a failure, so each field is given all three here and a frame that stays empty is treated as not loaded.
+ */
+const VAULT_SCRIPT = "https://js.securepro.xyz/sudo-show/1.1/ACiWvWF9tYAez4M498DHs.min.js";
+const VAULT_WAIT_MS = 15000;
+type VaultField = { on: (event: string, fn: () => void) => void; request: (o: Record<string, unknown>) => { render: (into: HTMLElement, look: Record<string, string>) => void }; SERIALIZERS: { replace: (from: string, to: string) => unknown } };
 function Vault({ secret, expiry }: { secret: Extract<Secret, { kind: "vault" }>; expiry: string | null }) {
   const [failed, setFailed] = useState(false);
+  const [shown, setShown] = useState({ pan: false, cvv: false });
+  const pan = useRef<HTMLDivElement>(null), cvv = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const src = "https://js.securepro.xyz/sudo-show/1.1/ACiWvWF9tYAez4M498DHs.min.js";
     let gone = false;
+    setFailed(false); setShown({ pan: false, cvv: false });
+    const done = { pan: false, cvv: false };
+    const late = window.setTimeout(() => { if (!gone && !(done.pan && done.cvv)) setFailed(true); }, VAULT_WAIT_MS);
     const draw = () => {
-      const SP = (window as unknown as { SecureProxy?: { create: (id: string) => any } }).SecureProxy;
-      if (gone || !SP) { if (!SP) setFailed(true); return; }
+      const SP = (window as unknown as { SecureProxy?: { create: (id: string) => VaultField } }).SecureProxy;
+      if (gone) return;
+      if (!SP || !pan.current || !cvv.current) { setFailed(true); return; }
       try {
         const headers = { Authorization: `Bearer ${secret.token}` };
-        const n = SP.create(secret.vault_id), c = SP.create(secret.vault_id);
-        n.request({ name: "pan-text", method: "GET", path: `/cards/${secret.card_ref}/secure-data/number`, headers, htmlWrapper: "text", jsonPathSelector: "data.number", serializers: [n.SERIALIZERS.replace("(\\d{4})(\\d{4})(\\d{4})(\\d{4})", "$1 $2 $3 $4 ")] }).render("#qb-pan");
-        c.request({ name: "cvv-text", method: "GET", path: `/cards/${secret.card_ref}/secure-data/cvv2`, headers, htmlWrapper: "text", jsonPathSelector: "data.cvv2", serializers: [] }).render("#qb-cvv");
+        // The frame is another site's page, so it cannot read this screen's colours: they are handed over as they are now.
+        const ink = getComputedStyle(pan.current).color;
+        const look = { color: ink, "font-family": "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", "font-size": "16px", "font-weight": "600", "line-height": "24px", "letter-spacing": "0.02em", "white-space": "nowrap" };
+        const field = (into: HTMLElement, key: "pan" | "cvv", name: string, leaf: string, format: (f: VaultField) => unknown[]) => {
+          into.replaceChildren();
+          const f = SP.create(secret.vault_id);
+          f.on("requestSuccess", () => { done[key] = true; if (!gone) setShown((v) => ({ ...v, [key]: true })); });
+          f.request({ name, method: "GET", path: `/cards/${secret.card_ref}/secure-data/${leaf}`, headers, htmlWrapper: "text", jsonPathSelector: `data.${leaf}`, serializers: format(f) }).render(into, look);
+        };
+        field(pan.current, "pan", "pan-text", "number", (f) => [f.SERIALIZERS.replace("(\\d{4})(\\d{4})(\\d{4})(\\d{4})", "$1 $2 $3 $4 ")]);
+        field(cvv.current, "cvv", "cvv-text", "cvv2", () => []);
       } catch { setFailed(true); }
     };
-    const had = document.querySelector<HTMLScriptElement>(`script[src="${src}"]`);
+    const had = document.querySelector<HTMLScriptElement>(`script[src="${VAULT_SCRIPT}"]`);
     if (had && (window as unknown as { SecureProxy?: unknown }).SecureProxy) draw();
-    else { const s = had ?? document.createElement("script"); s.src = src; s.async = true; s.addEventListener("load", draw); s.addEventListener("error", () => setFailed(true)); if (!had) document.body.appendChild(s); }
-    return () => { gone = true; };
+    else { const s = had ?? document.createElement("script"); s.src = VAULT_SCRIPT; s.async = true; s.charset = "utf-8"; s.addEventListener("load", draw); s.addEventListener("error", () => { if (!gone) setFailed(true); }); if (!had) document.body.appendChild(s); }
+    return () => { gone = true; window.clearTimeout(late); };
   }, [secret]);
   if (failed) return <p role="alert" className="rounded-2xl bg-muted p-4 text-[14px] text-muted-foreground">Your card details couldn't be loaded. Close this and try again.</p>;
+  const slot = (on: boolean) => `qb-vault mt-1 h-6 rounded-md text-foreground ${on ? "" : "animate-pulse bg-foreground/10"}`;
   return (
     <div className="flex flex-col gap-3">
-      <div className="rounded-2xl bg-muted px-4 py-3"><p className="text-[12px] font-medium text-muted-foreground">Card number</p><div id="qb-pan" className="mt-1 h-6 [&_iframe]:h-6 [&_iframe]:w-full" /></div>
+      <div className="rounded-2xl bg-muted px-4 py-3"><p className="text-[12px] font-medium text-muted-foreground">Card number</p><div ref={pan} className={slot(shown.pan)} /></div>
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-2xl bg-muted px-4 py-3"><p className="text-[12px] font-medium text-muted-foreground">Expires</p><p className="mt-0.5 font-mono text-[16px] font-semibold text-foreground">{expiry ?? "—"}</p></div>
-        <div className="rounded-2xl bg-muted px-4 py-3"><p className="text-[12px] font-medium text-muted-foreground">Security code</p><div id="qb-cvv" className="mt-1 h-6 [&_iframe]:h-6 [&_iframe]:w-full" /></div>
+        <div className="rounded-2xl bg-muted px-4 py-3"><p className="text-[12px] font-medium text-muted-foreground">Security code</p><div ref={cvv} className={slot(shown.cvv)} /></div>
       </div>
     </div>
   );

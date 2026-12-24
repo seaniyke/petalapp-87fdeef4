@@ -608,6 +608,8 @@ button:not([role="switch"]), a[role="button"] {
 .qb-dock button[aria-current="page"] svg { animation: qb-pop .4s cubic-bezier(.22, 1, .36, 1) both; }
 .qb-card-physical { transform: perspective(900px) rotateX(var(--qb-tilt-x, 0deg)) rotateY(var(--qb-tilt-y, 0deg)) scale(var(--qb-card-scale, 1)); }
 .qb-card-physical::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(120deg, transparent 25%, color-mix(in oklab, var(--qb-on-brand) 14%, transparent) 48%, transparent 70%); }
+/* The card maker's frame is a light page; naming that keeps a dark screen from painting a white box behind it. */
+.qb-vault iframe { display: block; width: 100%; height: 24px; border: 0; background: transparent; color-scheme: light; }
 .qb-card-reveal { transform-origin: center top; animation: qb-reveal .6s cubic-bezier(.16, 1, .3, 1) both; }
 @keyframes qb-launch-away { 0%, 35% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 @keyframes qb-brand-in { from { opacity: 0; transform: scale(.88) translateY(12px); } to { opacity: 1; transform: none; } }
