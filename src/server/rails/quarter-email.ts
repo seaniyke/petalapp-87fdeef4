@@ -81,3 +81,13 @@ export function campaignAudience<T extends { id: string; marketing_email: string
   }
   return { recipients, suppressed: blocked };
 }
+
+/**
+ * The states a delivery event may replace. Events arrive in any order, so a record only moves forward:
+ * "sent" never undoes delivered, bounced or complained, and "delivered" never undoes a bounce or a complaint.
+ */
+export function replaceableBy(status: "accepted" | "delivered" | "bounced" | "complained"): string[] | null {
+  if (status === "accepted") return ["accepted", "failed"];
+  if (status === "delivered") return ["accepted", "failed", "delivered"];
+  return null;
+}

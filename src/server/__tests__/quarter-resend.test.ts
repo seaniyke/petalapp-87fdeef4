@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { campaignAudience, CampaignInput, isQuarterAuthUrl, quarterUnsubscribeEmail, quarterUnsubscribeToken } from "../rails/quarter-email";
+import { campaignAudience, CampaignInput, isQuarterAuthUrl, quarterUnsubscribeEmail, quarterUnsubscribeToken, replaceableBy } from "../rails/quarter-email";
 
 const SECRET = "test-only-quarter-signing-secret";
 
@@ -36,5 +36,23 @@ describe("Quarter campaign audience and content", () => {
   it("requires a safe https button address and its label", () => {
     expect(CampaignInput.safeParse({ subject: "New at Quarter", body_text: "A useful update for partners.", link_url: "javascript:alert(1)", link_label: "Open" }).success).toBe(false);
     expect(CampaignInput.safeParse({ subject: "New at Quarter", body_text: "A useful update for partners.", link_url: "https://usequarter.com/quarter", link_label: "See what is new" }).success).toBe(true);
+  });
+});
+
+describe("Quarter email log: delivery events only move a record forward", () => {
+  it("a late 'sent' event never undoes delivered, bounced or complained", () => {
+    const from = replaceableBy("accepted") ?? [];
+    expect(from).toContain("accepted");
+    for (const final of ["delivered", "bounced", "complained"]) expect(from).not.toContain(final);
+  });
+  it("'delivered' replaces accepted but never a bounce or a complaint", () => {
+    const from = replaceableBy("delivered") ?? [];
+    expect(from).toContain("accepted");
+    expect(from).not.toContain("bounced");
+    expect(from).not.toContain("complained");
+  });
+  it("a bounce or a complaint is always recorded", () => {
+    expect(replaceableBy("bounced")).toBeNull();
+    expect(replaceableBy("complained")).toBeNull();
   });
 });

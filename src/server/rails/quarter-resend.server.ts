@@ -1,6 +1,6 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { fromHeader } from "./partner-email";
-import { quarterUnsubscribeToken } from "./quarter-email";
+import { quarterUnsubscribeToken, replaceableBy } from "./quarter-email";
 
 export type QuarterEmailKind = "auth" | "onboarding" | "marketing" | "billing" | "account";
 export type QuarterEmailResult = { ok: true; id: string } | { ok: false; code: string; message: string };
@@ -106,7 +106,13 @@ export async function recordQuarterEmailEvent(providerId: string, type: string, 
   const { data: message, error } = await supabaseAdmin.from("quarter_email_messages").select("id, recipient").eq("provider_id", providerId).maybeSingle();
   if (error || !message) return false;
   const status = type === "email.delivered" ? "delivered" : type === "email.bounced" ? "bounced" : type === "email.complained" ? "complained" : type === "email.sent" ? "accepted" : null;
-  if (status) await supabaseAdmin.from("quarter_email_messages").update({ status, error_message: reason?.slice(0, 500) ?? null, updated_at: new Date().toISOString() }).eq("id", message.id);
+  if (status) {
+    const from = replaceableBy(status);
+    const change = supabaseAdmin.from("quarter_email_messages").update({ status, error_message: reason?.slice(0, 500) ?? null, updated_at: new Date().toISOString() }).eq("id", message.id);
+    // Checked in the database, in the same step as the write, so two events landing together cannot undo each other.
+    const { error: saveError } = await (from ? change.in("status", from) : change);
+    if (saveError) console.warn("[quarter-email] delivery state not saved", saveError.code ?? "unknown");
+  }
   if (type === "email.bounced" || type === "email.complained") {
     const email = String(message.recipient).toLowerCase();
     await supabaseAdmin.from("quarter_email_suppressions").upsert({ email, reason: type === "email.bounced" ? "bounce" : "complaint" }, { onConflict: "email" });
