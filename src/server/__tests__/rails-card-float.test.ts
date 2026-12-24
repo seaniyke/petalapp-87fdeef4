@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { attachedSource, balanceAnswer, declineCode, floatSettlement, gatewayAnswer, gatewayRequest, payable } from "../rails/card-float";
+import { attachedSource, balanceAnswer, cardPurchaseFee, declineCode, floatSettlement, gatewayAnswer, gatewayRequest, payable } from "../rails/card-float";
 import { publicCard } from "../rails/cards";
+import { settleFloatCard } from "../rails/card-float.server";
 import { computeFee, effectiveSchedule, fromUnits, ruleFor, type FeeSchedule } from "../rails/economics";
 
 const ask = (over: Record<string, unknown> = {}) => ({
@@ -53,15 +54,44 @@ describe("float cards: what the card provider is told", () => {
 
 describe("float cards: later alerts", () => {
   it("reads a completed payment, a refund and a hold that never completed", () => {
-    expect(floatSettlement({ type: "transaction.created", data: { object: { _id: "tx1", authorization: "auth1", amount: -1005 } } })).toEqual({ event: "capture", auth: "auth1", tx: "tx1", amount: 1005 });
-    expect(floatSettlement({ type: "transaction.refund", data: { object: { _id: "tx2", authorization: "auth1", amount: 1005 } } })).toEqual({ event: "refund", auth: "auth1", tx: "tx2", amount: 1005 });
-    expect(floatSettlement({ type: "authorization.declined", data: { object: { _id: "auth1", amount: -1005 } } })).toEqual({ event: "release", auth: "auth1", tx: null, amount: 0 });
+    expect(floatSettlement({ type: "transaction.created", data: { object: { _id: "tx1", authorization: "auth1", amount: -1005, fee: -5 } } })).toEqual({ event: "capture", auth: "auth1", tx: "tx1", amount: 1005, providerFee: 5, providerVat: 0 });
+    expect(floatSettlement({ type: "transaction.refund", data: { object: { _id: "tx2", authorization: "auth1", amount: 1005, fee: 5 } } })).toEqual({ event: "refund", auth: "auth1", tx: "tx2", amount: 1005, providerFee: 5, providerVat: 0 });
+    expect(floatSettlement({ type: "authorization.declined", data: { object: { _id: "auth1", amount: -1005 } } })).toEqual({ event: "release", auth: "auth1", tx: null, amount: 0, providerFee: 0, providerVat: 0 });
     expect(floatSettlement({ type: "card.updated", data: { object: { _id: "card1" } } })).toBeNull();
   });
   it("reads the funding source a new card was given", () => {
     expect(attachedSource({ fundingSource: "fs1" })).toBe("fs1");
     expect(attachedSource({ fundingSource: { _id: "fs1", type: "gateway" } })).toBe("fs1");
     expect(attachedSource({})).toBeNull();
+  });
+});
+
+describe("float cards: total processing fee", () => {
+  it("charges ₦10 in all when Sudo charges ₦5 plus ₦0.38 VAT, leaving ₦4.62 for Quarter", () => {
+    expect(cardPurchaseFee(computeFee("0", ruleFor("card_purchase", null)), 5, 0.375)).toEqual({ quarterFee: "4.62", totalFee: "10.00", providerCost: "5.38" });
+  });
+  it("never adds a second ₦10 on top of the provider's charge, and never takes a negative margin", () => {
+    expect(cardPurchaseFee(computeFee("0", ruleFor("card_purchase", null)), 10, 0.75)).toEqual({ quarterFee: "0.00", totalFee: "10.75", providerCost: "10.75" });
+  });
+  it("keeps the whole processing fee for Quarter", () => {
+    expect(ruleFor("card_purchase", null)).toMatchObject({ flat: "10", partner_pct: 0, platform_only: true });
+  });
+});
+
+describe("float cards: Quarter's recorded margin", () => {
+  it("records ₦4.62 once for a completed purchase and nothing for a decline", async () => {
+    const inserted: Record<string, any>[] = [];
+    const sb = {
+      rpc: async () => ({ data: { applied: true, partner_id: "p1", customer_id: "c1", quarter_fee: 4.62 }, error: null }),
+      from: (table: string) => ({ insert: async (row: Record<string, any>) => { if (table === "rails_transactions") inserted.push(row); return { error: null }; } }),
+    };
+    const event = { type: "transaction.created", data: { object: { _id: "tx1", authorization: "auth1", amount: -7.38, fee: -5, vat: -0.38 } } };
+    expect(await settleFloatCard(sb, "card1", event)).toEqual({ ok: true, quarterFee: "4.62" });
+    expect(inserted).toHaveLength(1);
+    expect(inserted[0]).toMatchObject({ kind: "card_purchase", amount: "7.38", fee: "4.62", partner_share: "0.00", platform_share: "4.62", status: "successful", idempotency_key: "card-purchase-tx1" });
+    expect(inserted[0]?.details).toMatchObject({ provider_fee: "5.00", provider_vat: "0.38", quarter_fee: "4.62", total_card_fee: "10.00" });
+    expect((await settleFloatCard(sb, "card1", { type: "authorization.declined", data: { object: { _id: "auth1", amount: 0 } } })).quarterFee).toBeNull();
+    expect(inserted).toHaveLength(1);
   });
 });
 

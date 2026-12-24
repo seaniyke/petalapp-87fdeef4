@@ -2,7 +2,7 @@
  * Pure Sudo card activity mappers. Partners get an allow-listed projection only:
  * no cardholder identity, no account numbers, no raw provider payloads.
  */
-type CardRef = { id: string; customer_id: string };
+type CardRef = { id: string; customer_id: string; /** Quarter's part of a float purchase's total processing fee. */ quarter_fee?: string };
 
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() && v.trim() !== "-" ? v.trim() : null);
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -27,15 +27,18 @@ const shopName = (m: { name: string | null } | null): string | null => (m?.name 
  * One sentence a business can show its customer as it is: what was paid, where, what the card provider added
  * (its charge and the VAT on that charge) and what left the card in all. Built only from the figures beside it.
  */
-export function explainCardTransaction(t: { type: string; direction: string; total: number; purchase: number; fee: number; vat: number; currency: string; merchant: { name: string | null } | null; channel: string | null }): string {
-  const w = (n: number) => words(n, t.currency), shop = shopName(t.merchant), how = t.channel ? HOW[t.channel.toLowerCase()] : undefined;
+export function explainCardTransaction(t: { type: string; direction: string; total: number; purchase: number; fee: number; vat: number; quarter?: number; currency: string; merchant: { name: string | null } | null; channel: string | null }): string {
+  const w = (n: number) => words(n, t.currency), shop = shopName(t.merchant), how = t.channel ? HOW[t.channel.toLowerCase()] : undefined, quarter = Math.abs(t.quarter ?? 0);
   if (t.direction === "credit") return t.type === "refund" ? `${w(t.total)} was returned to your card${shop ? ` by ${shop}` : ""}.` : `${w(t.total)} was added to your card.`;
-  const extra = [...(t.fee > 0 ? [`a ${w(t.fee)} card processing fee`] : []), ...(t.vat > 0 ? [`${w(t.vat)} VAT`] : [])];
+  const totalFee = t.fee + t.vat + quarter;
+  const extra = quarter > 0
+    ? [`a ${w(totalFee)} total card processing fee${totalFee > 0 ? `, including ${t.fee > 0 ? `a ${w(t.fee)} provider charge` : "the provider's charge"}${t.vat > 0 ? ` and ${w(t.vat)} VAT` : ""}` : ""}`]
+    : [...(t.fee > 0 ? [`a ${w(t.fee)} card processing fee`] : []), ...(t.vat > 0 ? [`${w(t.vat)} VAT`] : [])];
   // Figures that do not add up to the total are not broken down: only what left the card is said.
-  if (Math.abs(t.purchase + t.fee + t.vat - t.total) >= 0.005) return `${w(t.total)} left your card${shop ? ` for a payment to ${shop}` : ""}${how ? ` ${how}` : ""}.`;
+  if (Math.abs(t.purchase + totalFee - t.total) >= 0.005) return `${w(t.total)} left your card${shop ? ` for a payment to ${shop}` : ""}${how ? ` ${how}` : ""}.`;
   const first = t.purchase > 0 ? `You paid ${w(t.purchase)}${shop ? ` to ${shop}` : ""}${how ? ` ${how}` : ""}.` : "A card charge was taken.";
   if (!extra.length) return first;
-  const added = `${extra.join(" and ")} ${extra.length > 1 ? "were" : "was"} added`;
+  const added = `${extra.join(" and ")}${quarter > 0 ? "," : ""} ${extra.length > 1 ? "were" : "was"} added`;
   return `${first} ${added.charAt(0).toUpperCase()}${added.slice(1)}, so ${w(t.total)} left your card.`;
 }
 
@@ -47,23 +50,27 @@ export function explainDecline(amount: number, currency: string, reason: string)
 /**
  * One card purchase, refund or fee, as shown in history and sent in alerts. `amount` is everything that left (or
  * came back to) the card; `purchase_amount` is what the shop got, `fee` the card provider's charge for the payment
- * and `vat` the tax on that charge, so purchase_amount + fee + vat = amount. `explanation` says the same in words.
+ * and `vat` the tax on that charge. A float purchase also carries `quarter_fee` and `total_fee`, so
+ * purchase_amount + fee + vat + quarter_fee = amount. `explanation` says the same in words.
  */
 export function cardTransaction(o: any, card: CardRef) {
-  const total = Math.abs(num(o?.amount)), fee = Math.abs(num(o?.fee)), vat = Math.abs(num(o?.vat));
+  const providerTotal = Math.abs(num(o?.amount)), fee = Math.abs(num(o?.fee)), vat = Math.abs(num(o?.vat));
   const type = str(o?.type) ?? "capture", direction = num(o?.amount) < 0 ? "debit" : "credit";
+  const quarter = direction === "debit" ? Math.abs(num(card.quarter_fee)) : 0, total = providerTotal + quarter;
   const currency = (str(o?.currency) ?? "NGN").toLowerCase(), merchant = merchantOf(o), channel = str(o?.transactionMetadata?.channel);
   // The provider's own figure for the shop's part is used only when it is in the card's currency and adds up with its
-  // charges to the total; otherwise the shop's part is what is left of the total after those charges.
+  // charges to the provider's total; otherwise the shop's part is what is left after those charges. Quarter's fee is
+  // added afterwards, so purchase_amount + fee + vat + quarter_fee = amount on a float purchase.
   const stated = o?.merchantAmount === undefined || o?.merchantAmount === null ? null : Math.abs(num(o.merchantAmount));
   const sameCurrency = !str(o?.merchantCurrency) || str(o?.merchantCurrency)!.toLowerCase() === currency;
-  const purchase = stated !== null && sameCurrency && Math.abs(stated + fee + vat - total) < 0.005 ? stated : Math.max(0, Math.round((total - fee - vat) * 100) / 100);
+  const purchase = stated !== null && sameCurrency && Math.abs(stated + fee + vat - providerTotal) < 0.005 ? stated : Math.max(0, Math.round((providerTotal - fee - vat) * 100) / 100);
   return {
     id: str(o?._id), card_id: card.id, customer_id: card.customer_id,
     type, direction,
     amount: total.toFixed(2), currency, purchase_amount: purchase.toFixed(2), fee: fee.toFixed(2), vat: vat.toFixed(2),
+    ...(quarter > 0 ? { quarter_fee: quarter.toFixed(2), total_fee: (fee + vat + quarter).toFixed(2) } : {}),
     merchant, channel, reference: str(o?.transactionMetadata?.reference),
-    explanation: explainCardTransaction({ type, direction, total, purchase, fee, vat, currency, merchant, channel }),
+    explanation: explainCardTransaction({ type, direction, total, purchase, fee, vat, quarter, currency, merchant, channel }),
     created_at: str(o?.createdAt),
   };
 }

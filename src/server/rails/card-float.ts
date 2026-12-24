@@ -3,6 +3,8 @@
  * company float (its pooled customer), loads each card from it, and every payment is approved against that
  * card's own balance when the card provider asks. Pure rules: what the provider asks, and what it is told.
  */
+import { fromUnits, toUnits } from "./economics";
+
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 const idOf = (v: any): string | null => str(v) ?? str(v?._id);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
@@ -12,8 +14,8 @@ export type GatewayRequest =
   | { kind: "authorize"; sudoCardId: string; authId: string; amount: number; currency: string; details: Record<string, unknown> };
 
 /**
- * What the card provider is asking: a card's balance, or leave to take a payment. The amount held is the whole
- * charge (purchase plus the provider's own fees), as the provider states it; null for anything else.
+ * What the card provider is asking: a card's balance, or leave to take a payment. The amount is the provider's
+ * whole charge (purchase plus its own fees), as the provider states it; Quarter's margin is added separately.
  */
 export function gatewayRequest(payload: any): GatewayRequest | null {
   const o = payload?.data?.object;
@@ -26,14 +28,26 @@ export function gatewayRequest(payload: any): GatewayRequest | null {
   const sudoCardId = idOf(o.card), authId = idOf(o._id);
   if (!sudoCardId || !authId) return null;
   const asked = num(o.pendingRequest?.amount);
-  const parts = [o.merchantAmount, o.fee, o.vat].map((v) => Math.abs(num(v) ?? 0));
-  const amount = asked !== null && asked > 0 ? asked : parts.reduce((a, b) => a + b, 0);
+  const purchase = Math.abs(num(o.pendingRequest?.merchantAmount ?? o.merchantAmount) ?? 0);
+  const providerFee = Math.abs(num(o.pendingRequest?.fee ?? o.fee) ?? 0), providerVat = Math.abs(num(o.pendingRequest?.vat ?? o.vat) ?? 0);
+  const amount = asked !== null && asked > 0 ? asked : purchase + providerFee + providerVat;
   const currency = (str(o.pendingRequest?.currency) ?? str(o.currency) ?? "").toUpperCase();
   const m = o.merchant && typeof o.merchant === "object" ? o.merchant : {};
   return {
     kind: "authorize", sudoCardId, authId, amount, currency,
-    details: { merchant: str(m.name), category: str(m.category), channel: str(o.transactionMetadata?.channel), purchase: Math.abs(num(o.pendingRequest?.merchantAmount ?? o.merchantAmount) ?? 0) },
+    details: { merchant: str(m.name), category: str(m.category), channel: str(o.transactionMetadata?.channel), purchase, provider_fee: providerFee, provider_vat: providerVat },
   };
+}
+
+/**
+ * Quarter's part of the total card-processing fee. The provider's charge and VAT come first; the customer's
+ * total fee is the configured target (₦10 today), or the provider's cost if that alone is already higher.
+ */
+export function cardPurchaseFee(target: bigint, providerFee: number, providerVat: number): { quarterFee: string; totalFee: string; providerCost: string } {
+  const kobo = toUnits("0.01");
+  const cost = BigInt(Math.max(0, Math.ceil((Math.abs(providerFee) + Math.abs(providerVat)) * 100 - 1e-9))) * kobo;
+  const quarter = target > cost ? target - cost : 0n;
+  return { quarterFee: fromUnits(quarter, 2), totalFee: fromUnits(cost + quarter, 2), providerCost: fromUnits(cost, 2) };
 }
 
 /** Whether a request may be put to the balance at all: naira only, a positive amount. */
@@ -60,16 +74,16 @@ export function balanceAnswer(balance: unknown): Answer {
   return { status: 200, body: { statusCode: 200, responseCode: "00", data: { responseCode: "00", balance: Math.max(0, b) } } };
 }
 
-export type FloatSettlement = { event: "capture" | "refund" | "release"; auth: string | null; tx: string | null; amount: number };
+export type FloatSettlement = { event: "capture" | "refund" | "release"; auth: string | null; tx: string | null; amount: number; providerFee: number; providerVat: number };
 
 /** What a later card alert means for the card's balance: a completed payment, a refund, or a hold that never completed. */
 export function floatSettlement(payload: any): FloatSettlement | null {
   const o = payload?.data?.object;
   if (!o || typeof o !== "object") return null;
-  const amount = Math.abs(num(o.amount) ?? 0);
-  if (payload.type === "transaction.created") return { event: "capture", auth: idOf(o.authorization), tx: idOf(o._id), amount };
-  if (payload.type === "transaction.refund") return { event: "refund", auth: idOf(o.authorization), tx: idOf(o._id), amount };
-  if (payload.type === "authorization.declined") { const auth = idOf(o._id); return auth ? { event: "release", auth, tx: null, amount: 0 } : null; }
+  const amount = Math.abs(num(o.amount) ?? 0), providerFee = Math.abs(num(o.fee) ?? 0), providerVat = Math.abs(num(o.vat) ?? 0);
+  if (payload.type === "transaction.created") return { event: "capture", auth: idOf(o.authorization), tx: idOf(o._id), amount, providerFee, providerVat };
+  if (payload.type === "transaction.refund") return { event: "refund", auth: idOf(o.authorization), tx: idOf(o._id), amount, providerFee, providerVat };
+  if (payload.type === "authorization.declined") { const auth = idOf(o._id); return auth ? { event: "release", auth, tx: null, amount: 0, providerFee: 0, providerVat: 0 } : null; }
   return null;
 }
 

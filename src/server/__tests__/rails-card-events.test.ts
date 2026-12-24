@@ -39,6 +39,11 @@ describe("card activity projection", () => {
     expect(cardTransaction({ _id: "t3", amount: -1500, merchantAmount: -1500, currency: "NGN", merchant: { name: "Shoprite" } }, card).explanation).toBe("You paid ₦1,500.00 to Shoprite.");
     expect(cardTransaction({ _id: "t4", amount: 1500, currency: "NGN", type: "refund", merchant: { name: "Shoprite" } }, card).explanation).toBe("₦1,500.00 was returned to your card by Shoprite.");
   });
+  it("includes Quarter's margin inside the ₦10 total fee on a float purchase", () => {
+    const pos = cardTransaction({ _id: "t-float", amount: -7.38, merchantAmount: -2, fee: -5, vat: -0.38, currency: "NGN", type: "capture", merchant: { name: "MX10152, 3IPG0001", category: "3401", country: "NG" }, transactionMetadata: { channel: "pos" } }, { ...card, quarter_fee: "4.62" });
+    expect(pos).toMatchObject({ amount: "12.00", purchase_amount: "2.00", fee: "5.00", vat: "0.38", quarter_fee: "4.62", total_fee: "10.00" });
+    expect(pos.explanation).toBe("You paid ₦2.00 to MX10152, 3IPG0001 on a payment terminal. A ₦10.00 total card processing fee, including a ₦5.00 provider charge and ₦0.38 VAT, was added, so ₦12.00 left your card.");
+  });
   it("never prints a breakdown that does not add up to what left the card", () => {
     // The shop's figure equal to the total, with charges beside it: the shop's part is what is left after the charges.
     const odd = cardTransaction({ _id: "t5", amount: -10, merchantAmount: -10, fee: -5, vat: -0.375, currency: "NGN", merchant: { name: "Jumia" } }, card);

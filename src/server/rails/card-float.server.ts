@@ -5,10 +5,11 @@
  */
 import { z } from "zod";
 import { CardInput, CardTopupInput, cardRecord, cardRefused, ngnSettlementAccountId, publicCard, readsBalance, withBalance, sudoCardPayload, sudoFailure } from "./cards";
-import { attachedSource, balanceAnswer, floatSettlement, gatewayAnswer, gatewayRequest, payable } from "./card-float";
+import { attachedSource, balanceAnswer, cardPurchaseFee, floatSettlement, gatewayAnswer, gatewayRequest, payable } from "./card-float";
 import { computeFee, fromUnits, ruleFor, toUnits, type FeeSchedule } from "./economics";
 import { sudoWebhookToken } from "./card-events";
 import { safeEqual, sudo, sudoConfigured } from "./providers.server";
+import { withPricing } from "./pricing.server";
 import { closeTx, openTx, pooledBalance, type UsdCardDeps } from "./usd-cards.server";
 
 type Partner = { id: string; fee_schedule: FeeSchedule };
@@ -162,17 +163,42 @@ export async function handleCardGateway(req: Request, raw: string, db: () => Pro
     return answer(balanceAnswer(error ? null : data));
   }
   if (!payable(ask)) return answer(gatewayAnswer({ approved: false, reason: "not_allowed" }));
-  const { data, error } = await sb.rpc("rails_card_authorize", { p_sudo_card: ask.sudoCardId, p_amount: ask.amount, p_auth: ask.authId, p_details: ask.details });
+  // Price Quarter's part from the business's own rules. The provider's fee and VAT are inside the total, never added twice.
+  const { data: owned, error: ownedError } = await sb.from("rails_cards").select("partner_id").eq("sudo_card_id", ask.sudoCardId).maybeSingle();
+  if (ownedError || !owned?.partner_id) return answer(gatewayAnswer({ approved: false, reason: "unknown_card" }));
+  const { data: partner, error: partnerError } = await sb.from("rails_partners").select("id, revenue_share_pct, fee_schedule, markups").eq("id", owned.partner_id).maybeSingle();
+  if (partnerError || !partner) return answer(gatewayAnswer(null));
+  const priced = await withPricing(sb, partner);
+  const target = computeFee("0", ruleFor("card_purchase", priced.fee_schedule));
+  const fee = cardPurchaseFee(target, Number(ask.details["provider_fee"] ?? 0), Number(ask.details["provider_vat"] ?? 0));
+  const details = { ...ask.details, quarter_fee: fee.quarterFee, total_card_fee: fee.totalFee };
+  const { data, error } = await sb.rpc("rails_card_authorize", { p_sudo_card: ask.sudoCardId, p_amount: ask.amount, p_auth: ask.authId, p_details: details });
   if (error) { console.error("card_gateway_unavailable", error.code ?? "error"); return answer(gatewayAnswer(null)); }
   return answer(gatewayAnswer(data));
 }
 
-/** Applies a card alert to a float card's balance (each alert once); false when it could not be applied and must be sent again. */
-export async function settleFloatCard(sb: any, cardId: string, payload: unknown): Promise<boolean> {
+/** Applies a card alert to a float card's balance and records Quarter's processing margin once per completed payment. */
+export async function settleFloatCard(sb: any, cardId: string, payload: unknown): Promise<{ ok: boolean; quarterFee: string | null }> {
   const s = floatSettlement(payload);
-  if (!s) return true;
-  const { error } = await sb.rpc("rails_card_settle", { p_card: cardId, p_event: s.event, p_auth: s.auth, p_tx: s.tx, p_amount: s.amount });
-  return !error;
+  if (!s) return { ok: true, quarterFee: null };
+  const { data, error } = await sb.rpc("rails_card_settle", { p_card: cardId, p_event: s.event, p_auth: s.auth, p_tx: s.tx, p_amount: s.amount });
+  if (error || !data) return { ok: false, quarterFee: null };
+  const quarterFee = s.event === "capture" && Number(data.quarter_fee) > 0 ? Number(data.quarter_fee).toFixed(2) : null;
+  if (s.event === "capture" && quarterFee && data.partner_id && data.customer_id) {
+    const totalFee = (s.providerFee + s.providerVat + Number(quarterFee)).toFixed(2);
+    // The provider's amount plus Quarter's margin is exactly what left the card. The margin stays with Quarter;
+    // the provider's own charge and VAT are not counted as Quarter revenue.
+    const { error: feeError } = await sb.from("rails_transactions").insert({
+      partner_id: data.partner_id, customer_id: data.customer_id, kind: "card_purchase", provider: "sudo",
+      provider_ref: s.tx, idempotency_key: `card-purchase-${s.tx ?? s.auth}`, currency: "ngn",
+      amount: s.amount.toFixed(2), fee: quarterFee, partner_share: "0.00", platform_share: quarterFee,
+      status: "successful",
+      details: { funding: "float", card_id: cardId, authorization_id: s.auth, fee_collection: "collected", provider_fee: s.providerFee.toFixed(2), provider_vat: s.providerVat.toFixed(2), quarter_fee: quarterFee, total_card_fee: totalFee },
+    });
+    // A repeated provider event must not record the same margin twice; any other failure is retried with the event.
+    if (feeError && feeError.code !== "23505") return { ok: false, quarterFee };
+  }
+  return { ok: true, quarterFee };
 }
 
 /**

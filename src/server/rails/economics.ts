@@ -27,6 +27,7 @@ export const OPERATIONS = [
   "vas_utility",
   "card_issuance",
   "card_topup",
+  "card_purchase",
   "usd_card_issuance",
   "usd_card_topup",
   "usd_card_withdrawal",
@@ -124,6 +125,8 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   card_issuance: { flat: "500", partner_pct: 0 },
   // No fee on loading a naira card: it draws on the customer's own bank account (17 Dec 2026).
   card_topup: { flat: "0" },
+  // Successful float-card purchases: ₦10 total, including the provider's charge and VAT; Quarter keeps the rest (24 Dec 2026).
+  card_purchase: { flat: "10", partner_pct: 0, platform_only: true },
   // USD cards (15 Dec 2026): rules are in dollars, charged in naira at the customer rate; fees and exchange margin are 100% platform.
   usd_card_issuance: { flat: "3", partner_pct: 0, platform_only: true }, // provider charges $2 per card; owner chose $3 on 17 Dec 2026
   usd_card_topup: { percent: 1.5, min: "0.50", partner_pct: 0, platform_only: true, spread_bps: 300 }, // spread_bps: exchange margin on loads
@@ -430,8 +433,8 @@ export function vasDiscount(amount: string, debited: unknown): bigint {
   return diff > 0n ? diff : 0n;
 }
 
-/** USD card fees, exchange margin and USD account fees are never shared, whatever a partner's own schedule or revenue share says. */
-const ALWAYS_PLATFORM_ONLY: readonly Operation[] = ["usd_card_issuance", "usd_card_topup", "usd_card_withdrawal", "usd_deposit", "usd_conversion"];
+/** Float-card processing, USD card fees, exchange margin and USD account fees are never shared, whatever a partner's own schedule or revenue share says. */
+const ALWAYS_PLATFORM_ONLY: readonly Operation[] = ["card_purchase", "usd_card_issuance", "usd_card_topup", "usd_card_withdrawal", "usd_deposit", "usd_conversion"];
 /** Dollar card and dollar account income is platform-only whatever any stored rule says; a platform rule can mark more operations with `platform_only`. */
 export const isPlatformOnly = (op: Operation, platform?: FeeSchedule | null): boolean => ALWAYS_PLATFORM_ONLY.includes(op) || platformRules(platform)[op]?.platform_only === true;
 

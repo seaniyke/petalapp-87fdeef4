@@ -864,7 +864,17 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       const r = await sudo("GET", `/cards/${encodeURIComponent(card.sudo_card_id)}/transactions?${qs}`);
       if (!r.ok || !Array.isArray(r.data?.data)) return err(502, "card_transactions_unavailable");
       const total = Number(r.data?.pagination?.total ?? r.data.data.length) || 0;
-      return json({ data: r.data.data.map((o: unknown) => cardTransaction(o, card)), pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
+      const rows = r.data.data as any[];
+      const authOf = (o: any): string | null => typeof o?.authorization === "string" && o.authorization ? o.authorization : typeof o?.authorization?._id === "string" && o.authorization._id ? o.authorization._id : null;
+      const fees = new Map<string, string>();
+      if (card.funding === "float") {
+        const ids = [...new Set(rows.map(authOf).filter((v): v is string => typeof v === "string"))];
+        if (ids.length) {
+          const { data: holds } = await sb.from("rails_card_ledger").select("auth, details").eq("card_id", card.id).eq("kind", "hold").in("auth", ids);
+          for (const h of holds ?? []) if (h.auth && Number(h.details?.quarter_fee) > 0) fees.set(h.auth, Number(h.details.quarter_fee).toFixed(2));
+        }
+      }
+      return json({ data: rows.map((o) => { const auth = authOf(o), quarterFee = auth ? fees.get(auth) : undefined; return cardTransaction(o, { ...card, ...(quarterFee ? { quarter_fee: quarterFee } : {}) }); }), pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
     }
     if (m === "GET" && at("cards", "*", "token")) {
       const [r, seen] = await Promise.all([sudo("GET", `/cards/${encodeURIComponent(card.sudo_card_id)}/token`), sudo("GET", `/cards/${encodeURIComponent(card.sudo_card_id)}`)]);
@@ -1508,8 +1518,9 @@ async function handleSudoCardWebhook(req: Request, raw: string, safeEqual: (a: s
   const { data: card } = await sb.from("rails_cards").select("id, partner_id, customer_id, status, masked_pan, funding").eq("sudo_card_id", ev.sudoCardId).maybeSingle();
   if (!card) return json({ ok: true, ignored: true });
   // A float card's balance follows what the issuer reports (each alert once); if that cannot be saved, the issuer sends it again.
-  if (card.funding === "float" && !(await (await import("./card-float.server")).settleFloatCard(sb, card.id, payload))) return err(503, "card_balance_unavailable");
-  const ref = { id: card.id as string, customer_id: card.customer_id as string };
+  const settled = card.funding === "float" ? await (await import("./card-float.server")).settleFloatCard(sb, card.id, payload) : null;
+  if (settled && !settled.ok) return err(503, "card_balance_unavailable");
+  const ref = { id: card.id as string, customer_id: card.customer_id as string, ...(settled?.quarterFee ? { quarter_fee: settled.quarterFee } : {}) };
   const idPart = payload?._id ?? payload?.data?._id;
   const eventId = typeof idPart === "string" && idPart ? idPart : await sha256Hex(raw);
   const stop = await claimCardEvent("sudo", eventId, String(payload.type), ev.stored(ref));

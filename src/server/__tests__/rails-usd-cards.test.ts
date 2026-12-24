@@ -19,7 +19,7 @@ describe("USD card fees (15 Dec 2026)", () => {
     expect(ruleFor("usd_card_withdrawal", null).partner_pct).toBe(0);
   });
   it("never shares USD card earnings with a partner, whatever the partner's own settings", () => {
-    expect(OPERATIONS.filter((op) => isPlatformOnly(op))).toEqual(["usd_card_issuance", "usd_card_topup", "usd_card_withdrawal", "usd_account_opening", "usd_deposit", "usd_conversion"]);
+    expect(OPERATIONS.filter((op) => isPlatformOnly(op))).toEqual(["card_purchase", "usd_card_issuance", "usd_card_topup", "usd_card_withdrawal", "usd_account_opening", "usd_deposit", "usd_conversion"]);
   });
   it("adds 3% to the provider rate on loads and takes 3% off on withdrawals", () => {
     expect([usdSpreadBps("buy"), usdSpreadBps("sell")]).toEqual([300, 300]);

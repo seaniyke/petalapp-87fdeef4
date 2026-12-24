@@ -610,6 +610,20 @@
       "when": 1798103341624,
       "tag": "0086_quarter_float_email_notices",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1798115285095,
+      "tag": "0087_rails_card_purchase_fee",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1798115414586,
+      "tag": "0088_rails_card_purchase_fee_totals",
+      "breakpoints": true
     }
   ]
 }
