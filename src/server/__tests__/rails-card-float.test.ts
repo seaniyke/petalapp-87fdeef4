@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { attachedSource, balanceAnswer, declineCode, floatSettlement, gatewayAnswer, gatewayRequest, payable } from "../rails/card-float";
 import { publicCard } from "../rails/cards";
-import { computeFee, effectiveSchedule, ruleFor } from "../rails/economics";
+import { computeFee, effectiveSchedule, fromUnits, ruleFor, type FeeSchedule } from "../rails/economics";
 
 const ask = (over: Record<string, unknown> = {}) => ({
   type: "authorization.request",
@@ -76,5 +76,21 @@ describe("float cards: price and label", () => {
     expect(publicCard({ id: "c", funding: "float" }).funding).toBe("float");
     expect(publicCard({ id: "c", funding: "account" }).funding).toBe("account");
     expect(publicCard({ id: "c" }).funding).toBe("prepaid");
+  });
+});
+
+// Owner decision 24 Dec 2026: KeshPay pays ₦50 per card top-up (all Quarter's) on top of its ₦200 card price.
+describe("KeshPay's negotiated card prices", () => {
+  const saved = { card_issuance: { flat: 200, partner_pct: 0 }, card_topup: { flat: 50, partner_pct: 0 } } as unknown as FeeSchedule;
+  const priced = effectiveSchedule(null, saved, {});
+  it("charges ₦50 on a top-up whatever the amount", () => {
+    expect(fromUnits(computeFee("800", ruleFor("card_topup", priced)), 2)).toBe("50.00");
+    expect(fromUnits(computeFee("250000.50", ruleFor("card_topup", priced)), 2)).toBe("50.00");
+  });
+  it("keeps the card price at ₦200", () => {
+    expect(fromUnits(computeFee("0", ruleFor("card_issuance", priced)), 2)).toBe("200.00");
+  });
+  it("leaves every other business's top-up free", () => {
+    expect(fromUnits(computeFee("800", ruleFor("card_topup", effectiveSchedule(null, {}, {}))), 2)).toBe("0.00");
   });
 });
