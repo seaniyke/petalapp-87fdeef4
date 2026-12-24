@@ -33,7 +33,7 @@ import { fundingOf, walletGate, blocksProduct, definiteRefusal, walletMark } fro
 import { storedRules, levelState } from "./levels.server";
 import { transactionEvent } from "./transaction-event";
 import { cardTransaction, sudoCardEvent, sudoWebhookToken } from "./card-events";
-import { CardTopupInput, bankSpendable, providerSpendable, cardListCurrency, readsBalance, sudoDone, withBalance, cardAccountId, CardholderInput, CardInput, CardStatusInput, cardFunding, cardRecord, cardRefused, defaultFundingSourceId, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload, sudoFailure } from "./cards";
+import { CardPinInput, pinChanged, pinRefusal, sudoPinPayload, CardTopupInput, bankSpendable, providerSpendable, cardListCurrency, readsBalance, sudoDone, withBalance, cardAccountId, CardholderInput, CardInput, CardStatusInput, cardFunding, cardRecord, cardRefused, defaultFundingSourceId, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload, sudoFailure } from "./cards";
 import { UsdRateInput } from "./usd-cards";
 import type { UsdCardDeps } from "./usd-cards.server";
 import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenBaseUrl, safeHavenConfigured, sha256Hex, sudo, sudoConfigured } from "./providers.server";
@@ -797,7 +797,7 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
         const live = cardRecord(r.data.data);
         if (live.status !== card.status) await sb.from("rails_cards").update({ status: live.status, updated_at: new Date().toISOString() }).eq("id", card.id);
         const balance = await (early ?? cardSpendable(sb, card, r.data.data));
-        return json({ card: withBalance(publicCard({ ...card, status: live.status }), balance), balance });
+        return json({ card: withBalance(publicCard({ ...card, status: live.status }), balance), balance, pin_changed: pinChanged(r.data.data) });
       }
       const balance = early ? await early : null;
       return json({ card: withBalance(publicCard(card), balance), live: false, balance });
@@ -867,10 +867,27 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       return json({ data: r.data.data.map((o: unknown) => cardTransaction(o, card)), pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
     }
     if (m === "GET" && at("cards", "*", "token")) {
-      const r = await sudo("GET", `/cards/${encodeURIComponent(card.sudo_card_id)}/token`);
+      const [r, seen] = await Promise.all([sudo("GET", `/cards/${encodeURIComponent(card.sudo_card_id)}/token`), sudo("GET", `/cards/${encodeURIComponent(card.sudo_card_id)}`)]);
       const token = r.data?.data?.token;
       if (!r.ok || !token) return err(422, "card_token_failed");
-      return json({ token, vault_url: "https://vault.sudo.cards", vault_id: "vdl2xefo5", card_id: card.sudo_card_id });
+      // `pin_changed`: the same vault shows the PIN the card was made with, which is the card's PIN only while this is false (null = not known).
+      return json({ token, vault_url: "https://vault.sudo.cards", vault_id: "vdl2xefo5", card_id: card.sudo_card_id, pin_changed: seen.ok ? pinChanged(seen.data?.data) : null });
+    }
+    // The card's own 4-digit PIN, changed by giving the one it has now. Neither PIN is stored or logged.
+    if (m === "PUT" && at("cards", "*", "pin")) {
+      const b = await body(req, CardPinInput);
+      if (b instanceof Response) return b;
+      const r = await sudo("PUT", `/cards/${encodeURIComponent(card.sudo_card_id)}/pin`, sudoPinPayload(b));
+      if (sudoDone(r)) {
+        await (await import("./customer-alert.server")).emailCardPinChanged(sb, card);
+        return json({ changed: true, pin_changed: true });
+      }
+      const why = pinRefusal(r), f = sudoFailure(r);
+      // Statuses only: Sudo's words are left out here because they answer a request that carried PINs.
+      console.warn("[rails] card PIN not changed", JSON.stringify({ partner: p.id, card: card.id, outcome: why, http: f.http, body_status: f.body_status }));
+      if (why === "incorrect_card_pin") return err(422, why, "That is not the card's current PIN. The PIN was not changed.");
+      if (why === "card_pin_not_changed") return err(422, why, "The card's PIN was not changed.");
+      return err(502, why, "The change could not be confirmed. The card may have either PIN.");
     }
   }
 

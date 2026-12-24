@@ -25,7 +25,7 @@ export default defineConfig({
       "src/server/__tests__/rails-verification.test.ts",
       "src/server/__tests__/rails-verification-flow.test.ts",
       "src/server/__tests__/rails-banking.test.ts",
-      "src/server/__tests__/rails-cards.test.ts",
+      "src/server/__tests__/rails-cards.test.ts", "src/server/__tests__/rails-card-pin.test.ts",
       "src/server/__tests__/rails-usd-cards.test.ts",
       "src/server/__tests__/rails-usd-accounts.test.ts",
       "src/server/__tests__/rails-pooled.test.ts",

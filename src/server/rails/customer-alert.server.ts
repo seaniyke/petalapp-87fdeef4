@@ -4,7 +4,7 @@
  * PIN is chosen or changed. Sent under the business's name, once per
  * event, and only as a courtesy: a failure or a slow mail service never fails or holds up the payment.
  */
-import { DECLINE_QUIET_MINUTES, alertFor, alertKey, cardAlert, cardAlertKey, cardDeclinePrefix, identityAlert, identityAlertKey, mayAlert, pinAlert, pinAlertKey, reversalFor, reversalKey, type Alert } from "./customer-alert";
+import { DECLINE_QUIET_MINUTES, alertFor, alertKey, cardAlert, cardAlertKey, cardDeclinePrefix, cardPinAlert, cardPinAlertKey, identityAlert, identityAlertKey, mayAlert, pinAlert, pinAlertKey, reversalFor, reversalKey, type Alert } from "./customer-alert";
 import { mailOrigin, sendCustomerMail } from "./customer-mail.server";
 import { within } from "./time-box";
 
@@ -54,6 +54,14 @@ export async function emailPinChanged(sb: any, partnerId: string, customer: { id
       return send(sb, partner, customer, pinAlert(first, senderName(partner.sender_name, partner.name), new Date(at).toISOString()), pinAlertKey(customer.id, at));
     })(), false);
   } catch (e) { console.warn("[customer-alert] PIN notice not sent", e instanceof Error ? e.message : "unknown"); return false; }
+}
+
+/** After a card's own PIN was changed: tells the customer, whatever the business's alert switch says. Never fails the change. */
+export async function emailCardPinChanged(sb: any, card: { id?: unknown; partner_id?: unknown; customer_id?: unknown; masked_pan?: unknown }): Promise<boolean> {
+  try {
+    const at = Date.now(), digits = String(card.masked_pan ?? "").replace(/\D/g, "");
+    return await tell(sb, card.partner_id, card.customer_id, (name) => cardPinAlert(name, digits.length >= 4 ? digits.slice(-4) : null, new Date(at).toISOString()), cardPinAlertKey(String(card.id), at));
+  } catch (e) { console.warn("[customer-alert] card PIN notice not sent", e instanceof Error ? e.message : "unknown"); return false; }
 }
 
 /** Finds the business and the person, builds the alert under the business's name, and sends it once. */

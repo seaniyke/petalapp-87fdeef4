@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent } from "react";
 import { CreditCard, Eye, Plus, Snowflake, Wallet } from "lucide-react";
 import type { Explained } from "@/server/rails/insights";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -311,13 +311,14 @@ function Topup({ card, onDone, tell = quiet, fill }: { card: Card; onDone: () =>
   );
 }
 
-type Secret = { kind: "shown"; number: string; cvv: string; expiry: string | null; name: string | null; address: Record<string, string | null> | null } | { kind: "vault"; token: string; vault_id: string; card_ref: string };
+type Secret = { kind: "shown"; number: string; cvv: string; expiry: string | null; name: string | null; address: Record<string, string | null> | null } | { kind: "vault"; token: string; vault_id: string; card_ref: string; pin_changed: boolean | null };
 function Details({ card, tell = quiet }: { card: Card; tell?: Tell }) {
   const act = useAct(), { hasPin, onPin } = useBank();
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Explained | null>(null);
   const [secret, setSecret] = useState<Secret | null>(null);
+  const [changing, setChanging] = useState(false);
   async function show(e: FormEvent) {
     e.preventDefault();
     if (busy || pin.length !== 4) return;
@@ -334,7 +335,16 @@ function Details({ card, tell = quiet }: { card: Card; tell?: Tell }) {
       </form>
     );
   }
-  if (secret.kind === "vault") return <div className="qb-card-reveal"><Vault secret={secret} expiry={card.expiry} /></div>;
+  if (secret.kind === "vault") {
+    // The account PIN typed to open this sheet also approves the change, so it is not asked for twice.
+    // The details stay drawn underneath, so coming back never asks the card maker for them a second time.
+    return (
+      <>
+        {changing ? <CardPin card={card} approval={pin} onBack={() => setChanging(false)} onChanged={() => { setSecret({ ...secret, pin_changed: true }); setChanging(false); }} /> : null}
+        <div className="qb-card-reveal" hidden={changing}><Vault secret={secret} expiry={card.expiry} onChange={() => setChanging(true)} /></div>
+      </>
+    );
+  }
   const a = secret.address;
   return (
     <div className="qb-card-reveal flex flex-col gap-3">
@@ -361,15 +371,21 @@ function Line({ label, value, copy }: { label: string; value: string; copy?: str
 const VAULT_SCRIPT = "https://js.securepro.xyz/sudo-show/1.1/ACiWvWF9tYAez4M498DHs.min.js";
 const VAULT_WAIT_MS = 15000;
 type VaultField = { on: (event: string, fn: () => void) => void; request: (o: Record<string, unknown>) => { render: (into: HTMLElement, look: Record<string, string>) => void }; SERIALIZERS: { replace: (from: string, to: string) => unknown } };
-function Vault({ secret, expiry }: { secret: Extract<Secret, { kind: "vault" }>; expiry: string | null }) {
+function Vault({ secret, expiry, onChange }: { secret: Extract<Secret, { kind: "vault" }>; expiry: string | null; onChange: () => void }) {
   const [failed, setFailed] = useState(false);
-  const [shown, setShown] = useState({ pan: false, cvv: false });
-  const pan = useRef<HTMLDivElement>(null), cvv = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState({ pan: false, cvv: false, pin: false });
+  const [noPin, setNoPin] = useState(false);
+  const pan = useRef<HTMLDivElement>(null), cvv = useRef<HTMLDivElement>(null), cardPin = useRef<HTMLDivElement>(null);
+  // The maker can only show the PIN the card started with, so it is asked for only while that is still the card's PIN.
+  const starting = secret.pin_changed !== true;
+  // Decided once per opening: a PIN changed while this is open only swaps the words, it never redraws the number.
+  const asked = useRef(starting);
   useEffect(() => {
     let gone = false;
-    setFailed(false); setShown({ pan: false, cvv: false });
-    const done = { pan: false, cvv: false };
-    const late = window.setTimeout(() => { if (!gone && !(done.pan && done.cvv)) setFailed(true); }, VAULT_WAIT_MS);
+    setFailed(false); setNoPin(false); setShown({ pan: false, cvv: false, pin: false });
+    const done = { pan: false, cvv: false, pin: false };
+    // The number and code are the point of the screen; a PIN that never arrives only empties its own box.
+    const late = window.setTimeout(() => { if (gone) return; if (!(done.pan && done.cvv)) setFailed(true); else if (asked.current && !done.pin) setNoPin(true); }, VAULT_WAIT_MS);
     const draw = () => {
       const SP = (window as unknown as { SecureProxy?: { create: (id: string) => VaultField } }).SecureProxy;
       if (gone) return;
@@ -379,7 +395,7 @@ function Vault({ secret, expiry }: { secret: Extract<Secret, { kind: "vault" }>;
         // The frame is another site's page, so it cannot read this screen's colours: they are handed over as they are now.
         const ink = getComputedStyle(pan.current).color;
         const look = { color: ink, "font-family": "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", "font-size": "16px", "font-weight": "600", "line-height": "24px", "letter-spacing": "0.02em", "white-space": "nowrap" };
-        const field = (into: HTMLElement, key: "pan" | "cvv", name: string, leaf: string, format: (f: VaultField) => unknown[]) => {
+        const field = (into: HTMLElement, key: "pan" | "cvv" | "pin", name: string, leaf: string, format: (f: VaultField) => unknown[]) => {
           into.replaceChildren();
           const f = SP.create(secret.vault_id);
           f.on("requestSuccess", () => { done[key] = true; if (!gone) setShown((v) => ({ ...v, [key]: true })); });
@@ -387,13 +403,14 @@ function Vault({ secret, expiry }: { secret: Extract<Secret, { kind: "vault" }>;
         };
         field(pan.current, "pan", "pan-text", "number", (f) => [f.SERIALIZERS.replace("(\\d{4})(\\d{4})(\\d{4})(\\d{4})", "$1 $2 $3 $4 ")]);
         field(cvv.current, "cvv", "cvv-text", "cvv2", () => []);
+        if (asked.current && cardPin.current) field(cardPin.current, "pin", "pin-text", "defaultPin", () => []);
       } catch { setFailed(true); }
     };
     const had = document.querySelector<HTMLScriptElement>(`script[src="${VAULT_SCRIPT}"]`);
     if (had && (window as unknown as { SecureProxy?: unknown }).SecureProxy) draw();
     else { const s = had ?? document.createElement("script"); s.src = VAULT_SCRIPT; s.async = true; s.charset = "utf-8"; s.addEventListener("load", draw); s.addEventListener("error", () => { if (!gone) setFailed(true); }); if (!had) document.body.appendChild(s); }
     return () => { gone = true; window.clearTimeout(late); };
-  }, [secret]);
+  }, [secret.token, secret.vault_id, secret.card_ref]);
   if (failed) return <p role="alert" className="rounded-2xl bg-muted p-4 text-[14px] text-muted-foreground">Your card details couldn't be loaded. Close this and try again.</p>;
   const slot = (on: boolean) => `qb-vault mt-1 h-6 rounded-md text-foreground ${on ? "" : "animate-pulse bg-foreground/10"}`;
   return (
@@ -403,6 +420,42 @@ function Vault({ secret, expiry }: { secret: Extract<Secret, { kind: "vault" }>;
         <div className="rounded-2xl bg-muted px-4 py-3"><p className="text-[12px] font-medium text-muted-foreground">Expires</p><p className="mt-0.5 font-mono text-[16px] font-semibold text-foreground">{expiry ?? "—"}</p></div>
         <div className="rounded-2xl bg-muted px-4 py-3"><p className="text-[12px] font-medium text-muted-foreground">Security code</p><div ref={cvv} className={slot(shown.cvv)} /></div>
       </div>
+      <div className="rounded-2xl bg-muted px-4 py-3">
+        <p className="text-[12px] font-medium text-muted-foreground">Card PIN</p>
+        {starting && !noPin ? <div ref={cardPin} className={slot(shown.pin)} /> : <p className="mt-0.5 text-[15px] font-semibold text-foreground">{starting ? "Couldn't be shown right now" : "The one you chose"}</p>}
+        <p className="mt-1.5 text-[13px] leading-snug text-muted-foreground">{starting ? "Shops and payment pages may ask for this. It is the PIN your card came with." : "Only you know it, so it isn't shown here."}</p>
+      </div>
+      <Btn tone="soft" onClick={onChange}>Change card PIN</Btn>
     </div>
+  );
+}
+/** Swaps the card's own PIN for one the customer picks. The card's current PIN proves it is theirs to change. */
+function CardPin({ card, approval, onBack, onChanged }: { card: Card; approval: string; onBack: () => void; onChanged: () => void }) {
+  const act = useAct();
+  const [old, setOld] = useState(""), [next, setNext] = useState(""), [again, setAgain] = useState("");
+  const [busy, setBusy] = useState(false), [done, setDone] = useState(false);
+  const [refusal, setRefusal] = useState<Explained | null>(null);
+  const four = (set: (v: string) => void) => (e: ChangeEvent<HTMLInputElement>) => set(e.target.value.replace(/\D/g, "").slice(0, 4));
+  const differs = next.length === 4 && again.length === 4 && next !== again, same = next.length === 4 && next === old;
+  const ready = old.length === 4 && next.length === 4 && next === again && !same;
+  async function go(e: FormEvent) {
+    e.preventDefault();
+    if (busy || !ready) return;
+    setBusy(true); setRefusal(null);
+    try { const r = await act("cards.pin", { card_id: card.id, pin: approval, old_pin: old, new_pin: next }); if (r?.ok) setDone(true); else setRefusal(r?.explained ?? lost); } catch { setRefusal(lost); }
+    setBusy(false);
+  }
+  if (done) return <Success title="Card PIN changed" body="Use your new PIN the next time a payment asks for it." onDone={onChanged} />;
+  const box = { type: "password", inputMode: "numeric", autoComplete: "off", required: true, placeholder: "••••", className: "tracking-[0.3em]" } as const;
+  return (
+    <form onSubmit={(e) => { void go(e); }} className="flex flex-col gap-3">
+      <p className="text-[15px] leading-snug text-muted-foreground">This is the PIN for paying with your card, not the one you use to open your account.</p>
+      <Field label="Current card PIN" {...box} autoFocus value={old} onChange={four(setOld)} />
+      <Field label="New card PIN" {...box} value={next} onChange={four(setNext)} hint={same ? "Choose a PIN that is different from the current one." : undefined} />
+      <Field label="Repeat new card PIN" {...box} value={again} onChange={four(setAgain)} hint={differs ? "The two new PINs don't match." : undefined} />
+      <Btn type="submit" busy={busy} disabled={!ready}>Change card PIN</Btn>
+      <Btn tone="plain" onClick={onBack}>Back</Btn>
+      {refusal ? <Notice e={refusal} /> : null}
+    </form>
   );
 }

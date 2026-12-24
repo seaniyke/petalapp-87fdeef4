@@ -4,7 +4,7 @@
  * the ledger and repeat protection are the API's. This file decides only who may ask, checks the PIN before
  * anything that moves money, and never lets a customer touch a card that is not theirs.
  */
-import { BILL_ROUTE, BillInput, BuyQuoteRequest, BuyRequest, RECEIVABLE, SellQuoteRequest, SellRequest, SEND_NETWORKS, SendCryptoCheck, SendCryptoInput, addressProblem, CardFreezeInput, CardSecretInput, CardTopupRequest, DollarAccountInput, DollarCardInput, DollarConvertInput, NairaCardInput, SwapInput, SwapQuoteInput, billBody, cardName, lastFour, nairaCardBody, paymentKey, type BillKind } from "./bank";
+import { BILL_ROUTE, BillInput, BuyQuoteRequest, BuyRequest, RECEIVABLE, SellQuoteRequest, SellRequest, SEND_NETWORKS, SendCryptoCheck, SendCryptoInput, addressProblem, CardFreezeInput, CardPinChangeInput, CardSecretInput, CardTopupRequest, DollarAccountInput, DollarCardInput, DollarConvertInput, NairaCardInput, SwapInput, SwapQuoteInput, billBody, cardName, lastFour, nairaCardBody, paymentKey, type BillKind } from "./bank";
 import { EXPIRED, call, checkPin, done, gate, has, refusalContext, type Gate, type PaymentResult } from "./bank.server";
 import { computeFee, fromUnits, type FeeRule } from "./economics";
 import { explainRefusal, type Explained } from "./insights";
@@ -38,6 +38,9 @@ const PLAIN: Record<string, [string, string]> = {
   card_has_balance: ["This card still has money on it", "Spend what's left before closing it, or keep it frozen."],
   card_details_unavailable: ["The card details can't be shown right now", "Please try again in a moment."],
   card_token_failed: ["The card details can't be shown right now", "Please try again in a moment."],
+  incorrect_card_pin: ["That isn't the card's current PIN", "Check it and try again. Your card PIN was not changed."],
+  card_pin_not_changed: ["Your card PIN wasn't changed", "It is the same as before. Please try again in a moment."],
+  card_pin_unconfirmed: ["We couldn't confirm the change", "Your card may have either PIN. Try the new one first, and the old one if it is refused."],
   country_not_supported: ["Dollar accounts aren't offered where you live yet", "We'll let you know when that changes."],
   verification_failed: ["We couldn't find that number", "Check it and try again. Nothing was charged."],
 };
@@ -196,7 +199,19 @@ async function cardSecret(c: Ctx, input: unknown) {
   }
   const r = await call(c.g.partner.id, c.baseUrl, "GET", `/cards/${card.id}/token`);
   if (r.status !== 200 || !r.data?.token) return sorry(c, r);
-  return { ok: true as const, kind: "vault" as const, token: String(r.data.token), vault_id: String(r.data.vault_id), card_ref: String(r.data.card_id) };
+  return { ok: true as const, kind: "vault" as const, token: String(r.data.token), vault_id: String(r.data.vault_id), card_ref: String(r.data.card_id), pin_changed: typeof r.data.pin_changed === "boolean" ? r.data.pin_changed : null };
+}
+/** Changes the card's own PIN, after the account PIN. Only naira cards have one, and neither PIN is kept. */
+async function cardPin(c: Ctx, input: unknown) {
+  const b = CardPinChangeInput.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const card = await ownCard(c, b.data.card_id);
+  if (!card) return no("We couldn't find that card", "Nothing changed.");
+  if (card.provider === "maplerad") return no("This card has no PIN to change", "Nothing changed.");
+  const stop = await withPin(c, b.data.pin);
+  if (stop) return stop;
+  const r = await call(c.g.partner.id, c.baseUrl, "PUT", `/cards/${card.id}/pin`, { old_pin: b.data.old_pin, new_pin: b.data.new_pin });
+  return r.status === 200 && r.data?.changed === true ? { ok: true as const } : sorry(c, r);
 }
 async function cardActivity(c: Ctx, input: unknown) {
   const b = z.object({ card_id: z.string().uuid() }).safeParse(input);
@@ -391,7 +406,7 @@ async function supportSend(c: Ctx, input: unknown) {
 const ACTIONS: Record<string, { cap: string; run: (c: Ctx, input: unknown) => Promise<unknown> }> = {
   "bills.catalog": { cap: "payments", run: billCatalog }, "bills.plans": { cap: "payments", run: billPlans }, "bills.check": { cap: "payments", run: billCheck }, "bills.pay": { cap: "payments", run: billPay },
   "cards.home": { cap: "cards", run: cardsHome }, "cards.naira": { cap: "cards", run: nairaCard }, "cards.dollar_quote": { cap: "cards", run: dollarCardQuote }, "cards.dollar": { cap: "cards", run: dollarCard },
-  "cards.topup": { cap: "cards", run: cardTopup }, "cards.freeze": { cap: "cards", run: cardFreeze }, "cards.secret": { cap: "cards", run: cardSecret }, "cards.activity": { cap: "cards", run: cardActivity },
+  "cards.topup": { cap: "cards", run: cardTopup }, "cards.freeze": { cap: "cards", run: cardFreeze }, "cards.secret": { cap: "cards", run: cardSecret }, "cards.pin": { cap: "cards", run: cardPin }, "cards.activity": { cap: "cards", run: cardActivity },
   "crypto.home": { cap: "crypto", run: cryptoHome }, "crypto.open": { cap: "crypto", run: cryptoOpen }, "crypto.address": { cap: "crypto", run: cryptoAddress }, "crypto.quote": { cap: "crypto", run: swapQuote }, "crypto.swap": { cap: "crypto", run: swap },
   "crypto.buy_quote": { cap: "crypto", run: buyQuote }, "crypto.buy": { cap: "crypto", run: buy },
   "crypto.sell_quote": { cap: "crypto", run: sellQuote }, "crypto.sell": { cap: "crypto", run: sell }, "crypto.sale": { cap: "crypto", run: saleNow }, "crypto.networks": { cap: "crypto", run: receiveNetworks }, "crypto.send_check": { cap: "crypto", run: sendCheck }, "crypto.send": { cap: "crypto", run: sendCrypto },

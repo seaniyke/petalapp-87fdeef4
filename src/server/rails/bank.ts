@@ -198,6 +198,10 @@ export const DollarCardInput = z.object({ amount: Usd, pin: Pin, key: Key });
 export const CardTopupRequest = z.object({ card_id: Uuid, amount: z.string().regex(/^\d{1,9}(\.\d{1,2})?$/).refine((v) => Number(v) > 0), pin: Pin, key: Key });
 export const CardFreezeInput = z.object({ card_id: Uuid, frozen: z.boolean() });
 export const CardSecretInput = z.object({ card_id: Uuid, pin: Pin });
+const CardPin = z.string().regex(/^\d{4}$/, "Enter the 4 digits of the card PIN.");
+/** `pin` is the account PIN that approves the change; `old_pin` and `new_pin` are the card's own. */
+export const CardPinChangeInput = z.object({ card_id: Uuid, pin: Pin, old_pin: CardPin, new_pin: CardPin })
+  .refine((b) => b.old_pin !== b.new_pin, "Choose a new card PIN that is different from the current one.");
 const Coin = z.string().regex(/^[a-z0-9]{2,10}$/);
 export const SwapQuoteInput = z.object({ from: Coin, to: Coin, amount: z.string().regex(/^\d{1,13}(\.\d{1,8})?$/).refine((v) => Number(v) > 0) }).refine((b) => b.from !== b.to, "Choose two different currencies.");
 export const SwapInput = z.object({ quote_id: z.string().regex(/^[A-Za-z0-9_-]{4,80}$/), pin: Pin, key: Key });

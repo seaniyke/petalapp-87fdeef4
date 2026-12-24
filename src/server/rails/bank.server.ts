@@ -286,7 +286,7 @@ export async function checkPin(sb: any, customerId: string, pin: string): Promis
 }
 
 /** One call to the partner's own routes for this session's customer. */
-export async function call(partnerId: string, baseUrl: string, method: "GET" | "POST" | "PATCH", path: string, body?: unknown): Promise<{ status: number; data: any }> {
+export async function call(partnerId: string, baseUrl: string, method: "GET" | "POST" | "PATCH" | "PUT", path: string, body?: unknown): Promise<{ status: number; data: any }> {
   const { handleRailsAsPartner } = await import("./router.server");
   const url = new URL(path, baseUrl);
   const res = await handleRailsAsPartner(partnerId, new Request(url, { method, ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) }), url.pathname);

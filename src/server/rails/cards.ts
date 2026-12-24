@@ -62,6 +62,15 @@ export function withBalance<T extends object>(card: T, balance: string | null | 
 
 export const CardStatusInput = z.object({ status: z.enum(["active", "inactive"]) });
 
+const CardPin = z.string().regex(/^\d{4}$/, "a 4-digit card PIN");
+/** A change of the card's own PIN: the PIN it has now and the one it should have. Neither is ever stored or logged. */
+export const CardPinInput = z.object({ old_pin: CardPin, new_pin: CardPin })
+  .refine((b) => b.old_pin !== b.new_pin, { message: "new_pin must be different from old_pin", path: ["new_pin"] });
+export const sudoPinPayload = (b: { old_pin: string; new_pin: string }) => ({ oldPin: b.old_pin, newPin: b.new_pin });
+
+/** Whether the PIN the card was made with has been replaced: Sudo's own true/false, or null when it did not say. */
+export const pinChanged = (d: any): boolean | null => (typeof d?.isDefaultPINChanged === "boolean" ? d.isDefaultPINChanged : null);
+
 type Customer = { first_name: string; last_name: string; email: string; phone: string; external_ref: string };
 
 function intlPhone(phone: string): string {
@@ -116,6 +125,18 @@ export const sudoDone = (r: { ok: boolean; data?: any }): boolean => r.ok && !((
 
 /** Sudo refused the request outright, so no card exists and asking again differently cannot make two. */
 export const cardRefused = (r: { ok: boolean; status: number; data?: any }): boolean => (r.ok ? definite(bodyStatus(r.data)) : definite(r.status));
+
+/**
+ * Why a PIN change did not happen. A plain refusal means the card still has its old PIN (`incorrect_card_pin` when Sudo
+ * names the old PIN, otherwise `card_pin_not_changed`); a timeout, a busy answer or a server fault is `card_pin_unconfirmed`,
+ * because the card may have either PIN.
+ */
+export function pinRefusal(r: { ok: boolean; status: number; data?: any }): "incorrect_card_pin" | "card_pin_not_changed" | "card_pin_unconfirmed" {
+  const st = r.ok ? bodyStatus(r.data) : r.status;
+  if (st === null || st < 400 || st >= 500 || st === 408 || st === 409 || st === 429) return "card_pin_unconfirmed";
+  const said = typeof r.data?.message === "string" ? r.data.message : "";
+  return /\b(old|current)\s*pin\b/i.test(said) ? "incorrect_card_pin" : "card_pin_not_changed";
+}
 
 const scrub = (t: string) => t.replace(/\S+@\S+/g, "[email]").replace(/\d{6,}/g, "[number]");
 

@@ -19,6 +19,7 @@ const BILLS: Record<string, string> = { vas_airtime: "Airtime", vas_data: "Data"
 /** One alert per payment, whichever path saw it go through. */
 export const alertKey = (txId: string) => `qalert-${txId}`;
 export const pinAlertKey = (customerId: string, at: number) => `qpin-${customerId}-${at}`;
+export const cardPinAlertKey = (cardId: string, at: number) => `qcardpin-${cardId}-${at}`;
 
 /** Alerts follow the business's switch; a changed PIN and a payment that did not go through are always told. */
 export const mayAlert = (kind: AlertKind, enabled: unknown): boolean => kind === "pin_changed" || kind === "money_back" || enabled !== false;
@@ -255,5 +256,16 @@ export function pinAlert(first: boolean, businessName: string, at: unknown): Ale
     title: first ? "Your PIN is set." : "Your PIN was changed.",
     lead: first ? `You chose the PIN that approves payments from your ${businessName} account.` : `The PIN that approves payments from your ${businessName} account was changed.`,
     figure: null, rows: [["Date", lagosDate(at)]], note: "Your money cannot move without this PIN.",
+  };
+}
+
+/** The alert for a card whose own PIN was just changed. It never carries the PIN. */
+export function cardPinAlert(businessName: string, ending: string | null, at: unknown): Alert {
+  return {
+    kind: "pin_changed", subject: `Your ${businessName} card PIN was changed`,
+    title: "Your card PIN was changed.",
+    lead: `The PIN that approves payments made with your ${businessName} card was changed.`,
+    figure: null, rows: [...(ending ? [["Card", `Card ending ${ending}`] as [string, string]] : []), ["Date", lagosDate(at)]],
+    note: "If this wasn't you, freeze the card from your account straight away.",
   };
 }
