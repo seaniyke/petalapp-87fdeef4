@@ -39,7 +39,21 @@ describe("card activity projection", () => {
     expect(cardTransaction({ _id: "t3", amount: -1500, merchantAmount: -1500, currency: "NGN", merchant: { name: "Shoprite" } }, card).explanation).toBe("You paid ₦1,500.00 to Shoprite.");
     expect(cardTransaction({ _id: "t4", amount: 1500, currency: "NGN", type: "refund", merchant: { name: "Shoprite" } }, card).explanation).toBe("₦1,500.00 was returned to your card by Shoprite.");
   });
+  it("never prints a breakdown that does not add up to what left the card", () => {
+    // The shop's figure equal to the total, with charges beside it: the shop's part is what is left after the charges.
+    const odd = cardTransaction({ _id: "t5", amount: -10, merchantAmount: -10, fee: -5, vat: -0.375, currency: "NGN", merchant: { name: "Jumia" } }, card);
+    expect(Number(odd.purchase_amount) + Number(odd.fee) + Number(odd.vat)).toBeCloseTo(Number(odd.amount), 1);
+    // A shop charging in another currency: its figure is never shown as naira.
+    const abroad = cardTransaction({ _id: "t6", amount: -1605.38, merchantAmount: -1, merchantCurrency: "USD", fee: -5, vat: -0.38, currency: "NGN", merchant: { name: "Netflix" }, transactionMetadata: { channel: "web" } }, card);
+    expect(abroad.purchase_amount).toBe("1600.00");
+    expect(abroad.explanation).toBe("You paid ₦1,600.00 to Netflix online. A ₦5.00 card processing fee and ₦0.38 VAT were added, so ₦1,605.38 left your card.");
+    // Charges larger than the total cannot be reconciled: only the total is said.
+    expect(cardTransaction({ _id: "t7", amount: -3, fee: -5, vat: -0.38, currency: "NGN", merchant: { name: "Jumia" } }, card).explanation).toBe("₦3.00 left your card for a payment to Jumia.");
+  });
   it("explains a refused payment without the issuer's wording", () => {
+    // A float card's refusal may carry the figure only in the pending request; with no figure at all, none is printed.
+    expect(sudoCardEvent({ type: "authorization.declined", data: { object: { _id: "a8", card: "sudo-card-1", amount: 0, pendingRequest: { amount: 40 }, currency: "NGN" } } })!.build(card).data["explanation"]).toBe("A payment of ₦40.00 was not approved. Card issuer declined the transaction. No money was taken.");
+    expect(sudoCardEvent({ type: "authorization.declined", data: { object: { _id: "a7", card: "sudo-card-1", amount: 0, currency: "NGN" } } })!.build(card).data["explanation"]).toBe("A payment was not approved. Card issuer declined the transaction. No money was taken.");
     const out = sudoCardEvent({ type: "authorization.declined", data: { object: { _id: "a9", card: "sudo-card-1", amount: 25.49, currency: "NGN", requestHistory: [{ narration: "No sufficient funds on acct 1000123456" }] } } })!.build(card);
     expect(out.data["explanation"]).toBe("A payment of ₦25.49 was not approved. Insufficient card balance. No money was taken.");
   });

@@ -69,7 +69,7 @@ describe("Maplerad mappers", () => {
   });
   it("shows purchases without provider internals", () => {
     const out = usdCardTransaction({ event: "issuing.transaction", amount: 80, fee: 0, card_id: "m-1", card_acceptor_mcc: "5818", card_acceptor_mid: "3057DL", merchant: { city: "Lagos ", country: "NG", name: "GOOGLE" }, mode: "DEBIT", reference: "ref-1", status: "SUCCESS", type: "AUTHORIZATION", created_at: "2026-12-15" }, card);
-    expect(out).toEqual({ id: "ref-1", card_id: "rails-card-1", customer_id: "cust-1", type: "authorization", direction: "debit", amount: "0.80", currency: "usd", fee: "0.00", merchant: { name: "GOOGLE", category: "5818", city: "Lagos", country: "NG" }, channel: null, reference: "ref-1", created_at: "2026-12-15" });
+    expect(out).toEqual({ id: "ref-1", card_id: "rails-card-1", customer_id: "cust-1", type: "authorization", direction: "debit", amount: "0.80", currency: "usd", purchase_amount: "0.80", fee: "0.00", vat: "0.00", merchant: { name: "GOOGLE", category: "5818", city: "Lagos", country: "NG" }, channel: null, reference: "ref-1", explanation: "You paid $0.80 to GOOGLE.", created_at: "2026-12-15" });
     expect(JSON.stringify(out)).not.toContain("3057DL");
   });
   it("returns full card details only through the secure projection", () => {
@@ -81,7 +81,7 @@ describe("Maplerad mappers", () => {
     expect(created).toMatchObject({ kind: "created", reference: "ref-9", card: { provider_card_id: "m-1", masked_pan: "536898******1914", brand: "VISA", status: "active" } });
     expect(mapleradEvent({ eventId: "e", eventType: "issuing.created.failed", payload: { event: "issuing.created.failed", reference: "ref-9", reason: "Selfie does not match passport photo" } })).toEqual({ kind: "failed", reference: "ref-9" });
     const declined = mapleradEvent({ event: "issuing.transaction", type: "DECLINE", status: "FAILED", card_id: "m-1", amount: 500, description: "No sufficient funds", reference: "r" });
-    expect(declined?.kind === "activity" && declined.build(card)).toMatchObject({ type: "card.transaction.declined", data: { amount: "5.00", reason: "Insufficient card balance." } });
+    expect(declined?.kind === "activity" && declined.build(card)).toMatchObject({ type: "card.transaction.declined", data: { amount: "5.00", reason: "Insufficient card balance.", explanation: "A payment of $5.00 was not approved. Insufficient card balance." } });
     const ok = mapleradEvent({ event: "issuing.transaction", type: "AUTHORIZATION", status: "SUCCESS", card_id: "m-1", amount: 500, mode: "DEBIT", reference: "r" });
     expect(ok?.kind === "activity" && ok.build(card).type).toBe("card.transaction.successful");
     expect(mapleradEvent({ event: "issuing.transaction", type: "FUNDING", status: "SUCCESS", card_id: "m-1", amount: 500 })).toBeNull();

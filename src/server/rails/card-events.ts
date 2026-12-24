@@ -31,10 +31,17 @@ export function explainCardTransaction(t: { type: string; direction: string; tot
   const w = (n: number) => words(n, t.currency), shop = shopName(t.merchant), how = t.channel ? HOW[t.channel.toLowerCase()] : undefined;
   if (t.direction === "credit") return t.type === "refund" ? `${w(t.total)} was returned to your card${shop ? ` by ${shop}` : ""}.` : `${w(t.total)} was added to your card.`;
   const extra = [...(t.fee > 0 ? [`a ${w(t.fee)} card processing fee`] : []), ...(t.vat > 0 ? [`${w(t.vat)} VAT`] : [])];
+  // Figures that do not add up to the total are not broken down: only what left the card is said.
+  if (Math.abs(t.purchase + t.fee + t.vat - t.total) >= 0.005) return `${w(t.total)} left your card${shop ? ` for a payment to ${shop}` : ""}${how ? ` ${how}` : ""}.`;
   const first = t.purchase > 0 ? `You paid ${w(t.purchase)}${shop ? ` to ${shop}` : ""}${how ? ` ${how}` : ""}.` : "A card charge was taken.";
   if (!extra.length) return first;
   const added = `${extra.join(" and ")} ${extra.length > 1 ? "were" : "was"} added`;
   return `${first} ${added.charAt(0).toUpperCase()}${added.slice(1)}, so ${w(t.total)} left your card.`;
+}
+
+/** One sentence for a refused payment. Only a naira card is told nothing was taken: a dollar card's provider may charge for a refusal. */
+export function explainDecline(amount: number, currency: string, reason: string): string {
+  return `${amount > 0 ? `A payment of ${words(amount, currency)}` : "A payment"} was not approved. ${reason}${currency === "ngn" ? " No money was taken." : ""}`;
 }
 
 /**
@@ -44,11 +51,13 @@ export function explainCardTransaction(t: { type: string; direction: string; tot
  */
 export function cardTransaction(o: any, card: CardRef) {
   const total = Math.abs(num(o?.amount)), fee = Math.abs(num(o?.fee)), vat = Math.abs(num(o?.vat));
-  // The provider states the shop's part itself; when it does not, it is what is left after its own charges.
-  const stated = o?.merchantAmount === undefined || o?.merchantAmount === null ? null : Math.abs(num(o.merchantAmount));
-  const purchase = stated ?? Math.max(0, Math.round((total - fee - vat) * 100) / 100);
   const type = str(o?.type) ?? "capture", direction = num(o?.amount) < 0 ? "debit" : "credit";
   const currency = (str(o?.currency) ?? "NGN").toLowerCase(), merchant = merchantOf(o), channel = str(o?.transactionMetadata?.channel);
+  // The provider's own figure for the shop's part is used only when it is in the card's currency and adds up with its
+  // charges to the total; otherwise the shop's part is what is left of the total after those charges.
+  const stated = o?.merchantAmount === undefined || o?.merchantAmount === null ? null : Math.abs(num(o.merchantAmount));
+  const sameCurrency = !str(o?.merchantCurrency) || str(o?.merchantCurrency)!.toLowerCase() === currency;
+  const purchase = stated !== null && sameCurrency && Math.abs(stated + fee + vat - total) < 0.005 ? stated : Math.max(0, Math.round((total - fee - vat) * 100) / 100);
   return {
     id: str(o?._id), card_id: card.id, customer_id: card.customer_id,
     type, direction,
@@ -98,7 +107,7 @@ export function sudoCardEvent(payload: any): SudoCardEvent | null {
       merchant: merchantOf(o), channel: str(o.transactionMetadata?.channel),
       status: "declined", reason: declineReason(o),
       // A refused naira payment takes nothing; a dollar card's provider may charge for the refusal, so that is not promised.
-      explanation: `A payment of ${words(Math.abs(num(o.amount)), (str(o.currency) ?? "NGN").toLowerCase())} was not approved. ${declineReason(o)}${(str(o.currency) ?? "NGN").toUpperCase() === "NGN" ? " No money was taken." : ""}`,
+      explanation: explainDecline(Math.abs(num(o.amount)) || Math.abs(num(o.pendingRequest?.amount)), (str(o.currency) ?? "NGN").toLowerCase(), declineReason(o)),
       created_at: str(o.createdAt),
     }), idOf(o.card));
   }

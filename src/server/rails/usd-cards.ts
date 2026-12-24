@@ -4,7 +4,7 @@
  * Rails money is decimal strings. No I/O here.
  */
 import { z } from "zod";
-import { declineReason } from "./card-events";
+import { declineReason, explainCardTransaction, explainDecline } from "./card-events";
 
 const Usd = z.string().regex(/^\d+(\.\d{1,2})?$/, "amount in dollars, e.g. \"25.00\"");
 const Key = z.string().min(8).max(100);
@@ -117,12 +117,17 @@ function merchantOf(o: any) {
 /** One card movement, in the same shape as naira card activity. */
 export function usdCardTransaction(o: any, card: CardRef) {
   const credit = (str(o?.mode) ?? str(o?.entry) ?? "").toUpperCase() === "CREDIT";
+  const type = (str(o?.type) ?? str(o?.description) ?? "transaction").toLowerCase(), amount = Number(fromCents(o?.amount)), fee = Number(fromCents(o?.fee)), merchant = merchantOf(o);
+  // The provider reports a dollar card's fee beside the amount, not inside it, so the amount is explained on its own
+  // and a fee is named after it; no total is claimed.
+  const said = explainCardTransaction({ type: /refund|reversal/.test(type) ? "refund" : type, direction: credit ? "credit" : "debit", total: amount, purchase: amount, fee: 0, vat: 0, currency: "usd", merchant, channel: null });
   return {
     id: str(o?.id) ?? str(o?.reference), card_id: card.id, customer_id: card.customer_id,
-    type: (str(o?.type) ?? str(o?.description) ?? "transaction").toLowerCase(),
+    type,
     direction: credit ? "credit" : "debit",
-    amount: fromCents(o?.amount), currency: "usd", fee: fromCents(o?.fee),
-    merchant: merchantOf(o), channel: null, reference: str(o?.reference),
+    amount: fromCents(o?.amount), currency: "usd", purchase_amount: fromCents(o?.amount), fee: fromCents(o?.fee), vat: "0.00",
+    merchant, channel: null, reference: str(o?.reference),
+    explanation: fee > 0 ? `${said} A $${fee.toFixed(2)} card fee applied.` : said,
     created_at: str(o?.created_at),
   };
 }
@@ -161,7 +166,8 @@ export function mapleradEvent(input: any): MapleradEvent | null {
     if (type === "DECLINE" || (type === "AUTHORIZATION" && !ok)) {
       return plain(cardId, "card.transaction.declined", (c) => ({
         id: str(p.reference), card_id: c.id, customer_id: c.customer_id, amount: fromCents(p.amount), currency: "usd",
-        merchant: merchantOf(p), channel: null, status: "declined", reason: declineReason({ narration: p.description }), created_at: str(p.created_at),
+        merchant: merchantOf(p), channel: null, status: "declined", reason: declineReason({ narration: p.description }),
+        explanation: explainDecline(Number(fromCents(p.amount)), "usd", declineReason({ narration: p.description })), created_at: str(p.created_at),
       }));
     }
     if (type === "AUTHORIZATION") return plain(cardId, "card.transaction.successful", (c) => usdCardTransaction(p, c));
