@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
+import { PasswordInput } from "@/components/ui/password-input";
 
 const Search = z.object({
   mode: z.string().optional(),
@@ -66,8 +67,8 @@ function AdminSignIn() {
         </label>
         <label className="block text-sm text-foreground">
           Password
-          <input
-            type="password"
+          <PasswordInput
+            aria-label="Password"
             required
             autoComplete="current-password"
             value={password}

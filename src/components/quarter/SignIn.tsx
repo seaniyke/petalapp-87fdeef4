@@ -9,6 +9,7 @@ import { lovable } from "@/integrations/lovable";
 import ngn from "@/assets/quarter-coin-ngn.webp.asset.json";
 import btc from "@/assets/quarter-coin-btc.webp.asset.json";
 import { Logo } from "./brand";
+import { PasswordInput } from "@/components/ui/password-input";
 
 /** The frame every signed-out Quarter screen shares: the form on the left, a card and coins on the right. */
 export function AuthFrame({ title, sub, children, foot }: { title: string; sub: string; children: ReactNode; foot?: ReactNode }) {
@@ -106,7 +107,7 @@ export function QuarterSignIn() {
               <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </label>
             {mode !== "recovery" ? <label>Password
-              <input type="password" required minLength={8} autoComplete={mode === "signin" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)} />
+              <PasswordInput key={mode} aria-label="Password" required minLength={8} autoComplete={mode === "signin" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)} />
             </label> : null}
             {error ? <p role="alert" className="q-auth-error">{error}</p> : null}
             <button type="submit" disabled={busy} className="q-button q-button-white q-auth-wide">{busy ? "One moment…" : mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : "Send reset link"} {busy ? null : <ArrowRight size={20}/>}</button>
