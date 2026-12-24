@@ -113,7 +113,10 @@ function DashboardLayout() {
   }, [wantsCofounder]);
   const [withCofounder, setWithCofounder] = useState(false);
   const chief = useRef<Window | null>(null);
-  const openCofounder = useCallback(() => setWithCofounder(true), []);
+  // Wide, the co-founder's screen is the business's whole Custard AI workspace; narrow, it sits beside the page.
+  const [wide, setWide] = useState(false);
+  const openCofounder = useCallback(() => { setWide(false); setWithCofounder(true); }, []);
+  const openWorkspace = useCallback(() => { setWide(true); setWithCofounder(true); }, []);
   const closeCofounder = useCallback(() => setWithCofounder(false), []);
   // A founder who has just said what they are building meets their co-founder straight away: he already holds
   // their words, so the conversation carries on from the front page. Closing him is respected; he never reopens.
@@ -242,8 +245,8 @@ function DashboardLayout() {
   const helper = useRef<DeskTalk | null>(null);
   const talk = useMemo<DeskTalk>(() => ({
     talk: () => helper.current?.talk(), chat: (start) => helper.current?.chat(start), ask: (question) => helper.current?.ask(question) ?? false,
-    cofounder: cofounder ? { name: cofounder.name, open: openCofounder, activity: cofounder.activity } : null,
-  }), [cofounder, openCofounder]);
+    cofounder: cofounder ? { name: cofounder.name, open: openCofounder, workspace: openWorkspace, activity: cofounder.activity } : null,
+  }), [cofounder, openCofounder, openWorkspace]);
   // Talking goes to the business's own co-founder when it has one, else to Quarter's assistant.
   const openAssistant = assistant.open;
   const speakTo = useCallback((): boolean => { if (cofounder) { openCofounder(); return true; } return openAssistant(); }, [cofounder, openCofounder, openAssistant]);
@@ -312,7 +315,7 @@ function DashboardLayout() {
   ));
 
   return (
-    <div className="qd qd-shell bg-background" data-cofounder={withCofounder && cofounder ? "open" : undefined}>
+    <div className="qd qd-shell bg-background" data-cofounder={withCofounder && cofounder && !wide ? "open" : undefined}>
       <aside className="qd-rail">
         <div className="qd-rail-who"><Link to="/" aria-label="Quarter home" className="qd-mark">Qtr</Link><div className="qd-name">{name}</div></div>
         <Menu label="Dashboard" at={at}>{links(access.admin && tenant ? [...menu, OWNER] : menu)}</Menu>
@@ -342,7 +345,7 @@ function DashboardLayout() {
       <Menu label="Dashboard" at={at} dock>{links(menu)}</Menu>
       {tenant && !staff ? <Copilot surface="dashboard" ideas={GUIDE_IDEAS} hint="Say what you want to do and I'll take you there." placeholder="What do you want to do?" miniLabel={askName} assistant={speakTo} control={helper} quiet
         onGo={(go) => { const to = GUIDE_TO[go], part = GUIDE_PART[go]; if (to) void navigate({ to, search: c.scope, ...(part ? { hash: part } : {}) }); }} /> : null}
-      {tenant && cofounder ? <Cofounder key={tenant.id} business={tenant.id} scope={c.scope} name={cofounder.name} shown={withCofounder} onClose={closeCofounder} frame={chief} /> : null}
+      {tenant && cofounder ? <Cofounder key={tenant.id} business={tenant.id} scope={c.scope} name={cofounder.name} shown={withCofounder} wide={wide} onWide={setWide} onClose={closeCofounder} frame={chief} /> : null}
     </div>
   );
 }

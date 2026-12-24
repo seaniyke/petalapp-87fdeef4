@@ -2,7 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowUp, ArrowUpRight, ChevronDown, ChevronUp, Landmark, Mic } from "lucide-react";
+import { ArrowUp, ArrowUpRight, ChevronDown, ChevronUp, Landmark, LayoutGrid, Mic } from "lucide-react";
 import { quarterBuildProduct, quarterInvoiceOpen, quarterProduct, quarterStudioSave } from "@/lib/quarter-console.functions";
 import { clearFiles, readFiles } from "@/lib/quarter-files";
 import { clearIdea, readIdea } from "@/lib/quarter-idea";
@@ -191,6 +191,13 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
           </button>
         ) : partner.cofounder_connecting ? (
           <p className="qs-said" data-testid="cofounder-connecting"><span>Your co-founder</span>We're connecting your Custard AI account.</p>
+        ) : null}
+        {cofounder ? (
+          <button type="button" className="qs-chief" onClick={cofounder.workspace} data-testid="open-workspace">
+            <i aria-hidden="true"><LayoutGrid size={18} /></i>
+            <span><b>Your workspace</b><small>Inbox, cases, team and knowledge</small></span>
+            <ArrowUpRight size={18} aria-hidden="true" />
+          </button>
         ) : null}
         {live && partner.site_slug ? (
           <Link to="/bank/$slug" params={{ slug: partner.site_slug }} search={{ ...(view ? { view } : {}) }} target="_blank" rel="noreferrer" className="qs-chief" data-testid="open-bank">

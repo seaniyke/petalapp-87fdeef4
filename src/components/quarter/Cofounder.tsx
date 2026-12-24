@@ -1,6 +1,6 @@
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
-import { X } from "lucide-react";
+import { Maximize2, Minimize2, X } from "lucide-react";
 import { quarterCofounderOpen } from "@/lib/quarter-console.functions";
 
 type State = { step: "idle" } | { step: "opening" } | { step: "here"; url: string } | { step: "missed"; message: string };
@@ -9,8 +9,10 @@ type State = { step: "idle" } | { step: "opening" } | { step: "here"; url: strin
  * A business's own co-founder, beside whatever screen the owner is on. The screen inside is Custard AI's, opened
  * with a pass that works once for this business only; it stays where it is while the owner moves between
  * screens, so the conversation is not lost. `frame` is how the dashboard hears what the co-founder asks for.
+ * Made wide, the same screen shows the whole of the business's Custard AI workspace (inbox, cases, team and the
+ * rest); it is one frame either way, because the pass opens once.
  */
-export function Cofounder({ business, scope, name, shown, onClose, frame }: { business: string; scope: { partner?: string }; name: string; shown: boolean; onClose: () => void; frame: MutableRefObject<Window | null> }) {
+export function Cofounder({ business, scope, name, shown, wide, onWide, onClose, frame }: { business: string; scope: { partner?: string }; name: string; shown: boolean; wide: boolean; onWide: (wide: boolean) => void; onClose: () => void; frame: MutableRefObject<Window | null> }) {
   const openFn = useServerFn(quarterCofounderOpen);
   const [state, setState] = useState<State>({ step: "idle" });
   const asking = useRef(false);
@@ -39,10 +41,13 @@ export function Cofounder({ business, scope, name, shown, onClose, frame }: { bu
 
   if (state.step === "idle") return null;
   return (
-    <aside className="qc" data-shown={shown} aria-label={`${name}, your co-founder`} aria-hidden={!shown} inert={!shown}>
+    <aside className="qc" data-shown={shown} data-wide={wide} aria-label={wide ? "Your workspace" : `${name}, your co-founder`} aria-hidden={!shown} inert={!shown}>
       <header className="qc-top">
-        <p><b>{name}</b><span>Your co-founder</span></p>
-        <button type="button" className="qc-x" onClick={onClose} aria-label="Close"><X size={20} aria-hidden="true" /></button>
+        <p><b>{wide ? "Your workspace" : name}</b><span>{wide ? `With ${name}, your co-founder` : "Your co-founder"}</span></p>
+        <div className="qc-acts">
+          <button type="button" className="qc-x" onClick={() => onWide(!wide)} aria-label={wide ? "Show beside the page" : "Open the whole workspace"} data-testid="workspace-size">{wide ? <Minimize2 size={18} aria-hidden="true" /> : <Maximize2 size={18} aria-hidden="true" />}</button>
+          <button type="button" className="qc-x" onClick={onClose} aria-label="Close"><X size={20} aria-hidden="true" /></button>
+        </div>
       </header>
       <div className="qc-body">
         {state.step === "here" ? (
