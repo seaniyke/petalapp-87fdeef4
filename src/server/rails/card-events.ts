@@ -15,15 +15,46 @@ function merchantOf(o: any) {
   return { name: str(m.name), category: str(m.category), city: str(m.city), country: str(m.country) };
 }
 
-/** One card purchase, refund or fee, as shown in history and sent in alerts. */
+const grouped = (n: number): string => { const [whole = "0", part = "00"] = Math.abs(n).toFixed(2).split("."); return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${part}`; };
+/** An amount in words a customer reads: "₦1,250.00", "$12.00", otherwise the figure and its currency code. */
+const words = (n: number, currency: string): string => (currency === "ngn" ? `₦${grouped(n)}` : currency === "usd" ? `$${grouped(n)}` : `${grouped(n)} ${currency.toUpperCase()}`);
+/** How a payment was made, in plain words; unknown channels say nothing. */
+const HOW: Record<string, string> = { web: "online", pos: "on a payment terminal", atm: "at a cash machine" };
+/** A shop's name only when it reads as one: the card network sometimes sends a bare number. */
+const shopName = (m: { name: string | null } | null): string | null => (m?.name && /[A-Za-z]/.test(m.name) ? m.name.slice(0, 60) : null);
+
+/**
+ * One sentence a business can show its customer as it is: what was paid, where, what the card provider added
+ * (its charge and the VAT on that charge) and what left the card in all. Built only from the figures beside it.
+ */
+export function explainCardTransaction(t: { type: string; direction: string; total: number; purchase: number; fee: number; vat: number; currency: string; merchant: { name: string | null } | null; channel: string | null }): string {
+  const w = (n: number) => words(n, t.currency), shop = shopName(t.merchant), how = t.channel ? HOW[t.channel.toLowerCase()] : undefined;
+  if (t.direction === "credit") return t.type === "refund" ? `${w(t.total)} was returned to your card${shop ? ` by ${shop}` : ""}.` : `${w(t.total)} was added to your card.`;
+  const extra = [...(t.fee > 0 ? [`a ${w(t.fee)} card processing fee`] : []), ...(t.vat > 0 ? [`${w(t.vat)} VAT`] : [])];
+  const first = t.purchase > 0 ? `You paid ${w(t.purchase)}${shop ? ` to ${shop}` : ""}${how ? ` ${how}` : ""}.` : "A card charge was taken.";
+  if (!extra.length) return first;
+  const added = `${extra.join(" and ")} ${extra.length > 1 ? "were" : "was"} added`;
+  return `${first} ${added.charAt(0).toUpperCase()}${added.slice(1)}, so ${w(t.total)} left your card.`;
+}
+
+/**
+ * One card purchase, refund or fee, as shown in history and sent in alerts. `amount` is everything that left (or
+ * came back to) the card; `purchase_amount` is what the shop got, `fee` the card provider's charge for the payment
+ * and `vat` the tax on that charge, so purchase_amount + fee + vat = amount. `explanation` says the same in words.
+ */
 export function cardTransaction(o: any, card: CardRef) {
+  const total = Math.abs(num(o?.amount)), fee = Math.abs(num(o?.fee)), vat = Math.abs(num(o?.vat));
+  // The provider states the shop's part itself; when it does not, it is what is left after its own charges.
+  const stated = o?.merchantAmount === undefined || o?.merchantAmount === null ? null : Math.abs(num(o.merchantAmount));
+  const purchase = stated ?? Math.max(0, Math.round((total - fee - vat) * 100) / 100);
+  const type = str(o?.type) ?? "capture", direction = num(o?.amount) < 0 ? "debit" : "credit";
+  const currency = (str(o?.currency) ?? "NGN").toLowerCase(), merchant = merchantOf(o), channel = str(o?.transactionMetadata?.channel);
   return {
     id: str(o?._id), card_id: card.id, customer_id: card.customer_id,
-    type: str(o?.type) ?? "capture",
-    direction: num(o?.amount) < 0 ? "debit" : "credit",
-    amount: money(o?.amount), currency: (str(o?.currency) ?? "NGN").toLowerCase(), fee: money(o?.fee),
-    merchant: merchantOf(o),
-    channel: str(o?.transactionMetadata?.channel), reference: str(o?.transactionMetadata?.reference),
+    type, direction,
+    amount: total.toFixed(2), currency, purchase_amount: purchase.toFixed(2), fee: fee.toFixed(2), vat: vat.toFixed(2),
+    merchant, channel, reference: str(o?.transactionMetadata?.reference),
+    explanation: explainCardTransaction({ type, direction, total, purchase, fee, vat, currency, merchant, channel }),
     created_at: str(o?.createdAt),
   };
 }
@@ -65,7 +96,10 @@ export function sudoCardEvent(payload: any): SudoCardEvent | null {
       id: str(o._id), card_id: c.id, customer_id: c.customer_id,
       amount: money(o.amount), currency: (str(o.currency) ?? "NGN").toLowerCase(),
       merchant: merchantOf(o), channel: str(o.transactionMetadata?.channel),
-      status: "declined", reason: declineReason(o), created_at: str(o.createdAt),
+      status: "declined", reason: declineReason(o),
+      // A refused naira payment takes nothing; a dollar card's provider may charge for the refusal, so that is not promised.
+      explanation: `A payment of ${words(Math.abs(num(o.amount)), (str(o.currency) ?? "NGN").toLowerCase())} was not approved. ${declineReason(o)}${(str(o.currency) ?? "NGN").toUpperCase() === "NGN" ? " No money was taken." : ""}`,
+      created_at: str(o.createdAt),
     }), idOf(o.card));
   }
   if (type === "authorization.code") {

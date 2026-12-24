@@ -20,10 +20,28 @@ describe("card activity projection", () => {
   it("shows a purchase as a debit with merchant, channel and reference", () => {
     expect(cardTransaction(purchase.data.object, card)).toEqual({
       id: "txn-1", card_id: "rails-card-1", customer_id: "cust-1", type: "capture", direction: "debit",
-      amount: "2500.00", currency: "ngn", fee: "5.00",
+      amount: "2500.00", currency: "ngn", purchase_amount: "2495.00", fee: "5.00", vat: "0.00",
       merchant: { name: "Paystack", category: "5399", city: "Ikeja GRA", country: "NG" },
       channel: "web", reference: "ref-88", created_at: "2026-12-15T09:00:00.000Z",
+      explanation: "You paid ₦2,495.00 to Paystack online. A ₦5.00 card processing fee was added, so ₦2,500.00 left your card.",
     });
+  });
+  it("breaks a payment into what the shop got, the card charge and its VAT, and says so in words", () => {
+    // The two payments made on a Keshpay card on 24 Dec 2026, as the card provider reported them.
+    const pos = cardTransaction({ _id: "t-pos", amount: -7.38, merchantAmount: -2, fee: -5, vat: -0.38, currency: "NGN", type: "capture", merchant: { name: "MX10152, 3IPG0001", category: "3401", country: "NG" }, transactionMetadata: { channel: "pos" } }, card);
+    expect(pos).toMatchObject({ amount: "7.38", purchase_amount: "2.00", fee: "5.00", vat: "0.38", direction: "debit" });
+    expect(pos.explanation).toBe("You paid ₦2.00 to MX10152, 3IPG0001 on a payment terminal. A ₦5.00 card processing fee and ₦0.38 VAT were added, so ₦7.38 left your card.");
+    // A shop the network names only by a number is not named.
+    const web = cardTransaction({ _id: "t-web", amount: -6.38, merchantAmount: -1, fee: -5, vat: -0.38, currency: "NGN", type: "capture", merchant: { name: "261224014639532849", category: "7399" }, transactionMetadata: { channel: "web" } }, card);
+    expect(web.explanation).toBe("You paid ₦1.00 online. A ₦5.00 card processing fee and ₦0.38 VAT were added, so ₦6.38 left your card.");
+    expect(Number(web.purchase_amount) + Number(web.fee) + Number(web.vat)).toBeCloseTo(Number(web.amount), 2);
+    // No charge, no extra sentence; a refund says the money came back.
+    expect(cardTransaction({ _id: "t3", amount: -1500, merchantAmount: -1500, currency: "NGN", merchant: { name: "Shoprite" } }, card).explanation).toBe("You paid ₦1,500.00 to Shoprite.");
+    expect(cardTransaction({ _id: "t4", amount: 1500, currency: "NGN", type: "refund", merchant: { name: "Shoprite" } }, card).explanation).toBe("₦1,500.00 was returned to your card by Shoprite.");
+  });
+  it("explains a refused payment without the issuer's wording", () => {
+    const out = sudoCardEvent({ type: "authorization.declined", data: { object: { _id: "a9", card: "sudo-card-1", amount: 25.49, currency: "NGN", requestHistory: [{ narration: "No sufficient funds on acct 1000123456" }] } } })!.build(card);
+    expect(out.data["explanation"]).toBe("A payment of ₦25.49 was not approved. Insufficient card balance. No money was taken.");
   });
   it("shows a refund as a credit", () => {
     const e = sudoCardEvent({ type: "transaction.refund", data: { object: { _id: "t2", card: "sudo-card-1", amount: 20005, fee: 5, currency: "NGN", type: "refund" } } });
