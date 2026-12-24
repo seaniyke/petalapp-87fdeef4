@@ -162,7 +162,7 @@ describe("what the dashboard tells a business", () => {
   });
 });
 
-import { BillInput, DollarAccountInput, NairaCardInput, SignupDetails, billBody, cardName, intlPhone, lastFour, replyAddress, senderName } from "@/server/rails/bank";
+import { BillInput, DollarAccountInput, NairaCardInput, SignupDetails, billBody, cardName, intlPhone, lastFour, nairaCardBody, replyAddress, senderName } from "@/server/rails/bank";
 import { maySignUp } from "@/server/rails/bank.server";
 import { CustomerInput } from "@/server/rails/identity";
 
@@ -209,6 +209,16 @@ describe("code emails carry the business's name and reply to it (16 Dec 2026)", 
 
 describe("bills, cards and dollars from the bank (16 Dec 2026)", () => {
   const base = { category_id: "a".repeat(24), amount: "1000", pin: "4829", key: "k".repeat(20) };
+  it.each(["Verve", "AfriGo"])("passes the customer's %s selection to issuance without the PIN", (brand) => {
+    const b = NairaCardInput.parse({ brand, pin: base.pin, key: base.key });
+    expect(nairaCardBody(b, "session-scoped-key")).toEqual({ brand, idempotency_key: "session-scoped-key" });
+  });
+  it("keeps Verve for older callers that omit a brand", () => {
+    expect(NairaCardInput.parse({ pin: base.pin, key: base.key }).brand).toBe("Verve");
+  });
+  it("rejects unsupported card brands", () => {
+    expect(NairaCardInput.safeParse({ brand: "Africard", pin: base.pin, key: base.key }).success).toBe(false);
+  });
   it("data needs a phone and a plan", () => {
     expect(BillInput.safeParse({ ...base, kind: "data", phone: "08031234567" }).success).toBe(false);
     const ok = BillInput.parse({ ...base, kind: "data", phone: "08031234567", bundle_code: "MTN1GB" });

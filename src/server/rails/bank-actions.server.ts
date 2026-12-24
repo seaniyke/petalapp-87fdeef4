@@ -4,7 +4,7 @@
  * the ledger and repeat protection are the API's. This file decides only who may ask, checks the PIN before
  * anything that moves money, and never lets a customer touch a card that is not theirs.
  */
-import { BILL_ROUTE, BillInput, BuyQuoteRequest, BuyRequest, RECEIVABLE, SellQuoteRequest, SellRequest, SEND_NETWORKS, SendCryptoCheck, SendCryptoInput, addressProblem, CardFreezeInput, CardSecretInput, CardTopupRequest, DollarAccountInput, DollarCardInput, DollarConvertInput, NairaCardInput, SwapInput, SwapQuoteInput, billBody, cardName, lastFour, paymentKey, type BillKind } from "./bank";
+import { BILL_ROUTE, BillInput, BuyQuoteRequest, BuyRequest, RECEIVABLE, SellQuoteRequest, SellRequest, SEND_NETWORKS, SendCryptoCheck, SendCryptoInput, addressProblem, CardFreezeInput, CardSecretInput, CardTopupRequest, DollarAccountInput, DollarCardInput, DollarConvertInput, NairaCardInput, SwapInput, SwapQuoteInput, billBody, cardName, lastFour, nairaCardBody, paymentKey, type BillKind } from "./bank";
 import { EXPIRED, call, checkPin, done, gate, has, refusalContext, type Gate, type PaymentResult } from "./bank.server";
 import { computeFee, fromUnits, type FeeRule } from "./economics";
 import { explainRefusal, type Explained } from "./insights";
@@ -145,7 +145,7 @@ async function nairaCard(c: Ctx, input: unknown) {
     const h = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/cardholder`, { dob: b.data.dob, address: b.data.address });
     if (h.status !== 200 && h.status !== 201) return sorry(c, h);
   }
-  const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/cards`, { idempotency_key: key(c, b.data.key) });
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/cards`, nairaCardBody(b.data, key(c, b.data.key)));
   return (r.status === 200 || r.status === 201) && r.data?.card ? { ok: true as const, pending: false } : sorry(c, r);
 }
 async function dollarCardQuote(c: Ctx, input: unknown) {
