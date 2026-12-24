@@ -552,11 +552,13 @@ export async function autoConvert(sb: any, tx: any, p: Partner, d: RampDeps): Pr
   const c = tx.customer_id ? await d.customerOf(p, tx.customer_id) : null;
   let mine = tx;
   if (state === null) {
-    const wanted = Boolean(c) && autoConvertOn(p, c) && (SELL_COINS as readonly string[]).includes(String(tx.currency)) && freshDeposit(tx.created_at, Date.now());
+    // A customer on hold can move nothing, so nothing of theirs is sold by itself either: the coins stay where they are.
+    const wanted = Boolean(c) && !c.held_at && autoConvertOn(p, c) && (SELL_COINS as readonly string[]).includes(String(tx.currency)) && freshDeposit(tx.created_at, Date.now());
     const first = await markAuto(sb, tx, null, wanted ? { state: "due", since: now(), tries: 0 } : { state: "off" });
     if (!first || !wanted) return first ?? tx;
     mine = first;
   }
+  if (c?.held_at) return (await markAuto(sb, mine, "due", { ...mine.details.auto, state: "kept", reason: "not_allowed" })) ?? mine;
   if (!c?.quidax_user_id) return (await markAuto(sb, mine, "due", { ...mine.details.auto, state: "kept", reason: "not_available" })) ?? mine;
   const coin = String(mine.currency), have = await coinBalance(c.quidax_user_id, coin);
   const since = mine.details?.auto?.since, tries = (Math.floor(Number(mine.details?.auto?.tries)) || 0) + 1;

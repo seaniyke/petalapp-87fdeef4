@@ -156,6 +156,22 @@ describe("crypto arriving on a customer's own address", () => {
     expect(sales()).toHaveLength(0);
     expect(taken).toHaveLength(0);
   });
+  it("a customer on hold has nothing sold or paid out, on arrival or when the hold comes while a deposit is waiting", async () => {
+    customer["held_at"] = "2026-12-24T10:00:00Z";
+    await arrive();
+    expect(deposit()["details"].auto).toEqual({ state: "off" });
+    delete customer["held_at"];
+    const real = h.quidax.getMockImplementation()!;
+    h.quidax.mockImplementation(async (m: string, p: string, b?: Row) => (p.startsWith("/markets/tickers/") ? res({}, 503) : real(m, p, b)));
+    await arrive("d7");
+    customer["held_at"] = "2026-12-24T11:00:00Z";
+    h.quidax.mockImplementation(real);
+    await sweepAutoConvert(sb, deps());
+    expect(tables["rails_transactions"]!.find((t) => t["provider_ref"] === "d7")!["details"].auto).toMatchObject({ state: "kept", reason: "not_allowed" });
+    expect(sales()).toHaveLength(0);
+    expect(taken).toHaveLength(0);
+    expect(paid).toHaveLength(0);
+  });
   it("a deposit worth less than the minimum stays in the wallet and nothing is taken", async () => {
     await arrive("d2", { amount: "0.5" });
     expect(sales()).toHaveLength(0);

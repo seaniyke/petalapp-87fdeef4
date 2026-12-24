@@ -36,7 +36,8 @@ export async function setAutopilot(sb: any, on: boolean, by: string): Promise<Au
   await save(sb, next, by);
   return next;
 }
-const remember = async (sb: any, cur: Autopilot, note: string | null) => { if (cur.note !== note) await save(sb, { ...cur, note }); };
+/** Keeps the pass's note beside the switch as it is now, so a switch changed during the pass is never written back. */
+const remember = async (sb: any, note: string | null) => { const cur = await autopilot(sb); if (cur.on && cur.note !== note) await save(sb, { ...cur, note }); };
 
 async function cryptoBalance(coin: string): Promise<bigint | null> {
   const r = await quidax("GET", `/users/me/wallets/${coin}`);
@@ -181,7 +182,7 @@ export async function sweepTreasury(sb: any, readMain: (n: string | null) => Pro
     if (main) { const t = await topUp(sb, owed, main).catch(() => ({ sent: null, note: null })); toppedUp = t.sent; note = t.note; }
   }
   if (!note && heldForPrice > 0) note = "waiting_for_price";
-  await remember(sb, cur, note).catch(() => undefined);
+  await remember(sb, note).catch(() => undefined);
   return { on: true, swapped, held_for_price: heldForPrice, topped_up: toppedUp, note };
 }
 
