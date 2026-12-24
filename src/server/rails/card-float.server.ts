@@ -4,7 +4,7 @@
  * Router helpers arrive as `d`, so this module never imports the router.
  */
 import { z } from "zod";
-import { CardInput, CardTopupInput, cardRecord, cardRefused, ngnSettlementAccountId, publicCard, withBalance, sudoCardPayload, sudoFailure } from "./cards";
+import { CardInput, CardTopupInput, cardRecord, cardRefused, ngnSettlementAccountId, publicCard, readsBalance, withBalance, sudoCardPayload, sudoFailure } from "./cards";
 import { attachedSource, balanceAnswer, floatSettlement, gatewayAnswer, gatewayRequest, payable } from "./card-float";
 import { computeFee, fromUnits, ruleFor, toUnits, type FeeSchedule } from "./economics";
 import { sudoWebhookToken } from "./card-events";
@@ -47,7 +47,7 @@ export async function issueFloatCard(req: Request, p: Partner, c: any, d: Deps):
   const b = await d.body(req, CardInput);
   if (b instanceof Response) return b;
   const { data: prev } = await sb.from("rails_cards").select("*").eq("partner_id", p.id).eq("idempotency_key", b.idempotency_key).maybeSingle();
-  if (prev) return d.json({ card: publicCard(prev), replayed: true });
+  if (prev) { const balance = readsBalance(prev) ? await floatCardBalance(sb, prev.id).catch(() => null) : null; return d.json({ card: withBalance(publicCard(prev), balance), balance, replayed: true }); }
   const source = process.env["SUDO_GATEWAY_FUNDING_SOURCE_ID"];
   if (!sudoConfigured() || !source) return d.err(503, "cards_not_configured", "Float cards are not switched on yet.");
   const float = await floatCustomer(sb, p.id);

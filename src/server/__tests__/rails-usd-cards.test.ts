@@ -530,7 +530,8 @@ describe("empty USD cards are frozen until they are loaded", () => {
     state.maplerad = vi.fn(async () => ok({ id: "fund-1" }));
     const res = await route(empty, ["topup"], { amount: "10.00", idempotency_key: "wake-000001" });
     expect(res.status).toBe(201);
-    expect(calls()).toEqual(["PATCH /issuing/ml-card-1/unfreeze", "POST /issuing/ml-card-1/fund"]);
+    // The card is read once more afterwards, only to report what it now holds.
+    expect(calls()).toEqual(["PATCH /issuing/ml-card-1/unfreeze", "POST /issuing/ml-card-1/fund", "GET /issuing/ml-card-1"]);
     expect((await res.json()).card).toMatchObject({ status: "active", frozen_reason: null });
     expect(state.tables["rails_cards"]?.[0]).toMatchObject({ status: "active", frozen_reason: null });
   });
@@ -569,7 +570,8 @@ describe("empty USD cards are frozen until they are loaded", () => {
   it("makes the freeze the partner's own when the partner pauses an empty card, so a load no longer releases it", async () => {
     const res = await route(empty, [], { status: "inactive" }, "PATCH");
     expect((await res.json()).card).toMatchObject({ status: "inactive", frozen_reason: null });
-    expect(state.maplerad).not.toHaveBeenCalled();
+    // Nothing is asked of the provider except the card's balance.
+    expect(calls().filter((c) => !c.startsWith("GET "))).toEqual([]);
     const load = await usdCardRoute(req({ amount: "10.00", idempotency_key: "wake-000009" }), "POST", ["cards", "c1", "topup"], partner, state.tables["rails_cards"]![0], deps);
     expect(load.status).toBe(409);
     expect(state.transfers).toHaveLength(0);
@@ -578,7 +580,7 @@ describe("empty USD cards are frozen until they are loaded", () => {
     const unclear = (status: string | null) => vi.fn(async (m: string, path: string) => path.endsWith("/unfreeze") ? { ok: false, status: 502, data: {} } : m === "GET" ? (status ? ok({ status, balance: 0 }) : { ok: false, status: 502, data: {} }) : ok({ id: "fund-1" }));
     state.maplerad = unclear("ACTIVE");
     expect((await route(empty, ["topup"], { amount: "10.00", idempotency_key: "wake-000005" })).status).toBe(201);
-    expect(calls()).toEqual(["PATCH /issuing/ml-card-1/unfreeze", "GET /issuing/ml-card-1", "POST /issuing/ml-card-1/fund"]);
+    expect(calls()).toEqual(["PATCH /issuing/ml-card-1/unfreeze", "GET /issuing/ml-card-1", "POST /issuing/ml-card-1/fund", "GET /issuing/ml-card-1"]);
     state.maplerad = unclear("DISABLED");
     expect((await route(empty, ["topup"], { amount: "10.00", idempotency_key: "wake-000006" })).status).toBe(422);
     expect(state.transfers.map((t) => t.ref).slice(-2)).toEqual(["wake-000006-load", "wake-000006-refund"]);

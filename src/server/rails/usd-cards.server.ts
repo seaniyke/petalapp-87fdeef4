@@ -6,7 +6,7 @@
  * refused. An uncertain answer leaves the movement pending for reconciliation.
  */
 import type { z } from "zod";
-import { publicCard, withBalance } from "./cards";
+import { publicCard, readsBalance, withBalance } from "./cards";
 import { usdSpreadBps, computeFee, fromUnits, markupOf, ruleFor, toUnits, usdCustomerRate, usdToNgn, type FeeSchedule, type Operation } from "./economics";
 import { isPooled, pooledBalanceUnits } from "./pooled";
 import { fundingOf, onLedger, walletMark } from "./wallet";
@@ -201,7 +201,7 @@ export async function issueUsdCard(req: Request, p: Partner, c: any, d: UsdCardD
   if (b instanceof Response) return b;
   const sb = await d.db();
   const { data: prev } = await sb.from("rails_cards").select("*").eq("partner_id", p.id).eq("idempotency_key", b.idempotency_key).maybeSingle();
-  if (prev) return d.json({ card: publicCard(prev), replayed: true });
+  if (prev) return d.json({ ...(await cardNow(prev)), replayed: true });
   if (!mapleradConfigured()) return d.err(503, "usd_cards_not_configured");
   const settlement = settlementAccount();
   if (!settlement) return d.err(503, "usd_cards_not_configured", "The account that receives USD card payments is not set.");
@@ -218,7 +218,7 @@ export async function issueUsdCard(req: Request, p: Partner, c: any, d: UsdCardD
   }).select("*").single();
   if (error?.code === "23505") {
     const { data: again } = await sb.from("rails_cards").select("*").eq("partner_id", p.id).eq("idempotency_key", b.idempotency_key).maybeSingle();
-    return again ? d.json({ card: publicCard(again), replayed: true }) : d.err(409, "duplicate_request");
+    return again ? d.json({ ...(await cardNow(again)), replayed: true }) : d.err(409, "duplicate_request");
   }
   if (error || !card) return d.err(500, "card_store_failed");
   const setCard = async (patch: Record<string, unknown>) => (await sb.from("rails_cards").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", card.id).select("*").maybeSingle()).data ?? { ...card, ...patch };
@@ -241,7 +241,7 @@ export async function issueUsdCard(req: Request, p: Partner, c: any, d: UsdCardD
   if (debit === "uncertain") {
     // The bank has not confirmed the payment, so the card is not requested yet.
     await closeTx(sb, tx, "pending", { debit: "unconfirmed", reconcile: true });
-    return d.json({ card: publicCard(card), ...quoteBody(q, rate), note: "The bank has not confirmed the payment yet; the request is being reconciled." }, 202);
+    return d.json({ card: withBalance(publicCard(card), null), balance: null, ...quoteBody(q, rate), note: "The bank has not confirmed the payment yet; the request is being reconciled." }, 202);
   }
   const r = await maplerad("POST", "/issuing/business", mapleradCardPayload(b));
   const reference = creationReference(r.data);
@@ -252,12 +252,12 @@ export async function issueUsdCard(req: Request, p: Partner, c: any, d: UsdCardD
     const early = await takeEarlyOutcome(sb, reference);
     if (early) {
       let event;
-      try { event = await applyCreation(sb, d, row, open, early.outcome); } catch { return d.json({ card: publicCard(row), reconciliation_required: true }, 202); }
+      try { event = await applyCreation(sb, d, row, open, early.outcome); } catch { return d.json({ card: withBalance(publicCard(row), null), balance: null, reconciliation_required: true }, 202); }
       if (!event || (await d.forward(p.id, event))) await settleEarlyOutcome(sb, early.eventId);
       const { data: now } = await sb.from("rails_cards").select("*").eq("id", card.id).maybeSingle();
-      return d.json({ card: publicCard(now ?? row), ...quoteBody(q, rate) }, 202);
+      return d.json({ card: withBalance(publicCard(now ?? row), null), balance: null, ...quoteBody(q, rate) }, 202);
     }
-    return d.json({ card: publicCard(row), ...quoteBody(q, rate), note: "The card is being created; a card.created or card.failed alert follows." }, 202);
+    return d.json({ card: withBalance(publicCard(row), null), balance: null, ...quoteBody(q, rate), note: "The card is being created; a card.created or card.failed alert follows." }, 202);
   }
   if (definiteRefusal(r)) {
     await setCard({ status: "failed" });
@@ -266,7 +266,7 @@ export async function issueUsdCard(req: Request, p: Partner, c: any, d: UsdCardD
   }
   // No clear answer: the card may exist. Nothing is refunded or re-sent automatically.
   await closeTx(sb, tx, "pending", { debit: "collected", reconcile: true });
-  return d.json({ card: publicCard(card), ...quoteBody(q, rate), note: "The card provider did not confirm yet; the request is being reconciled." }, 202);
+  return d.json({ card: withBalance(publicCard(card), null), balance: null, ...quoteBody(q, rate), note: "The card provider did not confirm yet; the request is being reconciled." }, 202);
 }
 
 /**
@@ -297,6 +297,12 @@ export async function usdCardBalance(card: any): Promise<string | null> {
   return cents === null ? null : fromCents(cents);
 }
 
+/** A dollar card as every answer returns it: the card with what it holds now, inside the card and beside it. */
+async function cardNow(row: any): Promise<{ card: ReturnType<typeof publicCard> & { balance: string | null }; balance: string | null }> {
+  const balance = readsBalance(row) ? await usdCardBalance(row).catch(() => null) : null;
+  return { card: withBalance(publicCard(row), balance), balance };
+}
+
 export async function usdCardRoute(req: Request, m: string, seg: string[], p: Partner, card: any, d: UsdCardDeps): Promise<Response> {
   const at = (...parts: string[]) => seg.length === parts.length && parts.every((x, i) => x === "*" || x === seg[i]);
   // Ownership is verified by the router before dispatch. Refuse without parsing, recording or moving funds.
@@ -307,14 +313,15 @@ export async function usdCardRoute(req: Request, m: string, seg: string[], p: Pa
   const setStatus = (status: string) => setCard({ status });
 
   if (m === "GET" && at("cards", "*")) {
-    if (!liveId) return d.json({ card: publicCard(card), live: false });
+    if (!liveId) return d.json({ card: withBalance(publicCard(card), null), live: false, balance: null });
     const r = await maplerad("GET", `/issuing/${liveId}`);
-    if (!r.ok || !r.data?.data) return d.json({ card: publicCard(card), live: false });
+    if (!r.ok || !r.data?.data) return d.json({ card: withBalance(publicCard(card), null), live: false, balance: null });
     const status = card.status === "terminated" ? "terminated" : cardStatus(r.data.data.status) ?? card.status;
     const row = status !== card.status ? await setStatus(status) : card;
     // An empty active card is frozen here too, in case the purchase alert that emptied it never arrived.
     const synced = await syncFreeze(sb, row, r.data.data);
-    const balance = fromCents(r.data.data.balance);
+    // A balance the provider did not give is "not known", never zero.
+    const cents = cardBalanceCents(r.data.data), balance = cents === null ? null : fromCents(cents);
     return d.json({ card: withBalance(publicCard(synced?.card ?? row), balance), balance });
   }
 
@@ -353,7 +360,7 @@ export async function usdCardRoute(req: Request, m: string, seg: string[], p: Pa
       if (Number(live.data.data.balance ?? 0) > 0) return d.err(409, "card_has_balance", "Use the remaining balance for purchases before closing the card, or freeze it for later use.");
     }
     // Pausing a card Rails froze for being empty makes the freeze the partner's own: a load no longer releases it.
-    if (b.status === "inactive" && autoFrozen(card)) return d.json({ card: publicCard(await setCard({ frozen_reason: null })) });
+    if (b.status === "inactive" && autoFrozen(card)) return d.json(await cardNow(await setCard({ frozen_reason: null })));
     if (b.status === "active" && card.status !== "active") {
       const live = await maplerad("GET", `/issuing/${liveId}`);
       if (!live.ok || !live.data?.data) return d.err(502, "card_unavailable");
@@ -365,7 +372,7 @@ export async function usdCardRoute(req: Request, m: string, seg: string[], p: Pa
     }
     const r = b.status === "terminated" ? await maplerad("PUT", `/issuing/${liveId}/terminate`) : await maplerad("PATCH", `/issuing/${liveId}/${b.status === "active" ? "unfreeze" : "freeze"}`);
     if (!r.ok || r.data?.status === false) return d.err(422, "card_update_failed");
-    return d.json({ card: publicCard(await setCard({ status: b.status, frozen_reason: null })) });
+    return d.json(await cardNow(await setCard({ status: b.status, frozen_reason: null })));
   }
 
   const customer = async () => (await sb.from("rails_customers").select("*").eq("id", card.customer_id).maybeSingle()).data as any | null;
@@ -420,7 +427,7 @@ export async function usdCardRoute(req: Request, m: string, seg: string[], p: Pa
     const r = await maplerad("POST", `/issuing/${liveId}/fund`, { amount: toCents(b.amount) });
     if (r.ok && r.data?.status !== false) {
       const row = wake ? await setCard({ status: "active", frozen_reason: null }) : null;
-      return d.json({ transaction: await closeTx(sb, opened.tx, "successful", { debit: "collected", card_funding: "funded" }, r.data?.data?.id ?? null), ...(row ? { card: publicCard(row) } : {}) }, 201);
+      return d.json({ transaction: await closeTx(sb, opened.tx, "successful", { debit: "collected", card_funding: "funded" }, r.data?.data?.id ?? null), ...(row ? await cardNow(row) : {}) }, 201);
     }
     if (definiteRefusal(r)) {
       if (woke) {

@@ -809,7 +809,8 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       // The provider can answer 200 and still refuse in the body: the card is only called frozen or active when it really is.
       if (!sudoDone(r)) return err(422, "card_update_failed");
       const { data: row } = await sb.from("rails_cards").update({ status: b.status, updated_at: new Date().toISOString() }).eq("id", card.id).select("*").single();
-      return json({ card: publicCard(row) });
+      const balance = row && readsBalance(row) ? await cardSpendable(sb, row, null) : null;
+      return json({ card: withBalance(publicCard(row), balance), balance });
     }
     // Pre-funded top-up: customer's bank account pays amount + fee; amount funds the card, fee stays in the revenue account.
     if (m === "POST" && at("cards", "*", "topup")) {
