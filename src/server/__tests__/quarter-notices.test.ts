@@ -72,6 +72,19 @@ describe("the remaining customer alerts: cards, dollars, crypto, failed payments
     expect(cardAlert({ type: "card.transaction.declined", data: { amount: "12.99", currency: "usd", reason: "Insufficient card balance." } }, "Monex", null)?.lead).not.toContain("No money was taken.");
   });
 
+  it("shows one card payment as amount, one card fee and total, and nothing about how the fee is made up", () => {
+    const a = cardAlert(spend({ amount: "320.00", purchase_amount: "300.00", fee: "20.00", merchant: { name: "261224015023021152" }, quarter_fee: "14.62", vat: "0.38", total_fee: "20.00" }), "Keshpay", "3543")!;
+    expect(a.subject).toBe("You paid ₦300.00");
+    expect(a.rows.slice(0, 3)).toEqual([["Amount", "₦300.00"], ["Card fee", "₦20.00"], ["Total", "₦320.00"]]);
+    expect(a.figure?.value).toBe("₦320.00");
+    // A reference number is not a shop name.
+    expect(a.rows.some(([label]) => label === "Where")).toBe(false);
+    expect(JSON.stringify(a)).not.toMatch(/provider|VAT|processing|14\.62|0\.38/i);
+    // Figures that do not add up are never split: only the total is shown.
+    expect(cardAlert(spend({ amount: "320.00", purchase_amount: "300.00", fee: "5.00" }), "Keshpay", null)?.rows[0]).toEqual(["Amount", "₦320.00"]);
+    expect(cardAlert({ type: "card.transaction.declined", data: { amount: "12.99", currency: "usd", reason: "Insufficient card balance." } }, "Monex", null)?.lead).not.toMatch(/provider/i);
+  });
+
   it("sends nothing for a one-time code, a card charge, a status change, or money the owner put on the card", () => {
     expect(cardAlert({ type: "card.authorization_code", data: { card_id: "k" } }, "Monex", null)).toBe(null);
     expect(cardAlert({ type: "card.charge", data: { amount: "0.50", currency: "usd" } }, "Monex", null)).toBe(null);

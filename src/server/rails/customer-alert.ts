@@ -205,14 +205,16 @@ type CardEvent = { type?: unknown; data?: Record<string, any> | null };
 export function cardAlert(event: CardEvent, businessName: string, ending: string | null): Alert | null {
   const type = String(event.type ?? ""), d = event.data ?? {}, amount = positive(d["amount"]);
   if (!amount) return null;
-  const money = moneyText(amount, d["currency"]), shop = word(d["merchant"]?.name, 50);
+  // A shop name made only of digits is a reference number, which tells the cardholder nothing.
+  const named = word(d["merchant"]?.name, 50), shop = named && /[a-z]/i.test(named) ? named : null;
+  const money = moneyText(amount, d["currency"]);
   const card = ending ? `Card ending ${ending}` : null, at = shop ? ` at ${shop}` : "";
   const rows = (first: [string, string][]): [string, string][] => [...first, ...(shop ? [["Where", shop] as [string, string]] : []), ...(card ? [["Card", card] as [string, string]] : []), ["Date", lagosDate(d["created_at"])]];
   if (type === "card.transaction.declined") {
     const reason = word(d["reason"], 80) ?? "Card issuer declined the transaction.";
     return {
-      kind: "card_declined", subject: `Your ${businessName} card was declined${at}`, title: "Your card was declined.", // A dollar card's provider charges for a refusal, so only a naira card is told nothing was taken.
-      lead: `A payment of ${money}${at} with your ${businessName} card did not go through. ${String(d["currency"] ?? "").toLowerCase() === "ngn" ? "No money was taken." : "The shop was not paid. The card provider may take a small charge for a refused payment."}`,
+      kind: "card_declined", subject: `Your ${businessName} card was declined${at}`, title: "Your card was declined.", // A refused dollar payment can carry a charge, so only a naira card is told nothing was taken.
+      lead: `A payment of ${money}${at} with your ${businessName} card did not go through. ${String(d["currency"] ?? "").toLowerCase() === "ngn" ? "No money was taken." : "The shop was not paid. A small charge may apply for a refused payment."}`,
       figure: { label: "Declined", value: money, unit: shop ?? "card payment", tone: "bad" }, rows: rows([["Amount", money], ["Why", reason]]),
       note: /balance/i.test(reason) ? "Load your card, then try the payment again." : /not active/i.test(reason) ? "Open your account to check your card." : null,
     };
@@ -222,11 +224,18 @@ export function cardAlert(event: CardEvent, businessName: string, ending: string
     figure: { label: "Returned", value: money, unit: shop ?? "to your card", tone: "good" }, rows: rows([["Amount", money]]), note: null,
   };
   // A payment is something a shop took: money added to the card by its owner is told by the card-loaded email.
-  if (type === "card.transaction.successful" && (d["direction"] === "debit" || shop)) return {
-    kind: "card_spend", subject: `You paid ${money}${at}`, title: "You paid with your card.", lead: `${money} was paid${at} with your ${businessName} card.`,
-    figure: { label: "Card payment", value: money, unit: shop ?? "card payment", tone: "plain" }, rows: rows([["Amount", money]]),
-    note: `If this was not you, freeze the card in your account and contact ${businessName}.`,
-  };
+  if (type === "card.transaction.successful" && (d["direction"] === "debit" || named)) {
+    // One payment, one email: what the shop took, one card fee, and the total. Nothing about how the fee is made up.
+    const bought = positive(d["purchase_amount"]), fee = positive(d["fee"]);
+    const split = bought && fee && Math.abs(bought + fee - amount) < 0.005;
+    const paid = split ? moneyText(bought, d["currency"]) : money;
+    return {
+      kind: "card_spend", subject: `You paid ${paid}${at}`, title: "You paid with your card.", lead: `${paid} was paid${at} with your ${businessName} card.`,
+      figure: { label: "Card payment", value: money, unit: split ? "total with card fee" : shop ?? "card payment", tone: "plain" },
+      rows: rows(split ? [["Amount", paid], ["Card fee", moneyText(fee, d["currency"])], ["Total", money]] : [["Amount", money]]),
+      note: `If this was not you, freeze the card in your account and contact ${businessName}.`,
+    };
+  }
   return null;
 }
 

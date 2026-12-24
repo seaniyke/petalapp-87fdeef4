@@ -125,7 +125,7 @@ export function usdCardTransaction(o: any, card: CardRef) {
     id: str(o?.id) ?? str(o?.reference), card_id: card.id, customer_id: card.customer_id,
     type,
     direction: credit ? "credit" : "debit",
-    amount: fromCents(o?.amount), currency: "usd", purchase_amount: fromCents(o?.amount), fee: fromCents(o?.fee), vat: "0.00",
+    amount: fromCents(o?.amount), currency: "usd", purchase_amount: fromCents(o?.amount), fee: fromCents(o?.fee),
     merchant, channel: null, reference: str(o?.reference),
     explanation: fee > 0 ? `${said} A $${fee.toFixed(2)} card fee applied.` : said,
     created_at: str(o?.created_at),
