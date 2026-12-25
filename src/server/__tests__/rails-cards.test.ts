@@ -1,7 +1,48 @@
 import { describe, expect, it } from "vitest";
+import { directRevealAllowed, revealFields, revealNairaCard } from "../rails/card-reveal.server";
 import { bankSpendable, providerSpendable, cardListCurrency, readsBalance, sudoDone, withBalance, CardholderInput, cardFunding, cardRecord, cardRefused, defaultFundingSourceId, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload, sudoFailure } from "../rails/cards";
 
 const customer = { first_name: "Chijioke", last_name: "Ugwu", email: "c@example.com", phone: "09155710603", external_ref: "u1" };
+
+describe("temporary Monex and KeshPay card reveal", () => {
+  const monex = "0c619308-f625-4ceb-9fa3-b3173d524aff", keshpay = "f3859de2-2097-425d-9f72-36c2f425c8b4";
+  const card = { id: "card1", partner_id: monex, status: "active", sudo_card_id: "507f1f77bcf86cd799439011" };
+  const raw = { statusCode: 200, data: { number: "4111111111111111", cvv2: "123", expiryMonth: "09", expiryYear: "2028", defaultPin: "4321", customer: { email: "private@example.com" } } };
+  it("allows only the two existing businesses and can be switched off", () => {
+    expect(directRevealAllowed(monex, "true")).toBe(true);
+    expect(directRevealAllowed(keshpay, "true")).toBe(true);
+    expect(directRevealAllowed("other", "true")).toBe(false);
+    expect(directRevealAllowed(monex, "false")).toBe(false);
+  });
+  it("returns only card number, security code and expiry, never PIN or customer data", () => {
+    expect(revealFields(raw)).toEqual({ number: "4111111111111111", cvv: "123", expiry: "09/28" });
+    expect(revealFields({ ...raw, statusCode: 400 })).toBeNull();
+    expect(revealFields({ data: { number: "4111****1111", cvv2: "***" } })).toBeNull();
+  });
+  it("records the view before fetching, with no secret in the record", async () => {
+    const order: string[] = [];
+    const sb = { from: (table: string) => ({ insert: async (row: unknown) => { expect(table).toBe("rails_card_access_log"); expect(row).toEqual({ card_id: card.id, partner_id: monex }); order.push("record"); return { error: null }; } }) };
+    const r = await revealNairaCard(sb, monex, card, async () => { order.push("fetch"); return raw; });
+    expect(order).toEqual(["record", "fetch"]);
+    expect(r).toEqual({ status: 200, details: { number: "4111111111111111", cvv: "123", expiry: "09/28" } });
+  });
+  it("never fetches without a saved view record", async () => {
+    let fetched = false;
+    const sb = { from: () => ({ insert: async () => ({ error: { message: "unavailable" } }) }) };
+    expect(await revealNairaCard(sb, monex, card, async () => { fetched = true; return raw; })).toEqual({ status: 503, error: "access_log_unavailable" });
+    expect(fetched).toBe(false);
+  });
+  it("refuses another business's card and a closed card before any access", async () => {
+    const sb = { from: () => { throw new Error("must not access"); } };
+    expect(await revealNairaCard(sb, keshpay, card)).toEqual({ status: 404, error: "not_found" });
+    expect(await revealNairaCard(sb, monex, { ...card, status: "canceled" })).toEqual({ status: 409, error: "card_not_ready" });
+  });
+  it("never returns a failed provider's raw response or thrown error", async () => {
+    const sb = { from: () => ({ insert: async () => ({ error: null }) }) };
+    expect(await revealNairaCard(sb, monex, card, async () => ({ secret: "private" }))).toEqual({ status: 502, error: "card_details_unavailable" });
+    expect(await revealNairaCard(sb, monex, card, async () => { throw new Error("private"); })).toEqual({ status: 502, error: "card_details_unavailable" });
+  });
+});
 
 describe("Sudo cards", () => {
   it("builds an individual NGN cardholder with a +234 phone and NG address", () => {

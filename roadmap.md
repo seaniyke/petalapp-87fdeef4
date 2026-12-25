@@ -1,3 +1,9 @@
+# Temporary card details for KeshPay and Monex (25 Dec, 18:27 UTC)
+- [ ] Add scoped, recorded, non-stored direct reveal with an off switch.
+- [ ] Keep customer ownership and PIN checks on Quarter’s screen and provide partner instructions.
+- [ ] Verify security rules, compilation, independent review and card display.
+- [ ] Live partner-app use waits on publishing and their app updates.
+
 # Automatic card cash return (25 Dec, 16:16 UTC)
 - [x] Return the withdrawn cash from the cards account to the main account before crediting the company float.
 - [x] Reserve each return once, reconcile uncertain answers without resending, and show returns on the owner money desk.

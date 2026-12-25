@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { deleteCookie, getCookie, getRequest, setCookie } from "@tanstack/react-start/server";
+import { deleteCookie, getCookie, getRequest, setCookie, setResponseHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
 
 /**
@@ -147,6 +147,7 @@ export const bankSetFirstPin = createServerFn({ method: "POST" })
 export const bankAct = createServerFn({ method: "POST" })
   .inputValidator((d) => Tok.extend({ slug: z.string().max(60).optional(), action: z.string().regex(/^[a-z]+\.[a-z_]+$/).max(40), input: z.record(z.string(), z.unknown()).optional() }).parse(d))
   .handler(async ({ data }): Promise<any> => {
+    setResponseHeader("Cache-Control", "no-store");
     const { sb, url } = await open();
     const { bankAction } = await import("@/server/rails/bank-actions.server");
     const { trustedAppOrigin } = await import("@/server/public-origin");

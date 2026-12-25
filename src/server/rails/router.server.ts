@@ -797,6 +797,10 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     const { data: card } = await sb.from("rails_cards").select("*").eq("partner_id", p.id).eq("id", seg[1]).maybeSingle();
     if (!card) return err(404, "not_found");
     if (card.provider === "maplerad") return (await import("./usd-cards.server")).usdCardRoute(req, m, seg, p, card, usdDeps);
+    if (m === "GET" && at("cards", "*", "secure")) {
+      const r = await (await import("./card-reveal.server")).revealNairaCard(sb, p.id, card);
+      return "details" in r ? json(r.details) : err(r.status, r.error);
+    }
     // Limits, refused payments, reports about a payment, the online sign-in step, the starting PIN by text and closing a card.
     if (seg.length > 2) { const cared = await (await import("./card-care.server")).cardCareRoute(req, m, seg, p, card, sb, usdDeps); if (cared) return cared; }
     if (m === "GET" && at("cards", "*")) {

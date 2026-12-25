@@ -451,12 +451,16 @@ function Details({ card, tell = quiet }: { card: Card; tell?: Tell }) {
   }
   const a = secret.address;
   return (
-    <div className="qb-card-reveal flex flex-col gap-3">
+    <>
+    {changing ? <CardPin card={card} approval={pin} onBack={() => setChanging(false)} onChanged={() => setChanging(false)} /> : null}
+    <div className="qb-card-reveal flex flex-col gap-3" hidden={changing}>
       <Line label="Card number" value={secret.number.replace(/(\d{4})(?=\d)/g, "$1 ")} copy={secret.number} />
       <div className="grid grid-cols-2 gap-3"><Line label="Expires" value={secret.expiry ?? card.expiry ?? "—"} /><Line label="Security code" value={secret.cvv} copy={secret.cvv} /></div>
       {secret.name ? <Line label="Name on card" value={secret.name} copy={secret.name} /> : null}
       {a?.["street"] ? <Line label="Billing address" value={[a["street"], a["city"], a["state"], a["postal_code"], a["country"]].filter(Boolean).join(", ")} /> : null}
+      {card.currency !== "usd" ? <Btn onClick={() => setChanging(true)}>Change card PIN</Btn> : null}
     </div>
+    </>
   );
 }
 function Line({ label, value, copy }: { label: string; value: string; copy?: string }) {

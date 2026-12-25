@@ -201,14 +201,15 @@ async function cardFreeze(c: Ctx, input: unknown) {
   const r = await call(c.g.partner.id, c.baseUrl, "PATCH", `/cards/${card.id}`, { status: b.data.frozen ? "inactive" : "active" });
   return r.status === 200 ? { ok: true as const } : sorry(c, r);
 }
-/** The full card details, after the PIN. Dollar cards come back once and are never kept; naira cards open in the card maker's own vault. */
+/** Full details only after customer ownership and PIN proof. The temporary naira exception uses the same recorded route. */
 async function cardSecret(c: Ctx, input: unknown) {
   const b = CardSecretInput.safeParse(input);
   const card = b.success ? await ownCard(c, b.data.card_id) : null;
   if (!b.success || !card) return no("We couldn't find that card", "Nothing changed.");
   const stop = await withPin(c, b.data.pin);
   if (stop) return stop;
-  if (card.provider === "maplerad") {
+  const { directRevealAllowed } = await import("./card-reveal.server");
+  if (card.provider === "maplerad" || directRevealAllowed(c.g.partner.id)) {
     const r = await call(c.g.partner.id, c.baseUrl, "GET", `/cards/${card.id}/secure`);
     if (r.status !== 200 || !r.data?.number) return sorry(c, r);
     return { ok: true as const, kind: "shown" as const, number: String(r.data.number), cvv: String(r.data.cvv), expiry: text(r.data.expiry, 10), name: text(r.data.name, 40), address: r.data.billing_address ?? null };
