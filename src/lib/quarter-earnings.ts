@@ -40,7 +40,7 @@ export function periodRange(period: When, now: number = Date.now()): { from?: st
 /** The services a business can filter by, in the words its owner uses. */
 export const SERVICES = {
   transfers: ["bank_transfer"], deposits: ["bank_deposit"], wallet: ["wallet_funding", "wallet_transfer", "wallet_receipt", "wallet_withdrawal"], airtime: ["vas_airtime"], data: ["vas_data"], tv: ["vas_cable_tv"], electricity: ["vas_utility"],
-  crypto: ["conversion", "crypto_buy", "crypto_sell", "crypto_deposit", "crypto_withdrawal"], cards: ["card_issuance", "card_topup", "usd_card_issuance", "usd_card_topup"],
+  crypto: ["conversion", "crypto_buy", "crypto_sell", "crypto_deposit", "crypto_withdrawal"], cards: ["card_issuance", "card_topup", "card_withdrawal", "usd_card_issuance", "usd_card_topup"],
   dollars: ["usd_account_opening", "usd_deposit", "usd_conversion"],
 } as const;
 export type Service = keyof typeof SERVICES;
@@ -48,7 +48,7 @@ export const SERVICE_LABEL: Record<Service, string> = { transfers: "Transfers", 
 export const isService = (v: unknown): v is Service => typeof v === "string" && Object.hasOwn(SERVICES, v);
 const KIND: Record<string, string> = {
   bank_transfer: "Transfer", bank_deposit: "Money in", vas_airtime: "Airtime", vas_data: "Data", vas_cable_tv: "TV subscription", vas_utility: "Electricity",
-  conversion: "Crypto swap", crypto_buy: "Crypto bought", crypto_sell: "Crypto sold", crypto_deposit: "Crypto received", crypto_withdrawal: "Crypto sent", card_issuance: "Naira card", card_topup: "Naira card load",
+  conversion: "Crypto swap", crypto_buy: "Crypto bought", crypto_sell: "Crypto sold", crypto_deposit: "Crypto received", crypto_withdrawal: "Crypto sent", card_issuance: "Naira card", card_topup: "Naira card load", card_withdrawal: "Naira card withdrawal",
   usd_card_issuance: "Dollar card", usd_card_topup: "Dollar card load", usd_card_withdrawal: "Dollar card withdrawal", usd_account_opening: "Dollar account", usd_deposit: "Dollars received", usd_conversion: "Dollars paid out",
   virtual_account: "Account opened", wallet_funding: "Wallet loaded", wallet_transfer: "Sent in the app", wallet_receipt: "Received in the app", wallet_withdrawal: "Wallet to bank", partner_payout: "Cash-out",
 };

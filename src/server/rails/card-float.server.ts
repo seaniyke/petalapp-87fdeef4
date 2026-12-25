@@ -4,8 +4,8 @@
  * Router helpers arrive as `d`, so this module never imports the router.
  */
 import { z } from "zod";
-import { CardInput, CardTopupInput, cardRecord, cardRefused, ngnSettlementAccountId, publicCard, readsBalance, withBalance, sudoCardPayload, sudoFailure } from "./cards";
-import { attachedSource, balanceAnswer, cardPurchaseFee, floatSettlement, gatewayAnswer, gatewayRequest, payable } from "./card-float";
+import { BRAND_REFUSAL, CardInput, CardTopupInput, CardWithdrawInput, brandOffered, cardRecord, cardRefused, ngnSettlementAccountId, publicCard, readsBalance, withBalance, sudoCardPayload, sudoFailure } from "./cards";
+import { attachedSource, balanceAnswer, cardPurchaseFee, floatSettlement, gatewayAnswer, gatewayRequest, payable, publicWithdrawal, withdrawalParts } from "./card-float";
 import { computeFee, fromUnits, ruleFor, toUnits, type FeeSchedule } from "./economics";
 import { sudoWebhookToken } from "./card-events";
 import { safeEqual, sudo, sudoConfigured } from "./providers.server";
@@ -49,6 +49,7 @@ export async function issueFloatCard(req: Request, p: Partner, c: any, d: Deps):
   if (b instanceof Response) return b;
   const { data: prev } = await sb.from("rails_cards").select("*").eq("partner_id", p.id).eq("idempotency_key", b.idempotency_key).maybeSingle();
   if (prev) { const balance = readsBalance(prev) ? await floatCardBalance(sb, prev.id).catch(() => null) : null; return d.json({ card: withBalance(publicCard(prev), balance), balance, replayed: true }); }
+  if (!brandOffered(b.brand)) return d.err(422, "card_brand_unavailable", BRAND_REFUSAL);
   const source = process.env["SUDO_GATEWAY_FUNDING_SOURCE_ID"];
   if (!sudoConfigured() || !source) return d.err(503, "cards_not_configured", "Float cards are not switched on yet.");
   const float = await floatCustomer(sb, p.id);
@@ -125,6 +126,56 @@ export async function loadFloatCard(req: Request, p: Partner, card: any, d: Deps
   if (error) return d.json({ transaction: await closeTx(sb, tx, "pending", { reconcile: "card_not_credited" }), reconciliation_required: true }, 202);
   const done = await closeTx(sb, tx, "successful", { card_funding: "funded" });
   return d.json({ transaction: done, card_balance: await floatCardBalance(sb, card.id) }, 201);
+}
+
+/**
+ * POST /cards/:id/withdraw for a float card: money comes off the card and goes back to the company float, less the
+ * fee. The card is debited in one database step that also checks its free balance, once per request; the float
+ * grows only when the request is marked done. A repeat with the same idempotency_key finishes a request that
+ * stopped part-way instead of starting another.
+ */
+export async function withdrawFloatCard(req: Request, p: Partner, card: any, d: Deps): Promise<Response> {
+  const sb = await d.db();
+  const b = await d.body(req, CardWithdrawInput);
+  if (b instanceof Response) return b;
+  const mine = (row: any) => row?.kind === "card_withdrawal" && row?.details?.card_id === card.id;
+  const prev = await d.replay(p, b.idempotency_key);
+  if (prev) return mine(prev) ? finishWithdrawal(sb, p, card, prev, d, true) : d.err(409, "idempotency_key_reused", "This idempotency_key was used for something else.");
+  if (card.status !== "active" && card.status !== "inactive") return d.err(409, "card_not_ready", "Money can only be taken off a card that is active or frozen.");
+  const float = await floatCustomer(sb, p.id);
+  if (!float) return d.err(409, "float_not_set_up", "This business has no card float yet.");
+  const amount = toUnits(b.amount), fee = computeFee(b.amount, ruleFor("card_withdrawal", p.fee_schedule));
+  const parts = withdrawalParts(amount, fee);
+  if (!parts) return d.err(400, "amount_too_small", `Take out more than the ₦${fromUnits(fee, 2)} fee.`);
+  const have = await floatCardBalance(sb, card.id);
+  if (have === null) return d.err(503, "balance_unavailable", "The card's balance could not be read. Nothing was taken.");
+  if (toUnits(have) < amount) return d.err(402, "insufficient_card_balance", `The card holds ₦${have}. Nothing was taken.`);
+
+  // A pending row adds nothing to the float; it only marks the request so a repeat finds it.
+  const open = await openTx(d as UsdCardDeps, p, { kind: "card_withdrawal", provider: "sudo", customer_id: float.id, currency: "ngn", amount: parts.taken, fee, idempotency_key: b.idempotency_key, status: "pending", details: { funding: "float", card_id: card.id, cardholder_id: card.customer_id, fee_collection: "collected", returned_to: "float", returned: parts.returned } });
+  if ("replayed" in open) return mine(open.replayed) ? finishWithdrawal(sb, p, card, open.replayed, d, true) : d.err(409, "idempotency_key_reused", "This idempotency_key was used for something else.");
+  return finishWithdrawal(sb, p, card, open.tx, d, false);
+}
+
+async function finishWithdrawal(sb: any, p: Partner, card: any, tx: any, d: Deps, replayed: boolean): Promise<Response> {
+  const shown = async (row: any, status: number, extra: Record<string, unknown> = {}) => d.json({ transaction: publicWithdrawal(row), withdrawn: Number(row.amount).toFixed(2), fee: Number(row.fee).toFixed(2), returned: (Number(row.amount) - Number(row.fee)).toFixed(2), returned_to: "float", card_balance: await floatCardBalance(sb, card.id), ...(replayed ? { replayed: true } : {}), ...extra }, status);
+  if (tx.status === "successful") return shown(tx, 200);
+  if (tx.status !== "pending") return d.json({ transaction: publicWithdrawal(tx), replayed: true, error: "card_withdrawal_failed", message: "Nothing was taken off the card. Use a new idempotency_key to try again." }, 409);
+  const waiting = () => d.json({ transaction: publicWithdrawal(tx), reconciliation_required: true, message: "This is being processed. Repeat the request with the same idempotency_key to finish it; never start a new one for the same money." }, 202);
+  const { data, error } = await sb.rpc("rails_card_unload", { p_card: card.id, p_partner: p.id, p_amount: Number(tx.amount), p_ref: tx.id });
+  // No clear answer: the card may or may not have been debited, so the request stays open and nothing is given to the float.
+  if (error || !data || typeof data.taken !== "boolean") return waiting();
+  const now = new Date().toISOString();
+  if (data.taken !== true) {
+    // Only a request still open is closed as refused: one that another call has finished stays finished.
+    const { data: closed } = await sb.from("rails_transactions").update({ status: "failed", fee: 0, partner_share: 0, platform_share: 0, details: { ...(tx.details ?? {}), reason: String(data.reason ?? "refused") }, updated_at: now }).eq("id", tx.id).eq("status", "pending").select("*").maybeSingle();
+    if (!closed) return waiting();
+    return data.reason === "insufficient_funds" ? d.err(402, "insufficient_card_balance", "The card does not hold that much. Nothing was taken.") : d.err(409, "card_withdrawal_failed", "Nothing was taken off the card.");
+  }
+  // The card was debited for this request, so it is done whatever state the row was left in: the fee is written again with it.
+  const { data: done, error: saveError } = await sb.from("rails_transactions").update({ status: "successful", fee: tx.fee, partner_share: tx.partner_share, platform_share: tx.platform_share, details: { ...(tx.details ?? {}), card_debit: "taken" }, updated_at: now }).eq("id", tx.id).select("*").maybeSingle();
+  if (saveError || !done) return waiting();
+  return shown(done, replayed ? 200 : 201);
 }
 
 /** PATCH /admin/card-loads/:id — Quarter's owner settles a float load the bank never answered clearly. */

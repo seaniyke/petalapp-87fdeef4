@@ -1,3 +1,11 @@
+# Card withdrawal and AfriGo pause (25 Dec, 16:00 UTC)
+- [x] AfriGo paused for every business and on the card request screen; Verve only. Cards already made keep working.
+- [x] Taking money off a company-float card back to the float: ₦50 out of the amount, a business may add its own. Works on a frozen card, so a lost card can be emptied and closed.
+- [x] Tested with a pretend database, and dry-run on a real card's balance with everything undone. No real withdrawal made.
+- [ ] Money taken off cards stays in the cards account at the bank until the owner moves it back to the main account; nothing moves it automatically.
+- [ ] Prepaid cards (none exist today) cannot be withdrawn from yet.
+- [ ] KeshPay to add the withdraw call to its app.
+
 # Card gaps closed (25 Dec)
 - [x] Limits and where a card works (business API and the customer's card tab, PIN to save). Quarter adds no category of its own.
 - [x] Refused payments with a plain reason: new list for businesses, shown in the customer's card activity.
@@ -6,8 +14,8 @@
 - [x] Closing a lost or stolen card; refused while it holds money or a load is pending.
 - [x] 843 money and card tests passed; read-only routes checked against a real card; customer screens seen at phone size with an example customer.
 - [ ] No real limit change, report, PIN text or card closure was made. Waits on a real card the owner is willing to change or close.
-- [ ] Money left on a lost company-float card: owner to decide whether it returns to the float.
-- [ ] AfriGo card fee not yet seen on a real payment.
+- [x] Money left on a lost company-float card: freeze, take it back to the float, then close.
+- [ ] AfriGo card fee not yet seen on a real payment (AfriGo is paused until then).
 
 # Combined card fee (24 Dec, 21:01 UTC)
 - [x] Set the live card purchase rule to ₦20; preserve historical charges.

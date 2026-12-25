@@ -117,7 +117,7 @@ export type PartnerFacts = {
   hasPayoutAccount: boolean;
   availableNgn: string;
 };
-const KIND: Record<string, string> = { bank_transfer: "transfers", vas_airtime: "airtime", vas_data: "data", vas_cable_tv: "TV subscriptions", vas_utility: "electricity", conversion: "crypto swaps", card_issuance: "cards", card_topup: "card top-ups" };
+const KIND: Record<string, string> = { bank_transfer: "transfers", vas_airtime: "airtime", vas_data: "data", vas_cable_tv: "TV subscriptions", vas_utility: "electricity", conversion: "crypto swaps", card_issuance: "cards", card_topup: "card top-ups", card_withdrawal: "card withdrawals" };
 
 /** What a business should know about its own numbers this week, with the one thing to do about each. */
 export function partnerInsights(f: PartnerFacts): { id: string; title: string; body: string }[] {

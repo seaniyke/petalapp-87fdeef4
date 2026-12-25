@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { attachedSource, balanceAnswer, cardPurchaseFee, declineCode, floatSettlement, gatewayAnswer, gatewayRequest, payable } from "../rails/card-float";
-import { publicCard } from "../rails/cards";
-import { settleFloatCard } from "../rails/card-float.server";
-import { computeFee, effectiveSchedule, fromUnits, ruleFor, type FeeSchedule } from "../rails/economics";
+import { attachedSource, balanceAnswer, cardPurchaseFee, declineCode, floatSettlement, gatewayAnswer, gatewayRequest, payable, withdrawalParts } from "../rails/card-float";
+import { brandOffered, publicCard } from "../rails/cards";
+import { settleFloatCard, withdrawFloatCard } from "../rails/card-float.server";
+import { cleanMarkups, computeFee, effectiveSchedule, fromUnits, ruleFor, toUnits, type FeeSchedule } from "../rails/economics";
 
 const ask = (over: Record<string, unknown> = {}) => ({
   type: "authorization.request",
@@ -122,5 +122,110 @@ describe("KeshPay's negotiated card prices", () => {
   });
   it("leaves every other business's top-up free", () => {
     expect(fromUnits(computeFee("800", ruleFor("card_topup", effectiveSchedule(null, {}, {}))), 2)).toBe("0.00");
+  });
+});
+
+describe("taking money off a float card (25 Dec 2026)", () => {
+  const naira = (v: bigint) => fromUnits(v, 2);
+  it("costs ₦50, taken out of the amount, unless a business has its own rule", () => {
+    expect(naira(computeFee("1000", ruleFor("card_withdrawal", null)))).toBe("50.00");
+    expect(withdrawalParts(toUnits("1000"), toUnits("50"))).toEqual({ taken: "1000.00", fee: "50.00", returned: "950.00" });
+  });
+  it("adds a business's own price on top of Quarter's ₦50", () => {
+    const priced = effectiveSchedule(null, {}, cleanMarkups({ card_withdrawal: { flat: "30" } }));
+    expect(naira(computeFee("1000", ruleFor("card_withdrawal", priced)))).toBe("80.00");
+  });
+  it("refuses an amount the fee would swallow", () => {
+    expect(withdrawalParts(toUnits("50"), toUnits("50"))).toBeNull();
+    expect(withdrawalParts(toUnits("50.01"), toUnits("50"))?.returned).toBe("0.01");
+  });
+  it("offers Verve only while AfriGo is paused", () => {
+    expect(brandOffered("Verve")).toBe(true);
+    expect(brandOffered(undefined)).toBe(true);
+    expect(brandOffered("AfriGo")).toBe(false);
+  });
+
+  /** A pretend database: one float card with a balance, and the ledger rows of its business. */
+  function world(balance: number, opts: { unloadFails?: boolean } = {}) {
+    const rows: any[] = [], unloads = new Map<string, number>();
+    const state = { balance, unloadFails: opts.unloadFails === true };
+    const sb = {
+      from(table: string) {
+        const filters: [string, unknown][] = []; let patch: any = null;
+        const q: any = {
+          select: () => q, eq: (k: string, v: unknown) => { filters.push([k, v]); return q; },
+          update: (v: any) => { patch = v; return q; },
+          maybeSingle: async () => {
+            if (table === "rails_customers") return { data: { id: "float-1" }, error: null };
+            const row = rows.find((r) => filters.every(([k, v]) => r[k] === v));
+            if (row && patch) Object.assign(row, patch);
+            return { data: row ? { ...row } : null, error: null };
+          },
+        };
+        return q;
+      },
+      rpc: async (name: string, a: any) => {
+        if (name === "rails_card_balance") return { data: state.balance, error: null };
+        if (name !== "rails_card_unload") return { data: null, error: { code: "x" } };
+        if (state.unloadFails) return { data: null, error: { code: "57014" } };
+        if (unloads.has(a.p_ref)) return { data: { taken: true, replayed: true }, error: null };
+        if (state.balance < a.p_amount) return { data: { taken: false, reason: "insufficient_funds" }, error: null };
+        unloads.set(a.p_ref, a.p_amount); state.balance -= a.p_amount;
+        return { data: { taken: true, replayed: false }, error: null };
+      },
+    };
+    const d: any = {
+      db: async () => sb,
+      json: (data: unknown, status = 200) => Response.json(data, { status }),
+      err: (status: number, code: string, message?: string) => Response.json({ error: code, message }, { status }),
+      body: async (req: Request, schema: any) => { const r = schema.safeParse(await req.json()); return r.success ? r.data : Response.json({ error: "invalid_body" }, { status: 400 }); },
+      replay: async (_p: any, key: string) => rows.find((r) => r.idempotency_key === key) ?? null,
+      record: async (_p: any, row: any) => { const saved = { ...row, id: `tx-${rows.length + 1}`, fee: fromUnits(row.fee, 2), partner_share: "0.00", platform_share: fromUnits(row.fee, 2) }; rows.push(saved); return { ...saved }; },
+    };
+    const ask = (amount: string, key = "withdraw-key-1") => withdrawFloatCard(new Request("https://x/", { method: "POST", body: JSON.stringify({ amount, idempotency_key: key }) }), { id: "p1", fee_schedule: {} as FeeSchedule }, { id: "card-1", customer_id: "holder-1", status: "active", funding: "float" }, d);
+    return { rows, state, unloads, ask };
+  }
+
+  it("debits the card once and returns the amount less the fee to the float", async () => {
+    const w = world(786.24);
+    const r = await w.ask("786.24");
+    expect(r.status).toBe(201);
+    const out = await r.json();
+    expect(out).toMatchObject({ withdrawn: "786.24", fee: "50.00", returned: "736.24", returned_to: "float" });
+    expect(out.transaction.platform_share).toBeUndefined();
+    expect(w.state.balance).toBeCloseTo(0, 2);
+    expect(w.rows[0]).toMatchObject({ kind: "card_withdrawal", status: "successful", customer_id: "float-1", amount: "786.24", fee: "50.00" });
+    // The same request again takes nothing more.
+    const again = await w.ask("786.24");
+    expect(again.status).toBe(200);
+    expect((await again.json()).replayed).toBe(true);
+    expect(w.unloads.size).toBe(1);
+    expect(w.rows).toHaveLength(1);
+  });
+  it("takes nothing when the card holds less than was asked", async () => {
+    const w = world(100);
+    const r = await w.ask("500");
+    expect(r.status).toBe(402);
+    expect(w.state.balance).toBe(100);
+    expect(w.rows).toHaveLength(0);
+  });
+  it("keeps an unclear request open and finishes it on a repeat, never twice", async () => {
+    const w = world(1000, { unloadFails: true });
+    const first = await w.ask("400");
+    expect(first.status).toBe(202);
+    expect(w.rows[0]?.status).toBe("pending");
+    w.state.unloadFails = false;
+    const second = await w.ask("400");
+    expect(second.status).toBe(200);
+    expect(w.rows[0]).toMatchObject({ status: "successful", fee: "50.00" });
+    expect(w.state.balance).toBe(600);
+    await w.ask("400");
+    expect(w.state.balance).toBe(600);
+  });
+  it("refuses a key that belongs to another card's request", async () => {
+    const w = world(1000);
+    w.rows.push({ id: "tx-0", kind: "card_topup", idempotency_key: "withdraw-key-1", status: "successful", details: { card_id: "card-1" } });
+    expect((await w.ask("400")).status).toBe(409);
+    expect(w.state.balance).toBe(1000);
   });
 });

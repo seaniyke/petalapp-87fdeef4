@@ -89,3 +89,18 @@ export function floatSettlement(payload: any): FloatSettlement | null {
 
 /** The funding source the provider attached to a new card, as its id. */
 export const attachedSource = (card: any): string | null => idOf(card?.fundingSource);
+
+/**
+ * Money taken off a card: the fee comes out of the amount, and what is left goes back to the float.
+ * Null when the fee would take all of it.
+ */
+export function withdrawalParts(amount: bigint, fee: bigint): { taken: string; fee: string; returned: string } | null {
+  if (amount <= 0n || fee < 0n || amount <= fee) return null;
+  return { taken: fromUnits(amount, 2), fee: fromUnits(fee, 2), returned: fromUnits(amount - fee, 2) };
+}
+
+/** A withdrawal as the business sees it: the ledger row without Quarter's own split. */
+export function publicWithdrawal(row: any) {
+  const { platform_share: _platform, provider: _provider, ...safe } = row ?? {};
+  return safe;
+}

@@ -299,12 +299,13 @@ function Freeze({ card, frozen, onDone, tell }: { card: Card; frozen: boolean; o
 
 function NairaCard({ home, onDone, tell = quiet }: { home: Home; onDone: () => void; tell?: Tell }) {
   const act = useAct();
-  const [brand, setBrand] = useState<"Verve" | "AfriGo">("Verve");
+  // One brand is offered for now, so there is nothing to choose.
+  const brand = "Verve";
   const [dob, setDob] = useState("");
   const [line1, setLine1] = useState("");
   const [city, setCity] = useState("");
   const [state, setState] = useState("");
-  const [step, setStep] = useState<"choose" | "form" | "confirm" | "done">("choose");
+  const [step, setStep] = useState<"form" | "confirm" | "done">(home.needs_profile ? "form" : "confirm");
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Explained | null>(null);
   const [key] = useState(newKey);
@@ -318,20 +319,6 @@ function NairaCard({ home, onDone, tell = quiet }: { home: Home; onDone: () => v
     setBusy(false);
   }
   if (step === "done") return <Success title="Your card is ready" body="It's in your cards now." onDone={onDone} />;
-  if (step === "choose") return (
-    <div className="flex flex-col gap-5">
-      <p className="text-[15px] leading-snug text-muted-foreground">Choose your card brand.</p>
-      <RadioGroup aria-label="Card brand" value={brand} onValueChange={(v) => { if (v === "Verve" || v === "AfriGo") setBrand(v); }} className="grid-cols-2 gap-3">
-        {(["Verve", "AfriGo"] as const).map((name) => (
-          <label key={name} className={cx("qb-press flex cursor-pointer items-center justify-between gap-3 rounded-lg border p-4 transition-colors", brand === name ? "border-primary bg-primary/5" : "border-border bg-card")}>
-            <span className="text-[17px] font-semibold">{name}</span>
-            <RadioGroupItem value={name} aria-label={name} />
-          </label>
-        ))}
-      </RadioGroup>
-      <Btn onClick={() => setStep(home.needs_profile ? "form" : "confirm")}>Continue</Btn>
-    </div>
-  );
   if (step === "form") {
     return (
       <form className="flex flex-col gap-4" onSubmit={(e: FormEvent) => { e.preventDefault(); setStep("confirm"); }}>
@@ -343,12 +330,11 @@ function NairaCard({ home, onDone, tell = quiet }: { home: Home; onDone: () => v
           <Field label="State" required maxLength={60} value={state} onChange={(e) => setState(e.target.value)} />
         </div>
         <Btn type="submit" disabled={!dob || line1.trim().length < 2 || city.trim().length < 2 || state.trim().length < 2}>Continue</Btn>
-        <Btn tone="plain" type="button" onClick={() => setStep("choose")}>Change card brand</Btn>
       </form>
     );
   }
   const fee = home.naira_card_fee && Number(home.naira_card_fee) > 0 ? home.naira_card_fee : null;
-  return <Confirm busy={busy} refusal={refusal} cta={fee ? `Get my card for ${naira(fee, 0)}` : "Get my card"} onPay={(pin) => { void go(pin); }} onBack={() => setStep(home.needs_profile ? "form" : "choose")}
+  return <Confirm busy={busy} refusal={refusal} cta={fee ? `Get my card for ${naira(fee, 0)}` : "Get my card"} onPay={(pin) => { void go(pin); }} {...(home.needs_profile ? { onBack: () => setStep("form") } : {})}
     rows={[["Card", `${brand} virtual naira card`], ["One-time price", fee ? naira(fee) : "Free", true]]} />;
 }
 

@@ -28,6 +28,7 @@ export const OPERATIONS = [
   "card_issuance",
   "card_topup",
   "card_purchase",
+  "card_withdrawal",
   "usd_card_issuance",
   "usd_card_topup",
   "usd_card_withdrawal",
@@ -127,6 +128,8 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   card_topup: { flat: "0" },
   // Successful float-card purchases: ₦20 total, including the provider's charge and VAT; Quarter keeps the rest (24 Dec 2026).
   card_purchase: { flat: "20", partner_pct: 0, platform_only: true },
+  // Taking money off a company-float card: ₦50 out of the amount taken, all Quarter's; a business adds its own on top (25 Dec 2026).
+  card_withdrawal: { flat: "50", partner_pct: 0 },
   // USD cards (15 Dec 2026): rules are in dollars, charged in naira at the customer rate; fees and exchange margin are 100% platform.
   usd_card_issuance: { flat: "3", partner_pct: 0, platform_only: true }, // provider charges $2 per card; owner chose $3 on 17 Dec 2026
   usd_card_topup: { percent: 1.5, min: "0.50", partner_pct: 0, platform_only: true, spread_bps: 300 }, // spread_bps: exchange margin on loads
@@ -158,7 +161,7 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
 };
 
 /** Operations a partner may add its own price to. Airtime, data and the exchange rate are never among them. */
-export const MARKUP_OPS = ["vas_cable_tv", "vas_utility", "card_issuance", "usd_card_issuance", "usd_card_topup", "usd_account_opening", "usd_deposit", "usd_conversion", "wallet_transfer"] as const;
+export const MARKUP_OPS = ["vas_cable_tv", "vas_utility", "card_issuance", "card_withdrawal", "usd_card_issuance", "usd_card_topup", "usd_account_opening", "usd_deposit", "usd_conversion", "wallet_transfer"] as const;
 export type MarkupOp = (typeof MARKUP_OPS)[number];
 export type Markup = { flat?: string; percent?: number };
 export type Markups = Partial<Record<MarkupOp, Markup>>;
@@ -167,6 +170,7 @@ export const MARKUP_LIMITS: Record<MarkupOp, { currency: "ngn" | "usd"; max_flat
   vas_cable_tv: { currency: "ngn", max_flat: "5000", max_percent: 5 },
   vas_utility: { currency: "ngn", max_flat: "5000", max_percent: 5 },
   card_issuance: { currency: "ngn", max_flat: "5000", max_percent: 0 },
+  card_withdrawal: { currency: "ngn", max_flat: "1000", max_percent: 2 },
   usd_card_issuance: { currency: "usd", max_flat: "20", max_percent: 0 },
   usd_card_topup: { currency: "usd", max_flat: "20", max_percent: 5 },
   usd_account_opening: { currency: "usd", max_flat: "20", max_percent: 0 },

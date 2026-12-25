@@ -190,7 +190,7 @@ const Usd = z.string().regex(/^\d{1,6}(\.\d{1,2})?$/, 'an amount in dollars like
 const Dob = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "your date of birth").refine((v) => { const t = Date.parse(v); return Number.isFinite(t) && t < Date.now() - 18 * 365.25 * 86_400_000 && t > Date.parse("1900-01-01"); }, "you must be 18 or older");
 const Line = (max: number) => z.string().trim().min(2).max(max);
 const Uuid = z.string().uuid();
-export const NairaCardInput = z.object({ brand: z.enum(["Verve", "AfriGo"]).default("Verve"), dob: Dob.optional(), address: z.object({ line1: Line(120), city: Line(60), state: Line(60) }).optional(), pin: Pin, key: Key });
+export const NairaCardInput = z.object({ brand: z.enum(["Verve"]).default("Verve"), dob: Dob.optional(), address: z.object({ line1: Line(120), city: Line(60), state: Line(60) }).optional(), pin: Pin, key: Key });
 /** Only the selected brand and session-scoped replay key go to card issuance, never the PIN. */
 export function nairaCardBody(b: z.infer<typeof NairaCardInput>, scopedKey: string) {
   return { brand: b.brand, idempotency_key: scopedKey };

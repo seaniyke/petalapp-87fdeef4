@@ -19,6 +19,17 @@ export const CardInput = z.object({
   brand: z.enum(["Verve", "AfriGo"]).optional(),
 });
 
+/** The brands a new naira card may be asked for now. AfriGo is paused (owner, 25 Dec 2026); cards already made keep working. */
+export const CARD_BRANDS_OFFERED: readonly string[] = ["Verve"];
+export const brandOffered = (brand: string | undefined): boolean => brand === undefined || CARD_BRANDS_OFFERED.includes(brand);
+export const BRAND_REFUSAL = "AfriGo cards are not available at the moment. Ask for a Verve card.";
+
+/** Money taken off a card. The fee comes out of the amount, so a card can be emptied to zero. */
+export const CardWithdrawInput = z.object({
+  amount: z.string().regex(/^\d{1,9}(\.\d{1,2})?$/, "amount in naira, e.g. \"5000.00\""),
+  idempotency_key: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/),
+}).strict();
+
 export const CardTopupInput = z.object({
   amount: z.string().regex(/^\d+(\.\d{1,2})?$/, "amount in naira, e.g. \"5000.00\""),
   idempotency_key: z.string().min(8).max(100),

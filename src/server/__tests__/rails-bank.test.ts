@@ -209,12 +209,15 @@ describe("code emails carry the business's name and reply to it (16 Dec 2026)", 
 
 describe("bills, cards and dollars from the bank (16 Dec 2026)", () => {
   const base = { category_id: "a".repeat(24), amount: "1000", pin: "4829", key: "k".repeat(20) };
-  it.each(["Verve", "AfriGo"])("passes the customer's %s selection to issuance without the PIN", (brand) => {
+  it.each(["Verve"])("passes the customer's %s selection to issuance without the PIN", (brand) => {
     const b = NairaCardInput.parse({ brand, pin: base.pin, key: base.key });
     expect(nairaCardBody(b, "session-scoped-key")).toEqual({ brand, idempotency_key: "session-scoped-key" });
   });
   it("keeps Verve for older callers that omit a brand", () => {
     expect(NairaCardInput.parse({ pin: base.pin, key: base.key }).brand).toBe("Verve");
+  });
+  it("no longer takes AfriGo while it is paused (25 Dec 2026)", () => {
+    expect(NairaCardInput.safeParse({ brand: "AfriGo", pin: base.pin, key: base.key }).success).toBe(false);
   });
   it("rejects unsupported card brands", () => {
     expect(NairaCardInput.safeParse({ brand: "Africard", pin: base.pin, key: base.key }).success).toBe(false);

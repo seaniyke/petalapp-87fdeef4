@@ -9,7 +9,7 @@ export const PRICE_NAME: Record<string, string> = {
   virtual_account: "Opening a naira account", bank_transfer: "Bank transfer", bank_deposit: "Money received by bank",
   crypto_withdrawal: "Sending crypto out", crypto_deposit: "Crypto received", conversion: "Crypto swap", crypto_buy: "Buying crypto with naira", crypto_sell: "Selling crypto for naira",
   vas_airtime: "Airtime", vas_data: "Data", vas_cable_tv: "TV", vas_utility: "Electricity",
-  card_issuance: "Naira card", card_topup: "Naira card load",
+  card_issuance: "Naira card", card_topup: "Naira card load", card_withdrawal: "Naira card withdrawal",
   usd_card_issuance: "Dollar card", usd_card_topup: "Dollar card load", usd_card_withdrawal: "Dollar card withdrawal",
   usd_account_opening: "Opening a dollar account", usd_deposit: "Dollars received", usd_conversion: "Dollars paid out",
   partner_payout: "Business cash-out", kyc_lookup: "BVN or NIN lookup", kyc_verification: "Identity check",

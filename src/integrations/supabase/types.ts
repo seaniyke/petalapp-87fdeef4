@@ -9732,6 +9732,15 @@ export type Database = {
         }
         Returns: Json
       }
+      rails_card_unload: {
+        Args: {
+          p_amount: number
+          p_card: string
+          p_partner: string
+          p_ref: string
+        }
+        Returns: Json
+      }
       rails_claim_bank_fee: {
         Args: { p_partner: string; p_tx: string }
         Returns: Json

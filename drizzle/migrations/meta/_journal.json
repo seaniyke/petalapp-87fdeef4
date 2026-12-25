@@ -645,6 +645,13 @@
       "when": 1798212951146,
       "tag": "0091_rails_card_disputes",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1798214588727,
+      "tag": "0092_rails_card_withdrawal",
+      "breakpoints": true
     }
   ]
 }

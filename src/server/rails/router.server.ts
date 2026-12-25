@@ -33,7 +33,7 @@ import { fundingOf, walletGate, blocksProduct, definiteRefusal, walletMark } fro
 import { storedRules, levelState } from "./levels.server";
 import { transactionEvent } from "./transaction-event";
 import { cardTransaction, publicCardLedgerTransaction, sudoCardEvent, sudoWebhookToken } from "./card-events";
-import { CardPinInput, pinChanged, pinRefusal, sudoPinPayload, CardTopupInput, bankSpendable, providerSpendable, cardListCurrency, readsBalance, sudoDone, withBalance, cardAccountId, CardholderInput, CardInput, CardStatusInput, cardFunding, cardRecord, cardRefused, defaultFundingSourceId, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload, sudoFailure } from "./cards";
+import { BRAND_REFUSAL, brandOffered, CardPinInput, pinChanged, pinRefusal, sudoPinPayload, CardTopupInput, bankSpendable, providerSpendable, cardListCurrency, readsBalance, sudoDone, withBalance, cardAccountId, CardholderInput, CardInput, CardStatusInput, cardFunding, cardRecord, cardRefused, defaultFundingSourceId, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload, sudoFailure } from "./cards";
 import { UsdRateInput } from "./usd-cards";
 import type { UsdCardDeps } from "./usd-cards.server";
 import { quidax, quidaxConfigured, randomToken, safeHaven, safeHavenBaseUrl, safeHavenConfigured, sha256Hex, sudo, sudoConfigured } from "./providers.server";
@@ -743,6 +743,7 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     if (b instanceof Response) return b;
     const { data: prev } = await sb.from("rails_cards").select("*").eq("partner_id", p.id).eq("idempotency_key", b.idempotency_key).maybeSingle();
     if (prev) { const balance = readsBalance(prev) ? await cardSpendable(sb, prev, null) : null; return json({ card: withBalance(publicCard(prev), balance), balance, replayed: true }); }
+    if (!brandOffered(b.brand)) return err(422, "card_brand_unavailable", BRAND_REFUSAL);
     { const no = await levelRefusal(sb, p, c, "ngn_card", levelDeps); if (no) return no; }
     if (!c.safehaven_account_number) return err(409, "customer_has_no_bank_account");
     const issueFee = computeFee("0", ruleFor("card_issuance", p.fee_schedule));
@@ -861,6 +862,12 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       const feeCollection = funded ? await collectNgnFee(c.safehaven_account_number, fee, b.idempotency_key) : "none";
       const tx = await record(p, { kind: "card_topup", provider: "sudo", customer_id: c.id, currency: "ngn", amount: b.amount, fee: funded ? fee : 0n, idempotency_key: b.idempotency_key, provider_ref: fund.data?.data?._id ?? null, status: funded ? "successful" : "pending", details: { card_id: card.id, fee_collection: feeCollection, card_funding: funded ? "funded" : "owed" } });
       return json({ transaction: tx }, funded ? 201 : 202);
+    }
+    // Money taken off a card. Only a company-float card holds money Quarter keeps; it goes back to the float.
+    if (m === "POST" && at("cards", "*", "withdraw")) {
+      if (card.funding === "float") return (await import("./card-float.server")).withdrawFloatCard(req, p, card, usdDeps);
+      if (card.funding === "account") return err(409, "card_spends_from_account", "This card spends straight from the customer's bank account, so there is nothing on the card to take back.");
+      return err(409, "card_withdrawal_unavailable", "Money cannot be taken off this card. Freeze it or spend what is left.");
     }
     // Purchase history, read live from Sudo (newest first) and projected to safe fields only.
     if (m === "GET" && at("cards", "*", "transactions")) {
