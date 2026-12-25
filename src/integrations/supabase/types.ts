@@ -7404,6 +7404,10 @@ export type Database = {
       rails_transactions: {
         Row: {
           amount: number
+          card_return_checked_at: string | null
+          card_return_from: string | null
+          card_return_state: string | null
+          card_return_to: string | null
           created_at: string
           currency: string
           customer_id: string | null
@@ -7423,6 +7427,10 @@ export type Database = {
         ComputedFields: never
         Insert: {
           amount: number
+          card_return_checked_at?: string | null
+          card_return_from?: string | null
+          card_return_state?: string | null
+          card_return_to?: string | null
           created_at?: string
           currency: string
           customer_id?: string | null
@@ -7441,6 +7449,10 @@ export type Database = {
         }
         Update: {
           amount?: number
+          card_return_checked_at?: string | null
+          card_return_from?: string | null
+          card_return_state?: string | null
+          card_return_to?: string | null
           created_at?: string
           currency?: string
           customer_id?: string | null

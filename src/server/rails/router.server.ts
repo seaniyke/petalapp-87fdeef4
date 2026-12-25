@@ -1616,7 +1616,8 @@ export async function ownerTreasury() {
     read((await import("./crypto-orders.server")).adminCryptoOrders(ask(["admin", "crypto-orders"]), "GET", ["admin", "crypto-orders"], cryptoDeps)),
   ]);
   const autopilot = await (await import("./crypto-treasury.server")).treasuryDesk(await db()).catch(() => null);
-  return { cards, sales, autopilot, buys: buys ? { waiting: buys.waiting, overdue: buys.overdue, coins_owed: buys.coins_owed, platform_balances: buys.platform_balances } : null };
+  const cardReturns = await (await import("./card-return.server")).cardReturnDesk(await db()).catch(() => null);
+  return { cards, cardReturns, sales, autopilot, buys: buys ? { waiting: buys.waiting, overdue: buys.overdue, coins_owed: buys.coins_owed, platform_balances: buys.platform_balances } : null };
 }
 /** The owner switches the autopilot, or says what happened to one of its moves that never got a clear answer. */
 export async function ownerAutopilot(input: { on: boolean } | { move: string; happened: boolean }, by: string): Promise<{ ok: boolean }> {

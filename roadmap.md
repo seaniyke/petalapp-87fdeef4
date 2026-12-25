@@ -1,8 +1,15 @@
+# Automatic card cash return (25 Dec, 16:16 UTC)
+- [x] Return the withdrawn cash from the cards account to the main account before crediting the company float.
+- [x] Reserve each return once, reconcile uncertain answers without resending, and show returns on the owner money desk.
+- [x] Payment safety tests (59), compilation and independent review passed; owner return display checked with example records on desktop and phone. No real money moved.
+- [x] Full regression suite: 3,367 tests passed across 322 files.
+- [ ] Real cash-return test: waits on an authorized withdrawal after publishing.
+
 # Card withdrawal and AfriGo pause (25 Dec, 16:00 UTC)
 - [x] AfriGo paused for every business and on the card request screen; Verve only. Cards already made keep working.
 - [x] Taking money off a company-float card back to the float: ₦50 out of the amount, a business may add its own. Works on a frozen card, so a lost card can be emptied and closed.
 - [x] Tested with a pretend database, and dry-run on a real card's balance with everything undone. No real withdrawal made.
-- [ ] Money taken off cards stays in the cards account at the bank until the owner moves it back to the main account; nothing moves it automatically.
+- [x] Automatic cash return now replaces manual moves; uncertain transfers wait for confirmation.
 - [ ] Prepaid cards (none exist today) cannot be withdrawn from yet.
 - [ ] KeshPay to add the withdraw call to its app.
 

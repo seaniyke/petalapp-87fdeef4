@@ -1,0 +1,4 @@
+ALTER TABLE public.rails_transactions ADD COLUMN card_return_state text CHECK (card_return_state IN ('due','sending','confirmed','refused','legacy')), ADD COLUMN card_return_from text, ADD COLUMN card_return_to text, ADD COLUMN card_return_checked_at timestamptz;
+UPDATE public.rails_transactions SET card_return_state = 'legacy' WHERE kind = 'card_withdrawal' AND status = 'successful';
+CREATE INDEX rails_card_returns_due ON public.rails_transactions (card_return_checked_at ASC NULLS FIRST, id) WHERE kind = 'card_withdrawal' AND status = 'pending';
+COMMENT ON COLUMN public.rails_transactions.card_return_state IS 'Internal backing-cash return; credit the company float only after confirmed. Legacy withdrawals are never re-sent.';

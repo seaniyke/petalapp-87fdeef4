@@ -9,6 +9,7 @@ import { heading, hint, naira, panel, primaryBtn, quietBtn, when } from "./use-c
 
 type Sale = { id: string; coin: string; coins: string; naira: string; stage: string; waiting_on: string | null; minutes_waiting: number; overdue: boolean; created_at: string | null };
 type Desk = {
+  cardReturns: { id: string; business: string; amount: string; state: "processing" | "needs_you"; created_at: string | null }[] | null;
   cards: { account_number: string | null; account_name: string | null; bank: string; bank_balance: string | null; card_balance: string | null } | null;
   sales: { waiting: number; naira_owed: string; main_balance: string | null; naira_short: string | null; coins_to_convert: Record<string, string>; data: Sale[] } | null;
   buys: { waiting: number; overdue: number; coins_owed: Record<string, string> } | null;
@@ -83,6 +84,19 @@ export function Treasury() {
             <div><dt className="text-sm text-muted-foreground">Ready for cards</dt><dd className="mt-1 font-display text-2xl font-semibold tabular-nums tracking-tight text-foreground">{amount(d.cards.card_balance)}</dd></div>
           </dl>
         ) : <Empty title="The cards account can't be read right now">Refresh in a moment.</Empty>}
+      </section>
+
+      <section aria-labelledby="card-returns-h" className={panel}>
+        <h2 id="card-returns-h" className={heading}>Card cash returns</h2>
+        <p className={hint}>Withdrawn money returns to the main account automatically. The business gets its float back only after the bank confirms.</p>
+        {d.cardReturns === null ? <p role="alert" className="mt-4 text-sm text-destructive">Returns could not be read. Refresh to try again.</p> : d.cardReturns?.length ? (
+          <ul className="qd-rows mt-3">{d.cardReturns.map((r) => <li key={r.id} className="py-4">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3"><p className="font-semibold">{naira(r.amount)}</p><span className="qd-status" data-status={r.state === "needs_you" ? "suspended" : "testing"}>{r.state === "needs_you" ? "Needs you" : "Being processed"}</span></div>
+            <p className="mt-1 text-sm text-muted-foreground">{when(r.created_at)}</p>
+            <CopyButton text={r.id} label="Copy return reference" className="mt-2 inline-flex text-sm font-semibold" />
+            {r.state === "needs_you" ? <p className="mt-2 text-sm">The bank did not complete this return. Check this reference with the bank before moving any money yourself.</p> : null}
+          </li>)}</ul>
+        ) : <p className="mt-4 text-sm text-muted-foreground">No card cash returns waiting.</p>}
       </section>
 
       {d.autopilot ? (

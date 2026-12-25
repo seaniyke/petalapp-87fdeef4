@@ -10,6 +10,7 @@ import { computeFee, fromUnits, ruleFor, toUnits, type FeeSchedule } from "./eco
 import { sudoWebhookToken } from "./card-events";
 import { safeEqual, sudo, sudoConfigured } from "./providers.server";
 import { withPricing } from "./pricing.server";
+import { returnCardCash } from "./card-return.server";
 import { closeTx, openTx, pooledBalance, type UsdCardDeps } from "./usd-cards.server";
 
 type Partner = { id: string; fee_schedule: FeeSchedule };
@@ -131,7 +132,7 @@ export async function loadFloatCard(req: Request, p: Partner, card: any, d: Deps
 /**
  * POST /cards/:id/withdraw for a float card: money comes off the card and goes back to the company float, less the
  * fee. The card is debited in one database step that also checks its free balance, once per request; the float
- * grows only when the request is marked done. A repeat with the same idempotency_key finishes a request that
+ * grows only when the bank confirms the backing cash returned and the request is marked done. A repeat with the same idempotency_key finishes a request that
  * stopped part-way instead of starting another.
  */
 export async function withdrawFloatCard(req: Request, p: Partner, card: any, d: Deps): Promise<Response> {
@@ -166,9 +167,9 @@ async function finishWithdrawal(sb: any, p: Partner, card: any, tx: any, d: Deps
     if (lineError) return d.err(503, "balance_unavailable", "The card's record could not be read. Repeat the request with the same idempotency_key.");
     if (!line) return d.json({ transaction: publicWithdrawal(tx), replayed: true, error: "card_withdrawal_failed", message: "Nothing was taken off the card. Use a new idempotency_key to try again." }, 409);
     const fee = (Number(tx.amount) - Number(tx.details?.returned ?? tx.amount)).toFixed(2);
-    const { data: mended, error: mendError } = await sb.from("rails_transactions").update({ status: "successful", fee, partner_share: "0.00", platform_share: fee, details: { ...(tx.details ?? {}), card_debit: "taken" }, updated_at: new Date().toISOString() }).eq("id", tx.id).select("*").maybeSingle();
+    const { data: mended, error: mendError } = await sb.from("rails_transactions").update({ status: "pending", fee, partner_share: "0.00", platform_share: fee, details: { ...(tx.details ?? {}), card_debit: "taken" }, updated_at: new Date().toISOString() }).eq("id", tx.id).select("*").maybeSingle();
     if (mendError || !mended) return d.err(503, "transaction_store_unavailable", "Repeat the request with the same idempotency_key.");
-    return shown(mended, 200);
+    return finishWithdrawal(sb, p, card, mended, d, true);
   }
   const waiting = () => d.json({ transaction: publicWithdrawal(tx), reconciliation_required: true, message: "This is being processed. Repeat the request with the same idempotency_key to finish it; never start a new one for the same money." }, 202);
   const { data, error } = await sb.rpc("rails_card_unload", { p_card: card.id, p_partner: p.id, p_amount: Number(tx.amount), p_ref: tx.id });
@@ -181,10 +182,29 @@ async function finishWithdrawal(sb: any, p: Partner, card: any, tx: any, d: Deps
     if (!closed) return waiting();
     return data.reason === "insufficient_funds" ? d.err(402, "insufficient_card_balance", "The card does not hold that much. Nothing was taken.") : d.err(409, "card_withdrawal_failed", "Nothing was taken off the card.");
   }
-  // The card was debited for this request, so it is done whatever state the row was left in: the fee is written again with it.
-  const { data: done, error: saveError } = await sb.from("rails_transactions").update({ status: "successful", fee: tx.fee, partner_share: tx.partner_share, platform_share: tx.platform_share, details: { ...(tx.details ?? {}), card_debit: "taken" }, updated_at: now }).eq("id", tx.id).select("*").maybeSingle();
+  // First persist the card debit, still pending. The float must not grow before the backing cash returns.
+  const { data: debited, error: debitError } = await sb.from("rails_transactions").update({ details: { ...(tx.details ?? {}), card_debit: "taken" }, updated_at: now }).eq("id", tx.id).eq("status", "pending").select("*").maybeSingle();
+  if (debitError || !debited) return waiting();
+  const returned = await returnCardCash(sb, debited);
+  tx = returned.row;
+  if (!returned.confirmed) return waiting();
+  const { data: done, error: saveError } = await sb.from("rails_transactions").update({ status: "successful" }).eq("id", tx.id).eq("status", "pending").select("*").maybeSingle();
   if (saveError || !done) return waiting();
   return shown(done, replayed ? 200 : 201);
+}
+
+/** Existing authenticated watchdog: finish saved withdrawals, including a crash just after unloading the card. */
+export async function sweepCardWithdrawals(sb: any) {
+  const { data, error } = await sb.from("rails_transactions").select("*").eq("kind", "card_withdrawal").eq("status", "pending").order("updated_at", { ascending: true }).order("id", { ascending: true }).limit(20);
+  if (error) return;
+  const d = { json: (v: unknown, status = 200) => Response.json(v, { status }), err: (status: number, code: string) => Response.json({ error: code }, { status }) } as Deps;
+  for (const tx of data ?? []) {
+    try {
+      const { data: card } = await sb.from("rails_cards").select("*").eq("id", tx.details?.card_id).eq("partner_id", tx.partner_id).eq("funding", "float").maybeSingle();
+      await sb.from("rails_transactions").update({ updated_at: new Date().toISOString() }).eq("id", tx.id).eq("status", "pending");
+      if (card) await finishWithdrawal(sb, { id: tx.partner_id, fee_schedule: {} as FeeSchedule }, card, tx, d, true);
+    } catch { console.error("[rails] card cash return still waiting", tx.id); }
+  }
 }
 
 /** PATCH /admin/card-loads/:id — Quarter's owner settles a float load the bank never answered clearly. */

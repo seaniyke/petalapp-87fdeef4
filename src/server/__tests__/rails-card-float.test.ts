@@ -1,8 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { attachedSource, balanceAnswer, cardPurchaseFee, declineCode, floatSettlement, gatewayAnswer, gatewayRequest, payable, withdrawalParts } from "../rails/card-float";
 import { brandOffered, publicCard } from "../rails/cards";
 import { settleFloatCard, withdrawFloatCard } from "../rails/card-float.server";
 import { cleanMarkups, computeFee, effectiveSchedule, fromUnits, ruleFor, toUnits, type FeeSchedule } from "../rails/economics";
+
+const cashReturn = vi.hoisted(() => ({ confirmed: true }));
+vi.mock("../rails/card-return.server", () => ({ returnCardCash: async (_sb: any, row: any) => ({ row, confirmed: cashReturn.confirmed }) }));
 
 const ask = (over: Record<string, unknown> = {}) => ({
   type: "authorization.request",
@@ -202,6 +205,19 @@ describe("taking money off a float card (25 Dec 2026)", () => {
     expect((await again.json()).replayed).toBe(true);
     expect(w.unloads.size).toBe(1);
     expect(w.rows).toHaveLength(1);
+  });
+  it("keeps the float uncredited until real cash returns, without debiting the card twice", async () => {
+    const w = world(1000);
+    cashReturn.confirmed = false;
+    try {
+      expect((await w.ask("1000")).status).toBe(202);
+      expect(w.rows[0].status).toBe("pending");
+      expect(w.state.balance).toBe(0);
+      cashReturn.confirmed = true;
+      expect((await w.ask("1000")).status).toBe(200);
+      expect(w.rows[0].status).toBe("successful");
+      expect(w.unloads.size).toBe(1);
+    } finally { cashReturn.confirmed = true; }
   });
   it("takes nothing when the card holds less than was asked", async () => {
     const w = world(100);

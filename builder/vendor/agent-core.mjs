@@ -38967,6 +38967,7 @@ function detectIntents(userText, assistantText) {
 var BACKEND_ENTITY_WORDS, BACKEND_PERSIST_VERBS, ACCOUNTS_OPT_OUT, DEVICE_ONLY, SHOP_BUTTONS, AI_PROVIDER_NAMES, AI_ACTION_VERBS, RULES, BACKEND_OPT_OUT;
 var init_intent_registry = __esm({
   "src/lib/intent-registry.ts"() {
+    "use strict";
     init_define_import_meta_env();
     init_site_flags();
     BACKEND_ENTITY_WORDS = /\b(post|posts|comment|comments|order|orders|booking|bookings|invoice|invoices|task|tasks|todo|todos|note|notes|message|messages|product|products|listing|listings|review|reviews|appointment|appointments|reservation|reservations|customer|customers|client|clients|profile|profiles|account|accounts)\b/i;
@@ -70762,7 +70763,6 @@ function styleSeedHash(seed) {
 var LAYOUT_ARCHETYPE_IDS, PUBLIC_LOOK_SLUGS;
 var init_style_catalog = __esm({
   "src/server/design/style-catalog.ts"() {
-    "use strict";
     init_define_import_meta_env();
     LAYOUT_ARCHETYPE_IDS = [
       "bento-showcase",
@@ -145520,7 +145520,6 @@ function deterministicPrd(brief) {
 var CALCULATORS, GENERIC_UTILITY, TYPE_RULES, SURFACES2, PERSISTENCE, AUTH, MULTI_USER, ENTITY_RULES, STOP_WORDS, TYPE_LABEL;
 var init_prd_deterministic = __esm({
   "src/server/prd/prd-deterministic.ts"() {
-    "use strict";
     init_define_import_meta_env();
     init_prompt_limits();
     CALCULATORS = [
@@ -146725,6 +146724,7 @@ async function saveProjectPrd(projectId, prd, sourcePrompt, previous) {
 }
 var init_prd_store_server = __esm({
   "src/server/prd/prd-store.server.ts"() {
+    "use strict";
     init_define_import_meta_env();
     init_client_server_shim();
   }
@@ -166139,6 +166139,7 @@ init_authority();
 init_define_import_meta_env();
 init_style_catalog();
 init_product_personalities();
+init_style_catalog();
 var LAYOUT_ARCHETYPES = {
   "bento-showcase": {
     name: "Bento showcase",

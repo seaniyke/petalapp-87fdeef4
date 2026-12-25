@@ -101,6 +101,6 @@ export function withdrawalParts(amount: bigint, fee: bigint): { taken: string; f
 
 /** A withdrawal as the business sees it: the ledger row without Quarter's own split. */
 export function publicWithdrawal(row: any) {
-  const { platform_share: _platform, provider: _provider, ...safe } = row ?? {};
+  const { platform_share: _platform, provider: _provider, card_return_state: _state, card_return_from: _from, card_return_to: _to, card_return_checked_at: _checked, ...safe } = row ?? {};
   return safe;
 }
