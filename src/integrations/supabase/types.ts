@@ -5841,6 +5841,64 @@ export type Database = {
           },
         ]
       }
+      rails_card_disputes: {
+        Row: {
+          card_id: string
+          created_at: string
+          customer_id: string
+          explanation: string
+          id: string
+          partner_id: string
+          reason: string
+          status: string
+          sudo_dispute_id: string | null
+          sudo_transaction_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          card_id: string
+          created_at?: string
+          customer_id: string
+          explanation: string
+          id?: string
+          partner_id: string
+          reason: string
+          status?: string
+          sudo_dispute_id?: string | null
+          sudo_transaction_id: string
+          updated_at?: string
+        }
+        Update: {
+          card_id?: string
+          created_at?: string
+          customer_id?: string
+          explanation?: string
+          id?: string
+          partner_id?: string
+          reason?: string
+          status?: string
+          sudo_dispute_id?: string | null
+          sudo_transaction_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_card_disputes_card_id_fkey"
+            columns: ["card_id"]
+            isOneToOne: false
+            referencedRelation: "rails_cards"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_card_disputes_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_card_ledger: {
         Row: {
           auth: string | null

@@ -795,6 +795,8 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     const { data: card } = await sb.from("rails_cards").select("*").eq("partner_id", p.id).eq("id", seg[1]).maybeSingle();
     if (!card) return err(404, "not_found");
     if (card.provider === "maplerad") return (await import("./usd-cards.server")).usdCardRoute(req, m, seg, p, card, usdDeps);
+    // Limits, refused payments, reports about a payment, the online sign-in step, the starting PIN by text and closing a card.
+    if (seg.length > 2) { const cared = await (await import("./card-care.server")).cardCareRoute(req, m, seg, p, card, sb, usdDeps); if (cared) return cared; }
     if (m === "GET" && at("cards", "*")) {
       // Where the money sits decides whose figure is the balance, so a bank or ledger balance is read even when the card read fails.
       const early = card.funding === "prepaid" ? null : cardSpendable(sb, card, null);
@@ -803,7 +805,7 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
         const live = cardRecord(r.data.data);
         if (live.status !== card.status) await sb.from("rails_cards").update({ status: live.status, updated_at: new Date().toISOString() }).eq("id", card.id);
         const balance = await (early ?? cardSpendable(sb, card, r.data.data));
-        return json({ card: withBalance(publicCard({ ...card, status: live.status }), balance), balance, pin_changed: pinChanged(r.data.data) });
+        return json({ card: withBalance(publicCard({ ...card, status: live.status }), balance), balance, pin_changed: pinChanged(r.data.data), two_factor_enrolled: typeof r.data.data.is2FAEnrolled === "boolean" ? r.data.data.is2FAEnrolled : null });
       }
       const balance = early ? await early : null;
       return json({ card: withBalance(publicCard(card), balance), live: false, balance });

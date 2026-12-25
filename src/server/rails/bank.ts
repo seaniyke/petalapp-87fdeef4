@@ -7,6 +7,7 @@
  * can send money.
  */
 import { cleanParts, shows, type Part } from "@/lib/quarter-plan";
+import { DISPUTE_REASONS } from "./card-controls";
 import { z } from "zod";
 import { signInId as typed, type SignInId } from "@/lib/bank-sign-in";
 
@@ -202,6 +203,14 @@ const CardPin = z.string().regex(/^\d{4}$/, "Enter the 4 digits of the card PIN.
 /** `pin` is the account PIN that approves the change; `old_pin` and `new_pin` are the card's own. */
 export const CardPinChangeInput = z.object({ card_id: Uuid, pin: Pin, old_pin: CardPin, new_pin: CardPin })
   .refine((b) => b.old_pin !== b.new_pin, "Choose a new card PIN that is different from the current one.");
+/** Where a card works and its two plain limits (empty = none of its own), approved with the account PIN. */
+const CardLimit = z.string().regex(/^\d{0,8}$/, "Enter whole naira, with no kobo.");
+export const CardLimitsInput = z.object({ card_id: Uuid, pin: Pin, channels: z.object({ atm: z.boolean(), pos: z.boolean(), web: z.boolean(), mobile: z.boolean() }), daily: CardLimit, monthly: CardLimit })
+  .refine((b) => !(Number(b.daily) > 0 && Number(b.monthly) > 0) || Number(b.daily) <= Number(b.monthly), "The daily limit can't be more than the monthly limit.");
+/** A report about one payment made with the customer's own card. */
+export const CardReportInput = z.object({ card_id: Uuid, transaction_id: z.string().regex(/^[a-f0-9]{24}$/i), reason: z.enum(DISPUTE_REASONS), explanation: z.string().trim().min(10, "Tell us what went wrong in a sentence or two.").max(1000) });
+/** Closing a card for good, approved with the account PIN. */
+export const CardCloseRequest = z.object({ card_id: Uuid, pin: Pin, reason: z.enum(["lost", "stolen"]) });
 const Coin = z.string().regex(/^[a-z0-9]{2,10}$/);
 export const SwapQuoteInput = z.object({ from: Coin, to: Coin, amount: z.string().regex(/^\d{1,13}(\.\d{1,8})?$/).refine((v) => Number(v) > 0) }).refine((b) => b.from !== b.to, "Choose two different currencies.");
 export const SwapInput = z.object({ quote_id: z.string().regex(/^[A-Za-z0-9_-]{4,80}$/), pin: Pin, key: Key });

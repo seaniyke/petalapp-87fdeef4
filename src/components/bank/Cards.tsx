@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent } from "react";
-import { CreditCard, Eye, Plus, Snowflake, Wallet } from "lucide-react";
+import { CreditCard, Eye, Plus, ShieldAlert, SlidersHorizontal, Snowflake, Wallet } from "lucide-react";
 import type { Explained } from "@/server/rails/insights";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Confirm } from "./Pay";
@@ -7,7 +7,8 @@ import { Btn, CopyButton, Empty, Field, Group, Notice, PinDots, Row, Sheet, Skel
 
 type Card = { id: string; currency: string; brand: string | null; last4: string | null; name: string | null; expiry: string | null; status: string; empty: boolean; balance: string | null; linked?: boolean };
 type Home = { cards: Card[]; naira_card_fee: string | null; needs_profile: boolean; has_bank: boolean; can_pay: boolean };
-type Panel = { kind: "naira" } | { kind: "dollar" } | { kind: "topup"; card: Card } | { kind: "details"; card: Card } | { kind: "freeze"; card: Card; frozen: boolean } | null;
+type Item = { id?: string | null; what: string; direction: string; amount: string; currency: string; at: string | null; refused?: string | null; reported?: string | null; can_report?: boolean };
+type Panel = { kind: "naira" } | { kind: "dollar" } | { kind: "topup"; card: Card } | { kind: "details"; card: Card } | { kind: "freeze"; card: Card; frozen: boolean } | { kind: "limits"; card: Card } | { kind: "report"; card: Card; item: Item } | { kind: "close"; card: Card } | null;
 const cash = (c: Card, v: string | null) => (v === null ? "—" : c.currency === "usd" ? dollars(v) : naira(v));
 
 function Face({ card, holder, active }: { card: Card; holder: string; active: boolean }) {
@@ -49,6 +50,8 @@ export function CardsTab({ holder }: { holder: string }) {
   const [panel, setPanel] = useState<Panel>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Explained | null>(null);
+  /** Bumped after a report, so the activity list is read again and shows it. */
+  const [seen, setSeen] = useState(0);
   const rail = useRef<HTMLDivElement>(null);
   /** The assistant's request this tab is showing a form for, and the last one it looked at. */
   const guided = useRef<number | null>(null), looked = useRef(0);
@@ -98,6 +101,9 @@ export function CardsTab({ holder }: { holder: string }) {
       <Sheet open={panel?.kind === "topup"} onClose={() => close()} title="Add money">{panel?.kind === "topup" ? <Topup card={panel.card} onDone={() => close(true)} tell={tell} {...(fill ? { fill } : {})} /> : null}</Sheet>
       <Sheet open={panel?.kind === "details"} onClose={() => close()} title="Card details">{panel?.kind === "details" ? <Details card={panel.card} tell={tell} /> : null}</Sheet>
       <Sheet open={panel?.kind === "freeze"} onClose={() => close()} title={panel?.kind === "freeze" && !panel.frozen ? "Unfreeze card" : "Freeze card"}>{panel?.kind === "freeze" ? <Freeze card={panel.card} frozen={panel.frozen} onDone={() => close(true)} tell={tell} /> : null}</Sheet>
+      <Sheet open={panel?.kind === "limits"} onClose={() => close()} title="Limits">{panel?.kind === "limits" ? <Limits card={panel.card} onDone={() => close()} /> : null}</Sheet>
+      <Sheet open={panel?.kind === "report"} onClose={() => close()} title="Report a payment">{panel?.kind === "report" ? <Report card={panel.card} item={panel.item} onDone={() => { setSeen((n) => n + 1); close(); }} /> : null}</Sheet>
+      <Sheet open={panel?.kind === "close"} onClose={() => close()} title="Lost or stolen card">{panel?.kind === "close" ? <CloseCard card={panel.card} onDone={() => { setAt(0); close(true); }} /> : null}</Sheet>
     </>
   );
   const offers = (
@@ -136,22 +142,134 @@ export function CardsTab({ holder }: { holder: string }) {
         </div>
       ) : <p className="rounded-2xl bg-card p-4 text-[14px] text-muted-foreground shadow-(--qb-shadow)">Your card is being made. This usually takes under a minute.</p>}
       {problem ? <Notice e={problem} /> : null}
-      <Activity key={card.id} card={card} />
+      {card.currency !== "usd" && card.status !== "pending" && canPay ? (
+        <Group>
+          <Row icon={<SlidersHorizontal className="h-5 w-5" />} title="Limits" sub="Where it works and its limits" chevron onClick={() => setPanel({ kind: "limits", card })} />
+          <Row icon={<ShieldAlert className="h-5 w-5" />} title="Lost or stolen" sub="Close this card for good" chevron onClick={() => setPanel({ kind: "close", card })} />
+        </Group>
+      ) : null}
+      <Activity key={`${card.id}-${seen}`} card={card} onReport={(item) => setPanel({ kind: "report", card, item })} />
       {canPay && data.has_bank ? offers : null}
       {sheets}
     </div>
   );
 }
 
-function Activity({ card }: { card: Card }) {
-  const { data } = useLoad<{ items: { what: string; direction: string; amount: string; currency: string; at: string | null }[] | null }>("cards.activity", { card_id: card.id });
+function Activity({ card, onReport }: { card: Card; onReport: (item: Item) => void }) {
+  const { data } = useLoad<{ items: Item[] | null }>("cards.activity", { card_id: card.id });
+  const sum = (t: Item) => (t.currency === "usd" ? dollars(t.amount) : naira(t.amount));
   return (
     <Group title="Card activity">
       {data === null ? <div className="p-4"><Skeleton className="h-10" /></div>
         : data === false || data.items === null ? <p className="p-4 text-[14px] text-muted-foreground">Activity can't be shown right now.</p>
         : data.items.length === 0 ? <p className="p-4 text-[14px] text-muted-foreground">Nothing yet. Payments with this card appear here.</p>
-        : data.items.map((t, i) => <Row key={i} title={t.what} sub={day(t.at)} right={`${t.direction === "credit" ? "+" : "−"}${t.currency === "usd" ? dollars(t.amount) : naira(t.amount)}`} />)}
+        : data.items.map((t, i) => t.refused
+          ? <Row key={i} title={t.what} sub={`${day(t.at)} · Not approved. ${t.refused}`} right={<span className="text-muted-foreground line-through">{sum(t)}</span>} />
+          : <Row key={i} title={t.what} sub={t.reported === "being_submitted" ? `${day(t.at)} · Report not confirmed yet` : t.reported ? `${day(t.at)} · Reported` : day(t.at)} right={`${t.direction === "credit" ? "+" : "−"}${sum(t)}`} {...(t.can_report ? { chevron: true, onClick: () => onReport(t) } : {})} />)}
     </Group>
+  );
+}
+
+type Channels = { atm: boolean; pos: boolean; web: boolean; mobile: boolean };
+type Controls = { ok: true; channels: Channels; daily: string; monthly: string } | { ok: false; explained: Explained };
+const PLACES: [keyof Channels, string, string][] = [["web", "Online", "Websites and apps"], ["pos", "In shops", "Card machines and POS"], ["atm", "Cash machines", "ATM withdrawals"], ["mobile", "Phone payments", "Paying from a phone or mobile app"]];
+/** Where the card works and its own daily and monthly limits. Saved only after the account PIN. */
+function Limits({ card, onDone }: { card: Card; onDone: () => void }) {
+  const { data, reload } = useLoad<Controls>("cards.controls", { card_id: card.id });
+  const act = useAct();
+  const [edit, setEdit] = useState<{ channels: Channels; daily: string; monthly: string } | null>(null);
+  const [step, setStep] = useState<"form" | "confirm" | "done">("form");
+  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<Explained | null>(null);
+  useEffect(() => { if (data && data.ok && !edit) setEdit({ channels: data.channels, daily: data.daily, monthly: data.monthly }); }, [data, edit]);
+  if (data === null) return <div className="flex flex-col gap-3"><Skeleton className="h-14" /><Skeleton className="h-14" /><Skeleton className="h-14" /></div>;
+  if (data === false || !data.ok || !edit) return <div className="flex flex-col gap-4"><p className="text-[15px] leading-snug text-muted-foreground">{data && !data.ok ? data.explained.body : "Your card's limits can't be shown right now."}</p><Btn tone="soft" onClick={() => { setEdit(null); reload(); }}>Try again</Btn></div>;
+  const whole = (v: string) => v.replace(/\D/g, "").replace(/^0+/, "").slice(0, 8);
+  const over = Number(edit.daily) > 0 && Number(edit.monthly) > 0 && Number(edit.daily) > Number(edit.monthly);
+  async function go(pin: string) {
+    if (!edit) return;
+    setBusy(true); setRefusal(null);
+    try { const r = await act("cards.controls_set", { card_id: card.id, pin, channels: edit.channels, daily: edit.daily, monthly: edit.monthly }); if (r?.ok) setStep("done"); else setRefusal(r?.explained ?? lost); } catch { setRefusal(lost); }
+    setBusy(false);
+  }
+  if (step === "done") return <Success title="Limits saved" body="They apply from the next payment." onDone={onDone} />;
+  if (step === "confirm") {
+    return <Confirm busy={busy} refusal={refusal} cta="Save limits" onPay={(pin) => { void go(pin); }} onBack={() => setStep("form")}
+      rows={[...PLACES.map(([k, label]): [string, string] => [label, edit.channels[k] ? "On" : "Off"]), ["Daily limit", edit.daily ? naira(edit.daily, 0) : "Standard"], ["Monthly limit", edit.monthly ? naira(edit.monthly, 0) : "Standard"]]} />;
+  }
+  return (
+    <form className="flex flex-col gap-5" onSubmit={(e: FormEvent) => { e.preventDefault(); if (!over) setStep("confirm"); }}>
+      <div className="flex flex-col divide-y divide-border rounded-2xl bg-muted/60">
+        {PLACES.map(([k, label, sub]) => (
+          <label key={k} className="flex cursor-pointer items-center justify-between gap-4 p-4">
+            <span className="min-w-0"><span className="block text-[16px] font-semibold text-foreground">{label}</span><span className="block text-[13px] text-muted-foreground">{sub}</span></span>
+            <input type="checkbox" role="switch" aria-label={label} className="qw-switch" checked={edit.channels[k]} onChange={(e) => setEdit({ ...edit, channels: { ...edit.channels, [k]: e.target.checked } })} />
+          </label>
+        ))}
+      </div>
+      <Field label="Daily limit (₦)" inputMode="numeric" placeholder="Standard" value={edit.daily} onChange={(e) => setEdit({ ...edit, daily: whole(e.target.value) })} hint={over ? "The daily limit can't be more than the monthly limit." : "Leave empty to keep the standard limit."} />
+      <Field label="Monthly limit (₦)" inputMode="numeric" placeholder="Standard" value={edit.monthly} onChange={(e) => setEdit({ ...edit, monthly: whole(e.target.value) })} />
+      <Btn type="submit" disabled={over}>Continue</Btn>
+    </form>
+  );
+}
+
+const REASONS: [string, string][] = [["duplicate", "I was charged twice"], ["fraudulent", "I didn't make this payment"], ["not_received", "I didn't get what I paid for"], ["product_not_as_described", "The item wasn't as described"], ["service_not_as_described", "The service wasn't as described"], ["canceled", "I cancelled but was still charged"], ["other", "Something else"]];
+/** Reporting one payment. Nothing is promised: the card maker looks into it and answers. */
+function Report({ card, item, onDone }: { card: Card; item: Item; onDone: () => void }) {
+  const act = useAct();
+  const [reason, setReason] = useState("duplicate");
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false), [done, setDone] = useState(false), [waiting, setWaiting] = useState(false);
+  const [refusal, setRefusal] = useState<Explained | null>(null);
+  async function go(e: FormEvent) {
+    e.preventDefault();
+    if (busy || text.trim().length < 10 || !item.id) return;
+    setBusy(true); setRefusal(null);
+    try { const r = await act("cards.report", { card_id: card.id, transaction_id: item.id, reason, explanation: text.trim() }); if (r?.ok) { setWaiting(r.pending === true); setDone(true); } else setRefusal(r?.explained ?? lost); } catch { setRefusal(lost); }
+    setBusy(false);
+  }
+  if (done) return waiting
+    ? <Success title="Not confirmed yet" body="We couldn't confirm your report was received. Open this payment again in a few minutes and send it once more. It will not be reported twice." onDone={onDone} />
+    : <Success title="Report sent" body="It usually takes one to two days to be looked into. You'll see it marked on this payment." onDone={onDone} />;
+  return (
+    <form onSubmit={(e) => { void go(e); }} className="flex flex-col gap-4">
+      <p className="text-[15px] leading-snug text-muted-foreground">{item.what} · {naira(item.amount)} · {day(item.at)}</p>
+      <RadioGroup aria-label="What went wrong" value={reason} onValueChange={setReason} className="gap-2">
+        {REASONS.map(([value, label]) => (
+          <label key={value} className={cx("qb-press flex cursor-pointer items-center justify-between gap-3 rounded-lg border p-3.5 transition-colors", reason === value ? "border-primary bg-primary/5" : "border-border bg-card")}>
+            <span className="text-[15px] font-semibold">{label}</span>
+            <RadioGroupItem value={value} aria-label={label} />
+          </label>
+        ))}
+      </RadioGroup>
+      <textarea aria-label="What happened" required value={text} onChange={(e) => setText(e.target.value.slice(0, 1000))} rows={3} placeholder="Tell us what happened" className="w-full resize-none rounded-2xl bg-muted px-4 py-3 text-[16px] leading-snug text-foreground outline-hidden placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-primary/40" />
+      <Btn type="submit" busy={busy} disabled={text.trim().length < 10}>Send report</Btn>
+      {refusal ? <Notice e={refusal} /> : null}
+    </form>
+  );
+}
+
+/** Closing a card for good. The account PIN approves it, and a card that still holds money is frozen instead. */
+function CloseCard({ card, onDone }: { card: Card; onDone: () => void }) {
+  const act = useAct();
+  const [reason, setReason] = useState<"lost" | "stolen" | null>(null);
+  const [busy, setBusy] = useState(false), [done, setDone] = useState(false);
+  const [refusal, setRefusal] = useState<Explained | null>(null);
+  async function go(pin: string) {
+    if (!reason) return;
+    setBusy(true); setRefusal(null);
+    try { const r = await act("cards.close", { card_id: card.id, pin, reason }); if (r?.ok) setDone(true); else setRefusal(r?.explained ?? lost); } catch { setRefusal(lost); }
+    setBusy(false);
+  }
+  if (done) return <Success title="Card closed" body="It can't be used again. You can get a new card whenever you like." onDone={onDone} />;
+  if (reason) return <Confirm busy={busy} refusal={refusal} cta="Close this card" onPay={(pin) => { void go(pin); }} onBack={() => { setReason(null); setRefusal(null); }} rows={[["Card", `•••• ${card.last4 ?? ""}`], ["Reason", reason === "lost" ? "Lost" : "Stolen"], ["After this", "Closed for good", true]]} />;
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-[15px] leading-snug text-muted-foreground">Closing can't be undone. If you might find the card again, freeze it instead.</p>
+      <Btn tone="danger" onClick={() => setReason("lost")}>I lost this card</Btn>
+      <Btn tone="danger" onClick={() => setReason("stolen")}>This card was stolen</Btn>
+    </div>
   );
 }
 

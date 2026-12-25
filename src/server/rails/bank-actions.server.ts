@@ -4,10 +4,11 @@
  * the ledger and repeat protection are the API's. This file decides only who may ask, checks the PIN before
  * anything that moves money, and never lets a customer touch a card that is not theirs.
  */
-import { BILL_ROUTE, BillInput, BuyQuoteRequest, BuyRequest, RECEIVABLE, SellQuoteRequest, SellRequest, SEND_NETWORKS, SendCryptoCheck, SendCryptoInput, addressProblem, CardFreezeInput, CardPinChangeInput, CardSecretInput, CardTopupRequest, DollarAccountInput, DollarCardInput, DollarConvertInput, NairaCardInput, SwapInput, SwapQuoteInput, billBody, cardName, lastFour, nairaCardBody, paymentKey, type BillKind } from "./bank";
+import { BILL_ROUTE, BillInput, BuyQuoteRequest, BuyRequest, RECEIVABLE, SellQuoteRequest, SellRequest, SEND_NETWORKS, SendCryptoCheck, SendCryptoInput, addressProblem, CardCloseRequest, CardFreezeInput, CardLimitsInput, CardPinChangeInput, CardReportInput, CardSecretInput, CardTopupRequest, DollarAccountInput, DollarCardInput, DollarConvertInput, NairaCardInput, SwapInput, SwapQuoteInput, billBody, cardName, lastFour, nairaCardBody, paymentKey, type BillKind } from "./bank";
 import { EXPIRED, call, checkPin, done, gate, has, refusalContext, type Gate, type PaymentResult } from "./bank.server";
 import { computeFee, fromUnits, type FeeRule } from "./economics";
 import { explainRefusal, type Explained } from "./insights";
+import { withinDisputeWindow } from "./card-controls";
 import { z } from "zod";
 
 type Reply = { status: number; data: any };
@@ -36,6 +37,21 @@ const PLAIN: Record<string, [string, string]> = {
   card_not_active: ["This card isn't active", "Unfreeze it first. Nothing was charged."],
   card_needs_funding: ["This card is empty", "Add money to it and it switches back on by itself."],
   card_has_balance: ["This card still has money on it", "Spend what's left before closing it, or keep it frozen."],
+  card_closed: ["This card is closed", "Nothing was changed."],
+  card_not_ready: ["This card is still being made", "Try again in a minute."],
+  card_unavailable: ["Your card can't be reached right now", "Nothing was changed. Please try again in a moment."],
+  balance_unavailable: ["Your card's balance can't be read right now", "Nothing was changed. Please try again in a moment."],
+  card_load_in_progress: ["Money is still on its way to this card", "Close it once that money has arrived. You can freeze it now."],
+  card_controls_refused: ["Those limits weren't saved", "Your card works as it did before. Check the amounts and try again."],
+  card_controls_unconfirmed: ["We couldn't confirm the change", "Open your limits again to see what your card has now."],
+  invalid_controls: ["Those limits weren't saved", "Your card works as it did before. Check the amounts and try again."],
+  card_close_refused: ["Your card wasn't closed", "It works as it did before. You can freeze it now and try again later."],
+  card_close_unconfirmed: ["We couldn't confirm your card is closed", "Freeze it now to be safe, then check your cards again in a moment."],
+  transaction_not_found: ["We couldn't find that payment", "Nothing was reported."],
+  not_disputable: ["That payment can't be reported", "Only a payment you made with the card can be reported."],
+  dispute_refused: ["That report wasn't accepted", "Card payments can only be reported within a day of being made."],
+  disputes_unavailable: ["Reports can't be taken right now", "Nothing was sent. Please try again in a moment."],
+  card_transactions_unavailable: ["That payment can't be read right now", "Nothing was reported. Please try again in a moment."],
   card_details_unavailable: ["The card details can't be shown right now", "Please try again in a moment."],
   card_token_failed: ["The card details can't be shown right now", "Please try again in a moment."],
   incorrect_card_pin: ["That isn't the card's current PIN", "Check it and try again. Your card PIN was not changed."],
@@ -117,7 +133,7 @@ async function billPay(c: Ctx, input: unknown): Promise<PaymentResult> {
 // ───── Cards ─────
 async function cardsHome(c: Ctx) {
   const { data } = await c.sb.from("rails_cards").select("*").eq("partner_id", c.g.partner.id).eq("customer_id", c.g.customer.id).order("created_at", { ascending: false }).limit(8);
-  const list = (data ?? []).filter((k: any) => k.status !== "terminated" && k.status !== "failed");
+  const list = (data ?? []).filter((k: any) => !["terminated", "failed", "canceled", "cancelled"].includes(String(k.status)));
   const [live, fees] = await Promise.all([
     Promise.all(list.map((k: any) => (k.status === "pending" ? Promise.resolve(null) : call(c.g.partner.id, c.baseUrl, "GET", `/cards/${k.id}`).catch(() => null)))),
     call(c.g.partner.id, c.baseUrl, "GET", "/fees"),
@@ -213,13 +229,82 @@ async function cardPin(c: Ctx, input: unknown) {
   const r = await call(c.g.partner.id, c.baseUrl, "PUT", `/cards/${card.id}/pin`, { old_pin: b.data.old_pin, new_pin: b.data.new_pin });
   return r.status === 200 && r.data?.changed === true ? { ok: true as const } : sorry(c, r);
 }
+/** Card activity: payments and money added, payments that were refused, and whether a payment was reported. */
 async function cardActivity(c: Ctx, input: unknown) {
   const b = z.object({ card_id: z.string().uuid() }).safeParse(input);
   const card = b.success ? await ownCard(c, b.data.card_id) : null;
   if (!card) return { items: null };
-  const r = await call(c.g.partner.id, c.baseUrl, "GET", `/cards/${card.id}/transactions?limit=15`);
+  const naira = card.provider !== "maplerad";
+  const [r, refused, reports] = await Promise.all([
+    call(c.g.partner.id, c.baseUrl, "GET", `/cards/${card.id}/transactions?limit=15`),
+    naira ? call(c.g.partner.id, c.baseUrl, "GET", `/cards/${card.id}/authorizations?limit=30`).catch(() => null) : Promise.resolve(null),
+    naira ? call(c.g.partner.id, c.baseUrl, "GET", `/cards/${card.id}/disputes`).catch(() => null) : Promise.resolve(null),
+  ]);
   if (r.status !== 200) return { items: null };
-  return { items: rows(r).map((t) => ({ what: text(t?.merchant?.name ?? t?.merchant, 60) ?? (t?.direction === "credit" ? "Money added" : "Card payment"), direction: t?.direction === "credit" ? "credit" : "debit", amount: String(t?.amount ?? "0").replace(/^-/, ""), currency: String(t?.currency ?? "ngn"), at: text(t?.created_at, 40) })) };
+  const reported = new Map<string, string>((reports ? rows(reports) : []).map((x) => [String(x?.transaction_id), String(x?.status ?? "submitted")]));
+  const paid = rows(r).map((t) => {
+    const id = typeof t?.id === "string" && /^[a-f0-9]{24}$/i.test(t.id) ? t.id : null, debit = t?.direction !== "credit";
+    return {
+      id, what: text(t?.merchant?.name ?? t?.merchant, 60) ?? (debit ? "Card payment" : "Money added"), direction: debit ? "debit" : "credit", amount: String(t?.amount ?? "0").replace(/^-/, ""), currency: String(t?.currency ?? "ngn"), at: text(t?.created_at, 40),
+      refused: null as string | null, reported: id && reported.has(id) ? reported.get(id)! : null,
+      // A card payment can be reported for a day after it was made. A report still on its way can be sent again:
+      // the repeat finds the first one and looks it up, so the payment is never reported twice.
+      can_report: Boolean(naira && id && debit && (!reported.has(id) || reported.get(id) === "being_submitted") && withinDisputeWindow(t?.created_at)),
+    };
+  });
+  const declined = (refused ? rows(refused) : []).filter((a) => a?.status === "declined").map((a) => ({
+    id: null, what: text(a?.merchant?.name, 60) ?? "Card payment", direction: "debit", amount: String(a?.amount ?? "0"), currency: String(a?.currency ?? "ngn"), at: text(a?.created_at, 40),
+    refused: text(a?.reason, 80) ?? "Not approved.", reported: null, can_report: false,
+  }));
+  const when = (v: string | null) => (v ? Date.parse(v) || 0 : 0);
+  return { items: [...paid, ...declined].sort((x, y) => when(y.at) - when(x.at)).slice(0, 20) };
+}
+/** Where the card works and its own daily and monthly limits. Category rules a business set are never shown or changed here. */
+async function cardControls(c: Ctx, input: unknown) {
+  const b = z.object({ card_id: z.string().uuid() }).safeParse(input);
+  const card = b.success ? await ownCard(c, b.data.card_id) : null;
+  if (!card || card.provider === "maplerad") return no("We couldn't find that card", "Nothing changed.");
+  const r = await call(c.g.partner.id, c.baseUrl, "GET", `/cards/${card.id}/controls`);
+  const k = r.status === 200 ? r.data?.controls : null;
+  if (!k?.channels) return sorry(c, r);
+  const own = (interval: string): string => { const l = (Array.isArray(k.limits) ? k.limits : []).find((x: any) => x?.interval === interval && !(x?.categories?.length)); return l ? String(Math.round(Number(l.amount))) : ""; };
+  return { ok: true as const, channels: { atm: k.channels.atm !== false, pos: k.channels.pos !== false, web: k.channels.web !== false, mobile: k.channels.mobile !== false }, daily: own("daily"), monthly: own("monthly") };
+}
+async function cardControlsSet(c: Ctx, input: unknown) {
+  const b = CardLimitsInput.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const card = await ownCard(c, b.data.card_id);
+  if (!card || card.provider === "maplerad") return no("We couldn't find that card", "Nothing changed.");
+  const stop = await withPin(c, b.data.pin);
+  if (stop) return stop;
+  const now = await call(c.g.partner.id, c.baseUrl, "GET", `/cards/${card.id}/controls`);
+  if (now.status !== 200 || !now.data?.controls) return sorry(c, now);
+  // Only the card's own daily and monthly limits are replaced; any other limit on the card stays as it is.
+  const kept = (Array.isArray(now.data.controls.limits) ? now.data.controls.limits : []).filter((l: any) => !(["daily", "monthly"].includes(l?.interval) && !(l?.categories?.length)))
+    .map((l: any) => ({ amount: String(Math.round(Number(l.amount))), interval: String(l.interval), ...(l.categories?.length ? { categories: l.categories } : {}) }));
+  const mine = ([["daily", b.data.daily], ["monthly", b.data.monthly]] as const).filter(([, v]) => Number(v) > 0).map(([interval, v]) => ({ amount: String(Number(v)), interval }));
+  const r = await call(c.g.partner.id, c.baseUrl, "PUT", `/cards/${card.id}/controls`, { channels: b.data.channels, limits: [...kept, ...mine] });
+  return r.status === 200 && r.data?.controls ? { ok: true as const } : sorry(c, r);
+}
+/** Reports one of the customer's own card payments. Nothing is promised about the outcome. */
+async function cardReport(c: Ctx, input: unknown) {
+  const b = CardReportInput.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const card = await ownCard(c, b.data.card_id);
+  if (!card || card.provider === "maplerad") return no("We couldn't find that card", "Nothing was reported.");
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `/cards/${card.id}/disputes`, { transaction_id: b.data.transaction_id, reason: b.data.reason, explanation: b.data.explanation });
+  return [200, 201, 202].includes(r.status) && r.data?.dispute ? { ok: true as const, pending: r.status === 202 } : sorry(c, r);
+}
+/** Closes the customer's own naira card for good, after the account PIN. */
+async function cardClose(c: Ctx, input: unknown) {
+  const b = CardCloseRequest.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const card = await ownCard(c, b.data.card_id);
+  if (!card || card.provider === "maplerad") return no("We couldn't find that card", "Nothing changed.");
+  const stop = await withPin(c, b.data.pin);
+  if (stop) return stop;
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `/cards/${card.id}/close`, { reason: b.data.reason });
+  return r.status === 200 && r.data?.closed === true ? { ok: true as const } : sorry(c, r);
 }
 
 // ───── Crypto ─────
@@ -430,6 +515,7 @@ const ACTIONS: Record<string, { cap: string; run: (c: Ctx, input: unknown) => Pr
   "bills.catalog": { cap: "payments", run: billCatalog }, "bills.plans": { cap: "payments", run: billPlans }, "bills.check": { cap: "payments", run: billCheck }, "bills.pay": { cap: "payments", run: billPay },
   "cards.home": { cap: "cards", run: cardsHome }, "cards.naira": { cap: "cards", run: nairaCard }, "cards.dollar_quote": { cap: "cards", run: dollarCardQuote }, "cards.dollar": { cap: "cards", run: dollarCard },
   "cards.topup": { cap: "cards", run: cardTopup }, "cards.freeze": { cap: "cards", run: cardFreeze }, "cards.secret": { cap: "cards", run: cardSecret }, "cards.pin": { cap: "cards", run: cardPin }, "cards.activity": { cap: "cards", run: cardActivity },
+  "cards.controls": { cap: "cards", run: cardControls }, "cards.controls_set": { cap: "cards", run: cardControlsSet }, "cards.report": { cap: "cards", run: cardReport }, "cards.close": { cap: "cards", run: cardClose },
   "crypto.home": { cap: "crypto", run: cryptoHome }, "crypto.open": { cap: "crypto", run: cryptoOpen }, "crypto.address": { cap: "crypto", run: cryptoAddress }, "crypto.quote": { cap: "crypto", run: swapQuote }, "crypto.swap": { cap: "crypto", run: swap },
   "crypto.buy_quote": { cap: "crypto", run: buyQuote }, "crypto.buy": { cap: "crypto", run: buy },
   "crypto.sell_quote": { cap: "crypto", run: sellQuote }, "crypto.sell": { cap: "crypto", run: sell }, "crypto.sale": { cap: "crypto", run: saleNow }, "crypto.auto": { cap: "crypto", run: autoConvertNow }, "crypto.auto_set": { cap: "crypto", run: autoConvertSet }, "crypto.networks": { cap: "crypto", run: receiveNetworks }, "crypto.send_check": { cap: "crypto", run: sendCheck }, "crypto.send": { cap: "crypto", run: sendCrypto },

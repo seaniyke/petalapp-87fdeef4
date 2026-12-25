@@ -9,7 +9,7 @@ const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v)
 const money = (v: unknown): string => Math.abs(num(v)).toFixed(2);
 const idOf = (v: any): string | null => str(v) ?? str(v?._id);
 
-function merchantOf(o: any) {
+export function merchantOf(o: any) {
   const m = o?.merchant;
   if (!m || typeof m !== "object" || !str(m.name)) return null;
   return { name: str(m.name), category: str(m.category), city: str(m.city), country: str(m.country) };
@@ -17,7 +17,7 @@ function merchantOf(o: any) {
 
 const grouped = (n: number): string => { const [whole = "0", part = "00"] = Math.abs(n).toFixed(2).split("."); return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${part}`; };
 /** An amount in words a customer reads: "₦1,250.00", "$12.00", otherwise the figure and its currency code. */
-const words = (n: number, currency: string): string => (currency === "ngn" ? `₦${grouped(n)}` : currency === "usd" ? `$${grouped(n)}` : `${grouped(n)} ${currency.toUpperCase()}`);
+export const words = (n: number, currency: string): string => (currency === "ngn" ? `₦${grouped(n)}` : currency === "usd" ? `$${grouped(n)}` : `${grouped(n)} ${currency.toUpperCase()}`);
 /** One compact transaction summary; internal cost allocation never enters partner wording. */
 export function explainCardTransaction(t: { type: string; direction: string; total: number; purchase: number; fee: number; vat: number; quarter?: number; currency: string; merchant: { name: string | null } | null; channel: string | null }): string {
   const w = (n: number) => words(n, t.currency);
@@ -25,6 +25,14 @@ export function explainCardTransaction(t: { type: string; direction: string; tot
   const totalFee = t.fee + t.vat + Math.abs(t.quarter ?? 0);
   if (Math.abs(t.purchase + totalFee - t.total) >= 0.005) return `Total ${w(t.total)}.`;
   return `${w(t.purchase)} · Card fee ${w(totalFee)} · Total ${w(t.total)}.`;
+}
+
+/** What the shop asked for, without the card maker's own charges: its stated figure in the card's currency, otherwise the total less those charges. */
+export function purchaseOf(o: any): number {
+  const currency = (str(o?.currency) ?? "NGN").toLowerCase(), total = Math.abs(num(o?.amount));
+  const same = !str(o?.merchantCurrency) || str(o?.merchantCurrency)!.toLowerCase() === currency;
+  if (same && o?.merchantAmount !== undefined && o?.merchantAmount !== null && Math.abs(num(o.merchantAmount)) > 0) return Math.abs(num(o.merchantAmount));
+  return Math.max(0, Math.round((total - Math.abs(num(o?.fee)) - Math.abs(num(o?.vat))) * 100) / 100);
 }
 
 /** One sentence for a refused payment. Only a naira card is told nothing was taken: a dollar card's provider may charge for a refusal. */
@@ -73,7 +81,13 @@ export function declineReason(o: any): string {
   if (/insufficient|no sufficient|not enough/.test(text)) return "Insufficient card balance.";
   if (/inactive|blocked|frozen|cancel|terminated|expired/.test(text)) return "Card is not active.";
   if (/limit/.test(text)) return "Spending limit exceeded.";
-  if (/not[_ ]allowed|channel|category|restricted/.test(text)) return "Transaction not allowed on this card.";
+  if (/not[_ ]allowed|channel|category|restricted|spending[_ ]control/.test(text)) return "Transaction not allowed on this card.";
+  if (/fraud/.test(text)) return "Stopped as a possible fraud attempt.";
+  // What the shop sent did not match the card: the card maker's own check, named without its wording.
+  const wrong = (v: unknown) => typeof v === "string" && /mis|no[_ ]?match|fail|incorrect|invalid/i.test(v);
+  if (wrong(o?.verification?.pin)) return "Wrong card PIN.";
+  if (wrong(o?.verification?.cvv)) return "Wrong security code.";
+  if (wrong(o?.verification?.expiry)) return "Wrong expiry date.";
   return "Card issuer declined the transaction.";
 }
 
@@ -101,11 +115,12 @@ export function sudoCardEvent(payload: any): SudoCardEvent | null {
   if (type === "authorization.declined") {
     return plain("card.transaction.declined", (c) => ({
       id: str(o._id), card_id: c.id, customer_id: c.customer_id,
-      amount: money(o.amount), currency: (str(o.currency) ?? "NGN").toLowerCase(),
+      // The shop's amount: a refused payment carries no card fee, so the card maker's charges are left out of it.
+      amount: (purchaseOf(o) || Math.abs(num(o.pendingRequest?.amount))).toFixed(2), currency: (str(o.currency) ?? "NGN").toLowerCase(),
       merchant: merchantOf(o), channel: str(o.transactionMetadata?.channel),
       status: "declined", reason: declineReason(o),
       // A refused naira payment takes nothing; a dollar card's provider may charge for the refusal, so that is not promised.
-      explanation: explainDecline(Math.abs(num(o.amount)) || Math.abs(num(o.pendingRequest?.amount)), (str(o.currency) ?? "NGN").toLowerCase(), declineReason(o)),
+      explanation: explainDecline(purchaseOf(o) || Math.abs(num(o.pendingRequest?.amount)), (str(o.currency) ?? "NGN").toLowerCase(), declineReason(o)),
       created_at: str(o.createdAt),
     }), idOf(o.card));
   }
