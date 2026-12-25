@@ -66,6 +66,7 @@ export function cardTransaction(o: any, card: CardRef) {
 
 /** The general partner ledger also lists float-card payments; never expose settlement allocation there. */
 export function publicCardLedgerTransaction(row: Record<string, any>): Record<string, any> {
+  if (row["kind"] === "card_withdrawal") { const { platform_share: _p, provider: _v, ...rest } = row; return rest; }
   if (row["kind"] !== "card_purchase") return row;
   const { details, platform_share: _platform, provider: _provider, ...safe } = row;
   const providerAmount = Math.abs(num(row["amount"]));

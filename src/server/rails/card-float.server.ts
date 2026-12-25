@@ -99,7 +99,7 @@ export async function loadFloatCard(req: Request, p: Partner, card: any, d: Deps
   const b = await d.body(req, CardTopupInput);
   if (b instanceof Response) return b;
   const prev = await d.replay(p, b.idempotency_key);
-  if (prev) return d.json({ transaction: prev, replayed: true });
+  if (prev) return prev.kind === "card_topup" ? d.json({ transaction: prev, replayed: true }) : d.err(409, "idempotency_key_reused", "This idempotency_key was used for something else.");
   if (card.status !== "active") return d.err(409, "card_not_active");
   const amount = toUnits(b.amount);
   if (amount <= 0n) return d.err(400, "invalid_amount");
@@ -160,7 +160,16 @@ export async function withdrawFloatCard(req: Request, p: Partner, card: any, d: 
 async function finishWithdrawal(sb: any, p: Partner, card: any, tx: any, d: Deps, replayed: boolean): Promise<Response> {
   const shown = async (row: any, status: number, extra: Record<string, unknown> = {}) => d.json({ transaction: publicWithdrawal(row), withdrawn: Number(row.amount).toFixed(2), fee: Number(row.fee).toFixed(2), returned: (Number(row.amount) - Number(row.fee)).toFixed(2), returned_to: "float", card_balance: await floatCardBalance(sb, card.id), ...(replayed ? { replayed: true } : {}), ...extra }, status);
   if (tx.status === "successful") return shown(tx, 200);
-  if (tx.status !== "pending") return d.json({ transaction: publicWithdrawal(tx), replayed: true, error: "card_withdrawal_failed", message: "Nothing was taken off the card. Use a new idempotency_key to try again." }, 409);
+  if (tx.status !== "pending") {
+    // A request closed as refused is believed only while the card's own record shows nothing was taken for it.
+    const { data: line, error: lineError } = await sb.from("rails_card_ledger").select("id").eq("card_id", card.id).eq("kind", "unload").eq("ref", tx.id).maybeSingle();
+    if (lineError) return d.err(503, "balance_unavailable", "The card's record could not be read. Repeat the request with the same idempotency_key.");
+    if (!line) return d.json({ transaction: publicWithdrawal(tx), replayed: true, error: "card_withdrawal_failed", message: "Nothing was taken off the card. Use a new idempotency_key to try again." }, 409);
+    const fee = (Number(tx.amount) - Number(tx.details?.returned ?? tx.amount)).toFixed(2);
+    const { data: mended, error: mendError } = await sb.from("rails_transactions").update({ status: "successful", fee, partner_share: "0.00", platform_share: fee, details: { ...(tx.details ?? {}), card_debit: "taken" }, updated_at: new Date().toISOString() }).eq("id", tx.id).select("*").maybeSingle();
+    if (mendError || !mended) return d.err(503, "transaction_store_unavailable", "Repeat the request with the same idempotency_key.");
+    return shown(mended, 200);
+  }
   const waiting = () => d.json({ transaction: publicWithdrawal(tx), reconciliation_required: true, message: "This is being processed. Repeat the request with the same idempotency_key to finish it; never start a new one for the same money." }, 202);
   const { data, error } = await sb.rpc("rails_card_unload", { p_card: card.id, p_partner: p.id, p_amount: Number(tx.amount), p_ref: tx.id });
   // No clear answer: the card may or may not have been debited, so the request stays open and nothing is given to the float.

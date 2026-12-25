@@ -157,6 +157,7 @@ describe("taking money off a float card (25 Dec 2026)", () => {
           update: (v: any) => { patch = v; return q; },
           maybeSingle: async () => {
             if (table === "rails_customers") return { data: { id: "float-1" }, error: null };
+            if (table === "rails_card_ledger") { const ref = filters.find(([k]) => k === "ref")?.[1]; return { data: typeof ref === "string" && unloads.has(ref) ? { id: "line" } : null, error: null }; }
             const row = rows.find((r) => filters.every(([k, v]) => r[k] === v));
             if (row && patch) Object.assign(row, patch);
             return { data: row ? { ...row } : null, error: null };
@@ -221,6 +222,15 @@ describe("taking money off a float card (25 Dec 2026)", () => {
     expect(w.state.balance).toBe(600);
     await w.ask("400");
     expect(w.state.balance).toBe(600);
+  });
+  it("mends a request closed as refused when the card was in fact debited for it", async () => {
+    const w = world(1000);
+    w.rows.push({ id: "tx-9", kind: "card_withdrawal", idempotency_key: "withdraw-key-1", status: "failed", amount: "400.00", fee: "0.00", details: { card_id: "card-1", returned: "350.00" } });
+    expect((await w.ask("400")).status).toBe(409);
+    w.unloads.set("tx-9", 400);
+    const r = await w.ask("400");
+    expect(r.status).toBe(200);
+    expect(w.rows[0]).toMatchObject({ status: "successful", fee: "50.00" });
   });
   it("refuses a key that belongs to another card's request", async () => {
     const w = world(1000);

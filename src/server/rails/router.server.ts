@@ -476,7 +476,7 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     }
     const expand = u.searchParams.get("expand") === "customer";
     const rows = (data ?? []).map(({ details, ...t }: any) => {
-      const publicRow = t.kind === "card_purchase" ? publicCardLedgerTransaction({ ...t, details }) : t;
+      const publicRow = t.kind === "card_purchase" ? publicCardLedgerTransaction({ ...t, details }) : t.kind === "card_withdrawal" ? publicCardLedgerTransaction(t) : t;
       return { ...publicRow, ...earnedOf({ ...t, details }), ...(expand ? { customer: people.get(t.customer_id) ?? null } : {}) };
     });
     const last = rows.length === limit ? rows[rows.length - 1] : null;
@@ -828,7 +828,7 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       if (card.funding === "account") return err(409, "card_spends_from_account", "This card spends straight from the customer's bank account. Add money to the account instead.");
       const b = await body(req, CardTopupInput);
       if (b instanceof Response) return b;
-      const prev = await replay(p, b.idempotency_key); if (prev) return json({ transaction: prev, replayed: true });
+      const prev = await replay(p, b.idempotency_key); if (prev) return prev.kind === "card_topup" ? json({ transaction: prev, replayed: true }) : err(409, "idempotency_key_reused", "This idempotency_key was used for something else.");
       const { data: c } = await sb.from("rails_customers").select("*").eq("id", card.customer_id).maybeSingle();
       if (!c?.safehaven_account_number) return err(409, "customer_has_no_bank_account");
       if (card.status !== "active") return err(409, "card_not_active");
