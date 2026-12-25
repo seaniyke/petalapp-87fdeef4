@@ -26,7 +26,7 @@ import { embedOrigin as embedSite, supportAgent } from "./hosted";
 import { customerSearchTerm, mayCall, testRouteAllowed } from "./console";
 import { activityCursor, earnedOf, isoDate, statementLine, statementTotals } from "./earnings";
 import { trustedAppOrigin } from "@/server/public-origin";
-import { publicBalance, publicStatementEntry } from "./banking";
+import { publicBalance, publicStatement } from "./banking";
 import { isPooled, pooledRouteAllowed, publicPooledBalance } from "./pooled";
 import { HELD_REFUSAL, actingCard, actingCustomer, holdApplies } from "./owner-actions";
 import { fundingOf, walletGate, blocksProduct, definiteRefusal, walletMark } from "./wallet";
@@ -682,7 +682,8 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     if (!r.ok) return providerFail("safehaven", r);
     const rows = Array.isArray(r.data?.data) ? r.data.data : [];
     const pg = r.data?.pagination ?? {};
-    return json({ customer_id: c.id, data: rows.map(publicStatementEntry), pagination: { page, limit, total: Number(pg.total ?? rows.length), pages: Number(pg.pages ?? 1) } });
+    const bills = await (await import("./banking.server")).billsForStatement(sb, p.id, c.id, rows);
+    return json({ customer_id: c.id, data: publicStatement(rows, bills), pagination: { page, limit, total: Number(pg.total ?? rows.length), pages: Number(pg.pages ?? 1) } });
   }
 
   // ───── Identity: one hosted session per customer visit; the identity check runs inside it. ─────
