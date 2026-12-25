@@ -1,7 +1,7 @@
 # Temporary card details for KeshPay and Monex (25 Dec, 18:27 UTC)
-- [ ] Add scoped, recorded, non-stored direct reveal with an off switch.
-- [ ] Keep customer ownership and PIN checks on Quarter’s screen and provide partner instructions.
-- [ ] Verify security rules, compilation, independent review and card display.
+- [x] Scoped, recorded, non-stored direct reveal with an off switch (`SUDO_DIRECT_REVEAL_ENABLED=false`).
+- [x] Customer ownership and PIN checks kept on Quarter's screen; partner instructions given in chat.
+- [x] Tests, compilation and independent review passed; real card read through the fixed-address connection returned all three fields (shape only, nothing shown).
 - [ ] Live partner-app use waits on publishing and their app updates.
 
 # Automatic card cash return (25 Dec, 16:16 UTC)

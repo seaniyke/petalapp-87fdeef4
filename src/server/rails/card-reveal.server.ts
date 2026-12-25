@@ -21,18 +21,13 @@ export function revealFields(raw: unknown) {
   return { number: d.number, cvv: d.cvv2, expiry: d.expiryMonth && d.expiryYear ? `${d.expiryMonth.padStart(2, "0")}/${d.expiryYear.slice(-2)}` : null };
 }
 
-/** Fixed vault destination. Never redirects, caches, logs or persists the returned card data. */
+/** Through the same fixed-address relay as every other card call: the card maker refuses any other address. Never caches, logs or persists the returned card data. */
 export async function fetchVaultCard(cardRef: string): Promise<unknown> {
-  const key = process.env["SUDO_API_KEY"];
-  if (!key || !/^[a-f0-9]{24}$/i.test(cardRef)) return null;
-  const sandbox = process.env["SUDO_BASE_URL"]?.startsWith("https://api.sandbox.sudo.cards");
-  const origin = sandbox ? "https://vault.sandbox.sudo.cards" : "https://vault.sudo.cards";
+  if (!/^[a-f0-9]{24}$/i.test(cardRef)) return null;
   try {
-    const r = await fetch(`${origin}/cards/${encodeURIComponent(cardRef)}?reveal=true`, {
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      redirect: "error", cache: "no-store", signal: AbortSignal.timeout(12_000),
-    });
-    return r.ok ? await r.json() : null;
+    const { sudo } = await import("./providers.server");
+    const r = await sudo("GET", `/cards/${encodeURIComponent(cardRef)}?reveal=true`);
+    return r.ok ? r.data : null;
   } catch { return null; }
 }
 
