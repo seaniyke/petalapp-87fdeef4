@@ -78,6 +78,10 @@ describe("card activity projection", () => {
     const e = sudoCardEvent({ type: "transaction.refund", data: { object: { _id: "t2", card: "sudo-card-1", amount: 20005, fee: 5, currency: "NGN", type: "refund" } } });
     expect(e?.build(card)).toMatchObject({ type: "card.transaction.refunded", data: { direction: "credit", amount: "20005.00" } });
   });
+  it("notifies partners of a refund delivered under transaction.created without adding a purchase fee", () => {
+    const e = sudoCardEvent({ type: "transaction.created", data: { object: { _id: "refund1", card: "sudo-card-1", amount: 56.38, fee: 5, vat: 0.38, currency: "NGN", type: "refund" } } });
+    expect(e?.build({ ...card, quarter_fee: "14.62" })).toMatchObject({ type: "card.transaction.refunded", data: { direction: "credit", amount: "56.38", explanation: "₦56.38 returned to your card." } });
+  });
   it("maps Sudo events to partner event names", () => {
     expect(sudoCardEvent(purchase)?.build(card).type).toBe("card.transaction.successful");
     expect(sudoCardEvent({ type: "card.updated", data: { object: { _id: "sudo-card-1", status: "canceled" } } })).toMatchObject({ sudoCardId: "sudo-card-1", status: "canceled" });

@@ -4,6 +4,7 @@
  * card's own balance when the card provider asks. Pure rules: what the provider asks, and what it is told.
  */
 import { fromUnits, toUnits } from "./economics";
+import { isCardRefund } from "./card-events";
 
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 const idOf = (v: any): string | null => str(v) ?? str(v?._id);
@@ -81,7 +82,7 @@ export function floatSettlement(payload: any): FloatSettlement | null {
   const o = payload?.data?.object;
   if (!o || typeof o !== "object") return null;
   const amount = Math.abs(num(o.amount) ?? 0), providerFee = Math.abs(num(o.fee) ?? 0), providerVat = Math.abs(num(o.vat) ?? 0);
-  if (payload.type === "transaction.created") return { event: "capture", auth: idOf(o.authorization), tx: idOf(o._id), amount, providerFee, providerVat };
+  if (payload.type === "transaction.created") return { event: isCardRefund(o) ? "refund" : "capture", auth: idOf(o.authorization), tx: idOf(o._id), amount, providerFee, providerVat };
   if (payload.type === "transaction.refund") return { event: "refund", auth: idOf(o.authorization), tx: idOf(o._id), amount, providerFee, providerVat };
   if (payload.type === "authorization.declined") { const auth = idOf(o._id); return auth ? { event: "release", auth, tx: null, amount: 0, providerFee: 0, providerVat: 0 } : null; }
   return null;

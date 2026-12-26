@@ -9,6 +9,9 @@ const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v)
 const money = (v: unknown): string => Math.abs(num(v)).toFixed(2);
 const idOf = (v: any): string | null => str(v) ?? str(v?._id);
 
+/** Sudo also delivers refunds as transaction.created: positive amounts are credits. */
+export const isCardRefund = (o: any): boolean => str(o?.type)?.toLowerCase() === "refund" || num(o?.amount) > 0;
+
 export function merchantOf(o: any) {
   const m = o?.merchant;
   if (!m || typeof m !== "object" || !str(m.name)) return null;
@@ -111,7 +114,7 @@ export function sudoCardEvent(payload: any): SudoCardEvent | null {
   const plain = (name: string, data: (c: CardRef) => Record<string, unknown>, sudoCardId: string | null, status: string | null = null): SudoCardEvent | null =>
     sudoCardId ? { sudoCardId, status, build: (c) => ({ type: name, data: data(c) }), stored: (c) => ({ type: name, data: data(c) }) } : null;
 
-  if (type === "transaction.created") return plain("card.transaction.successful", (c) => cardTransaction(o, c), idOf(o.card));
+  if (type === "transaction.created") return plain(isCardRefund(o) ? "card.transaction.refunded" : "card.transaction.successful", (c) => cardTransaction(o, c), idOf(o.card));
   if (type === "transaction.refund") return plain("card.transaction.refunded", (c) => cardTransaction(o, c), idOf(o.card));
   if (type === "authorization.declined") {
     return plain("card.transaction.declined", (c) => ({

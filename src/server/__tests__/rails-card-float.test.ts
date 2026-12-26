@@ -82,6 +82,19 @@ describe("float cards: total processing fee", () => {
 });
 
 describe("float cards: Quarter's recorded margin", () => {
+  it("credits a transaction.created refund without recording another purchase or fee", async () => {
+    const rpc = vi.fn(async () => ({ data: { applied: true, partner_id: "p1", customer_id: "c1", quarter_fee: 14.62 }, error: null }));
+    const from = vi.fn();
+    const event = { type: "transaction.created", data: { object: { _id: "refund1", authorization: "auth1", type: "refund", amount: 56.38, fee: 5, vat: 0.38 } } };
+    expect(await settleFloatCard({ rpc, from }, "card1", event)).toEqual({ ok: true, quarterFee: null });
+    expect(rpc).toHaveBeenCalledWith("rails_card_settle", { p_card: "card1", p_event: "refund", p_auth: "auth1", p_tx: "refund1", p_amount: 56.38 });
+    expect(from).not.toHaveBeenCalled();
+  });
+  it("never treats a positive credit or explicitly labelled refund as a capture", () => {
+    for (const object of [{ amount: "56.38" }, { type: "refund", amount: -56.38 }]) {
+      expect(floatSettlement({ type: "transaction.created", data: { object: { _id: "refund1", authorization: "auth1", ...object } } })).toMatchObject({ event: "refund", amount: 56.38 });
+    }
+  });
   it("records ₦4.62 once for a completed purchase and nothing for a decline", async () => {
     const inserted: Record<string, any>[] = [];
     const sb = {
