@@ -11,7 +11,7 @@ import { CryptoStage, type CoinAsk } from "./Crypto";
 import { Desk } from "./Desk";
 import { Sectors } from "./Sectors";
 import { Wallets } from "./Wallets";
-import { COLLECT_IDEA, PROGRAM_WORDS } from "@/lib/quarter-plan";
+import { COLLECT_IDEA } from "@/lib/quarter-plan";
 import { GetPaid } from "./GetPaid";
 
 export const QUARTER_TITLE = "Quarter | Financial services for your product";
@@ -56,7 +56,7 @@ const EXTRAS = [
   ["Split payments", "Quarter Connect shares each payment between you and your sellers, holds it for as long as you choose, and pays everyone to their bank."],
   ["Bills", "Let your customers buy airtime and data or pay electricity and TV bills without leaving your app."],
   ["Accounts & transfers", "An account number in each customer’s name. Send and receive naira."],
-  ["Cards", "Naira cards in your existing app, or alongside your bank. Company float funding is reviewed by Quarter."],
+  ["Cards", "Give your customers naira cards for everyday spending. Company float funding is reviewed by Quarter."],
   ["Crypto & stablecoin wallets", "Receive and hold, collect payments, and cash out to naira. Your own fee on every exchange."],
   ["Dollar accounts", "Your customers receive dollars and take them out in naira."],
   ["Multicurrency wallets", "Coming soon. More currencies for your customers, in one place."],
@@ -64,10 +64,10 @@ const EXTRAS = [
 
 const STARTERS = [
   { label: "Payments & splits", idea: COLLECT_IDEA },
-  { label: "Full bank", idea: PROGRAM_WORDS.bank.idea },
-  { label: "Cards only", idea: PROGRAM_WORDS.cards.idea },
-  { label: "Stablecoin wallet", idea: PROGRAM_WORDS.wallet.idea },
-  { label: "My own idea", idea: "I want to add financial services to my business. Help me shape the experience for my customers." },
+  { label: "Financial app", idea: "I want to start a financial app with accounts, transfers, naira cards and customer support under my brand. Help me bring the idea together with Quarter." },
+  { label: "Naira cards", idea: "I want to build a product with naira cards for my customers. Help me plan how cards fit into the experience." },
+  { label: "Crypto wallet", idea: "I want to build a crypto wallet where customers can receive crypto and convert it to naira. Help me shape the product with Quarter." },
+  { label: "My own idea", idea: "I want to start something of my own. Help me explore my idea and how I can build it with Quarter." },
 ] as const;
 
 // What the box writes by itself while it is empty: the products people in Nigeria ask for most.
@@ -79,7 +79,7 @@ const TYPED = [
   "A school fees page that parents pay by transfer",
   "A wallet inside my delivery app so riders get paid at once",
   "Naira cards for everyone who uses my app",
-  "A neobank with an account number in every customer’s name",
+  "A financial app with an account number in every customer’s name",
   "A crypto app to buy and sell USDT with naira",
   "A dollar account for freelancers who get paid from abroad",
 ] as const;
@@ -243,7 +243,7 @@ function Hero() {
         <input ref={docs} className="q-co-sr" type="file" accept={FILE_ACCEPT} multiple tabIndex={-1} aria-hidden="true" onChange={(e) => add(e.currentTarget)}/>
       </form>
       <div className="q-starters" role="group" aria-label="Ideas to start with">{STARTERS.map(x => <button key={x.label} type="button" onClick={() => { setIdea(x.idea); document.getElementById("q-idea")?.focus(); }}>{x.label}</button>)}</div>
-      <Link to="/dashboard" className="q-hero-free">Or use the ready made bank</Link>
+      <Link to="/dashboard" className="q-hero-free">Explore the ready made app</Link>
     </div>
   </section>;
 }
@@ -428,7 +428,7 @@ export function QuarterHome() {
 
       <section className="q-band q-paper" id="for"><div className="q-wrap">
         <Reveal><h2>For new products<br/>and existing ones.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">Starting from scratch? Describe your idea and Quarter builds the product with you. Already have an app? Add accounts, payments, cards or crypto to it and keep your own design.</p></Reveal>
+        <Reveal delay={90}><p className="q-lead">Bring your idea to Quarter. Build a new product with regulated financial services, or connect those services to a product you already run. Accounts, payments, cards and crypto come together around what you want your customers to do.</p></Reveal>
         <Reveal delay={140}><Sectors/></Reveal>
       </div></section>
 
@@ -455,8 +455,8 @@ export function QuarterHome() {
       </div></section>
 
       <section className="q-band q-paper"><div className="q-wrap">
-        <Reveal><h2>Choose what works<br/>for your business.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">You do not have to offer everything. Use payment links for a marketplace, cards for an expense app, or accounts and crypto for a new financial product. Sign in, identity checks and customer support are part of the services you choose.</p></Reveal>
+        <Reveal><h2>Bring your product<br/>to life with Quarter.</h2></Reveal>
+        <Reveal delay={90}><p className="q-lead">Build an experience where customers can pay, receive money, spend with cards and use crypto. Combine Quarter’s services around your idea, with sign in, identity checks and customer support helping the whole experience work together.</p></Reveal>
         {([["The foundation", CORE], ["Your services", EXTRAS]] as const).map(([cap, rows]) => <div key={cap}>
           <Reveal><p className="q-everyday-cap">{cap}</p></Reveal>
           <div className="q-everyday">{rows.map(([title, text], i) => <Reveal key={title} delay={i * 60}><div className="q-everyday-row"><h3>{title}</h3><p>{text}</p></div></Reveal>)}</div>
@@ -472,7 +472,7 @@ export function QuarterHome() {
             </div>
             <div className="q-dock-actions"><Link to="/dashboard/install" className="q-button q-button-white">Get your setup prompt <ArrowUpRight size={20}/></Link></div>
           </div>
-          <p className="q-dock-sub">The prompt works with Claude Code, Cursor, Lovable, Bolt or Windsurf. Your existing design and sign in stay yours.</p>
+          <p className="q-dock-sub">Use your setup prompt with Claude Code, Cursor, Lovable, Bolt or Windsurf to connect Quarter’s services to your product.</p>
         </div></Reveal>
       </div></section>
 
