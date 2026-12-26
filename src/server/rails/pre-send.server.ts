@@ -157,9 +157,9 @@ export async function reconcileSend(p: any, tx: any, d: SendDeps, customer?: any
     const status = hit ? d.status(hit.status) : "pending";
     if (!hit || status === "pending") return note(d, tx);
     if (status === "failed") return (await settleSend(d, tx, { status: "failed", details: { reason: "provider_refused", failure_reason: NOTHING_SENT } })) ?? tx;
-    // The request was cut off before the fee and any price difference were taken; a wallet bill already holds both.
-    const wallet = tx.details?.funding === "wallet";
-    const feeCollection = wallet ? "collected" : toUnits(String(tx.fee ?? "0")) > 0n ? "owed" : "none";
+    // Whether the cut-off request took the fee and any price difference is unknown, so a bank bill is always left
+    // owed (even with no fee): nothing more is ever taken from the customer by itself. A wallet bill already holds both.
+    const feeCollection = tx.details?.funding === "wallet" ? "collected" : "owed";
     return (await settleSend(d, tx, { status: "successful", provider_ref: hit._id ?? hit.reference ?? null, details: { fee_collection: feeCollection, commission: null } })) ?? tx;
   }
   const c = customer ?? (await d.sb.from("rails_customers").select("id, quidax_user_id").eq("id", tx.customer_id).maybeSingle()).data;

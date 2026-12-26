@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toUnits } from "../rails/economics";
+import { commissionStep } from "../rails/vas-commission";
 import { cryptoAnswer, feeSeen, isClaimed, mayLookUp, waitingOn } from "../rails/pre-send";
 import { adminSends, reconcileSend, replaySend, startCryptoSend, startSwap, sweepSends, type SendDeps } from "../rails/pre-send.server";
 
@@ -201,6 +202,13 @@ describe("a bill whose request was cut off", () => {
     const tx = await reconcileSend(P, structuredClone(s.rows[0]), s.d);
     expect(tx).toMatchObject({ status: "successful", provider_ref: "vas-1", fee: "50.00", details: { send: "answered", fee_collection: "owed", commission: null } });
     expect(s.alert).toHaveBeenCalledTimes(1);
+  });
+  it("a free bill found again is still left owed, so its price difference is never taken twice", async () => {
+    const s = setup(); s.rows.push({ ...bill({}, "0.00"), kind: "vas_airtime", amount: "100.00" });
+    s.bills.mockResolvedValueOnce([{ externalReference: "bill-key-0001", status: "successful", debitedAmount: 97 }]);
+    const tx = await reconcileSend(P, structuredClone(s.rows[0]), s.d);
+    expect(tx.details).toMatchObject({ fee_collection: "owed", commission: null });
+    expect(commissionStep(tx, 97).step).toBe("owed");
   });
   it("is failed only when the bank's record says it failed, and then charges nothing", async () => {
     const s = setup(); s.rows.push(bill({ funding: "wallet" }));
