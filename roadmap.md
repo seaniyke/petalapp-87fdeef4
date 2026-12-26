@@ -1,3 +1,18 @@
+# Wave 1 finish, payment links and Quarter Connect (26 Dec, 10:00 UTC)
+- [x] Late provider alerts never reopen or swap a finished payment; reserved sends settle only from the provider's record.
+- [x] Deposit and settlement alerts kept and re-sent until accepted; a cut-off provider event is handled again without booking twice.
+- [x] One earnings rule in the database for balance, statement, weekly comparison and the owner's totals (pending kept apart).
+- [x] Swap quote fees kept with the quote and used at confirmation.
+- [x] Payment links with QR codes and a public pay page (bank transfer). A real account was opened from the pay page on the test business; no money was sent.
+- [x] Quarter Connect: sellers, splits, 24-hour default hold, release, disputes, single and batch payouts, refunds, automatic payouts, alerts, owner's waiting list (API).
+- [x] Dashboard "Get paid" screen. Links and Rules checked on screen with a test-mode business; Payments, Sellers and Payouts tabs not seen on screen (they need a live business with a payment).
+- [x] Money rules dry-run in the database with made-up records and undone (confirm once, hold, release, payout, refused payout, refund, refused refund, over-refund).
+- [ ] One real payment through a link, then a real payout and a real refund: waits on publishing and the owner sending a small transfer.
+- [ ] Whether the bank's record names the payer's bank (needed for a refund without asking for the account): seen only on a real payment.
+- [ ] Sellers are identified by their bank account name only; a fuller identity check for sellers is the owner's decision.
+- [ ] Owner's screen for unclear Connect payouts and refunds (API exists at /admin/connect).
+- [ ] Wave 3: referrals, cashback, push notifications. Wave 4: landing story and build brain. Wave 5: later roadmap.
+
 # Temporary card details for KeshPay and Monex (25 Dec, 18:27 UTC)
 - [x] Scoped, recorded, non-stored direct reveal with an off switch (`SUDO_DIRECT_REVEAL_ENABLED=false`).
 - [x] Customer ownership and PIN checks kept on Quarter's screen; partner instructions given in chat.

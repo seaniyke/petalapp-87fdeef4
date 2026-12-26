@@ -697,7 +697,7 @@ button:not([role="switch"]), a[role="button"] {
 .qd-head p { margin-top: 6px; font-size: 16px; color: var(--muted-foreground); }
 .qd-seg { position: relative; display: flex; gap: 2px; width: fit-content; max-width: 100%; margin-bottom: 20px; padding: 4px; border-radius: 12px; background: color-mix(in oklab, var(--foreground) 6%, transparent); overflow-x: auto; scrollbar-width: none; animation: qd-rise .55s 40ms var(--q-ease) both; }
 .qd-seg::before { content: ""; position: absolute; top: 4px; left: 0; width: var(--w, 0px); height: var(--h, 0px); transform: translateX(var(--x, 0px)); border-radius: 8px; background: var(--card); box-shadow: 0 1px 2px oklch(0 0 0 / .08), 0 6px 12px -8px oklch(0 0 0 / .3); transition: transform .45s var(--q-ease), width .45s var(--q-ease); }
-.qd-seg a,.qd-seg button { position: relative; flex: none; display: inline-flex; align-items: center; min-height: 38px; padding: 0 14px; border-radius: 8px; font-size: 14.5px; font-weight: 600; color: var(--muted-foreground); cursor: pointer; transition: color .2s; }
+.qd-seg a,.qd-seg button { position: relative; flex: none; display: inline-flex; white-space: nowrap; align-items: center; min-height: 38px; padding: 0 14px; border-radius: 8px; font-size: 14.5px; font-weight: 600; color: var(--muted-foreground); cursor: pointer; transition: color .2s; }
 .qd-seg a:hover,.qd-seg button:hover,.qd-seg [data-on="true"] { color: var(--foreground); }
 .qd-seg a:focus-visible,.qd-seg button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 @media (max-width: 480px) { .qd-seg { width: 100%; } .qd-seg a,.qd-seg button { flex: 1 1 auto; justify-content: center; padding: 0 5px; font-size: 13.5px; letter-spacing: -.02em; } }

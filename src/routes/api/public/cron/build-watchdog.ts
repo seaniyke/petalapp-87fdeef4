@@ -42,6 +42,10 @@ export async function handleBuildWatchdog(request: Request): Promise<Response> {
   await import("@/server/rails/wallet.server").then((m) => m.drainWalletEvents())
     .catch(() => { console.error("[cron/build-watchdog] wallet delivery unavailable"); });
 
+  // Quarter Connect: holds that ran out are released, queued payouts sent, unclear ones looked up, waiting payments checked.
+  await import("@/server/rails/connect.server").then((m) => m.sweepConnect())
+    .catch(() => { console.error("[cron/build-watchdog] connect pass unavailable"); });
+
   // Backing cash is returned before a withdrawn card credits the company's float.
   await Promise.all([import("@/server/rails/card-float.server"), import("@/integrations/supabase/client.server")])
     .then(([m, c]) => m.sweepCardWithdrawals(c.supabaseAdmin))

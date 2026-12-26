@@ -14,6 +14,15 @@ import { siteHost, siteSlug } from "./bank";
 import type { ConsoleRole } from "@/lib/quarter-team";
 
 /** The partner routes the dashboard may call for the signed-in owner. Everything else stays key-only. */
+const CONNECT_ROUTES: readonly [string, readonly string[]][] = [
+  ["GET", ["links"]], ["POST", ["links"]], ["GET", ["links", "*"]], ["PATCH", ["links", "*"]],
+  ["GET", ["connect", "settings"]], ["PUT", ["connect", "settings"]], ["GET", ["connect", "balance"]],
+  ["GET", ["connect", "accounts"]], ["POST", ["connect", "accounts"]], ["GET", ["connect", "accounts", "*"]], ["PATCH", ["connect", "accounts", "*"]],
+  ["GET", ["connect", "payments"]], ["GET", ["connect", "payments", "*"]], ["POST", ["connect", "payments", "*", "release"]],
+  ["POST", ["connect", "payments", "*", "dispute"]], ["POST", ["connect", "payments", "*", "dispute", "close"]],
+  ["GET", ["connect", "payments", "*", "refunds"]], ["POST", ["connect", "payments", "*", "refunds"]],
+  ["GET", ["connect", "payouts"]], ["POST", ["connect", "payouts"]], ["POST", ["connect", "payouts", "batch"]], ["GET", ["connect", "payouts", "*"]],
+];
 const CONSOLE_ROUTES: readonly [string, readonly string[]][] = [
   ["GET", ["wallet"]], ["GET", ["payouts"]], ["POST", ["payouts"]], ["GET", ["statement"]], ["GET", ["transactions"]],
   ["GET", ["fees"]], ["GET", ["levels"]], ["GET", ["customers"]], ["GET", ["customers", "*"]], ["GET", ["customers", "*", "level"]],
@@ -25,6 +34,8 @@ const CONSOLE_ROUTES: readonly [string, readonly string[]][] = [
   // A float business's Cards screen: what the float holds, and adding to it by bank transfer.
   // Only the float can be paid into from here: these routes fix the customer themselves, and plain collections stay closed.
   ["GET", ["cards", "float"]], ["POST", ["cards", "float", "topups"]], ["GET", ["cards", "float", "topups", "*"]],
+  // Payment links and Quarter Connect: links, sellers, payments, payouts and refunds, through the same routes a key uses.
+  ...CONNECT_ROUTES,
 ];
 export function consoleRouteAllowed(method: string, seg: readonly string[]): boolean {
   return CONSOLE_ROUTES.some(([m, parts]) => m === method && parts.length === seg.length && parts.every((x, i) => x === "*" || x === seg[i]));
@@ -39,6 +50,11 @@ export const mayCall = (status: unknown): boolean => status === "active" || stat
 const TEST_ROUTES: readonly [string, readonly string[]][] = [
   ["GET", ["wallet"]], ["GET", ["payouts"]], ["GET", ["statement"]], ["GET", ["transactions"]], ["GET", ["fees"]], ["GET", ["levels"]],
   ["GET", ["customers"]], ["GET", ["customers", "*"]],
+  // Links can be made and looked at while testing; they take no money until the business is live, and sellers
+  // (whose bank account is checked at the bank) wait for that too.
+  ["GET", ["links"]], ["POST", ["links"]], ["GET", ["links", "*"]], ["PATCH", ["links", "*"]],
+  ["GET", ["connect", "settings"]], ["PUT", ["connect", "settings"]], ["GET", ["connect", "balance"]],
+  ["GET", ["connect", "accounts"]], ["GET", ["connect", "payments"]], ["GET", ["connect", "payouts"]],
 ];
 export function testRouteAllowed(method: string, seg: readonly string[]): boolean {
   return TEST_ROUTES.some(([m, parts]) => m === method && parts.length === seg.length && parts.every((x, i) => x === "*" || x === seg[i]));

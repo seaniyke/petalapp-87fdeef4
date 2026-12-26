@@ -58,6 +58,7 @@ import { Route as DashboardAgreementRouteImport } from './routes/dashboard.agree
 import { Route as DashboardBusinessesRouteImport } from './routes/dashboard.businesses'
 import { Route as DashboardCardsRouteImport } from './routes/dashboard.cards'
 import { Route as DashboardCashoutRouteImport } from './routes/dashboard.cashout'
+import { Route as DashboardConnectRouteImport } from './routes/dashboard.connect'
 import { Route as DashboardCreditRouteImport } from './routes/dashboard.credit'
 import { Route as DashboardCustomersRouteImport } from './routes/dashboard.customers'
 import { Route as DashboardDevelopersRouteImport } from './routes/dashboard.developers'
@@ -72,6 +73,7 @@ import { Route as DashboardPricesRouteImport } from './routes/dashboard.prices'
 import { Route as DashboardSettingsRouteImport } from './routes/dashboard.settings'
 import { Route as EmailUnsubscribeRouteImport } from './routes/email/unsubscribe'
 import { Route as EmbedTokenRouteImport } from './routes/embed.$token'
+import { Route as PaySlugRouteImport } from './routes/pay.$slug'
 import { Route as ApiAdminAiProvidersRouteImport } from './routes/api/admin/ai-providers'
 import { Route as ApiAdminCreditsRouteImport } from './routes/api/admin/credits'
 import { Route as ApiAdminDigestsRouteImport } from './routes/api/admin/digests'
@@ -422,6 +424,11 @@ const DashboardCashoutRoute = DashboardCashoutRouteImport.update({
   path: '/cashout',
   getParentRoute: () => DashboardRoute,
 } as any)
+const DashboardConnectRoute = DashboardConnectRouteImport.update({
+  id: '/connect',
+  path: '/connect',
+  getParentRoute: () => DashboardRoute,
+} as any)
 const DashboardCreditRoute = DashboardCreditRouteImport.update({
   id: '/credit',
   path: '/credit',
@@ -490,6 +497,11 @@ const EmailUnsubscribeRoute = EmailUnsubscribeRouteImport.update({
 const EmbedTokenRoute = EmbedTokenRouteImport.update({
   id: '/embed/$token',
   path: '/embed/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PaySlugRoute = PaySlugRouteImport.update({
+  id: '/pay/$slug',
+  path: '/pay/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAdminAiProvidersRoute = ApiAdminAiProvidersRouteImport.update({
@@ -1118,6 +1130,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/businesses': typeof DashboardBusinessesRoute
   '/dashboard/cards': typeof DashboardCardsRoute
   '/dashboard/cashout': typeof DashboardCashoutRoute
+  '/dashboard/connect': typeof DashboardConnectRoute
   '/dashboard/credit': typeof DashboardCreditRoute
   '/dashboard/customers': typeof DashboardCustomersRoute
   '/dashboard/developers': typeof DashboardDevelopersRoute
@@ -1132,6 +1145,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings': typeof DashboardSettingsRoute
   '/email/unsubscribe': typeof EmailUnsubscribeRoute
   '/embed/$token': typeof EmbedTokenRoute
+  '/pay/$slug': typeof PaySlugRoute
   '/admin/': typeof AdminIndexRoute
   '/bank/': typeof BankIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
@@ -1286,6 +1300,7 @@ export interface FileRoutesByTo {
   '/dashboard/businesses': typeof DashboardBusinessesRoute
   '/dashboard/cards': typeof DashboardCardsRoute
   '/dashboard/cashout': typeof DashboardCashoutRoute
+  '/dashboard/connect': typeof DashboardConnectRoute
   '/dashboard/credit': typeof DashboardCreditRoute
   '/dashboard/customers': typeof DashboardCustomersRoute
   '/dashboard/developers': typeof DashboardDevelopersRoute
@@ -1300,6 +1315,7 @@ export interface FileRoutesByTo {
   '/dashboard/settings': typeof DashboardSettingsRoute
   '/email/unsubscribe': typeof EmailUnsubscribeRoute
   '/embed/$token': typeof EmbedTokenRoute
+  '/pay/$slug': typeof PaySlugRoute
   '/admin': typeof AdminIndexRoute
   '/bank': typeof BankIndexRoute
   '/dashboard': typeof DashboardIndexRoute
@@ -1456,6 +1472,7 @@ export interface FileRoutesById {
   '/dashboard/businesses': typeof DashboardBusinessesRoute
   '/dashboard/cards': typeof DashboardCardsRoute
   '/dashboard/cashout': typeof DashboardCashoutRoute
+  '/dashboard/connect': typeof DashboardConnectRoute
   '/dashboard/credit': typeof DashboardCreditRoute
   '/dashboard/customers': typeof DashboardCustomersRoute
   '/dashboard/developers': typeof DashboardDevelopersRoute
@@ -1470,6 +1487,7 @@ export interface FileRoutesById {
   '/dashboard/settings': typeof DashboardSettingsRoute
   '/email/unsubscribe': typeof EmailUnsubscribeRoute
   '/embed/$token': typeof EmbedTokenRoute
+  '/pay/$slug': typeof PaySlugRoute
   '/admin/': typeof AdminIndexRoute
   '/bank/': typeof BankIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
@@ -1627,6 +1645,7 @@ export interface FileRouteTypes {
     | '/dashboard/businesses'
     | '/dashboard/cards'
     | '/dashboard/cashout'
+    | '/dashboard/connect'
     | '/dashboard/credit'
     | '/dashboard/customers'
     | '/dashboard/developers'
@@ -1641,6 +1660,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings'
     | '/email/unsubscribe'
     | '/embed/$token'
+    | '/pay/$slug'
     | '/admin/'
     | '/bank/'
     | '/dashboard/'
@@ -1795,6 +1815,7 @@ export interface FileRouteTypes {
     | '/dashboard/businesses'
     | '/dashboard/cards'
     | '/dashboard/cashout'
+    | '/dashboard/connect'
     | '/dashboard/credit'
     | '/dashboard/customers'
     | '/dashboard/developers'
@@ -1809,6 +1830,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings'
     | '/email/unsubscribe'
     | '/embed/$token'
+    | '/pay/$slug'
     | '/admin'
     | '/bank'
     | '/dashboard'
@@ -1964,6 +1986,7 @@ export interface FileRouteTypes {
     | '/dashboard/businesses'
     | '/dashboard/cards'
     | '/dashboard/cashout'
+    | '/dashboard/connect'
     | '/dashboard/credit'
     | '/dashboard/customers'
     | '/dashboard/developers'
@@ -1978,6 +2001,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings'
     | '/email/unsubscribe'
     | '/embed/$token'
+    | '/pay/$slug'
     | '/admin/'
     | '/bank/'
     | '/dashboard/'
@@ -2132,6 +2156,7 @@ export interface RootRouteChildren {
   BankSlugRoute: typeof BankSlugRoute
   EmailUnsubscribeRoute: typeof EmailUnsubscribeRoute
   EmbedTokenRoute: typeof EmbedTokenRoute
+  PaySlugRoute: typeof PaySlugRoute
   AdminIndexRoute: typeof AdminIndexRoute
   BankIndexRoute: typeof BankIndexRoute
   ApiAdminAiProvidersRoute: typeof ApiAdminAiProvidersRoute
@@ -2560,6 +2585,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardCashoutRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/dashboard/connect': {
+      id: '/dashboard/connect'
+      path: '/connect'
+      fullPath: '/dashboard/connect'
+      preLoaderRoute: typeof DashboardConnectRouteImport
+      parentRoute: typeof DashboardRoute
+    }
     '/dashboard/credit': {
       id: '/dashboard/credit'
       path: '/credit'
@@ -2656,6 +2688,13 @@ declare module '@tanstack/react-router' {
       path: '/embed/$token'
       fullPath: '/embed/$token'
       preLoaderRoute: typeof EmbedTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pay/$slug': {
+      id: '/pay/$slug'
+      path: '/pay/$slug'
+      fullPath: '/pay/$slug'
+      preLoaderRoute: typeof PaySlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/admin/ai-providers': {
@@ -3394,6 +3433,7 @@ interface DashboardRouteChildren {
   DashboardBusinessesRoute: typeof DashboardBusinessesRoute
   DashboardCardsRoute: typeof DashboardCardsRoute
   DashboardCashoutRoute: typeof DashboardCashoutRoute
+  DashboardConnectRoute: typeof DashboardConnectRoute
   DashboardCreditRoute: typeof DashboardCreditRoute
   DashboardCustomersRoute: typeof DashboardCustomersRoute
   DashboardDevelopersRoute: typeof DashboardDevelopersRoute
@@ -3414,6 +3454,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardBusinessesRoute: DashboardBusinessesRoute,
   DashboardCardsRoute: DashboardCardsRoute,
   DashboardCashoutRoute: DashboardCashoutRoute,
+  DashboardConnectRoute: DashboardConnectRoute,
   DashboardCreditRoute: DashboardCreditRoute,
   DashboardCustomersRoute: DashboardCustomersRoute,
   DashboardDevelopersRoute: DashboardDevelopersRoute,
@@ -3620,6 +3661,7 @@ const rootRouteChildren: RootRouteChildren = {
   BankSlugRoute: BankSlugRoute,
   EmailUnsubscribeRoute: EmailUnsubscribeRoute,
   EmbedTokenRoute: EmbedTokenRoute,
+  PaySlugRoute: PaySlugRoute,
   AdminIndexRoute: AdminIndexRoute,
   BankIndexRoute: BankIndexRoute,
   ApiAdminAiProvidersRoute: ApiAdminAiProvidersRoute,

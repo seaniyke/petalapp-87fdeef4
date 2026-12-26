@@ -6172,6 +6172,467 @@ export type Database = {
           },
         ]
       }
+      rails_connect_accounts: {
+        Row: {
+          account_name: string | null
+          account_number: string | null
+          auto_payout: boolean
+          bank_code: string | null
+          created_at: string
+          customer_id: string | null
+          email: string | null
+          id: string
+          is_business: boolean
+          name: string
+          partner_id: string
+          reference: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_name?: string | null
+          account_number?: string | null
+          auto_payout?: boolean
+          bank_code?: string | null
+          created_at?: string
+          customer_id?: string | null
+          email?: string | null
+          id?: string
+          is_business?: boolean
+          name: string
+          partner_id: string
+          reference?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          account_name?: string | null
+          account_number?: string | null
+          auto_payout?: boolean
+          bank_code?: string | null
+          created_at?: string
+          customer_id?: string | null
+          email?: string | null
+          id?: string
+          is_business?: boolean
+          name?: string
+          partner_id?: string
+          reference?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_connect_accounts_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_connect_accounts_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_connect_entries: {
+        Row: {
+          account_id: string
+          amount: number
+          available_at: string | null
+          created_at: string
+          id: string
+          kind: string
+          partner_id: string
+          payment_id: string | null
+          payout_id: string | null
+          refund_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          amount: number
+          available_at?: string | null
+          created_at?: string
+          id?: string
+          kind: string
+          partner_id: string
+          payment_id?: string | null
+          payout_id?: string | null
+          refund_id?: string | null
+        }
+        Update: {
+          account_id?: string
+          amount?: number
+          available_at?: string | null
+          created_at?: string
+          id?: string
+          kind?: string
+          partner_id?: string
+          payment_id?: string | null
+          payout_id?: string | null
+          refund_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_connect_entries_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "rails_connect_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_connect_entries_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_connect_entries_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "rails_connect_payments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_connect_entries_payout_id_fkey"
+            columns: ["payout_id"]
+            isOneToOne: false
+            referencedRelation: "rails_connect_payouts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_connect_entries_refund_id_fkey"
+            columns: ["refund_id"]
+            isOneToOne: false
+            referencedRelation: "rails_connect_refunds"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_connect_payments: {
+        Row: {
+          account_name: string | null
+          account_number: string | null
+          amount: number
+          checked_at: string
+          created_at: string
+          dispute: Json | null
+          expires_at: string | null
+          fee: number
+          hold_hours: number
+          id: string
+          idempotency_key: string
+          link_id: string | null
+          manual_release: boolean
+          metadata: NonNullable<Json>
+          paid_at: string | null
+          partner_id: string
+          payer: Json | null
+          payer_note: NonNullable<Json>
+          provider_account_id: string | null
+          reference: string | null
+          refunded: number
+          release_at: string | null
+          released_at: string | null
+          session_id: string | null
+          shares: NonNullable<Json>
+          status: string
+          transaction_id: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_name?: string | null
+          account_number?: string | null
+          amount: number
+          checked_at?: string
+          created_at?: string
+          dispute?: Json | null
+          expires_at?: string | null
+          fee?: number
+          hold_hours?: number
+          id?: string
+          idempotency_key: string
+          link_id?: string | null
+          manual_release?: boolean
+          metadata?: NonNullable<Json>
+          paid_at?: string | null
+          partner_id: string
+          payer?: Json | null
+          payer_note?: NonNullable<Json>
+          provider_account_id?: string | null
+          reference?: string | null
+          refunded?: number
+          release_at?: string | null
+          released_at?: string | null
+          session_id?: string | null
+          shares: NonNullable<Json>
+          status?: string
+          transaction_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          account_name?: string | null
+          account_number?: string | null
+          amount?: number
+          checked_at?: string
+          created_at?: string
+          dispute?: Json | null
+          expires_at?: string | null
+          fee?: number
+          hold_hours?: number
+          id?: string
+          idempotency_key?: string
+          link_id?: string | null
+          manual_release?: boolean
+          metadata?: NonNullable<Json>
+          paid_at?: string | null
+          partner_id?: string
+          payer?: Json | null
+          payer_note?: NonNullable<Json>
+          provider_account_id?: string | null
+          reference?: string | null
+          refunded?: number
+          release_at?: string | null
+          released_at?: string | null
+          session_id?: string | null
+          shares?: NonNullable<Json>
+          status?: string
+          transaction_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_connect_payments_link_id_fkey"
+            columns: ["link_id"]
+            isOneToOne: false
+            referencedRelation: "rails_pay_links"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_connect_payments_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_connect_payments_transaction_id_fkey"
+            columns: ["transaction_id"]
+            isOneToOne: false
+            referencedRelation: "rails_transactions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_connect_payouts: {
+        Row: {
+          account_id: string
+          account_name: string | null
+          account_number: string
+          amount: number
+          bank_code: string
+          batch_id: string | null
+          checked_at: string
+          created_at: string
+          fee: number
+          id: string
+          idempotency_key: string
+          note: string | null
+          partner_id: string
+          send: string
+          status: string
+          transaction_id: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          account_name?: string | null
+          account_number: string
+          amount: number
+          bank_code: string
+          batch_id?: string | null
+          checked_at?: string
+          created_at?: string
+          fee?: number
+          id?: string
+          idempotency_key: string
+          note?: string | null
+          partner_id: string
+          send?: string
+          status?: string
+          transaction_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          account_id?: string
+          account_name?: string | null
+          account_number?: string
+          amount?: number
+          bank_code?: string
+          batch_id?: string | null
+          checked_at?: string
+          created_at?: string
+          fee?: number
+          id?: string
+          idempotency_key?: string
+          note?: string | null
+          partner_id?: string
+          send?: string
+          status?: string
+          transaction_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_connect_payouts_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "rails_connect_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_connect_payouts_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_connect_payouts_transaction_id_fkey"
+            columns: ["transaction_id"]
+            isOneToOne: false
+            referencedRelation: "rails_transactions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_connect_refunds: {
+        Row: {
+          account_name: string | null
+          account_number: string
+          amount: number
+          bank_code: string
+          checked_at: string
+          created_at: string
+          id: string
+          idempotency_key: string
+          partner_id: string
+          payment_id: string
+          reason: string | null
+          send: string
+          status: string
+          transaction_id: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_name?: string | null
+          account_number: string
+          amount: number
+          bank_code: string
+          checked_at?: string
+          created_at?: string
+          id?: string
+          idempotency_key: string
+          partner_id: string
+          payment_id: string
+          reason?: string | null
+          send?: string
+          status?: string
+          transaction_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          account_name?: string | null
+          account_number?: string
+          amount?: number
+          bank_code?: string
+          checked_at?: string
+          created_at?: string
+          id?: string
+          idempotency_key?: string
+          partner_id?: string
+          payment_id?: string
+          reason?: string | null
+          send?: string
+          status?: string
+          transaction_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_connect_refunds_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_connect_refunds_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "rails_connect_payments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_connect_refunds_transaction_id_fkey"
+            columns: ["transaction_id"]
+            isOneToOne: false
+            referencedRelation: "rails_transactions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_connect_reviews: {
+        Row: {
+          amount: number
+          created_at: string
+          id: string
+          paid_at: string | null
+          payment_id: string
+          reason: string
+          session_id: string
+          settled_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          id?: string
+          paid_at?: string | null
+          payment_id: string
+          reason: string
+          session_id: string
+          settled_at?: string | null
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          id?: string
+          paid_at?: string | null
+          payment_id?: string
+          reason?: string
+          session_id?: string
+          settled_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_connect_reviews_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "rails_connect_payments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_credit_topups: {
         Row: {
           account_name: string | null
@@ -6988,6 +7449,8 @@ export type Database = {
           brief: string | null
           card_details_access: boolean
           card_funding: string | null
+          connect_hold_hours: number | null
+          connect_manual_release: boolean
           created_at: string
           custard_link_checked_at: string | null
           custard_link_state: string | null
@@ -7042,6 +7505,8 @@ export type Database = {
           brief?: string | null
           card_details_access?: boolean
           card_funding?: string | null
+          connect_hold_hours?: number | null
+          connect_manual_release?: boolean
           created_at?: string
           custard_link_checked_at?: string | null
           custard_link_state?: string | null
@@ -7095,6 +7560,8 @@ export type Database = {
           brief?: string | null
           card_details_access?: boolean
           card_funding?: string | null
+          connect_hold_hours?: number | null
+          connect_manual_release?: boolean
           created_at?: string
           custard_link_checked_at?: string | null
           custard_link_state?: string | null
@@ -7141,6 +7608,90 @@ export type Database = {
           webhook_url?: string | null
         }
         Relationships: []
+      }
+      rails_pay_links: {
+        Row: {
+          amount: number | null
+          created_at: string
+          expires_at: string | null
+          hold_hours: number | null
+          id: string
+          manual_release: boolean | null
+          max_amount: number | null
+          max_payments: number | null
+          metadata: NonNullable<Json>
+          min_amount: number | null
+          note: string | null
+          paid_count: number
+          paid_total: number
+          partner_id: string
+          redirect_url: string | null
+          reference: string | null
+          reusable: boolean
+          slug: string
+          splits: NonNullable<Json>
+          status: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          created_at?: string
+          expires_at?: string | null
+          hold_hours?: number | null
+          id?: string
+          manual_release?: boolean | null
+          max_amount?: number | null
+          max_payments?: number | null
+          metadata?: NonNullable<Json>
+          min_amount?: number | null
+          note?: string | null
+          paid_count?: number
+          paid_total?: number
+          partner_id: string
+          redirect_url?: string | null
+          reference?: string | null
+          reusable?: boolean
+          slug: string
+          splits?: NonNullable<Json>
+          status?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number | null
+          created_at?: string
+          expires_at?: string | null
+          hold_hours?: number | null
+          id?: string
+          manual_release?: boolean | null
+          max_amount?: number | null
+          max_payments?: number | null
+          metadata?: NonNullable<Json>
+          min_amount?: number | null
+          note?: string | null
+          paid_count?: number
+          paid_total?: number
+          partner_id?: string
+          redirect_url?: string | null
+          reference?: string | null
+          reusable?: boolean
+          slug?: string
+          splits?: NonNullable<Json>
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_pay_links_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       rails_sessions: {
         Row: {
@@ -7401,6 +7952,49 @@ export type Database = {
           },
         ]
       }
+      rails_swap_quotes: {
+        Row: {
+          created_at: string
+          customer_id: string
+          partner_id: string
+          quote_id: string
+          terms: NonNullable<Json>
+          to_currency: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          customer_id: string
+          partner_id: string
+          quote_id: string
+          terms: NonNullable<Json>
+          to_currency: string
+        }
+        Update: {
+          created_at?: string
+          customer_id?: string
+          partner_id?: string
+          quote_id?: string
+          terms?: NonNullable<Json>
+          to_currency?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_swap_quotes_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_swap_quotes_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_transactions: {
         Row: {
           amount: number
@@ -7423,8 +8017,14 @@ export type Database = {
           provider_ref: string | null
           status: string
           updated_at: string
+          rails_tx_commission_earned: number | null
+          rails_tx_event_payload: Json | null
+          rails_tx_fee_earned: number | null
         }
-        ComputedFields: never
+        ComputedFields:
+          | "rails_tx_commission_earned"
+          | "rails_tx_event_payload"
+          | "rails_tx_fee_earned"
         Insert: {
           amount: number
           card_return_checked_at?: string | null
@@ -9708,6 +10308,23 @@ export type Database = {
         }
         Returns: Json
       }
+      rails_admin_statement: {
+        Args: { p_from?: string; p_to?: string }
+        Returns: {
+          currency: string
+          fee: number
+          partner_commission: number
+          partner_fee_share: number
+          partner_id: string
+          partner_not_collected: number
+          pending_count: number
+          pending_fee: number
+          pending_partner_share: number
+          pending_platform_share: number
+          platform_share: number
+          tx_count: number
+        }[]
+      }
       rails_assistant_use: {
         Args: { p_max: number; p_session: string }
         Returns: boolean
@@ -9771,6 +10388,220 @@ export type Database = {
         Args: { p_id: string; p_max: number }
         Returns: boolean
       }
+      rails_connect_balances: {
+        Args: { p_partner: string }
+        Returns: {
+          account_id: string
+          available: number
+          held: number
+          paid_out: number
+        }[]
+      }
+      rails_connect_close_payout: {
+        Args: { p_payout: string; p_ref: string; p_status: string }
+        Returns: {
+          account_id: string
+          account_name: string | null
+          account_number: string
+          amount: number
+          bank_code: string
+          batch_id: string | null
+          checked_at: string
+          created_at: string
+          fee: number
+          id: string
+          idempotency_key: string
+          note: string | null
+          partner_id: string
+          send: string
+          status: string
+          transaction_id: string | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "rails_connect_payouts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      rails_connect_close_refund: {
+        Args: { p_ref: string; p_refund: string; p_status: string }
+        Returns: {
+          account_name: string | null
+          account_number: string
+          amount: number
+          bank_code: string
+          checked_at: string
+          created_at: string
+          id: string
+          idempotency_key: string
+          partner_id: string
+          payment_id: string
+          reason: string | null
+          send: string
+          status: string
+          transaction_id: string | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "rails_connect_refunds"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      rails_connect_confirm: {
+        Args: {
+          p_amount: number
+          p_paid_at: string
+          p_payer: Json
+          p_payment: string
+          p_session: string
+        }
+        Returns: Json
+      }
+      rails_connect_dispute: {
+        Args: {
+          p_note: string
+          p_open: boolean
+          p_partner: string
+          p_payment: string
+        }
+        Returns: {
+          account_name: string | null
+          account_number: string | null
+          amount: number
+          checked_at: string
+          created_at: string
+          dispute: Json | null
+          expires_at: string | null
+          fee: number
+          hold_hours: number
+          id: string
+          idempotency_key: string
+          link_id: string | null
+          manual_release: boolean
+          metadata: NonNullable<Json>
+          paid_at: string | null
+          partner_id: string
+          payer: Json | null
+          payer_note: NonNullable<Json>
+          provider_account_id: string | null
+          reference: string | null
+          refunded: number
+          release_at: string | null
+          released_at: string | null
+          session_id: string | null
+          shares: NonNullable<Json>
+          status: string
+          transaction_id: string | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "rails_connect_payments"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      rails_connect_payment_event: {
+        Args: {
+          p: Omit<
+            Database["public"]["Tables"]["rails_connect_payments"]["Row"],
+            Database["public"]["Tables"]["rails_connect_payments"]["ComputedFields"]
+          >
+          p_type: string
+        }
+        Returns: Json
+      }
+      rails_connect_queue: {
+        Args: {
+          p_key: string
+          p_partner: string
+          p_payload: Json
+          p_tx: string
+        }
+        Returns: undefined
+      }
+      rails_connect_release: {
+        Args: { p_partner: string; p_payment: string }
+        Returns: number
+      }
+      rails_connect_reserve_payout: {
+        Args: {
+          p_account: string
+          p_account_name: string
+          p_account_number: string
+          p_amount: number
+          p_bank_code: string
+          p_batch: string
+          p_fee: number
+          p_key: string
+          p_note: string
+          p_partner: string
+        }
+        Returns: {
+          account_id: string
+          account_name: string | null
+          account_number: string
+          amount: number
+          bank_code: string
+          batch_id: string | null
+          checked_at: string
+          created_at: string
+          fee: number
+          id: string
+          idempotency_key: string
+          note: string | null
+          partner_id: string
+          send: string
+          status: string
+          transaction_id: string | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "rails_connect_payouts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      rails_connect_reserve_refund: {
+        Args: {
+          p_account_name: string
+          p_account_number: string
+          p_amount: number
+          p_bank_code: string
+          p_key: string
+          p_partner: string
+          p_payment: string
+          p_reason: string
+        }
+        Returns: {
+          account_name: string | null
+          account_number: string
+          amount: number
+          bank_code: string
+          checked_at: string
+          created_at: string
+          id: string
+          idempotency_key: string
+          partner_id: string
+          payment_id: string
+          reason: string | null
+          send: string
+          status: string
+          transaction_id: string | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "rails_connect_refunds"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       rails_crypto_checkout_apply: {
         Args: { p_checkout: string }
         Returns: {
@@ -9804,6 +10635,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      rails_enqueue_tx_event: { Args: { p_tx: string }; Returns: boolean }
       rails_partner_credit_balance: {
         Args: { p_partner: string }
         Returns: number
@@ -9922,6 +10754,33 @@ export type Database = {
           p_staff_name?: string
         }
         Returns: Json
+      }
+      rails_tx_commission_earned: {
+        Args: {
+          t: Omit<
+            Database["public"]["Tables"]["rails_transactions"]["Row"],
+            Database["public"]["Tables"]["rails_transactions"]["ComputedFields"]
+          >
+        }
+        Returns: number
+      }
+      rails_tx_event_payload: {
+        Args: {
+          t: Omit<
+            Database["public"]["Tables"]["rails_transactions"]["Row"],
+            Database["public"]["Tables"]["rails_transactions"]["ComputedFields"]
+          >
+        }
+        Returns: Json
+      }
+      rails_tx_fee_earned: {
+        Args: {
+          t: Omit<
+            Database["public"]["Tables"]["rails_transactions"]["Row"],
+            Database["public"]["Tables"]["rails_transactions"]["ComputedFields"]
+          >
+        }
+        Returns: number
       }
       rails_usd_balance: { Args: { p_customer: string }; Returns: number }
       rails_wallet_balance: { Args: { p_customer: string }; Returns: number }

@@ -53,7 +53,7 @@ export async function consolePartner(sb: any, userId: string, wanted: string | n
 }
 
 /** One call to the partner's own routes on the signed-in owner's behalf. Only the routes the dashboard needs. */
-export async function asPartner(partnerId: string, method: "GET" | "POST", path: string, body?: unknown): Promise<{ status: number; data: any }> {
+export async function asPartner(partnerId: string, method: "GET" | "POST" | "PUT" | "PATCH", path: string, body?: unknown): Promise<{ status: number; data: any }> {
   const seg = path.split("?")[0]!.split("/").filter(Boolean);
   if (!consoleRouteAllowed(method, seg)) return { status: 404, data: { error: "not_found" } };
   const { handleRailsAsPartner } = await import("./router.server");

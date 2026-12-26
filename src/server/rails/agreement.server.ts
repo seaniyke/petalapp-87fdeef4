@@ -149,10 +149,11 @@ export async function signAgreement(sb: any, partner: Partner, who: { id: string
     case "already": return { ok: true as const, result: "signed" as const, number: String(done.number ?? ""), invoice: null };
   }
   if (!done.agreement_id || (done.status !== "signed" && done.status !== "live" && done.status !== "invoiced")) return fail("not_signed", "That could not be saved. Nothing was signed. Try again.");
+  const result: "signed" | "live" | "invoiced" = done.status;
   await emailSigned(sb, partner, done.agreement_id);
   if (done.status === "live") await within((await import("./owner-email.server")).emailOwner(sb, partner.id, "live", origin()), false);
   if (done.status === "invoiced" && done.invoice_id) await (await import("./golive.server")).emailInvoice(sb, partner.id, done.invoice_id);
-  return { ok: true as const, result: done.status, number: String(done.number ?? ""), invoice: done.status === "invoiced" ? done.invoice_id ?? null : null };
+  return { ok: true as const, result, number: String(done.number ?? ""), invoice: done.status === "invoiced" ? done.invoice_id ?? null : null };
 }
 
 /** A signed agreement as the document it prints on. */

@@ -20,7 +20,7 @@ export type SendDeps = {
   bills: (page: number) => Promise<any[] | null>;
   collectFee: (userId: string, currency: string, fee: bigint, ref: string) => Promise<string>;
   /** What a confirmed swap is worth to the customer and what it earned, at the business's prices. */
-  priceSwap: (p: any, swap: any, to: string) => Promise<SwapPrice>;
+  priceSwap: (p: any, swap: any, to: string, quoteId?: string) => Promise<SwapPrice>;
   shares: (p: any, row: { kind: Operation; currency: string; amount: string; fee: bigint; flat_fee?: bigint; partner_fee?: bigint }) => Shares;
   status: (s: unknown) => string;
   /** The answer a business gets for a refused provider call (unchanged from before the reservation). */
@@ -95,7 +95,7 @@ export async function startCryptoSend(p: any, c: any, b: { currency: string; amo
 /** Writes a swap the provider confirmed: the amount, currency and fee shares are only known now. */
 async function finishSwap(p: any, c: any, tx: any, s: any, d: SendDeps, fee: "send" | "look", status: string): Promise<any | null> {
   const to = String(s?.to_currency ?? "").toLowerCase() || "usdt", dec = decimalsFor(to), key = String(tx.idempotency_key);
-  const price = await d.priceSwap(p, s, to), total = price.spread + price.flatFee + price.partnerFee;
+  const price = await d.priceSwap(p, s, to, tx.details?.quote_id ? String(tx.details.quote_id) : undefined), total = price.spread + price.flatFee + price.partnerFee;
   let feeCollection: string;
   if (fee === "send") feeCollection = await d.collectFee(c.quidax_user_id, to, total, `${key}-fee`).catch(() => "owed");
   else if (total <= 0n) feeCollection = "none";

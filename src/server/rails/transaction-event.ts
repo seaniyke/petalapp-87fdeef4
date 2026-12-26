@@ -34,6 +34,25 @@ export function rejectionReason(payload: unknown): string {
   return "Provider rejected the transaction.";
 }
 
+/**
+ * What an alert from a provider may do to a payment's saved result: only a payment still on its way is moved,
+ * and only to a final result. A late or repeated alert never reopens a finished payment or swaps its result.
+ */
+export function alertMove(current: unknown, incoming: unknown): "move" | "keep" {
+  return current === "pending" && (incoming === "successful" || incoming === "failed") ? "move" : "keep";
+}
+
+/** Money that arrived without our asking (a deposit), as a business is told: the same named fields as always. */
+export function depositEvent(line: Record<string, unknown>, status: string) {
+  return {
+    type: `deposit.${status}`,
+    data: {
+      id: line["id"], customer_id: line["customer_id"] ?? null, kind: line["kind"], amount: String(line["amount"] ?? "0"),
+      currency: line["currency"], fee: String(line["fee"] ?? "0"), status,
+    },
+  };
+}
+
 export function transactionEvent(tx: Transaction, status: string, updatedAt: string, providerPayload: unknown) {
   const crypto = cryptoFacts(tx.crypto);
   return {

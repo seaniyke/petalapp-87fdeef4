@@ -12,7 +12,7 @@ import { CustomerInput, customerIdentity, registrationDigits, identityRefusal, i
 import { json as apiJson, verifyServiceKey } from "@/server/service-api.server";
 import {
   OPERATIONS, computeFee, decimalsFor, fromUnits, ruleFor, splitFee, tierSplit, toUnits,
-  type FeeSchedule, type Operation, markupRate, conversionSplit, usdtFeeIn, priceConversion, customerRate, partnerExchange,
+  type FeeSchedule, type Operation, markupRate, conversionSplit, usdtFeeIn, priceConversion, quoteTerms, readQuoteTerms, customerRate, partnerExchange,
   customerStatus,
   vasCommissionSplit, vasDiscount, usdSpreadBps, isPlatformOnly, FeeRuleZ, addMarkup, markupOf,
 } from "./economics";
@@ -24,14 +24,15 @@ import { handleLevelAdmin, handleLevels, levelRefusal, releaseTransferHold, sign
 import { hasLevels } from "./levels";
 import { embedOrigin as embedSite, supportAgent } from "./hosted";
 import { customerSearchTerm, mayCall, testRouteAllowed } from "./console";
-import { activityCursor, earnedOf, isoDate, statementLine, statementTotals } from "./earnings";
+import { activityCursor, earnedOf, isoDate, statementLine, statementTotals, adminStatementLine } from "./earnings";
 import { trustedAppOrigin } from "@/server/public-origin";
 import { publicBalance, publicStatement } from "./banking";
 import { isPooled, pooledRouteAllowed, publicPooledBalance } from "./pooled";
 import { HELD_REFUSAL, actingCard, actingCustomer, holdApplies } from "./owner-actions";
 import { fundingOf, walletGate, blocksProduct, definiteRefusal, walletMark } from "./wallet";
 import { storedRules, levelState } from "./levels.server";
-import { transactionEvent } from "./transaction-event";
+import { isClaimed } from "./pre-send";
+import { alertMove, depositEvent, rejectionReason, transactionEvent } from "./transaction-event";
 import { cardTransaction, publicCardLedgerTransaction, sudoCardEvent, sudoWebhookToken } from "./card-events";
 import { BRAND_REFUSAL, brandOffered, CardPinInput, pinChanged, pinRefusal, sudoPinPayload, CardTopupInput, bankSpendable, providerSpendable, cardListCurrency, readsBalance, sudoDone, withBalance, cardAccountId, CardholderInput, CardInput, CardStatusInput, cardFunding, cardRecord, cardRefused, defaultFundingSourceId, ngnSettlementAccountId, publicCard, sudoCardPayload, sudoCardholderPayload, sudoFailure } from "./cards";
 import { UsdRateInput } from "./usd-cards";
@@ -345,21 +346,12 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     }
     if (m === "GET" && at("admin", "statement")) {
       const u = new URL(req.url);
-      // Read a page at a time to the end: one request returns at most 1,000 rows, which would quietly cut the totals short.
-      const all: any[] = [];
-      let complete = false;
-      for (let from = 0; from < 200_000; from += 1000) {
-        let q = sb.from("rails_transactions").select("partner_id, currency, fee, partner_share, platform_share").in("status", ["successful", "pending"]);
-        if (u.searchParams.get("from")) q = q.gte("created_at", u.searchParams.get("from"));
-        if (u.searchParams.get("to")) q = q.lt("created_at", u.searchParams.get("to"));
-        const { data, error } = await q.order("created_at", { ascending: true }).order("id", { ascending: true }).range(from, from + 999);
-        if (error) return err(503, "statement_unavailable");
-        all.push(...(data ?? []));
-        if ((data?.length ?? 0) < 1000) { complete = true; break; }
-      }
-      // `complete: false` means the period holds more than could be read; ask for a shorter one.
-      return json({ data: summarize(all, (r) => `${r.partner_id}:${r.currency}`), complete });
+      // Summed in the database by the one earnings rule, so the totals match what each business sees and can cash out.
+      const { data, error } = await sb.rpc("rails_admin_statement", { p_from: isoDate(u.searchParams.get("from")), p_to: isoDate(u.searchParams.get("to")) });
+      if (error) return err(503, "statement_unavailable");
+      return json({ data: (Array.isArray(data) ? data : []).map(adminStatementLine), complete: true });
     }
+    if (seg[1] === "connect") return (await import("./connect.server")).adminConnect(req, m, seg);
     if (seg[1] === "crypto-orders") return (await import("./crypto-orders.server")).adminCryptoOrders(req, m, seg, cryptoDeps);
     if (seg[1] === "crypto-sales") return (await import("./crypto-ramp.server")).adminCryptoSales(req, m, seg, rampDeps);
     if (m === "GET" && at("admin", "card-settlement")) return (await import("./card-float.server")).cardSettlement({ json, err });
@@ -374,6 +366,7 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
   // A business still in test mode can look around but cannot reach a bank, a card or anyone's money.
   if (p.status !== "active" && !testRouteAllowed(m, seg)) return err(403, "approval_required", "This business is in test mode. Real customers and money open once Quarter approves it.");
 
+  if (seg[0] === "links" || seg[0] === "connect") return (await import("./connect.server")).handleConnect(req, m, seg, p);
   if (seg[0] === "collections") {
     const { handleCollections } = await import("./collections.server");
     return handleCollections(req, seg, p.id);
@@ -1167,6 +1160,11 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     const dec = decimalsFor(to);
     const price = priceConversion(String(q.to_amount ?? "0"), b.from_currency, rule, flat, own, ownFlat);
     if (price.belowFee || price.net <= 0n) return err(400, "amount_below_fee");
+    // The fees just shown are kept with the quote, so its confirmation charges these and no others.
+    if (q.id) {
+      const { error: keep } = await sb.from("rails_swap_quotes").upsert({ partner_id: p.id, quote_id: String(q.id), customer_id: c.id, to_currency: to, terms: quoteTerms(rule, flat, own, ownFlat, mine.usdt) }, { onConflict: "partner_id,quote_id" });
+      if (keep) return err(503, "quote_unavailable");
+    }
     return json({
       quote_id: q.id, from_currency: b.from_currency.toLowerCase(), from_amount: b.from_amount, to_currency: to, to_amount: fromUnits(price.net, dec),
       fee: fromUnits(price.spread + price.flatFee + price.partnerFee, dec), transaction_fee: { usdt: rule.usdt_fee ?? "0", amount: fromUnits(price.flatFee, dec), currency: to },
@@ -1327,7 +1325,7 @@ export async function resolveBankAccount(bankCode: string, account: string): Pro
 }
 
 /** One payment to a looked-up account, with the three-way answer described on `transferOutcome`. */
-async function sendBankOutcome(from: string, session: string, bankCode: string, to: string, amount: bigint, ref: string, narration: string): Promise<"confirmed" | "failed" | "uncertain"> {
+export async function sendBankOutcome(from: string, session: string, bankCode: string, to: string, amount: bigint, ref: string, narration: string): Promise<"confirmed" | "failed" | "uncertain"> {
   if (amount <= 0n) return "confirmed";
   const r = await safeHaven("POST", "/transfers", { nameEnquiryReference: session, debitAccountNumber: from, beneficiaryBankCode: bankCode, beneficiaryAccountNumber: to, amount: Number(fromUnits(amount, 2)), saveBeneficiary: false, narration, paymentReference: ref });
   const refused = (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) || (r.ok && Number(r.data?.statusCode) >= 400);
@@ -1375,13 +1373,24 @@ async function conversionFlatFee(currency: string, usdt: string | undefined): Pr
   return null;
 }
 
-/** What a confirmed swap gave the customer and what it earned, at this business's prices. */
-async function swapPrice(p: Partner, s: any, to: string) {
+/**
+ * What a confirmed swap gave the customer and what it earned. The fees are the ones kept with the quote when it was
+ * shown; only a quote with nothing kept (made before quotes were kept) is priced at today's rules, and then a
+ * missing USDT price never blocks a swap that already happened: that flat fee is recorded as 0.
+ */
+async function swapPrice(p: Partner, s: any, to: string, quoteId?: string) {
+  const sb = await db();
+  const { data: kept } = quoteId ? await sb.from("rails_swap_quotes").select("to_currency, terms").eq("partner_id", p.id).eq("quote_id", quoteId).maybeSingle() : { data: null };
+  const locked = kept && kept.to_currency === to ? readQuoteTerms(kept.terms) : null;
+  const received = String(s?.received_amount ?? s?.to_amount ?? "0"), from = String(s?.from_currency ?? "usdt");
+  if (locked) {
+    const price = priceConversion(received, from, locked.rule, locked.flat, locked.ownBps, locked.ownFlat);
+    return { net: price.net, spread: price.spread, flatFee: price.flatFee, partnerFee: price.partnerFee, bps: locked.ownBps, usdt: locked.usdt };
+  }
   const rule = ruleFor("conversion", p.fee_schedule);
-  // The swap already happened at Quidax, so a missing USDT price never blocks it; the flat fee is then recorded as 0.
   const flat = (await conversionFlatFee(to, rule.usdt_fee)) ?? 0n;
   const mine = partnerExchange(p.exchange_fee_bps, p.exchange_fee_usdt, p.platform_schedule);
-  const price = priceConversion(String(s?.received_amount ?? s?.to_amount ?? "0"), String(s?.from_currency ?? "usdt"), rule, flat, mine.bps, (await conversionFlatFee(to, mine.usdt)) ?? 0n);
+  const price = priceConversion(received, from, rule, flat, mine.bps, (await conversionFlatFee(to, mine.usdt)) ?? 0n);
   return { net: price.net, spread: price.spread, flatFee: price.flatFee, partnerFee: price.partnerFee, bps: mine.bps, usdt: mine.usdt };
 }
 
@@ -1411,20 +1420,6 @@ async function collectCryptoFee(userId: string, currency: string, fee: bigint, r
   return r.ok ? "collected" : "owed";
 }
 
-function summarize(rows: any[], keyOf: (r: any) => string) {
-  const acc = new Map<string, { key: string; count: number; fee: bigint; partner_share: bigint; platform_share: bigint; currency: string }>();
-  for (const r of rows) {
-    const k = keyOf(r);
-    const a = acc.get(k) ?? { key: k, count: 0, fee: 0n, partner_share: 0n, platform_share: 0n, currency: r.currency };
-    a.count++; a.fee += toUnits(String(r.fee)); a.partner_share += toUnits(String(r.partner_share)); a.platform_share += toUnits(String(r.platform_share));
-    acc.set(k, a);
-  }
-  return [...acc.values()].map((a) => {
-    const d = decimalsFor(a.currency);
-    return { group: a.key, currency: a.currency, count: a.count, fee: fromUnits(a.fee, d), partner_share: fromUnits(a.partner_share, d), platform_share: fromUnits(a.platform_share, d) };
-  });
-}
-
 // ───────────────────────────── webhooks ─────────────────────────────
 
 /** Inbound provider events: verify, store once, update the ledger, forward to the partner. */
@@ -1433,6 +1428,7 @@ export async function handleRailsWebhook(req: Request, provider: string): Promis
     const { handleCollectionWebhook } = await import("./collections.server");
     return handleCollectionWebhook(req);
   }
+  if (provider === "connect") return (await import("./connect.server")).handleConnectWebhook(req);
   if (provider === "credit-topups") {
     const { handleTopupWebhook } = await import("./credit-topup.server");
     return handleTopupWebhook(req, await db());
@@ -1506,18 +1502,38 @@ export async function handleRailsWebhook(req: Request, provider: string): Promis
     try { await (await import("./wallet.server")).drainWalletEvents(2, tx.partner_id); } catch { /* queued */ }
     return json({ ok: true });
   }
-  if (dup?.code === "23505") return json({ ok: true, duplicate: true });
+  // An alert seen before is finished only once it was fully handled; one cut off part-way is handled again
+  // (every step below is safe to repeat), and one still being handled is left to the request that has it.
+  const seenBefore = dup?.code === "23505";
+  if (seenBefore) {
+    const { data: seen } = await sb.from("rails_webhook_events").select("processed_at, created_at").eq("provider", provider).eq("event_id", eventId).maybeSingle();
+    if (seen?.processed_at) return json({ ok: true, duplicate: true });
+    if (seen?.created_at && Date.now() - Date.parse(seen.created_at) < 30_000) return json({ ok: true, duplicate: true, in_progress: true }, 202);
+    // A deposit booked under this alert's own id by the request that was cut off.
+    if (!tx) ({ data: tx } = await sb.from("rails_transactions").select("*").eq("provider", provider).eq("provider_ref", eventId).maybeSingle());
+  }
 
-  let partnerId: string | null = tx?.partner_id ?? null;
-  let event: any = null;
+  let alertFor: any = null;
   if (tx) {
-    const updatedAt = new Date().toISOString();
-    await sb.from("rails_transactions").update({ status, updated_at: updatedAt }).eq("id", tx.id);
-    // A payment that was waiting and has now gone through: the customer is told here, once.
-    if (status === "successful" && tx.status !== "successful") await (await import("./customer-alert.server")).emailCustomerAlert(sb, { ...tx, status });
-    // A payment that was accepted and has now failed: the customer is told it did not go through, once.
-    else if (status === "failed" && tx.status === "pending") await (await import("./customer-alert.server")).emailCustomerReversal(sb, { ...tx, status });
-    event = transactionEvent(tx, status, updatedAt, d);
+    let now = tx;
+    if (isClaimed(tx)) {
+      // A payment reserved before it was sent is settled only from the provider's own record; the alert just prompts a look.
+      const p = await pricedPartner(tx.partner_id);
+      if (p) { try { now = await (await import("./pre-send.server")).reconcileSend(p, tx, sendDeps(sb)); } catch { /* the watchdog looks again */ } }
+    } else if (alertMove(tx.status, status) === "move") {
+      const patch: Record<string, unknown> = { status, updated_at: new Date().toISOString() };
+      if (status === "failed") patch["details"] = { ...(tx.details ?? {}), alert_reason: rejectionReason(d) };
+      const { data: moved, error: moveError } = await sb.from("rails_transactions").update(patch).eq("id", tx.id).eq("status", "pending").select("*").maybeSingle();
+      if (moveError) return err(503, "ledger_unavailable");
+      if (moved) {
+        now = moved;
+        // The customer is told once, by the request that really moved the payment.
+        const alerts = await import("./customer-alert.server");
+        if (status === "successful") await alerts.emailCustomerAlert(sb, moved); else await alerts.emailCustomerReversal(sb, moved);
+      } else ({ data: now } = await sb.from("rails_transactions").select("*").eq("id", tx.id).maybeSingle());
+    }
+    // A finished payment the provider's alert agrees with: the business's alert is kept and re-sent until accepted.
+    if (now && (now.status === "successful" || now.status === "failed") && now.status === status) alertFor = now;
   } else {
     // Inbound deposit we did not start: find the customer and book it with our deposit fee.
     // Pooled customers are skipped: their account is the platform's own, and only verified collections credit them.
@@ -1533,15 +1549,33 @@ export async function handleRailsWebhook(req: Request, provider: string): Promis
         const kind: Operation = isCrypto ? "crypto_deposit" : "bank_deposit";
         const partner = await withPricing(sb, p) as Partner;
         const fee = computeFee(amount, ruleFor(kind, partner.fee_schedule));
-        const row = await record(partner, { kind, provider, customer_id: c.id, currency, amount, fee, provider_ref: ref || eventId, status, details: { source: "webhook" } });
-        partnerId = p.id;
-        event = { type: `deposit.${status}`, data: { id: row.id, customer_id: c.id, kind, amount, currency, fee: row.fee, status } };
+        try { alertFor = await record(partner, { kind, provider, customer_id: c.id, currency, amount, fee, provider_ref: ref || eventId, status, details: { source: "webhook" } }); }
+        catch { return err(503, "deposit_store_unavailable"); }
       }
     }
   }
-  await sb.from("rails_webhook_events").update({ processed_at: new Date().toISOString() }).eq("provider", provider).eq("event_id", eventId);
-  if (partnerId && event) await forwardToPartner(partnerId, event);
+  // The alert is kept before the provider's event is marked handled, so a receiver that is down never loses it.
+  if (alertFor && !(await keepAlert(sb, alertFor))) return err(503, "alert_store_unavailable");
+  const { error: doneError } = await sb.from("rails_webhook_events").update({ processed_at: new Date().toISOString() }).eq("provider", provider).eq("event_id", eventId);
+  if (doneError) return err(503, "event_store_unavailable");
+  if (alertFor) { try { await (await import("./wallet.server")).drainWalletEvents(2, alertFor.partner_id); } catch { /* kept; the watchdog sends it */ } }
   return json({ ok: true });
+}
+
+/**
+ * Keeps the business's alert about one payment and its result, once: a deposit that arrived by itself keeps its
+ * deposit fields, everything else the one settlement format the database builds. False when it could not be kept.
+ */
+async function keepAlert(sb: any, tx: any): Promise<boolean> {
+  if ((tx.kind === "bank_deposit" || tx.kind === "crypto_deposit") && tx.details?.source === "webhook") {
+    const { error } = await sb.from("rails_wallet_events").upsert(
+      { partner_id: tx.partner_id, transaction_id: tx.id, status: tx.status, payload: depositEvent(tx, tx.status) },
+      { onConflict: "transaction_id,status", ignoreDuplicates: true });
+    return !error;
+  }
+  if (tx.status !== "successful" && tx.status !== "failed") return true;
+  const { error } = await sb.rpc("rails_enqueue_tx_event", { p_tx: tx.id });
+  return !error;
 }
 
 /** Card activity from Sudo: only cards Rails issued, one-time codes never stored, redelivered until the partner accepts. */

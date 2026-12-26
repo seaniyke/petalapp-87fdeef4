@@ -1,0 +1,153 @@
+import { useServerFn } from "@tanstack/react-start";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Check, ShieldCheck } from "lucide-react";
+import { payBegin, payCheck } from "@/lib/quarter-pay.functions";
+import { amountToPaste, timeLeft } from "@/lib/topup-limits";
+import { PayRow, PaySteps, toClipboard } from "./PayInvoice";
+import { field, naira, primaryBtn, quietBtn } from "./use-console";
+
+type Link = { title: string; note: string | null; business: string; color: string | null; amount: string | null; min_amount: string | null; max_amount: string | null; open: boolean; closed_reason: string | null; redirect_url: string | null };
+type Payment = { id: string; amount: string; state: "paid" | "awaiting" | "expired" | "failed" | "preparing"; pay_to: { bank: string; account_number: string; account_name: string | null; expires_at: string } | null; paid_at: string | null };
+
+/** A new id for this visit's payment, so tapping twice opens one account and not two. */
+const newAttempt = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}-pay-attempt`);
+
+/**
+ * Paying a link by bank transfer: the amount, then an account number that takes exactly that amount for half an
+ * hour, then the page watches for the money by itself. Nothing is asked of the payer beyond the transfer.
+ */
+export function PayPage({ slug, link }: { slug: string; link: Link | null }) {
+  const begin = useServerFn(payBegin), check = useServerFn(payCheck);
+  const [amount, setAmount] = useState(""), [name, setName] = useState("");
+  const [payment, setPayment] = useState<Payment | null>(null);
+  const [attempt, setAttempt] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null), [sent, setSent] = useState(false);
+  const [now, setNow] = useState(0);
+  useEffect(() => { setNow(Date.now()); const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, []);
+
+  const waiting = payment?.state === "awaiting" || payment?.state === "preparing";
+  const payId = payment?.id ?? null;
+  // The page asks by itself whether the money has arrived, faster once the payer says it was sent.
+  useEffect(() => {
+    if (!payId || !waiting) return;
+    let live = true;
+    const ask = async () => {
+      try { const r = await check({ data: { slug, payment: payId } }); if (live && r.ok) setPayment(r.payment as Payment); } catch { /* asked again on the next turn */ }
+    };
+    const t = window.setInterval(() => { void ask(); }, sent ? 3000 : 6000);
+    if (sent) void ask();
+    return () => { live = false; window.clearInterval(t); };
+  }, [payId, waiting, sent, slug, check]);
+
+  const paid = payment?.state === "paid";
+  // After a paid link with somewhere to return to, the payer is taken back a moment later.
+  const back = link?.redirect_url ?? null;
+  useEffect(() => {
+    if (!paid || !back) return;
+    const t = window.setTimeout(() => { window.location.assign(back); }, 4000);
+    return () => window.clearTimeout(t);
+  }, [paid, back]);
+
+  const limits = useMemo(() => {
+    if (!link || link.amount) return null;
+    if (link.min_amount && link.max_amount) return `Between ${naira(link.min_amount)} and ${naira(link.max_amount)}`;
+    if (link.min_amount) return `At least ${naira(link.min_amount)}`;
+    if (link.max_amount) return `Up to ${naira(link.max_amount)}`;
+    return "Any amount from ₦100";
+  }, [link]);
+
+  async function start(e: FormEvent) {
+    e.preventDefault();
+    if (busy || !link) return;
+    const id = attempt ?? newAttempt();
+    setAttempt(id); setBusy(true); setError(null);
+    try {
+      const r = await begin({ data: { slug, attempt: id, ...(link.amount ? {} : { amount: amount.replace(/[,\s₦]/g, "") }), ...(name.trim() ? { payer: { name: name.trim() } } : {}) } });
+      if (r.ok) setPayment(r.payment as Payment);
+      else setError(r.message);
+    } catch { setError("We could not reach the bank just now. Nothing was taken. Try again."); }
+    setBusy(false);
+  }
+  function again() { setPayment(null); setAttempt(null); setSent(false); setError(null); }
+  async function copy(what: string, text: string) {
+    if (!(await toClipboard(text))) return;
+    setCopied(what);
+    window.setTimeout(() => setCopied((c) => (c === what ? null : c)), 1800);
+  }
+
+  const left = timeLeft(payment?.pay_to?.expires_at ?? null, now);
+  const closed = payment?.state === "expired" || payment?.state === "failed" || (payment?.state === "awaiting" && now > 0 && left === "0:00");
+
+  return (
+    <main className="qd flex min-h-[100dvh] flex-col items-center justify-center bg-background px-4 py-10" data-ready={now > 0}>
+      <div className="w-full max-w-md">
+        {!link ? (
+          <section className="qd-card text-center">
+            <h1 className="font-display text-2xl font-semibold tracking-[-0.03em] text-foreground">This link is not available</h1>
+            <p className="mt-2 text-sm text-muted-foreground">Check the address with whoever sent it to you.</p>
+          </section>
+        ) : (
+          <section className="qd-card" aria-labelledby="pay-h">
+            <p className="text-sm font-medium text-muted-foreground" data-testid="pay-business">{link.business}</p>
+            <h1 id="pay-h" className="mt-1 font-display text-[26px] font-semibold leading-tight tracking-[-0.03em] text-foreground [overflow-wrap:anywhere]">{link.title}</h1>
+            {link.note ? <p className="mt-2 text-[15px] text-muted-foreground [overflow-wrap:anywhere]">{link.note}</p> : null}
+
+            {paid ? (
+              <div className="mt-6" role="status">
+                <span className="grid h-12 w-12 place-items-center rounded-full bg-[var(--q-live,oklch(.62_.15_150))] text-white"><Check size={24} strokeWidth={3} aria-hidden="true" /></span>
+                <p className="mt-4 font-display text-[28px] font-bold tracking-[-0.03em] text-foreground" data-testid="pay-done">{naira(payment!.amount)} received</p>
+                <p className="mt-1 text-[15px] text-muted-foreground">{link.business} has been told. You can close this page.</p>
+                {back ? <a href={back} className={`${primaryBtn} mt-5 w-full`}>Continue</a> : null}
+              </div>
+            ) : !link.open ? (
+              <p className="mt-6 rounded-xl bg-muted px-4 py-3 text-[15px] text-foreground" role="status" data-testid="pay-closed">{link.closed_reason}</p>
+            ) : payment && closed ? (
+              <div className="mt-6">
+                <p className="rounded-xl bg-muted px-4 py-3 text-[15px] text-foreground" role="status">This account has closed. If you already sent the money, it is being checked and will show here. If you have not, start again for a new account number.</p>
+                <button type="button" onClick={again} className={`${primaryBtn} mt-4 w-full`}>Get a new account number</button>
+              </div>
+            ) : payment?.pay_to ? (
+              <div className="mt-6">
+                <p className="text-[15px] text-muted-foreground">Send exactly this amount from your banking app. {left ? <span className="font-medium text-foreground">This account closes in {left}.</span> : null}</p>
+                <div className="mt-3 divide-y divide-border overflow-hidden rounded-2xl border border-border">
+                  <PayRow label="Amount" value={naira(payment.amount)} big copyText={amountToPaste(payment.amount)} copied={copied === "amount"} onCopy={(t) => void copy("amount", t)} />
+                  <PayRow label="Account number" value={payment.pay_to.account_number} copyText={payment.pay_to.account_number} copied={copied === "account"} onCopy={(t) => void copy("account", t)} />
+                  <PayRow label="Bank" value={payment.pay_to.bank} copied={false} onCopy={() => undefined} />
+                  {payment.pay_to.account_name ? <PayRow label="Account name" value={payment.pay_to.account_name} copied={false} onCopy={() => undefined} /> : null}
+                </div>
+                {sent ? (
+                  <div className="mt-5" role="status"><PaySteps done={false} last={`${link.business} is told`} /></div>
+                ) : (
+                  <button type="button" onClick={() => setSent(true)} className={`${primaryBtn} mt-5 w-full`}>I have sent it</button>
+                )}
+                <button type="button" onClick={again} className={`${quietBtn} mt-3 w-full`}>Change the amount</button>
+              </div>
+            ) : payment ? (
+              <p className="mt-6 text-[15px] text-muted-foreground" role="status">Getting your account number…</p>
+            ) : (
+              <form onSubmit={start} className="mt-6 space-y-4" noValidate>
+                {link.amount ? (
+                  <p className="font-display text-[34px] font-bold leading-none tracking-[-0.04em] text-foreground" data-testid="pay-amount">{naira(link.amount)}</p>
+                ) : (
+                  <div>
+                    <label htmlFor="pay-amount" className="block text-sm font-medium text-foreground">Amount in naira</label>
+                    <input id="pay-amount" inputMode="decimal" autoComplete="off" required value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="5,000" className={`${field} mt-1.5`} aria-describedby="pay-limits" />
+                    <p id="pay-limits" className="mt-1.5 text-sm text-muted-foreground">{limits}</p>
+                  </div>
+                )}
+                <div>
+                  <label htmlFor="pay-name" className="block text-sm font-medium text-foreground">Your name <span className="font-normal text-muted-foreground">(optional)</span></label>
+                  <input id="pay-name" autoComplete="name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} className={`${field} mt-1.5`} />
+                </div>
+                <button type="submit" disabled={busy || (!link.amount && !amount.trim())} className={`${primaryBtn} w-full`}>{busy ? "Getting your account number…" : "Pay by bank transfer"}</button>
+              </form>
+            )}
+            {error ? <p role="alert" className="mt-4 text-sm font-medium text-destructive">{error}</p> : null}
+          </section>
+        )}
+        <p className="mt-5 flex items-center justify-center gap-1.5 text-center text-sm text-muted-foreground"><ShieldCheck size={15} aria-hidden="true" />Payments by Quarter</p>
+      </div>
+    </main>
+  );
+}

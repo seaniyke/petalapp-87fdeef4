@@ -1242,3 +1242,54 @@ export const quarterTellQuarter = createServerFn({ method: "POST" })
     const { reportProblem } = await import("@/server/rails/problem.server");
     return reportProblem(sb, partner, me?.user?.email ?? null, data.message);
   });
+
+
+/** Payment links and Quarter Connect on one screen: the business's balance, its links, sellers, payments and payouts. */
+export const quarterConnect = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { partner } = await open(context.userId, data.partner);
+    if (!partner) return { ok: false as const };
+    const { asPartner } = await import("@/server/rails/console.server");
+    const get = (path: string) => asPartner(partner.id, "GET", path);
+    const [settings, balance, links, accounts, payments, payouts] = await Promise.all([
+      get("/connect/settings"), get("/connect/balance"), get("/links?limit=50"), get("/connect/accounts?limit=100"), get("/connect/payments?limit=30"), get("/connect/payouts?limit=20"),
+    ]);
+    const rows = (r: { status: number; data: any }) => (r.status === 200 && Array.isArray(r.data?.data) ? (r.data.data as any[]) : []);
+    return {
+      ok: true as const, live: partner.status === "active",
+      settings: settings.status === 200 ? {
+        hold_hours: Number(settings.data.hold_hours), manual_release: settings.data.manual_release === true,
+        price: { percent: Number(settings.data.fees?.payment?.percent ?? 0), min: String(settings.data.fees?.payment?.min ?? "0"), cap: String(settings.data.fees?.payment?.cap ?? "0") },
+      } : null,
+      balance: balance.status === 200 ? balance.data : null,
+      links: rows(links), accounts: rows(accounts), payments: rows(payments), payouts: rows(payouts),
+    };
+  });
+
+const CONNECT_ACTIONS = {
+  link_create: ["POST", "/links", false], link_update: ["PATCH", "/links/:id", false], settings: ["PUT", "/connect/settings", false],
+  seller_create: ["POST", "/connect/accounts", true], seller_update: ["PATCH", "/connect/accounts/:id", true],
+  release: ["POST", "/connect/payments/:id/release", true], dispute: ["POST", "/connect/payments/:id/dispute", true], dispute_close: ["POST", "/connect/payments/:id/dispute/close", true],
+  refund: ["POST", "/connect/payments/:id/refunds", true], payout: ["POST", "/connect/payouts", true], payout_batch: ["POST", "/connect/payouts/batch", true],
+} as const;
+/** One change on the Connect screen, made through the business's own routes, where every rule is checked again. Owner only. */
+export const quarterConnectDo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({
+    action: z.enum(Object.keys(CONNECT_ACTIONS) as [keyof typeof CONNECT_ACTIONS, ...(keyof typeof CONNECT_ACTIONS)[]]),
+    id: z.string().uuid().optional(), body: z.record(z.string(), z.unknown()).optional(),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const [method, path, bank] = CONNECT_ACTIONS[data.action];
+    const { partner, refusal } = await manage(context.userId, data.partner, bank);
+    if (!partner) return { ok: false as const, status: 403, pending: false, message: refusal?.message ?? NOT_YOURS.message };
+    if (path.includes(":id") && !data.id) return { ok: false as const, status: 422, pending: false, message: "Something was missing. Nothing was changed." };
+    const { asPartner } = await import("@/server/rails/console.server");
+    const r = await asPartner(partner.id, method, path.replace(":id", data.id ?? ""), data.body ?? {});
+    const ok = r.status >= 200 && r.status < 300;
+    const issue = Array.isArray(r.data?.issues) && typeof r.data.issues[0]?.message === "string" ? String(r.data.issues[0].message) : null;
+    // 202 means the bank has not answered yet: the payout or refund is being processed and will settle by itself.
+    return { ok, status: r.status, pending: r.status === 202, message: ok ? "" : String(r.data?.message ?? issue ?? "That could not be done. Nothing was changed.") };
+  });

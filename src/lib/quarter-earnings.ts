@@ -51,6 +51,7 @@ const KIND: Record<string, string> = {
   conversion: "Crypto swap", crypto_buy: "Crypto bought", crypto_sell: "Crypto sold", crypto_deposit: "Crypto received", crypto_withdrawal: "Crypto sent", card_issuance: "Naira card", card_topup: "Naira card load", card_withdrawal: "Naira card withdrawal",
   usd_card_issuance: "Dollar card", usd_card_topup: "Dollar card load", usd_card_withdrawal: "Dollar card withdrawal", usd_account_opening: "Dollar account", usd_deposit: "Dollars received", usd_conversion: "Dollars paid out",
   virtual_account: "Account opened", wallet_funding: "Wallet loaded", wallet_transfer: "Sent in the app", wallet_receipt: "Received in the app", wallet_withdrawal: "Wallet to bank", partner_payout: "Cash-out",
+  connect_payment: "Payment collected", connect_payout: "Payout", connect_refund: "Payment sent back",
 };
 export const kindName = (kind: string): string => KIND[kind] ?? kind.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 /** Whether a statement line or payment belongs to a service filter. */

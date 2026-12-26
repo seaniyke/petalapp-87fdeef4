@@ -46,6 +46,23 @@ export function statementTotals(lines: ReturnType<typeof statementLine>[]) {
   });
 }
 
+/**
+ * A line of the owner's totals, from one row of `rails_admin_statement`: settled payments only, with what the
+ * business has earned by the same rule as its balance, and payments still on their way kept apart under `pending`.
+ */
+export function adminStatementLine(r: any) {
+  const currency = String(r.currency ?? "ngn"), d = decimalsFor(currency), m = (v: unknown) => fromUnits(units(v), d);
+  const added = units(r.partner_fee_share), commission = units(r.partner_commission);
+  return {
+    group: `${r.partner_id}:${currency}`, currency, count: Number(r.tx_count ?? 0), fee: m(r.fee), platform_share: m(r.platform_share),
+    /** Earned by the business: its share of collected fees plus its commission. */
+    partner_share: fromUnits(added + commission, d), partner_added: fromUnits(added, d), partner_commission: fromUnits(commission, d),
+    /** Its share of fees on settled payments that were not yet collected from the customer: not earned yet. */
+    partner_not_collected: m(r.partner_not_collected),
+    pending: { count: Number(r.pending_count ?? 0), fee: m(r.pending_fee), partner_share: m(r.pending_partner_share), platform_share: m(r.pending_platform_share) },
+  };
+}
+
 /** A date sent by a caller, as the database wants it; null when it is not a date. */
 export function isoDate(v: string | null): string | null {
   if (!v || v.length > 40) return null;

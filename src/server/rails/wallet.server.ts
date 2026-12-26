@@ -5,7 +5,8 @@ import { fundingOf, publicRecipient, publicWalletBalance, recipientQuery, transf
 import { levelState, storedRules } from "./levels.server";
 import { hmacHex, sha256Hex } from "./providers.server";
 import { lagosDayStart } from "./levels";
-import { transactionEvent } from "./transaction-event";
+import { transactionEvent, depositEvent } from "./transaction-event";
+import { connectEvent } from "./connect";
 
 type Partner = { id: string; fee_schedule: FeeSchedule };
 type Deps = {
@@ -169,7 +170,10 @@ export async function drainWalletEvents(limit = 20, partnerId?: string) {
     let delivered = false;
     if (partner?.webhook_url && partner.webhook_secret) {
       const line = r.payload.data;
-      const event = transactionEvent(line, r.status, line.updated_at, line);
+      // A deposit keeps its own name and fields, a Connect alert its own; every other payment uses the one settlement projection.
+      const type = String(r.payload?.type ?? "");
+      const event = type.startsWith("connect.") ? connectEvent(r.payload) : type.startsWith("deposit.") ? depositEvent(line, r.status) : transactionEvent(line, r.status, line.updated_at, line);
+      if (!event) { await sb.from("rails_wallet_events").update({ delivered_at: now, attempts: r.attempts + 1 }).eq("id", r.id); continue; }
       const body = JSON.stringify({ id: r.id, ...event }), t = String(Math.floor(Date.now() / 1000));
       try { delivered = (await fetch(partner.webhook_url, { method: "POST", redirect: "manual", signal: AbortSignal.timeout(3000), headers: { "Content-Type": "application/json", "X-Rails-Delivery": r.id, "X-Rails-Signature": `t=${t},s=${await hmacHex(partner.webhook_secret, `${t}.${body}`)}` }, body })).ok; } catch { /* retain it */ }
     }

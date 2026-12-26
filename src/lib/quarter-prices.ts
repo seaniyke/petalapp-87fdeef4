@@ -15,6 +15,7 @@ export const PRICE_NAME: Record<string, string> = {
   partner_payout: "Business cash-out", kyc_lookup: "BVN or NIN lookup", kyc_verification: "Identity check",
   support_resolution: "Customer helper use", starting_credit: "Free starting credit", cloud_day: "Running a business's app, per day used",
   wallet_funding: "Wallet deposit", wallet_transfer: "In-app transfer", wallet_receipt: "In-app money received", wallet_withdrawal: "Wallet to bank",
+  connect_payment: "Payment collected by a link or Connect", connect_payout: "Paying a seller or business out",
 };
 const DOLLAR = new Set(["usd_card_issuance", "usd_card_topup", "usd_card_withdrawal", "usd_account_opening", "usd_deposit", "usd_conversion", "kyc_verification", "starting_credit", "support_resolution", "cloud_day"]);
 /** The sign in front of this price's amounts. */

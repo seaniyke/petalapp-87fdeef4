@@ -1,6 +1,7 @@
 /** Durable outward transfers. A request key never causes a second provider payment. */
 import { addMarkup, computeFee, fromUnits, markupOf, ruleFor, splitFee, tierSplit, toUnits, type FeeSchedule } from "./economics";
 import { safeHaven, sha256Hex } from "./providers.server";
+import { rejectionReason } from "./transaction-event";
 
 type Partner = { id: string; revenue_share_pct: number; fee_schedule: FeeSchedule };
 type Input = { customer_id: string; session_id: string; bank_code: string; account_number: string; amount: string; narration: string; idempotency_key: string };
@@ -68,7 +69,7 @@ export async function settleBankTransfer(p: Partner, tx: any, data: any, d: Bank
   const status = bankTransferStatus(data);
   let current = tx;
   if (status !== "pending" && tx.status === "pending") {
-    const { data: saved, error } = await d.sb.from("rails_transactions").update({ status, ...(status === "failed" ? { fee: "0.00", partner_share: "0.00", platform_share: "0.00", details: { ...tx.details, reversed: data?.isReversed === true || String(data?.status).toLowerCase() === "reversed", failure_reason: "The bank did not complete this payment." } } : {}), provider_ref: data?.sessionId ?? tx.provider_ref, updated_at: new Date().toISOString() }).eq("partner_id", p.id).eq("id", tx.id).eq("status", "pending").select("*").maybeSingle();
+    const { data: saved, error } = await d.sb.from("rails_transactions").update({ status, ...(status === "failed" ? { fee: "0.00", partner_share: "0.00", platform_share: "0.00", details: { ...tx.details, reversed: data?.isReversed === true || String(data?.status).toLowerCase() === "reversed", failure_reason: "The bank did not complete this payment.", alert_reason: rejectionReason(data) } } : {}), provider_ref: data?.sessionId ?? tx.provider_ref, updated_at: new Date().toISOString() }).eq("partner_id", p.id).eq("id", tx.id).eq("status", "pending").select("*").maybeSingle();
     if (error) throw new Error("bank_transfer_settlement_unavailable");
     current = saved ?? await readTx(p, tx.id, d);
     if (saved) {

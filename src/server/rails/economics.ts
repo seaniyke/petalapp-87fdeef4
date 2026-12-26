@@ -45,6 +45,8 @@ export const OPERATIONS = [
   "wallet_transfer",
   "wallet_receipt",
   "wallet_withdrawal",
+  "connect_payment",
+  "connect_payout",
 ] as const;
 export type Operation = (typeof OPERATIONS)[number];
 
@@ -158,6 +160,10 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   // The receiver's side of such a transfer, and a wallet's leftover moved to the customer's own new bank account: never charged.
   wallet_receipt: { flat: "0" },
   wallet_withdrawal: { flat: "0" },
+  // Payment links and Quarter Connect (26 Dec 2026): 1% of each payment collected, at least ₦10 and at most ₦500, all Quarter's.
+  connect_payment: { percent: 1, min: "10", cap: "500", partner_pct: 0 },
+  // Paying a seller or the business out costs what a bank transfer of that size costs, all Quarter's.
+  connect_payout: { tiers: BANK_TRANSFER_TIERS.map((t) => ({ ...t, platform: t.fee })), partner_pct: 0 },
 };
 
 /** Operations a partner may add its own price to. Airtime, data and the exchange rate are never among them. */
@@ -453,4 +459,19 @@ export function usdToNgn(usd: bigint, rate: string, round: "up" | "down" = "up")
   const raw = (usd * toUnits(rate)) / ONE;
   const kobo = ONE / 100n;
   return ((raw + (round === "up" ? kobo - 1n : 0n)) / kobo) * kobo;
+}
+
+/** The fee terms shown with a swap quote, as kept beside it: the confirmation prices with these and nothing newer. */
+export function quoteTerms(rule: FeeRule, flat: bigint, ownBps: number, ownFlat: bigint, usdt: string) {
+  return { spread_bps: rule.spread_bps ?? 0, flat: flat.toString(), own_bps: ownBps, own_flat: ownFlat.toString(), usdt };
+}
+/** Kept quote terms read back; null when they are not whole, so a damaged record is never half-used. */
+export function readQuoteTerms(v: unknown): { rule: FeeRule; flat: bigint; ownBps: number; ownFlat: bigint; usdt: string } | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const t = v as Record<string, unknown>;
+  const whole = (x: unknown): x is string => typeof x === "string" && /^\d{1,40}$/.test(x);
+  const bps = (x: unknown, max: number): x is number => typeof x === "number" && Number.isInteger(x) && x >= 0 && x <= max;
+  const spread = t["spread_bps"], own = t["own_bps"], flat = t["flat"], ownFlat = t["own_flat"];
+  if (!bps(spread, 5000) || !bps(own, 10_000) || !whole(flat) || !whole(ownFlat)) return null;
+  return { rule: { spread_bps: spread }, flat: BigInt(flat), ownBps: own, ownFlat: BigInt(ownFlat), usdt: typeof t["usdt"] === "string" ? t["usdt"] : "0.00" };
 }
