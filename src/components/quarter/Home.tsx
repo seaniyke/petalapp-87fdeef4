@@ -12,10 +12,11 @@ import { CryptoStage, type CoinAsk } from "./Crypto";
 import { Desk } from "./Desk";
 import { Sectors } from "./Sectors";
 import { Wallets } from "./Wallets";
-import { PROGRAM_WORDS } from "@/lib/quarter-plan";
+import { COLLECT_IDEA, PROGRAM_WORDS } from "@/lib/quarter-plan";
+import { GetPaid } from "./GetPaid";
 
-export const QUARTER_TITLE = "Quarter | Launch financial services in Nigeria";
-export const QUARTER_DESCRIPTION = "Launch financial services in Nigeria with founder assistance and customer support built in. Identity checks, accounts, cards, crypto, bills and dollar accounts, all under your brand.";
+export const QUARTER_TITLE = "Quarter | Keep the money in your product";
+export const QUARTER_DESCRIPTION = "Take payments, share them with your sellers, and add bills, cards, crypto and dollar accounts inside the product you already run. Your brand, your prices, your earnings.";
 export { QUARTER_LINKS, QUARTER_SHARE_META } from "./brand";
 
 const PROMPT = quarterPrompt();
@@ -23,16 +24,15 @@ const PROMPT = quarterPrompt();
 // Illustrative moments from a customer's day, shown on the phone: they ask, approve, and it is done.
 const START_BALANCE = "₦229,250.00";
 const SCENES = [
-  { tab: "Card declined", line: "It finds out why and fixes it.", first: false, said: "Why did my card decline?", title: "Add $20 to your card", detail: "It was short. Paid from naira.", done: "Loaded. Try it again.", balance: "₦198,250.00", row: { name: "Dollar card", note: "Top up", amount: "+ $20.00", plus: true } },
-  { tab: "Send money", line: "They say who and how much.", first: false, said: "Send 20,000 to Chidi.", title: "Send ₦20,000", detail: "Chidi Okafor", done: "Sent. Chidi has it.", balance: "₦178,250.00", row: { name: "Chidi Okafor", note: "Transfer", amount: "− ₦20,000", plus: false } },
-  { tab: "A reminder", line: "It speaks up before the lights go out.", first: true, said: "Your light is almost out. Top up 5,000?", title: "Electricity ₦5,000", detail: "Home meter", done: "Paid. Token sent to you.", balance: "₦173,250.00", row: { name: "Electricity", note: "Bill", amount: "− ₦5,000", plus: false } },
-  { tab: "Buy crypto", line: "Straight from the naira balance.", first: false, said: "Buy 30 dollars of USDT.", title: "Buy 30.00 USDT", detail: "Paid from naira", done: "Bought. It’s in your wallet.", balance: "₦126,750.00", row: { name: "USDT bought", note: "Crypto", amount: "+ 30.00 USDT", plus: true } },
+  { tab: "Send money", line: "They say who and how much.", first: false, said: "Send 20,000 to Chidi.", title: "Send ₦20,000", detail: "Chidi Okafor", done: "Sent. Chidi has it.", balance: "₦209,250.00", row: { name: "Chidi Okafor", note: "Transfer", amount: "− ₦20,000", plus: false } },
+  { tab: "Buy airtime", line: "Without leaving your app.", first: false, said: "Buy 2,000 airtime for my line.", title: "Airtime ₦2,000", detail: "Your own number", done: "Bought. Your line is topped up.", balance: "₦207,250.00", row: { name: "Airtime", note: "Bill", amount: "− ₦2,000", plus: false } },
+  { tab: "A higher limit", line: "It opens the next check for them.", first: false, said: "I want to send more than my limit.", title: "Move up a level", detail: "One identity check", done: "Started. It takes a few minutes.", balance: "₦207,250.00", row: { name: "Identity check", note: "Level 2", amount: "Started", plus: true } },
 ] as const;
 const FEED = [
   { name: "Tunde & Co", note: "Salary", amount: "+ ₦185,000", plus: true },
   { name: "Amaka Eze", note: "Transfer", amount: "+ ₦12,500", plus: true },
-  { name: "Airtime", note: "Bill", amount: "− ₦2,000", plus: false },
-  { name: "Streaming", note: "Dollar card", amount: "− $7.99", plus: false },
+  { name: "Electricity", note: "Bill", amount: "− ₦5,000", plus: false },
+  { name: "Streaming", note: "Card", amount: "− ₦4,400", plus: false },
 ] as const;
 // Home, listening, ready to approve, approved, back home with the result.
 const PHASE_MS = [1200, 2100, 2000, 1400, 1900] as const;
@@ -42,7 +42,7 @@ const TABS = [["Home", Home], ["Cards", CreditCard], ["Crypto", Bitcoin], ["Acti
 const FINISHES = ["silver", "black", "sand", "green"] as const;
 
 const CARD_COPY = {
-  Naira: "Give every customer a naira card for shops and online checkouts. You choose what it costs.",
+  Naira: "Give every customer a naira card for shops and online checkouts. You set the price and keep what you add.",
   Dollar: "A dollar card for everything a naira card gets declined on. You choose what it costs.",
 } as const;
 type CardKind = keyof typeof CARD_COPY;
@@ -54,14 +54,18 @@ const CORE = [
   ["Customer support", "A voice and chat helper inside your app to answer questions and help resolve problems."],
 ] as const;
 const EXTRAS = [
-  ["Cards", "Offer naira cards in your existing app, or alongside your bank. Company float funding is reviewed by Quarter."],
-  ["Crypto & stablecoin wallets", "Receive and hold, collect payments, and cash out to naira. Use it on its own or with your other services."],
+  ["Payment links & QR codes", "Share a link or print a code. Your customer pays by bank transfer and you watch it land."],
+  ["Split payments", "Quarter Connect shares each payment between you and your sellers, holds it for as long as you choose, and pays everyone to their bank."],
+  ["Bills", "Airtime, data, electricity and TV inside your app. You earn each time."],
   ["Accounts & transfers", "An account number in each customer’s name. Send and receive naira."],
-  ["Bills", "Your customers pay for airtime, data, electricity and TV inside your app."],
+  ["Cards", "Naira cards in your existing app, or alongside your bank. Company float funding is reviewed by Quarter."],
+  ["Crypto & stablecoin wallets", "Receive and hold, collect payments, and cash out to naira. Your own fee on every exchange."],
+  ["Dollar accounts", "Your customers receive dollars and take them out in naira."],
   ["Multicurrency wallets", "Coming soon. More currencies for your customers, in one place."],
 ] as const;
 
 const STARTERS = [
+  { label: "Get paid", idea: COLLECT_IDEA },
   { label: "Full bank", idea: PROGRAM_WORDS.bank.idea },
   { label: "Cards only", idea: PROGRAM_WORDS.cards.idea },
   { label: "Stablecoin wallet", idea: PROGRAM_WORDS.wallet.idea },
@@ -70,15 +74,16 @@ const STARTERS = [
 
 // What the box writes by itself while it is empty: the products people in Nigeria ask for most.
 const TYPED = [
+  "Payment links my sellers can share anywhere",
+  "Share every order between my vendors and me",
+  "A QR code customers scan to pay at the counter",
+  "Airtime, data and light inside my app",
+  "A school fees page that parents pay by transfer",
+  "A wallet inside my delivery app so riders get paid at once",
+  "Naira cards for everyone who uses my app",
   "A neobank with an account number in every customer’s name",
   "A crypto app to buy and sell USDT with naira",
-  "Dollar cards that work on Netflix, Spotify and Apple",
-  "A savings app where people put money aside every week",
-  "A bills app for airtime, data, electricity and TV",
-  "A payroll app that pays every staff salary on the 25th",
   "A dollar account for freelancers who get paid from abroad",
-  "A school fees wallet that parents top up by transfer",
-  "A wallet inside my delivery app so riders get paid at once",
 ] as const;
 
 function reducedMotion() {
@@ -117,7 +122,7 @@ function Tilt({ children, className = "" }: { children: React.ReactNode; classNa
   return <div ref={ref} className={`q-tilt ${className}`} onPointerMove={move} onPointerLeave={rest}>{children}</div>;
 }
 
-const PARTS: Record<string, string> = { ways: "for", tour: "tour", cards: "cards", crypto: "crypto", prompt: "prompt" };
+const PARTS: Record<string, string> = { ways: "for", paid: "paid", tour: "tour", cards: "cards", crypto: "crypto", prompt: "prompt" };
 /** Brings the part of the page an answer is about into view. */
 function showPart(go: string): boolean {
   const el = document.getElementById(PARTS[go] ?? "");
@@ -215,7 +220,7 @@ function Hero() {
   return <section className="q-hero">
     <div className="q-hero-sky" aria-hidden="true"><i/><i/></div>
     <div className="q-hero-copy q-wrap">
-      <h1>Build intelligent financial products.</h1>
+      <h1>Keep the money in your product.</h1>
       <form className="q-console" onSubmit={start} ref={box}>
         {menu && <div className="q-console-menu" role="menu" aria-label="Attach">
           {SOURCES.map(([label, Icon, input]) => <button key={label} type="button" role="menuitem" onClick={() => input.current?.click()}><i><Icon size={21} strokeWidth={1.8}/></i>{label}</button>)}
@@ -287,7 +292,7 @@ function Demo({ compact = false }: { compact?: boolean }) {
         <div className="q-app-head"><span className="q-phone-brand"><b>YB</b><span><small>Good morning</small>Ada</span></span><span className="q-app-bell"><Bell size={16}/></span></div>
         <div className="q-app-balance">
           <span>Naira balance</span><strong key={balance}>{balance}</strong>
-          <div className="q-app-pockets"><span><small>Dollar card</small>{done > 0 ? "$24.00" : "$4.00"}</span><span><small>USDT</small>{done > 3 ? "30.00" : "0.00"}</span></div>
+          <div className="q-app-pockets"><span><small>Naira card</small>•••• 4471</span><span><small>USDT</small>12.00</span></div>
         </div>
         <div className="q-phone-actions">{ACTIONS.map(([label, Icon]) => <span key={label}><i><Icon size={17}/></i>{label}</span>)}</div>
         <div className="q-app-feed">
@@ -418,23 +423,25 @@ export function QuarterHome() {
     <header className="q-header">
       <Link to="/quarter" className="q-plate q-plate-logo" aria-label="Quarter home"><Logo tone="white"/></Link>
       <div className="q-plate q-plate-actions">
-        <nav className="q-nav" aria-label="Main"><a href="#cards">Cards</a><a href="#crypto">Crypto</a><a href="#wallets">Wallets</a><a href="#tour">The helper</a></nav>
+        <nav className="q-nav" aria-label="Main"><a href="#paid">Get paid</a><a href="#cards">Cards</a><a href="#crypto">Crypto</a><a href="#wallets">Wallets</a><a href="#tour">The helper</a></nav>
         <Link to="/dashboard" className="q-signin">Sign in</Link>
         <Link to="/dashboard" className="q-button q-button-white q-header-launch">Start building</Link>
         <button type="button" className="q-menu" aria-label={menu ? "Close menu" : "Open menu"} aria-expanded={menu} onClick={() => setMenu(!menu)}><i/><i/></button>
       </div>
-      {menu && <nav className="q-drawer" aria-label="Menu"><a href="#cards" onClick={close}>Cards</a><a href="#crypto" onClick={close}>Crypto</a><a href="#wallets" onClick={close}>Wallets</a><a href="#tour" onClick={close}>The helper</a><Link to="/dashboard" onClick={close}>Sign in</Link></nav>}
+      {menu && <nav className="q-drawer" aria-label="Menu"><a href="#paid" onClick={close}>Get paid</a><a href="#cards" onClick={close}>Cards</a><a href="#crypto" onClick={close}>Crypto</a><a href="#wallets" onClick={close}>Wallets</a><a href="#tour" onClick={close}>The helper</a><Link to="/dashboard" onClick={close}>Sign in</Link></nav>}
     </header>
     <main id="main">
       <Hero/>
 
-      <section className="q-partners q-dark" aria-label="Businesses using Quarter"><div className="q-wrap"><p>Products built on regulated infrastructure</p><div className="q-partner-marks"><span className="q-keshpay">KeshPay</span><span className="q-monex">monex</span><span className="q-paynaija">PayNaija</span></div></div></section>
+      <section className="q-partners q-dark" aria-label="Businesses using Quarter"><div className="q-wrap"><p>Businesses building with Quarter</p><div className="q-partner-marks"><span className="q-keshpay">KeshPay</span><span className="q-monex">monex</span><span className="q-paynaija">PayNaija</span></div></div></section>
 
       <section className="q-band q-paper" id="for"><div className="q-wrap">
-        <Reveal><h2>Regulated infrastructure.<br/>Built into your product.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">Describe what you need. Quarter builds the software and plugs in licensed accounts, cards, crypto, identity, and liquidity to match.</p></Reveal>
+        <Reveal><h2>Your users already<br/>move money.</h2></Reveal>
+        <Reveal delay={90}><p className="q-lead">They get paid, buy airtime and send money every day, somewhere else. Bring it inside your product and earn each time it moves. Quarter brings the licensed accounts, cards, crypto and identity checks.</p></Reveal>
         <Reveal delay={140}><Sectors/></Reveal>
       </div></section>
+
+      <GetPaid/>
 
       <div id="cards"><Cards ask={cardAsk}/></div>
 
@@ -444,22 +451,22 @@ export function QuarterHome() {
 
       <section className="q-band q-dark" id="run"><div className="q-wrap q-run">
         <div>
-          <Reveal><h2>It doesn’t wait<br/>to be asked.</h2></Reveal>
-          <Reveal delay={90}><p className="q-lead">A cofounder that knows your business. It spots what needs attention, gets the next step ready and waits for your yes.</p></Reveal>
+          <Reveal><h2>Every naira that<br/>moves pays you.</h2></Reveal>
+          <Reveal delay={90}><p className="q-lead">Quarter has a base price for each service. You set yours on top and keep what you add. Your earnings go to your own bank account whenever you cash out.</p></Reveal>
         </div>
         <Reveal delay={140}><Desk/></Reveal>
       </div></section>
 
       <section className="q-band q-paper" id="tour"><div className="q-wrap">
-        <Reveal><h2>Your customers<br/>get one too.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">A helper inside your app. It finds the problem and gets the fix ready. They only approve.</p></Reveal>
+        <Reveal><h2>Help is built in.<br/>So they stay.</h2></Reveal>
+        <Reveal delay={90}><p className="q-lead">A helper inside your app. Your customer says what they need, it gets it ready, and they only approve.</p></Reveal>
         <Reveal delay={140}><Demo/></Reveal>
       </div></section>
 
       <section className="q-band q-paper"><div className="q-wrap">
-        <Reveal><h2>Start with what<br/>you need.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">Just cards. A stablecoin wallet. Or the whole bank. Keep your app and add more when you’re ready.</p></Reveal>
-        {([["Security and support stay with you", CORE], ["Choose what fits", EXTRAS]] as const).map(([cap, rows]) => <div key={cap}>
+        <Reveal><h2>Start with one thing.<br/>Add the next.</h2></Reveal>
+        <Reveal delay={90}><p className="q-lead">Take payments today. Add airtime and bills when your users ask for them. Cards, crypto and dollar accounts are one switch away, and your app stays yours.</p></Reveal>
+        {([["Every business gets", CORE], ["Add what earns for you", EXTRAS]] as const).map(([cap, rows]) => <div key={cap}>
           <Reveal><p className="q-everyday-cap">{cap}</p></Reveal>
           <div className="q-everyday">{rows.map(([title, text], i) => <Reveal key={title} delay={i * 60}><div className="q-everyday-row"><h3>{title}</h3><p>{text}</p></div></Reveal>)}</div>
         </div>)}
@@ -484,8 +491,8 @@ export function QuarterHome() {
       </div></section>
 
       <section className="q-band q-paper q-last"><div className="q-wrap">
-        <Reveal><h2>You lead.<br/>We help you run it.</h2></Reveal>
-        <Reveal delay={90} className="q-last-row"><p className="q-lead">Help for you. Support for your customers. Your brand, your prices, your business.</p><Link to="/dashboard" className="q-button q-button-ink">Start building <ArrowUpRight size={20}/></Link></Reveal>
+        <Reveal><h2>Your product.<br/>Your earnings.</h2></Reveal>
+        <Reveal delay={90} className="q-last-row"><p className="q-lead">Your brand, your prices, and what you earn paid into your own bank account.</p><Link to="/dashboard" className="q-button q-button-ink">Start building <ArrowUpRight size={20}/></Link></Reveal>
       </div></section>
     </main>
     <footer className="q-footer q-dark"><div className="q-wrap">

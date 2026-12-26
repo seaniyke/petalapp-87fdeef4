@@ -27,6 +27,8 @@ export const PROGRAM_WORDS: Record<Program, { name: string; does: string; idea: 
   cards: { name: "Cards only", does: "Offer naira cards inside the app you already have.", idea: "Add naira card services to my existing app. I only need cards, not a new bank or website." },
   wallet: { name: "Stablecoin wallet & checkout", does: "Receive stablecoins, collect payments and cash out to naira.", idea: "Add a stablecoin wallet and checkout to my existing app, with payment requests and cash-out to naira." },
 };
+/** What "Get paid" on the front page says for the visitor: payments first, on the bank every business has. It names no added part on purpose. */
+export const COLLECT_IDEA = "Add payments to my existing product. I want payment links and QR codes, every payment shared between me and my sellers, and payouts to their bank accounts.";
 export function programParts(program: Program): Part[] | null {
   return program === "bank" ? null : program === "cards" ? ["cards"] : ["crypto"];
 }

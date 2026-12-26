@@ -215,6 +215,7 @@ async function payoutFor(p: P, a: any, amount: string | undefined, key: string, 
   if (error) {
     const m = String(error.message ?? "");
     if (m.includes("insufficient_balance")) return no(422, "insufficient_balance", "This is more than is available to pay out.");
+    if (m.includes("covering_sellers")) return no(422, "balance_covering_refund", "Part of this balance is standing behind a seller who owes a refund. It frees up as that seller earns again.");
     if (m.includes("account_not_found")) return no(404, "account_not_found");
     return no(503, "payout_store_unavailable");
   }
@@ -412,7 +413,7 @@ export async function handleConnect(req: Request, m: string, seg: string[], p: P
             const dest = refundDestination(pay.payer ?? null, b, lookedUp);
             if (!dest.ok) return no(dest.code === "refund_account_needed" ? 422 : 409, dest.code, dest.code === "refund_account_needed" ? "Give the payer's own bank account; it must be in the name the payment came from." : dest.code === "refund_account_not_payer" ? "A refund can only go back to the person who paid." : "The bank's record does not say who paid, so Quarter has to send this refund by hand.");
             const { data, error } = await db.rpc("rails_connect_reserve_refund", { p_partner: p.id, p_payment: pay.id, p_amount: b.amount ?? null, p_key: b.idempotency_key, p_reason: b.reason ?? null, p_bank_code: dest.bank_code, p_account_number: dest.account_number, p_account_name: pay.payer?.account_name ?? lookedUp });
-            if (error) return /refund_too_large/.test(String(error.message)) ? no(422, "refund_too_large", "This is more than is left of the payment.") : /not_refundable/.test(String(error.message)) ? no(409, "payment_not_refundable") : no(503, "refund_store_unavailable");
+            if (error) return /refund_too_large/.test(String(error.message)) ? no(422, "refund_too_large", "This is more than is left of the payment.") : /refund_not_covered/.test(String(error.message)) ? no(422, "refund_not_covered", "Your Connect balance does not cover this refund. Part of this payment has already been paid out, so the refund can go once new payments come in.") : /not_refundable/.test(String(error.message)) ? no(409, "payment_not_refundable") : no(503, "refund_store_unavailable");
             r = data;
           }
           r = await sendOut(REFUND, r);
@@ -483,13 +484,13 @@ async function linkBySlug(slug: string): Promise<{ link: any; partner: any } | n
   const db = sb();
   const { data: link } = await db.from("rails_pay_links").select("*").eq("slug", slug).maybeSingle();
   if (!link) return null;
-  const { data: partner } = await db.from("rails_partners").select("id, name, status, brand_color, revenue_share_pct, fee_schedule, markups").eq("id", link.partner_id).maybeSingle();
+  const { data: partner } = await db.from("rails_partners").select("id, name, status, brand_color, logo_url, revenue_share_pct, fee_schedule, markups").eq("id", link.partner_id).maybeSingle();
   return partner ? { link, partner } : null;
 }
 /** What the pay page shows for a link. Null when there is no such link. */
 export async function payPage(slug: string) {
   const found = await linkBySlug(slug);
-  return found ? publicLinkView(found.link, { name: found.partner.name, live: found.partner.status === "active", color: found.partner.brand_color }) : null;
+  return found ? publicLinkView(found.link, { name: found.partner.name, live: found.partner.status === "active", color: found.partner.brand_color, logo: found.partner.logo_url }) : null;
 }
 /** A payer asks where to send the money. `attempt` is made by the page once per visit, so a double tap opens one account. */
 export async function payStart(slug: string, input: { amount?: unknown; attempt: string; payer?: unknown }) {
@@ -499,7 +500,7 @@ export async function payStart(slug: string, input: { amount?: unknown; attempt:
   const state = linkOpen(found.link);
   if (!state.open) return { error: state.why };
   const amount = payAmount(found.link, input.amount);
-  if (!amount) return { error: "Enter an amount this link accepts." };
+  if (!amount) return { error: "Enter a whole amount in naira that this link accepts." };
   if (!/^[A-Za-z0-9-]{16,64}$/.test(input.attempt)) return { error: "Please reload this page and try again." };
   // A public page must not be able to open bank accounts without end: a link takes a handful of payers at a time.
   const { count: openNow } = await sb().from("rails_connect_payments").select("id", { count: "exact", head: true }).eq("link_id", found.link.id)

@@ -1,26 +1,26 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ArrowUp, ArrowUpRight, Bitcoin, Check, CreditCard, DollarSign, Headset, Landmark, ListChecks, Mic, ScanFace, Send, Wallet, Zap, type LucideIcon } from "lucide-react";
+import { ArrowRight, ArrowUp, ArrowUpRight, Bitcoin, Check, CreditCard, DollarSign, Headset, Landmark, ListChecks, Mic, QrCode, ScanFace, Split, Send, Wallet, Zap, type LucideIcon } from "lucide-react";
 
 /**
  * Who Quarter is for, and how it comes together for each one. Every entry is an example: what the owner
- * said, the parts that get set up, what the helper then brings the owner, and what their customer sees.
+ * said, the parts that get set up, what the owner then sees on their dashboard, and what their customer sees.
  */
 export const SECTORS = [
-  { name: "Neobanks", line: "A bank app for everyday people.", steps: ["Sign in and identity checks", "Accounts in each customer’s name", "Naira and dollar cards", "Customer support by voice and chat"], you: "Six people stopped at the identity step today. A reminder is ready.", act: "Send it", did: "Sent", title: "Money received", note: "Ada Okafor", amount: "+ ₦185,000", plus: true },
-  { name: "Crypto apps", line: "A crypto app that works with naira.", steps: ["Sign in and identity checks", "A naira account to pay in", "Buy, hold and send crypto", "Customer support by voice and chat"], you: "Buying doubled this week. A note to customers who have not tried it is ready.", act: "Send it", did: "Sent", title: "Crypto bought", note: "USDT", amount: "+ 30.00 USDT", plus: true },
-  { name: "Dollar cards", line: "Dollar cards for people who pay abroad.", steps: ["Sign in and identity checks", "A naira account to fund from", "Dollar cards and accounts", "Customer support by voice and chat"], you: "Nine cards ran empty today. Each customer was offered a top up.", act: "Got it", did: "Noted", title: "Dollar card", note: "Design tools", amount: "− $24.00", plus: false },
+  { name: "Marketplaces", line: "Take the payment and pay my sellers their share.", steps: ["Seller identity checks", "Payment links and QR codes", "Every payment shared out for you", "Support for sellers, built in"], you: "214 sellers are due their share on Friday. The payouts are lined up.", act: "Pay them", did: "On its way", title: "Paid to your bank", note: "Your share of 12 orders", amount: "+ ₦62,400", plus: true },
+  { name: "Creator platforms", line: "Let my creators sell and get paid in naira.", steps: ["Creator identity checks", "A payment link for every product", "Earnings held, then paid to their bank", "Support for creators, built in"], you: "Creators sold 96 times today. Your cut is ready to cash out.", act: "Cash out", did: "On its way", title: "You made a sale", note: "Photo presets", amount: "+ ₦8,500", plus: true },
+  { name: "Schools", line: "Collect fees without chasing parents.", steps: ["Identity checks", "A payment link or QR code for each term", "Fees matched to the right child", "Support for parents, built in"], you: "312 parents have paid this term. 38 have not yet.", act: "See who", did: "Opened for you", title: "Fees paid", note: "Chidera, second term", amount: "+ ₦120,000", plus: true },
+  { name: "Businesses", line: "Add money to what I already run.", steps: ["Customer identity checks", "Payment links and QR codes", "Airtime and bills", "Customer support by voice and chat"], you: "Customers paid you 52 times today. Your earnings are ready to cash out.", act: "Cash out", did: "On its way", title: "Payment received", note: "Customer payment", amount: "+ ₦15,000", plus: true },
+  { name: "Accounting", line: "Let my clients get paid inside my product.", steps: ["Identity checks", "A payment link on every invoice", "Money sent on to any bank", "Customer support by voice and chat"], you: "Four invoices were paid today. Each one is matched to its client.", act: "Got it", did: "Noted", title: "Invoice paid", note: "Okonkwo Supplies", amount: "+ ₦480,000", plus: true },
+  { name: "Payroll", line: "Salaries that land ready to spend.", steps: ["Staff identity checks", "An account for every employee", "Cards, bills and transfers", "Support for staff, built in"], you: "86 staff were paid this morning. Each one has been told.", act: "Got it", did: "Noted", title: "Salary received", note: "March pay", amount: "+ ₦185,000", plus: true },
+  { name: "Neobanks", line: "A bank app for everyday people.", steps: ["Sign in and identity checks", "Accounts in each customer’s name", "Naira cards, bills and transfers", "Customer support by voice and chat"], you: "42 people opened an account this week. 31 finished their identity check.", act: "See them", did: "Opened for you", title: "Money received", note: "Ada Okafor", amount: "+ ₦185,000", plus: true },
+  { name: "Crypto apps", line: "A crypto app that works with naira.", steps: ["Sign in and identity checks", "A naira account to pay in", "Buy, hold and send crypto", "Customer support by voice and chat"], you: "Customers exchanged crypto 120 times this week. Your fee on each one is in your earnings.", act: "See earnings", did: "Opened for you", title: "Crypto bought", note: "USDT", amount: "+ 30.00 USDT", plus: true },
   { name: "Remittance", line: "Let people receive dollars and spend naira.", steps: ["Sign in and identity checks", "A dollar account for each customer", "Withdrawals to any Nigerian bank", "Customer support by voice and chat"], you: "Three dollar payments arrived overnight. Each customer has been told.", act: "Got it", did: "Noted", title: "Dollars received", note: "From a client abroad", amount: "+ $850.00", plus: true },
-  { name: "Marketplaces", line: "Pay my sellers the moment they sell.", steps: ["Seller identity checks", "A wallet for every seller", "Earnings sent to any bank", "Support for sellers, built in"], you: "Friday payouts are lined up for 214 sellers.", act: "Approve", did: "Approved", title: "Sent to bank", note: "Seller earnings", amount: "− ₦62,400", plus: false },
-  { name: "Payroll", line: "Salaries that land ready to spend.", steps: ["Staff identity checks", "An account for every employee", "Cards, bills and transfers", "Support for staff, built in"], you: "March salaries are ready for 86 staff. Two accounts need a second look.", act: "Review", did: "Opened for you", title: "Salary received", note: "March pay", amount: "+ ₦185,000", plus: true },
-  { name: "Accounting", line: "Let my clients get paid inside my product.", steps: ["Identity checks", "An account to collect payments", "Money sent on to any bank", "Customer support by voice and chat"], you: "Four invoices were paid today. Each one is matched to its client.", act: "Got it", did: "Noted", title: "Invoice paid", note: "Okonkwo Supplies", amount: "+ ₦480,000", plus: true },
-  { name: "Schools", line: "Collect fees without chasing parents.", steps: ["Identity checks", "An account number for every student", "Fees matched to the right child", "Support for parents, built in"], you: "Term fees are due on Monday. 38 parents have not paid. A reminder is ready.", act: "Send it", did: "Sent", title: "Fees paid", note: "Chidera, second term", amount: "+ ₦120,000", plus: true },
-  { name: "Businesses", line: "Add money to what I already run.", steps: ["Customer identity checks", "Accounts and payments", "Airtime and bills", "Customer support by voice and chat"], you: "Customers paid you 52 times today. Your earnings are ready to cash out.", act: "Cash out", did: "On its way", title: "Payment received", note: "Customer payment", amount: "+ ₦15,000", plus: true },
-  { name: "Your idea", line: "Something nobody has built yet.", steps: ["Sign in and identity checks", "Accounts and transfers", "Cards, crypto and bills", "Customer support by voice and chat"], you: "Tell it what changed in the business. It takes it from there.", act: "Talk", did: "Listening", title: "Account opened", note: "Ready to receive", amount: "₦0.00", plus: true },
+  { name: "Your idea", line: "Something nobody has built yet.", steps: ["Sign in and identity checks", "Accounts and transfers", "Payments, cards, crypto and bills", "Customer support by voice and chat"], you: "Say what you want to offer next. Switch it on when you are ready.", act: "Talk", did: "Listening", title: "Account opened", note: "Ready to receive", amount: "₦0.00", plus: true },
 ] as const;
 
 /** The three moments of every example, and how long each stays up while it plays. */
-export const BEATS = ["You say", "It sets up", "It runs"] as const;
+export const BEATS = ["You say", "It sets up", "It earns"] as const;
 const BEAT_MS = [2600, 3400, 5600] as const;
 /** While playing, the owner's yes is shown as a tap, a little after the result appears. */
 const TAP_MS = 2300;
@@ -39,6 +39,8 @@ export function nearestTurn(turn: number, to: number, count: number): number {
 export function partIcon(step: string): LucideIcon {
   const s = step.toLowerCase();
   if (s.includes("identity")) return ScanFace;
+  if (s.includes("link") || s.includes("qr")) return QrCode;
+  if (s.includes("shared out") || s.includes("held")) return Split;
   if (s.includes("support")) return Headset;
   if (s.includes("crypto")) return Bitcoin;
   if (s.includes("card")) return CreditCard;
@@ -132,7 +134,7 @@ export function Sectors() {
         </div>
         <div data-on={beat === 2} inert={beat !== 2}>
           <div className="q-run-card q-glass">
-            <small>It brings you</small>
+            <small>On your dashboard</small>
             <p>{sector.you}</p>
             <button type="button" className="q-run-act" data-tap={tap} data-done={yes} onClick={() => { setTap(false); setYes(true); }}>{yes ? <><Check size={16} strokeWidth={3}/> {sector.did}</> : sector.act}</button>
           </div>

@@ -87,7 +87,7 @@ export function ConnectScreen({ scope, tab, onTab }: { scope: Scope; tab: Connec
 
 type Seller = { id: string; name: string; email: string | null; status: string; auto_payout: boolean; payout_account: { account_number: string | null; account_name: string | null } | null; balance: { held: string; available: string; paid_out: string } };
 type LinkRow = { id: string; url: string; title: string; note: string | null; amount: string | null; reusable: boolean; status: string; open: boolean; paid_count: number; paid_total: string; splits: { account_id: string; percent?: number }[]; created_at: string };
-type PaymentRow = { id: string; link_id: string | null; reference: string | null; amount: string; fee: string; net: string; refunded: string; status: string; shares: { account_id: string; amount: string }[]; payer: { name: string | null; account_number: string | null } | null; payer_note: { name?: string }; paid_at: string | null; release_at: string | null; manual_release: boolean };
+type PaymentRow = { id: string; link_id: string | null; reference: string | null; amount: string; fee: string; net: string; refunded: string; status: string; shares: { account_id: string; amount: string }[]; payer: { name: string | null; account_number: string | null; returnable?: boolean } | null; payer_note: { name?: string }; paid_at: string | null; release_at: string | null; manual_release: boolean };
 type PayoutRow = { id: string; account_id: string; amount: string; fee: string; status: string; created_at: string; destination: { account_number: string | null; account_name: string | null } };
 
 function Field({ id, label, children, help }: { id: string; label: string; children: ReactNode; help?: string }) {
@@ -236,7 +236,8 @@ function useBanks(scope: Scope, enabled: boolean) {
 /** Sending a payment back: to where it came from, or to an account in the payer's own name when the bank did not say. */
 function RefundForm({ payment, scope, run, busy, done }: { payment: PaymentRow; scope: Scope; run: Do; busy: boolean; done: () => void }) {
   const left = (Number(payment.amount) - Number(payment.refunded)).toFixed(2);
-  const known = Boolean(payment.payer?.account_number);
+  // The bank fields stay unless the bank's record names both the payer's account and their bank.
+  const known = payment.payer?.returnable === true;
   const [amount, setAmount] = useState(left), [bank, setBank] = useState(""), [number, setNumber] = useState("");
   const banks = useBanks(scope, !known);
   async function send(e: FormEvent) {

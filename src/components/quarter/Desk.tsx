@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 
 type Bar = { label: string; value: number; on?: boolean };
-/** Examples of what the helper brings a business owner: it noticed, it was asked, it remembered. */
+/** Examples of what a business owner sees and does about their earnings: today's money, a question answered, their own price. */
 export const DESK = [
-  { kind: "It noticed", text: "Sign ups slowed at the identity step.", did: "Clearer photo guidance is ready for new customers.", act: "Use it", done: "Live for new customers", shape: "rows", cap: "Where new customers stop",
-    bars: [{ label: "Signed up", value: 100 }, { label: "Phone", value: 88 }, { label: "Identity", value: 41, on: true }, { label: "First deposit", value: 36 }] },
-  { kind: "You asked", text: "“Why did earnings dip on Tuesday?”", did: "Card loads were down a third. A weekend offer is drafted.", act: "Send it", done: "Going out on Saturday", shape: "week", cap: "Earnings this week",
-    bars: [{ label: "M", value: 72 }, { label: "T", value: 40, on: true }, { label: "W", value: 66 }, { label: "T", value: 74 }, { label: "F", value: 82 }, { label: "S", value: 60 }, { label: "S", value: 54 }] },
-  { kind: "It remembered", text: "Monday is price check day.", did: "Your dollar card costs less than three others. A new price is ready.", act: "Approve", done: "New price set", shape: "rows", cap: "What a dollar card costs",
-    bars: [{ label: "Yours", value: 52, on: true }, { label: "Another", value: 70 }, { label: "Another", value: 78 }, { label: "Another", value: 92 }] },
+  { kind: "Today", text: "Customers paid you 52 times today.", did: "Your share is in your earnings, ready to cash out.", act: "Cash out", done: "On its way to your bank", shape: "week", cap: "Earnings this week",
+    bars: [{ label: "M", value: 52 }, { label: "T", value: 60 }, { label: "W", value: 66 }, { label: "T", value: 74 }, { label: "F", value: 90, on: true }, { label: "S", value: 0 }, { label: "S", value: 0 }] },
+  { kind: "You asked", text: "“What earned the most this week?”", did: "Bills came first and cards second. The full report is open.", act: "See it", done: "Opened for you", shape: "rows", cap: "Where it came from",
+    bars: [{ label: "Bills", value: 100, on: true }, { label: "Cards", value: 64 }, { label: "Transfers", value: 48 }, { label: "Crypto", value: 30 }] },
+  { kind: "Your price", text: "You choose what a card costs.", did: "Quarter keeps its base price. What you add is yours.", act: "Save", done: "New price set", shape: "rows", cap: "What your customer pays",
+    bars: [{ label: "Base", value: 46 }, { label: "Yours", value: 82, on: true }] },
 ] as const satisfies readonly { kind: string; text: string; did: string; act: string; done: string; shape: "rows" | "week"; cap: string; bars: readonly Bar[] }[];
 
 /** How long each one stays up while it plays, and when the yes is shown as a tap. */
@@ -64,13 +64,13 @@ export function Desk() {
           : <div className="q-chart-rows" aria-hidden="true">{item.bars.map((b, i) => <span key={i} data-on={"on" in b}>{b.label}<i style={{ "--q-v": b.value, "--q-i": i } as React.CSSProperties}/></span>)}</div>}
       </div>
       <div className="q-run-card q-glass">
-        <small>{yes ? "Done" : "Ready for your yes"}</small>
+        <small>{yes ? "Done" : "Your move"}</small>
         <p>{item.did}</p>
         <button type="button" className="q-run-act" data-tap={tap} data-done={yes} onClick={() => { setTap(false); setYes(true); }}>{yes ? <><Check size={16} strokeWidth={3}/> {item.done}</> : item.act}</button>
       </div>
     </div>
     <div className="q-for-foot">
-      <span>Examples. Nothing happens without your yes.</span>
+      <span>Examples of a business dashboard.</span>
     </div>
   </div>;
 }

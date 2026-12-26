@@ -5758,6 +5758,37 @@ export type Database = {
           },
         ]
       }
+      quarter_unmet_asks: {
+        Row: {
+          asks: number
+          created_at: string
+          day: string
+          id: string
+          surface: string
+          topic: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          asks?: number
+          created_at?: string
+          day?: string
+          id?: string
+          surface: string
+          topic: string
+          updated_at?: string
+        }
+        Update: {
+          asks?: number
+          created_at?: string
+          day?: string
+          id?: string
+          surface?: string
+          topic?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       rails_bank_openings: {
         Row: {
           account_id: string | null
@@ -10270,6 +10301,10 @@ export type Database = {
           p_note?: string
         }
         Returns: Json
+      }
+      quarter_note_unmet: {
+        Args: { p_surface: string; p_topic: string }
+        Returns: undefined
       }
       quarter_open_invoice: {
         Args: { p_amount?: number; p_kind: string; p_partner: string }

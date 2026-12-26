@@ -687,6 +687,20 @@
       "when": 1798279036646,
       "tag": "0097_connect_full_refund_frees_remainder",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1798279772830,
+      "tag": "0098_connect_refund_must_be_covered",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1798280307407,
+      "tag": "0099_quarter_unmet_asks",
+      "breakpoints": true
     }
   ]
 }

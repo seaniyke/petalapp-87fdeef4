@@ -1,16 +1,39 @@
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Check, ShieldCheck } from "lucide-react";
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from "react";
+import { Check, Lock } from "lucide-react";
 import { payBegin, payCheck } from "@/lib/quarter-pay.functions";
 import { amountToPaste, timeLeft } from "@/lib/topup-limits";
 import { PayRow, PaySteps, toClipboard } from "./PayInvoice";
 import { field, naira, primaryBtn, quietBtn } from "./use-console";
 
-type Link = { title: string; note: string | null; business: string; color: string | null; amount: string | null; min_amount: string | null; max_amount: string | null; open: boolean; closed_reason: string | null; redirect_url: string | null };
+type Link = { title: string; note: string | null; business: string; color: string | null; on_color?: string | null; logo?: string | null; amount: string | null; min_amount: string | null; max_amount: string | null; open: boolean; closed_reason: string | null; redirect_url: string | null };
 type Payment = { id: string; amount: string; state: "paid" | "awaiting" | "expired" | "failed" | "preparing"; pay_to: { bank: string; account_number: string; account_name: string | null; expires_at: string } | null; paid_at: string | null };
 
 /** A new id for this visit's payment, so tapping twice opens one account and not two. */
 const newAttempt = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}-pay-attempt`);
+
+/** Up to two letters that stand for a business with no logo. */
+export function initials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  const first = words[0] ?? "", second = words[1] ?? "";
+  return ((second ? first.slice(0, 1) + second.slice(0, 1) : first.slice(0, 2)) || "•").toUpperCase();
+}
+const paidWhen = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-NG", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : null);
+
+/** Who is being paid: the business's own logo, or its letters on its colour. */
+function Who({ link }: { link: Link }) {
+  return (
+    <header className="qpay-who">
+      {link.logo ? <img src={link.logo} alt="" width={52} height={52} className="qpay-logo" /> : <span className="qpay-logo qpay-letters" aria-hidden="true">{initials(link.business)}</span>}
+      <p className="min-w-0"><span className="block text-sm text-muted-foreground">You are paying</span><span className="block truncate font-display text-[19px] font-semibold tracking-[-0.02em] text-foreground" data-testid="pay-business">{link.business}</span></p>
+    </header>
+  );
+}
+/** Where the payer is: the amount, the transfer, the confirmation. */
+function Progress({ at }: { at: number }) {
+  const steps = ["Amount", "Transfer", "Confirmed"];
+  return <ol className="qpay-steps" aria-label={`Step ${Math.min(at, 2) + 1} of 3: ${steps[Math.min(at, 2)] ?? ""}`}>{steps.map((s, i) => <li key={s} data-on={i <= at} aria-hidden="true"><i /><span>{s}</span></li>)}</ol>;
+}
 
 /**
  * Paying a link by bank transfer: the amount, then an account number that takes exactly that amount for half an
@@ -79,74 +102,92 @@ export function PayPage({ slug, link }: { slug: string; link: Link | null }) {
   const left = timeLeft(payment?.pay_to?.expires_at ?? null, now);
   const closed = payment?.state === "expired" || payment?.state === "failed" || (payment?.state === "awaiting" && now > 0 && left === "0:00");
 
+  const stage = paid ? 2 : payment && !closed ? 1 : 0;
+  const brand = link?.color ? ({ "--qpay-own": link.color, "--qpay-own-on": link.on_color ?? "#ffffff" } as CSSProperties) : undefined;
+  // A dark colour is lightened on a dark screen, so the button never disappears into the page.
+  const tone = link?.color ? (link.on_color === "#111111" ? "light" : "dark") : "none";
+  const when = paidWhen(payment?.paid_at ?? null);
+
   return (
-    <main className="qd flex min-h-[100dvh] flex-col items-center justify-center bg-background px-4 py-10" data-ready={now > 0}>
-      <div className="w-full max-w-md">
+    <main className="qd qpay" style={brand} data-brand={tone} data-ready={now > 0}>
+      <div className="qpay-col">
         {!link ? (
-          <section className="qd-card text-center">
+          <section className="qd-card qpay-card text-center">
             <h1 className="font-display text-2xl font-semibold tracking-[-0.03em] text-foreground">This link is not available</h1>
-            <p className="mt-2 text-sm text-muted-foreground">Check the address with whoever sent it to you.</p>
+            <p className="mt-2 text-[15px] text-muted-foreground">Check the address with whoever sent it to you.</p>
           </section>
         ) : (
-          <section className="qd-card" aria-labelledby="pay-h">
-            <p className="text-sm font-medium text-muted-foreground" data-testid="pay-business">{link.business}</p>
-            <h1 id="pay-h" className="mt-1 font-display text-[26px] font-semibold leading-tight tracking-[-0.03em] text-foreground [overflow-wrap:anywhere]">{link.title}</h1>
-            {link.note ? <p className="mt-2 text-[15px] text-muted-foreground [overflow-wrap:anywhere]">{link.note}</p> : null}
+          <>
+            <Who link={link} />
+            <section className="qd-card qpay-card" aria-labelledby="pay-h">
+              {link.open || paid ? <Progress at={stage} /> : null}
+              <h1 id="pay-h" className="font-display text-[24px] font-semibold leading-tight tracking-[-0.03em] text-foreground [overflow-wrap:anywhere]">{link.title}</h1>
+              {link.note && !payment ? <p className="mt-2 text-[15px] text-muted-foreground [overflow-wrap:anywhere]">{link.note}</p> : null}
 
-            {paid ? (
-              <div className="mt-6" role="status">
-                <span className="grid h-12 w-12 place-items-center rounded-full bg-[var(--q-live,oklch(.62_.15_150))] text-white"><Check size={24} strokeWidth={3} aria-hidden="true" /></span>
-                <p className="mt-4 font-display text-[28px] font-bold tracking-[-0.03em] text-foreground" data-testid="pay-done">{naira(payment!.amount)} received</p>
-                <p className="mt-1 text-[15px] text-muted-foreground">{link.business} has been told. You can close this page.</p>
-                {back ? <a href={back} className={`${primaryBtn} mt-5 w-full`}>Continue</a> : null}
-              </div>
-            ) : !link.open ? (
-              <p className="mt-6 rounded-xl bg-muted px-4 py-3 text-[15px] text-foreground" role="status" data-testid="pay-closed">{link.closed_reason}</p>
-            ) : payment && closed ? (
-              <div className="mt-6">
-                <p className="rounded-xl bg-muted px-4 py-3 text-[15px] text-foreground" role="status">This account has closed. If you already sent the money, it is being checked and will show here. If you have not, start again for a new account number.</p>
-                <button type="button" onClick={again} className={`${primaryBtn} mt-4 w-full`}>Get a new account number</button>
-              </div>
-            ) : payment?.pay_to ? (
-              <div className="mt-6">
-                <p className="text-[15px] text-muted-foreground">Send exactly this amount from your banking app. {left ? <span className="font-medium text-foreground">This account closes in {left}.</span> : null}</p>
-                <div className="mt-3 divide-y divide-border overflow-hidden rounded-2xl border border-border">
-                  <PayRow label="Amount" value={naira(payment.amount)} big copyText={amountToPaste(payment.amount)} copied={copied === "amount"} onCopy={(t) => void copy("amount", t)} />
-                  <PayRow label="Account number" value={payment.pay_to.account_number} copyText={payment.pay_to.account_number} copied={copied === "account"} onCopy={(t) => void copy("account", t)} />
-                  <PayRow label="Bank" value={payment.pay_to.bank} copied={false} onCopy={() => undefined} />
-                  {payment.pay_to.account_name ? <PayRow label="Account name" value={payment.pay_to.account_name} copied={false} onCopy={() => undefined} /> : null}
+              {paid ? (
+                <div className="qpay-stage mt-6" role="status" key="paid">
+                  <span className="qpay-tick"><Check size={26} strokeWidth={3} aria-hidden="true" /></span>
+                  <p className="mt-4 font-display text-[32px] font-bold leading-none tracking-[-0.04em] text-foreground" data-testid="pay-done">{naira(payment!.amount)}</p>
+                  <p className="mt-2 text-[15px] font-medium text-foreground">Received. {link.business} has been told.</p>
+                  <dl className="qpay-receipt">
+                    <div><dt>Paid to</dt><dd>{link.business}</dd></div>
+                    <div><dt>For</dt><dd>{link.title}</dd></div>
+                    {when ? <div><dt>When</dt><dd>{when}</dd></div> : null}
+                  </dl>
+                  {back ? <a href={back} className={`${primaryBtn} qpay-main mt-5 w-full`}>Continue</a> : <p className="mt-4 text-sm text-muted-foreground">You can close this page.</p>}
                 </div>
-                {sent ? (
-                  <div className="mt-5" role="status"><PaySteps done={false} last={`${link.business} is told`} /></div>
-                ) : (
-                  <button type="button" onClick={() => setSent(true)} className={`${primaryBtn} mt-5 w-full`}>I have sent it</button>
-                )}
-                <button type="button" onClick={again} className={`${quietBtn} mt-3 w-full`}>Change the amount</button>
-              </div>
-            ) : payment ? (
-              <p className="mt-6 text-[15px] text-muted-foreground" role="status">Getting your account number…</p>
-            ) : (
-              <form onSubmit={start} className="mt-6 space-y-4" noValidate>
-                {link.amount ? (
-                  <p className="font-display text-[34px] font-bold leading-none tracking-[-0.04em] text-foreground" data-testid="pay-amount">{naira(link.amount)}</p>
-                ) : (
-                  <div>
-                    <label htmlFor="pay-amount" className="block text-sm font-medium text-foreground">Amount in naira</label>
-                    <input id="pay-amount" inputMode="decimal" autoComplete="off" required value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="5,000" className={`${field} mt-1.5`} aria-describedby="pay-limits" />
-                    <p id="pay-limits" className="mt-1.5 text-sm text-muted-foreground">{limits}</p>
+              ) : !link.open ? (
+                <p className="mt-6 rounded-xl bg-muted px-4 py-3 text-[15px] text-foreground" role="status" data-testid="pay-closed">{link.closed_reason}</p>
+              ) : payment && closed ? (
+                <div className="qpay-stage mt-6" key="closed">
+                  <p className="rounded-xl bg-muted px-4 py-3 text-[15px] text-foreground" role="status">This account has closed. If you already sent the money, it is being checked and will show here. If you have not, start again for a new account number.</p>
+                  <button type="button" onClick={again} className={`${primaryBtn} qpay-main mt-4 w-full`}>Get a new account number</button>
+                </div>
+              ) : payment?.pay_to ? (
+                <div className="qpay-stage mt-5" key="transfer">
+                  <p className="text-[15px] text-muted-foreground">Send exactly this amount from your banking app.</p>
+                  <div className="mt-3 divide-y divide-border overflow-hidden rounded-2xl border border-border">
+                    <PayRow label="Amount" value={naira(payment.amount)} big copyText={amountToPaste(payment.amount)} copied={copied === "amount"} onCopy={(t) => void copy("amount", t)} />
+                    <PayRow label="Account number" value={payment.pay_to.account_number} copyText={payment.pay_to.account_number} copied={copied === "account"} onCopy={(t) => void copy("account", t)} />
+                    <PayRow label="Bank" value={payment.pay_to.bank} copied={false} onCopy={() => undefined} />
+                    {payment.pay_to.account_name ? <PayRow label="Account name" value={payment.pay_to.account_name} copied={false} onCopy={() => undefined} /> : null}
                   </div>
-                )}
-                <div>
-                  <label htmlFor="pay-name" className="block text-sm font-medium text-foreground">Your name <span className="font-normal text-muted-foreground">(optional)</span></label>
-                  <input id="pay-name" autoComplete="name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} className={`${field} mt-1.5`} />
+                  {left ? <p className="qpay-clock" data-testid="pay-clock"><i aria-hidden="true" />This account closes in <b>{left}</b></p> : null}
+                  {sent ? (
+                    <div className="mt-5" role="status"><PaySteps done={false} last={`${link.business} is told`} /></div>
+                  ) : (
+                    <button type="button" onClick={() => setSent(true)} className={`${primaryBtn} qpay-main mt-5 w-full`}>I have sent it</button>
+                  )}
+                  <button type="button" onClick={again} className={`${quietBtn} mt-3 w-full`}>{link.amount ? "Start again" : "Change the amount"}</button>
                 </div>
-                <button type="submit" disabled={busy || (!link.amount && !amount.trim())} className={`${primaryBtn} w-full`}>{busy ? "Getting your account number…" : "Pay by bank transfer"}</button>
-              </form>
-            )}
-            {error ? <p role="alert" className="mt-4 text-sm font-medium text-destructive">{error}</p> : null}
-          </section>
+              ) : payment ? (
+                <p className="mt-6 text-[15px] text-muted-foreground" role="status">Getting your account number…</p>
+              ) : (
+                <form onSubmit={start} className="qpay-stage mt-6 space-y-4" noValidate key="amount">
+                  {link.amount ? (
+                    <p className="font-display text-[40px] font-bold leading-none tracking-[-0.045em] text-foreground" data-testid="pay-amount">{naira(link.amount)}</p>
+                  ) : (
+                    <div>
+                      <label htmlFor="pay-amount" className="block text-sm font-medium text-foreground">Amount in naira</label>
+                      <div className="qpay-amount mt-1.5"><span aria-hidden="true">₦</span><input id="pay-amount" inputMode="numeric" autoComplete="off" required value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="5,000" aria-describedby="pay-limits" /></div>
+                      <p id="pay-limits" className="mt-1.5 text-sm text-muted-foreground">{limits}</p>
+                    </div>
+                  )}
+                  <div>
+                    <label htmlFor="pay-name" className="block text-sm font-medium text-foreground">Your name <span className="font-normal text-muted-foreground">(optional)</span></label>
+                    <input id="pay-name" autoComplete="name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} className={`${field} mt-1.5`} />
+                  </div>
+                  <button type="submit" disabled={busy || (!link.amount && !amount.trim())} className={`${primaryBtn} qpay-main w-full`}>{busy ? "Getting your account number…" : "Pay by bank transfer"}</button>
+                  <p className="text-center text-sm text-muted-foreground">You get an account number for this payment only.</p>
+                </form>
+              )}
+              {error ? <p role="alert" className="mt-4 text-sm font-medium text-destructive">{error}</p> : null}
+            </section>
+          </>
         )}
-        <p className="mt-5 flex items-center justify-center gap-1.5 text-center text-sm text-muted-foreground"><ShieldCheck size={15} aria-hidden="true" />Payments by Quarter</p>
+        <a className="qpay-by" href="https://usequarter.com" target="_blank" rel="noopener noreferrer" aria-label="Secured by Quarter">
+          <Lock size={13} aria-hidden="true" /><span>Secured by</span><span className="qpay-qtr" aria-hidden="true">Qtr</span><b aria-hidden="true">Quarter</b>
+        </a>
       </div>
     </main>
   );

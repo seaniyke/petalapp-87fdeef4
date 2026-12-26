@@ -5,6 +5,7 @@
  */
 import { z } from "zod";
 import { fromUnits, toUnits } from "./economics";
+import { brandColor, brandLogo, onColor } from "./hosted";
 
 /** How long a share is held when neither the link nor the business says otherwise (owner decision, 26 Dec 2026). */
 export const DEFAULT_HOLD_HOURS = 24;
@@ -15,6 +16,8 @@ export const PAY_WINDOW_MINUTES = 30;
 export const MAX_BATCH = 200;
 
 const Naira = z.string().regex(/^\d{1,10}(\.\d{1,2})?$/, 'An amount in naira, e.g. "5000.00"').refine((v) => Number(v) >= 100, "At least ₦100");
+/** What a payer is asked to send: whole naira, as the bank's fixed-amount accounts take no kobo. */
+const Whole = Naira.refine((v) => /^\d+(\.0{1,2})?$/.test(v), 'Whole naira only, e.g. "5000.00"');
 const Key = z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/);
 const Ref = z.string().min(1).max(100).regex(/^[A-Za-z0-9_.:-]+$/);
 const Meta = z.record(z.string().max(40), z.union([z.string().max(200), z.number(), z.boolean()])).refine((m) => Object.keys(m).length <= 20, "At most 20 fields").default({});
@@ -41,7 +44,7 @@ export const AccountPatch = z.object({
 
 export const LinkInput = z.object({
   title: z.string().trim().min(2).max(80), note: z.string().trim().max(300).optional(),
-  amount: Naira.optional(), min_amount: Naira.optional(), max_amount: Naira.optional(),
+  amount: Whole.optional(), min_amount: Whole.optional(), max_amount: Whole.optional(),
   reference: Ref.optional(), reusable: z.boolean().default(true), max_payments: z.number().int().min(1).max(1_000_000).optional(),
   splits: Splits.default([]), hold_hours: Hold.optional(), manual_release: z.boolean().optional(),
   expires_at: z.string().datetime({ offset: true }).optional(), redirect_url: z.string().url().max(500).regex(/^https:\/\//, "An https address").optional(), metadata: Meta,
@@ -54,7 +57,7 @@ export const LinkPatch = z.object({
 }).strict();
 
 export const PaymentInput = z.object({
-  amount: Naira, idempotency_key: Key, reference: Ref.optional(), splits: Splits.default([]),
+  amount: Whole, idempotency_key: Key, reference: Ref.optional(), splits: Splits.default([]),
   hold_hours: Hold.optional(), manual_release: z.boolean().optional(), metadata: Meta,
 }).strict();
 export const PayoutInput = z.object({ account_id: z.string().uuid(), amount: Naira.optional(), idempotency_key: Key, note: z.string().trim().max(200).optional() }).strict();
@@ -123,7 +126,7 @@ export function linkOpen(l: any, now = Date.now()): { open: true } | { open: fal
 /** The amount a payer chose on an open-amount link, checked against the link's limits; null when it is not allowed. */
 export function payAmount(l: any, asked: unknown): string | null {
   if (l.amount !== null && l.amount !== undefined) return fromUnits(toUnits(String(l.amount)), 2);
-  const p = Naira.safeParse(typeof asked === "string" ? asked.trim() : asked);
+  const p = Whole.safeParse(typeof asked === "string" ? asked.trim() : asked);
   if (!p.success) return null;
   const a = toUnits(p.data);
   if (l.min_amount != null && a < toUnits(String(l.min_amount))) return null;
@@ -204,7 +207,7 @@ export function paymentView(p: any, now = Date.now()) {
     net: fromUnits(toUnits(String(p.amount)) - toUnits(String(p.fee ?? "0")), 2), refunded: money(p.refunded), status: waiting,
     shares: Array.isArray(p.shares) ? p.shares : [], hold_hours: p.hold_hours, manual_release: p.manual_release === true,
     pay_to: p.account_number && (waiting === "awaiting") ? { bank: "Safe Haven MFB", account_number: p.account_number, account_name: p.account_name ?? null, expires_at: p.expires_at } : null,
-    payer: p.payer ? { name: p.payer.account_name ?? null, account_number: mask(p.payer.account_number) } : null,
+    payer: p.payer ? { name: p.payer.account_name ?? null, account_number: mask(p.payer.account_number), returnable: Boolean(p.payer.account_number && p.payer.bank_code) } : null,
     payer_note: p.payer_note ?? {}, dispute: p.dispute ?? null, metadata: p.metadata ?? {},
     paid_at: p.paid_at ?? null, release_at: p.release_at ?? null, released_at: p.released_at ?? null, created_at: p.created_at,
   };
@@ -226,10 +229,11 @@ export function refundView(r: any) {
 }
 
 /** What a payer sees on the pay page: the link's words and amount, the business's name, and nothing about its money. */
-export function publicLinkView(l: any, business: { name: string; live: boolean; color?: string | null }, now = Date.now()) {
-  const state = linkOpen(l, now);
+export function publicLinkView(l: any, business: { name: string; live: boolean; color?: string | null; logo?: string | null }, now = Date.now()) {
+  const state = linkOpen(l, now), color = brandColor(business.color);
   return {
-    title: String(l.title), note: l.note ?? null, business: business.name, color: business.color ?? null,
+    // The page wears the business's own colour and logo, so a payer sees who they are paying. The text colour that reads on it is worked out here.
+    title: String(l.title), note: l.note ?? null, business: business.name, color, on_color: color ? onColor(color) : null, logo: brandLogo(business.logo),
     amount: l.amount == null ? null : money(l.amount), min_amount: l.min_amount == null ? null : money(l.min_amount), max_amount: l.max_amount == null ? null : money(l.max_amount),
     open: state.open && business.live,
     closed_reason: !business.live ? "This business is still testing. Payments open when it goes live." : state.open ? null : state.why,

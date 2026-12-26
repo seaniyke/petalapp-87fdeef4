@@ -797,6 +797,50 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
 .qd-wallet-go:hover { transform: translateY(-1px); }
 .qd-wallet-go:active { transform: scale(.97); }
 .qd-wallet-go:focus-visible { outline: 2px solid var(--q-white); outline-offset: 3px; }
+/* A payment link's own page: the business's colour and logo lead, Quarter signs quietly at the bottom. */
+.qpay { --qpay-brand: var(--qpay-own, var(--q-ink)); --qpay-on: var(--qpay-own-on, var(--q-white)); --primary: var(--qpay-brand); --primary-foreground: var(--qpay-on); --q-live: var(--qpay-brand);
+  position: relative; display: flex; justify-content: center; min-height: 100dvh; padding: clamp(28px, 9vh, 88px) 16px 28px; background: var(--background); overflow-x: clip; }
+.qpay::before { content: ""; position: absolute; inset: 0 0 auto; height: 260px; pointer-events: none; background: linear-gradient(to bottom, color-mix(in oklab, var(--qpay-brand) 11%, transparent), transparent); }
+.qpay-col { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 440px; animation: qd-rise .6s var(--q-ease) both; }
+.qpay-who { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 13px; margin: 0 4px 16px; }
+.qpay-logo { flex: none; width: 52px; height: 52px; border-radius: 14px; object-fit: cover; background: var(--card); box-shadow: var(--qd-lift); }
+.qpay-letters { display: grid; place-items: center; background: var(--qpay-brand); color: var(--qpay-on); font-family: var(--font-display); font-size: 19px; font-weight: 750; letter-spacing: -.03em; }
+.qpay-card { padding: 22px 20px 24px; }
+@media (min-width: 640px) { .qpay-card { padding: 28px; } }
+.qpay-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 22px; }
+.qpay-steps li { display: grid; gap: 7px; font-size: 12.5px; font-weight: 560; color: var(--muted-foreground); transition: color .4s; }
+.qpay-steps i { display: block; height: 4px; border-radius: 2px; background: color-mix(in oklab, var(--foreground) 10%, transparent); overflow: hidden; }
+.qpay-steps i::after { content: ""; display: block; height: 100%; background: var(--qpay-brand); transform: scaleX(0); transform-origin: left; transition: transform .6s var(--q-ease); }
+.qpay-steps li[data-on="true"] { color: var(--foreground); }
+.qpay-steps li[data-on="true"] i::after { transform: none; }
+.qpay-stage { animation: qd-pay-in .45s var(--q-ease) both; }
+.qpay-main { height: 52px; border-radius: 12px; font-size: 16px; }
+.qpay-main:focus-visible,.qpay-by:focus-visible { outline: 2px solid var(--foreground); outline-offset: 3px; }
+.qpay-amount { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px; height: 64px; padding: 0 16px; border: 1px solid var(--input); border-radius: 14px; background: var(--card); transition: border-color .2s, box-shadow .2s; }
+.qpay-amount:focus-within { border-color: var(--foreground); box-shadow: 0 0 0 4px color-mix(in oklab, var(--foreground) 10%, transparent); }
+.qpay-amount span { font-family: var(--font-display); font-size: 26px; font-weight: 650; color: var(--muted-foreground); }
+.qpay-amount input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; font-family: var(--font-display); font-size: 30px; font-weight: 700; letter-spacing: -.035em; color: var(--foreground); }
+.qpay-amount input::placeholder { color: color-mix(in oklab, var(--foreground) 24%, transparent); }
+.qpay-clock { display: flex; align-items: center; gap: 9px; margin-top: 14px; font-size: 14.5px; color: var(--muted-foreground); }
+.qpay-clock b { font-weight: 650; color: var(--foreground); font-variant-numeric: tabular-nums; }
+.qpay-clock i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--qpay-brand); animation: qd-breathe 1.8s ease-in-out infinite; }
+.qpay-tick { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: var(--qpay-brand); color: var(--qpay-on); animation: qd-pay-pop .5s var(--q-ease) both; }
+.qpay .qd-pay-mark-done { color: var(--qpay-on); }
+.qpay-receipt { margin-top: 20px; border-top: 1px solid var(--border); }
+.qpay-receipt div { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border); font-size: 15px; }
+.qpay-receipt dt { color: var(--muted-foreground); }
+.qpay-receipt dd { text-align: right; font-weight: 600; color: var(--foreground); overflow-wrap: anywhere; }
+.qpay-by { display: inline-flex; align-items: center; justify-content: center; gap: 6px; align-self: center; margin-top: 22px; padding: 8px 10px; border-radius: 8px; font-size: 13.5px; color: var(--muted-foreground); transition: color .2s; }
+.qpay-by:hover { color: var(--foreground); }
+.qpay-by b { font-size: 14px; font-weight: 800; letter-spacing: -.04em; color: var(--foreground); }
+.qpay-qtr { display: grid; place-items: center; width: 22px; height: 22px; margin-left: 2px; border-radius: 6px; background: var(--foreground); color: var(--background); font-size: 9.5px; font-weight: 800; letter-spacing: -.06em; }
+@media (prefers-color-scheme: dark) {
+  .qpay { --background: oklch(.145 .008 262); --foreground: oklch(.97 .003 262); --card: oklch(.2 .009 262); --card-foreground: oklch(.97 .003 262); --muted: oklch(.25 .009 262); --muted-foreground: oklch(.72 .01 262);
+    --border: oklch(.29 .009 262); --input: oklch(.34 .01 262); --destructive: oklch(.72 .17 27); --qpay-brand: var(--qpay-own, var(--q-white)); --qpay-on: var(--qpay-own-on, var(--q-ink));
+    --qd-lift: 0 0 0 1px oklch(1 0 0 / .07), 0 18px 40px -30px oklch(0 0 0 / .9); }
+}
+@media (prefers-color-scheme: dark) { .qpay[data-brand="dark"] { --qpay-brand: color-mix(in oklab, var(--qpay-own) 58%, white); --qpay-on: var(--q-ink); } }
+@media (prefers-reduced-motion: reduce) { .qpay-col,.qpay-stage,.qpay-tick,.qpay-clock i { animation: none; } .qpay-steps i::after { transition: none; } }
 /* Adding credit: the watching dot, the waiting ring and the tick when the payment lands. */
 @keyframes qd-pay-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes qd-pay-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--q-live) 55%, transparent); } 100% { box-shadow: 0 0 0 9px transparent; } }
@@ -998,6 +1042,7 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
 .q-console-round:focus-visible,.q-starters button:focus-visible,.q-hero-free:focus-visible { outline: 2px solid var(--q-white); outline-offset: 2px; }
 .q-starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: min(600px, 100%); margin: 16px auto 0; animation: q-fade .9s .25s var(--q-ease) both; }
 .q-starters button { height: 32px; padding: 0 7px; border: 1px solid oklch(1 0 0 / .16); border-radius: 9px; background: oklch(.2 .014 264 / .5); color: oklch(1 0 0 / .84); font-size: 13px; font-weight: 600; white-space: nowrap; transition: background .2s, color .2s; }
+@media (max-width: 560px) { .q-starters { width: calc(100vw - 40px); max-width: 600px; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; padding-inline: 2px; mask-image: linear-gradient(90deg, #000 86%, transparent); } .q-starters button { flex: none; } }
 .q-starters button:hover { background: oklch(1 0 0 / .14); color: var(--q-white); }
 .q-hero-free { display: inline-block; margin-top: 22px; padding-bottom: 2px; border-bottom: 1px solid oklch(1 0 0 / .3); font-size: 15px; font-weight: 500; color: oklch(1 0 0 / .72); transition: color .2s, border-color .2s; animation: q-fade .9s .3s var(--q-ease) both; }
 .q-hero-free:hover { color: var(--q-white); border-color: var(--q-white); }
@@ -1165,6 +1210,34 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
 .q-for-go { grid-area: go; align-self: start; display: flex; align-items: center; flex-wrap: wrap; gap: 16px 28px; }
 /* What the helper brings the owner */
 .q-run { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); align-items: center; gap: clamp(32px, 5vw, 80px); }
+/* Get paid: a payment taken by link or code, shared out, and paid on. */
+.q-paid-eyebrow { margin-bottom: 22px !important; font-size: 15px; font-weight: 700; color: var(--q-soft); }
+.q-paid-go { margin-top: 32px; }
+.q-paid-stage { padding: clamp(16px, 2vw, 26px); }
+.q-paid-scene { display: grid; align-items: center; min-height: 268px; margin-top: 20px; animation: q-fade .6s var(--q-ease) both; }
+.q-paid-scene small { display: block; font-size: 13px; font-weight: 600; color: var(--q-soft); }
+.q-paid-check { display: grid; gap: 16px; padding: 18px; }
+.q-paid-who { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 11px; font-size: 16px; font-weight: 700; }
+.q-paid-who b { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 11px; background: var(--q-white); color: var(--q-ink); font-size: 14px; font-weight: 800; letter-spacing: -.03em; }
+.q-paid-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 14px; }
+.q-paid-row strong,.q-paid-total strong { display: block; margin-top: 4px; font-size: clamp(34px, 4vw, 46px); font-weight: 800; line-height: 1; letter-spacing: -.045em; }
+.q-paid-code { display: grid; grid-template-columns: repeat(21, 1fr); width: 92px; height: 92px; padding: 7px; border-radius: 10px; background: var(--q-white); }
+.q-paid-code u { background: transparent; }
+.q-paid-code u[data-on=true] { background: var(--q-ink); }
+.q-paid-btn { display: grid; place-items: center; min-height: 46px; border-radius: 10px; background: var(--q-white); color: var(--q-ink); font-size: 15px; font-weight: 700; }
+.q-paid-split { display: grid; gap: 12px; }
+.q-paid-total { padding: 16px 18px; }
+.q-paid-shares { display: grid; gap: 10px; }
+.q-paid-shares>div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 14px 18px; font-size: 16px; font-weight: 700; animation: q-fade .6s var(--q-ease) calc(var(--q-i) * 160ms + 250ms) both; }
+.q-paid-shares em { font-style: normal; font-size: 22px; font-weight: 800; letter-spacing: -.03em; }
+.q-paid-shares i { grid-column: 1 / -1; display: block; width: calc(var(--q-v) * 1%); height: 8px; margin-top: 8px; border-radius: 4px; background: var(--q-white); transform-origin: left; animation: q-bar 1s var(--q-ease) calc(var(--q-i) * 160ms + 450ms) both; }
+.q-paid-outs { display: grid; gap: 10px; }
+.q-paid-outs>div { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 13px; padding: 15px 18px; font-size: 16.5px; font-weight: 700; animation: q-fade .6s var(--q-ease) calc(var(--q-i) * 220ms + 150ms) both; }
+.q-paid-outs b { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--q-white); color: var(--q-ink); }
+.q-paid-caption { min-height: 104px; margin-top: 18px; }
+.q-paid-caption strong { display: block; font-size: 20px; font-weight: 700; letter-spacing: -.025em; }
+.q-paid-caption p { margin-top: 6px; font-size: 15px; line-height: 1.5; color: var(--q-soft); }
+@media (prefers-reduced-motion: reduce) { .q-paid-scene,.q-paid-scene * { animation: none !important; } }
 .q-everyday-cap { margin-top: clamp(40px, 5vw, 72px) !important; font-size: 16px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--q-soft); }
 .q-everyday-cap+.q-everyday,.q-reveal:has(.q-everyday-cap)+.q-everyday { margin-top: 16px; }
 .q-dock.q-dock-own { margin-top: 0; padding-top: 0; border-top: 0; }

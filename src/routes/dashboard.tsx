@@ -53,7 +53,7 @@ function Centered({ children }: { children: React.ReactNode }) {
   return <main className="qd flex min-h-[100dvh] items-center justify-center bg-background px-4 py-10">{children}</main>;
 }
 
-type To = "/dashboard" | "/dashboard/inbox" | "/dashboard/customers" | "/dashboard/earnings" | "/dashboard/payments" | "/dashboard/cashout" | "/dashboard/cards" | "/dashboard/install" | "/dashboard/settings" | "/dashboard/businesses";
+type To = "/dashboard" | "/dashboard/inbox" | "/dashboard/customers" | "/dashboard/earnings" | "/dashboard/payments" | "/dashboard/cashout" | "/dashboard/connect" | "/dashboard/cards" | "/dashboard/install" | "/dashboard/settings" | "/dashboard/businesses";
 /** One entry in the menu, and the addresses that belong under it. */
 type Item = { to: To; label: string; icon: LucideIcon; under: readonly string[] };
 const HOME: Item = { to: "/dashboard", label: "Home", icon: House, under: ["/dashboard"] };
@@ -68,9 +68,9 @@ const PAYMENTS: Item = { to: "/dashboard/payments", label: "Payments", icon: Wal
 const SETUP: Item = { to: "/dashboard/settings", label: "Set up", icon: SlidersHorizontal, under: ["/dashboard/settings", "/dashboard/install"] };
 /** Shown to the platform owner only. */
 const OWNER: Item = { to: "/dashboard/businesses", label: "Businesses", icon: Building2, under: ["/dashboard/businesses", "/dashboard/prices"] };
-const GUIDE_IDEAS = ["Cash out my earnings", "Put the bank in my app", "Change my colour", "Set my exchange fee"] as const;
+const GUIDE_IDEAS = ["Make a payment link", "Cash out my earnings", "Put the bank in my app", "Change my colour", "Set my exchange fee"] as const;
 /** Where the guide's answers lead. */
-const GUIDE_TO: Record<string, To> = { earnings: "/dashboard/cashout", customers: "/dashboard/customers", install: "/dashboard/install", settings: "/dashboard/settings", keys: "/dashboard/install" };
+const GUIDE_TO: Record<string, To> = { earnings: "/dashboard/cashout", getpaid: "/dashboard/connect", customers: "/dashboard/customers", install: "/dashboard/install", settings: "/dashboard/settings", keys: "/dashboard/install" };
 /** The part of a screen an answer leads to, when it is not the top. */
 const GUIDE_PART: Record<string, string> = { keys: "developers" };
 type Place = { to: To; hash?: string };

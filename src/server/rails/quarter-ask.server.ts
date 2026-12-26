@@ -24,7 +24,9 @@ export async function askQuarter(sb: any, ip: string | null | undefined, input: 
     let out = "";
     for await (const ev of stream) { if (ev.type === "response.output_text.delta") out += ev.delta; }
     const answer = readAnswer(out, input.surface);
-    return answer ? { ok: true, ...answer } : { ok: false, message: "I couldn't answer that one. Try asking it another way." };
+    // Something asked for that Quarter does not offer is noted by its topic only, and never holds up the answer.
+    if (answer?.unmet) { try { await sb.rpc("quarter_note_unmet", { p_surface: input.surface, p_topic: answer.unmet }); } catch { /* a note, not a duty */ } }
+    return answer ? { ok: true, reply: answer.reply, go: answer.go } : { ok: false, message: "I couldn't answer that one. Try asking it another way." };
   } catch (e) {
     console.error("[quarter-ask]", e instanceof Error ? e.name : "error");
     return { ok: false, message: "I can't answer right now. Everything on this page still works, and your dashboard is one tap away." };

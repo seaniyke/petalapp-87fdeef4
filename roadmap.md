@@ -1,3 +1,14 @@
+# Refund safety, branded checkout and the revenue story (26 Dec, 10:30 UTC)
+- [x] A refund can no longer send out money that was already paid out: refused unless the business's Connect balance covers it; payouts and refunds of one business are reserved one at a time. Run in a practice database (5 checks).
+- [x] Amounts a payer is asked to send are whole naira; the refund form asks for the payer's bank whenever the bank's record did not name it.
+- [x] Pay page redesigned: the business's logo or letters and colour, three steps, a receipt, "Secured by Quarter". Seen on a phone and a computer, light and dark; a real account was opened on the test business, no money sent. Not seen with a real business logo (no business with a logo has a link yet).
+- [x] Front page retold around earning: new headline, "Get paid" section, earnings, ladder, only built things shown; fifth starter "Get paid". Seen at phone and computer sizes. Share picture retaken.
+- [x] Guides and the copy-and-paste prompt know payment links and Quarter Connect, say plainly what is not offered, and keep the topic as unmet demand.
+- [ ] No screen yet for the owner to read unmet demand (kept privately in the database).
+- [ ] The website builder's own instructions were not changed.
+- [ ] Custard AI must take the new story into each business's cofounder: note written in Files, for the owner to send.
+- [ ] Wave 3 (referrals, cashback, push) and Wave 5 skipped for now by the owner.
+
 # Wave 1 finish, payment links and Quarter Connect (26 Dec, 10:00 UTC)
 - [x] Late provider alerts never reopen or swap a finished payment; reserved sends settle only from the provider's record.
 - [x] Deposit and settlement alerts kept and re-sent until accepted; a cut-off provider event is handled again without booking twice.
