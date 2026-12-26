@@ -66,7 +66,7 @@ export function Pager({
           aria-label="Previous page"
           disabled={page <= 1}
           onClick={() => onPage(page - 1)}
-          className="grid h-8 w-8 place-items-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-muted disabled:opacity-40 disabled:hover:bg-transparent"
+          className="grid h-8 w-8 place-items-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-muted disabled:opacity-40 disabled:hover:bg-transparent"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
@@ -87,7 +87,7 @@ export function Pager({
               aria-current={entry === page ? "page" : undefined}
               onClick={() => onPage(entry)}
               className={cn(
-                "h-8 min-w-8 rounded-full px-2 text-xs font-bold tabular-nums transition-colors",
+                "h-8 min-w-8 rounded-md px-2 text-xs font-bold tabular-nums transition-colors",
                 entry === page
                   ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:bg-muted",
@@ -102,7 +102,7 @@ export function Pager({
           aria-label="Next page"
           disabled={page >= pageCount}
           onClick={() => onPage(page + 1)}
-          className="grid h-8 w-8 place-items-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-muted disabled:opacity-40 disabled:hover:bg-transparent"
+          className="grid h-8 w-8 place-items-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-muted disabled:opacity-40 disabled:hover:bg-transparent"
         >
           <ChevronRight className="h-4 w-4" />
         </button>

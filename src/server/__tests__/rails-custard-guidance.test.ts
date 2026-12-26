@@ -31,7 +31,7 @@ describe("what Quarter sends each business's co-founder", () => {
   });
   it("never replaces a list holding an action Quarter does not know", () => {
     expect(actionsBody({ ok: true, actions: [{ name: "quarter_partner_action" }, { name: "something_else" }] })).toBeNull();
-    expect(actionsBody({ ok: true, actions: [] })?.tools).toHaveLength(5);
+    expect(actionsBody({ ok: true, actions: [] })?.tools).toHaveLength(6);
     expect(JSON.stringify(actionsBody({ ok: true, actions: [] }))).not.toContain("integer");
   });
 });

@@ -28,7 +28,7 @@ export const PROGRAM_WORDS: Record<Program, { name: string; does: string; idea: 
   wallet: { name: "Stablecoin wallet & checkout", does: "Receive stablecoins, collect payments and cash out to naira.", idea: "Add a stablecoin wallet and checkout to my existing app, with payment requests and cash-out to naira." },
 };
 /** What "Get paid" on the front page says for the visitor: payments first, on the bank every business has. It names no added part on purpose. */
-export const COLLECT_IDEA = "Add payments to my existing product. I want payment links and QR codes, every payment shared between me and my sellers, and payouts to their bank accounts.";
+export const COLLECT_IDEA = "Help me plan payment links and QR codes for my business, with seller splits and bank payouts. I want to discuss how they fit before choosing my setup.";
 export function programParts(program: Program): Part[] | null {
   return program === "bank" ? null : program === "cards" ? ["cards"] : ["crypto"];
 }

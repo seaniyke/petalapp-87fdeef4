@@ -6,9 +6,9 @@ import { COLLECT_IDEA } from "@/lib/quarter-plan";
 
 /** The three moments of a payment taken through a link: paid, shared out, paid on. */
 export const PAID_STEPS = [
-  { name: "They pay", title: "A link or a QR code.", detail: "Your customer opens it and pays by bank transfer. No app to download and no card machine." },
-  { name: "It is shared", title: "Every payment shared out for you.", detail: "You decide who gets what before anyone pays. Quarter does the sums on each payment." },
-  { name: "Everyone is paid", title: "Straight to their bank.", detail: "Each share is held for a day unless you choose otherwise, then paid out. A refund goes back to the person who paid." },
+  { name: "They pay", title: "Your customer pays by bank transfer.", detail: "Your customer opens it and pays by bank transfer. No app to download and no card machine." },
+  { name: "It is shared", title: "Split the payment using your rules.", detail: "You decide who gets what before anyone pays. Quarter does the sums on each payment." },
+  { name: "Everyone is paid", title: "Pay each seller to their bank account.", detail: "Each share is held for a day unless you choose otherwise, then paid out. A refund goes back to the person who paid." },
 ] as const;
 const STEP_MS = 4800;
 const SIZE = 21;
@@ -59,9 +59,9 @@ export function GetPaid() {
   return <section className="q-band q-paper q-paid" id="paid" aria-labelledby="q-paid-title"><div className="q-wrap q-run">
     <div>
       <p className="q-paid-eyebrow">Payment links, QR codes and Quarter Connect</p>
-      <h2 id="q-paid-title">Get paid.<br/>Share it out.</h2>
-      <p className="q-lead">Take a payment with a link or a QR code. Quarter shares it between you and your sellers, holds it for as long as you choose, and pays everyone to their bank.</p>
-      <button type="button" className="q-button q-button-ink q-paid-go" onClick={start}>Start getting paid <ArrowUpRight size={20}/></button>
+      <h2 id="q-paid-title">Collect payments.<br/>Pay your sellers.</h2>
+      <p className="q-lead">Share a payment link or QR code with your customers. They pay by bank transfer on a page with your name and logo. If you have sellers, choose how each payment is split and when their share can be paid to their bank.</p>
+      <button type="button" className="q-button q-button-ink q-paid-go" onClick={start}>Explore payments <ArrowUpRight size={20}/></button>
     </div>
     <div className="q-paid-stage q-stage" ref={box} data-live={seen}>
       <div className="q-beats" role="group" aria-label="How a payment moves">

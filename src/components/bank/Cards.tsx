@@ -66,7 +66,6 @@ export function CardsTab({ holder }: { holder: string }) {
     const mine = data.cards.find((c) => (want === "usd" ? c.currency === "usd" : want === "ngn" ? c.currency !== "usd" : true)) ?? null;
     let next: Panel = null;
     if (form === "naira" && data.has_bank && canPay && !data.cards.some((c) => c.currency !== "usd")) next = { kind: "naira" };
-    else if (form === "dollar" && data.has_bank && canPay) next = { kind: "dollar" };
     else if (form === "topup" && mine && !mine.linked && canPay && (mine.status === "active" || mine.empty)) next = { kind: "topup", card: mine };
     else if (form === "details" && mine && canPay && mine.status === "active") next = { kind: "details", card: mine };
     else if (form === "freeze" && mine && mine.status !== "pending" && (mine.status === "active") === (ask.fill["frozen"] === "1")) next = { kind: "freeze", card: mine, frozen: ask.fill["frozen"] === "1" };
@@ -109,7 +108,7 @@ export function CardsTab({ holder }: { holder: string }) {
   const offers = (
     <Group title={data.cards.length ? "Get another card" : undefined}>
       {!data.cards.some((c) => c.currency !== "usd") ? <Row icon={<CreditCard className="h-5 w-5" />} title="Naira card" sub={data.naira_card_fee && Number(data.naira_card_fee) > 0 ? `For paying in Nigeria · ${naira(data.naira_card_fee, 0)} once` : "For paying in Nigeria"} chevron onClick={() => setPanel({ kind: "naira" })} /> : null}
-      <Row icon={<Plus className="h-5 w-5" />} title="Dollar card" sub="For paying online anywhere, loaded from your naira" chevron onClick={() => setPanel({ kind: "dollar" })} />
+      <Row icon={<Plus className="h-5 w-5" />} title="Dollar card" sub="Coming soon" />
     </Group>
   );
 

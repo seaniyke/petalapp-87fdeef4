@@ -1,3 +1,14 @@
+# Quarter finish (26 Dec, 11:44 UTC)
+- [x] Natural landing wording and clear new/existing product journeys
+- [x] Dollar card offer marked Coming soon; rectangular page controls
+- [x] Owner screens for unmet requests and unclear Connect payments
+- [x] Builder and cofounder instructions match the two journeys
+- [x] Checks, review and handover with owner actions (tests pass; independent review clean; desktop and phone checked with a temporary owner)
+- [ ] Publish the website; new wording and cofounder guidance reach the live dashboard after publishing.
+- [ ] Live builder deploy: prepared here; live health still reports 22 Dec. Needs the owner’s existing Deploy Petal Builder workflow after this commit reaches main.
+- [ ] Owner-funded small payment, payout and refund after publishing; no real money was moved.
+- Waves 3 and 5 remain paused by the owner.
+
 ## Custard AI's reply of 26 Dec 2026
 - [x] Guidance sent to every new business by itself (and when the wording changes)
 - [x] Get paid tab added for co-founders; saved for Monex, PayNaija and KeshPay
@@ -9,8 +20,8 @@
 - [x] Pay page redesigned: the business's logo or letters and colour, three steps, a receipt, "Secured by Quarter". Seen on a phone and a computer, light and dark; a real account was opened on the test business, no money sent. Not seen with a real business logo (no business with a logo has a link yet).
 - [x] Front page retold around earning: new headline, "Get paid" section, earnings, ladder, only built things shown; fifth starter "Get paid". Seen at phone and computer sizes. Share picture retaken.
 - [x] Guides and the copy-and-paste prompt know payment links and Quarter Connect, say plainly what is not offered, and keep the topic as unmet demand.
-- [ ] No screen yet for the owner to read unmet demand (kept privately in the database).
-- [ ] The website builder's own instructions were not changed.
+- [x] Owner can read unmet demand on Businesses → Requests (topics only).
+- [x] Website builder instructions updated for finance-anchored products, links and splits; deployment waits separately above.
 - [ ] Custard AI must take the new story into each business's cofounder: note written in Files, for the owner to send.
 - [ ] Wave 3 (referrals, cashback, push) and Wave 5 skipped for now by the owner.
 
@@ -26,7 +37,7 @@
 - [ ] One real payment through a link, then a real payout and a real refund: waits on publishing and the owner sending a small transfer.
 - [ ] Whether the bank's record names the payer's bank (needed for a refund without asking for the account): seen only on a real payment.
 - [ ] Sellers are identified by their bank account name only; a fuller identity check for sellers is the owner's decision.
-- [ ] Owner's screen for unclear Connect payouts and refunds (API exists at /admin/connect).
+- [x] Owner’s Payment review screen reads unclear Connect payouts, refunds and held reviews; confirmed results use the existing handler and never resend money.
 - [ ] Wave 3: referrals, cashback, push notifications. Wave 4: landing story and build brain. Wave 5: later roadmap.
 
 # Temporary card details for KeshPay and Monex (25 Dec, 18:27 UTC)

@@ -1,5 +1,4 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { quarterPrompt } from "./prompt";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowUp, ArrowUpRight, BatteryFull, Bell, Bitcoin, Camera, Check, Clock, Copy, CreditCard, Home, Image as Picture, Mic, Paperclip, Plus, Send, Signal, Wifi, X, Zap } from "lucide-react";
 import { toolNames } from "@/lib/guide-bridge";
@@ -15,11 +14,10 @@ import { Wallets } from "./Wallets";
 import { COLLECT_IDEA, PROGRAM_WORDS } from "@/lib/quarter-plan";
 import { GetPaid } from "./GetPaid";
 
-export const QUARTER_TITLE = "Quarter | Keep the money in your product";
-export const QUARTER_DESCRIPTION = "Take payments, share them with your sellers, and add bills, cards, crypto and dollar accounts inside the product you already run. Your brand, your prices, your earnings.";
+export const QUARTER_TITLE = "Quarter | Financial services for your product";
+export const QUARTER_DESCRIPTION = "Build a new financial product or add payments, accounts, cards, bills and crypto to the product you already have. Get started with your own brand and a cofounder who understands your business.";
 export { QUARTER_LINKS, QUARTER_SHARE_META } from "./brand";
 
-const PROMPT = quarterPrompt();
 
 // Illustrative moments from a customer's day, shown on the phone: they ask, approve, and it is done.
 const START_BALANCE = "₦229,250.00";
@@ -43,7 +41,7 @@ const FINISHES = ["silver", "black", "sand", "green"] as const;
 
 const CARD_COPY = {
   Naira: "Give every customer a naira card for shops and online checkouts. You set the price and keep what you add.",
-  Dollar: "A dollar card for everything a naira card gets declined on. You choose what it costs.",
+  Dollar: "Dollar cards are coming soon. They are not available to request yet.",
 } as const;
 type CardKind = keyof typeof CARD_COPY;
 
@@ -56,7 +54,7 @@ const CORE = [
 const EXTRAS = [
   ["Payment links & QR codes", "Share a link or print a code. Your customer pays by bank transfer and you watch it land."],
   ["Split payments", "Quarter Connect shares each payment between you and your sellers, holds it for as long as you choose, and pays everyone to their bank."],
-  ["Bills", "Airtime, data, electricity and TV inside your app. You earn each time."],
+  ["Bills", "Let your customers buy airtime and data or pay electricity and TV bills without leaving your app."],
   ["Accounts & transfers", "An account number in each customer’s name. Send and receive naira."],
   ["Cards", "Naira cards in your existing app, or alongside your bank. Company float funding is reviewed by Quarter."],
   ["Crypto & stablecoin wallets", "Receive and hold, collect payments, and cash out to naira. Your own fee on every exchange."],
@@ -65,7 +63,7 @@ const EXTRAS = [
 ] as const;
 
 const STARTERS = [
-  { label: "Get paid", idea: COLLECT_IDEA },
+  { label: "Payments & splits", idea: COLLECT_IDEA },
   { label: "Full bank", idea: PROGRAM_WORDS.bank.idea },
   { label: "Cards only", idea: PROGRAM_WORDS.cards.idea },
   { label: "Stablecoin wallet", idea: PROGRAM_WORDS.wallet.idea },
@@ -220,7 +218,7 @@ function Hero() {
   return <section className="q-hero">
     <div className="q-hero-sky" aria-hidden="true"><i/><i/></div>
     <div className="q-hero-copy q-wrap">
-      <h1>Keep the money in your product.</h1>
+      <h1>Everything your product needs to handle money.</h1>
       <form className="q-console" onSubmit={start} ref={box}>
         {menu && <div className="q-console-menu" role="menu" aria-label="Attach">
           {SOURCES.map(([label, Icon, input]) => <button key={label} type="button" role="menuitem" onClick={() => input.current?.click()}><i><Icon size={21} strokeWidth={1.8}/></i>{label}</button>)}
@@ -228,7 +226,7 @@ function Hero() {
         <div className="q-console-field">
           <label className="q-co-sr" htmlFor="q-idea">Describe what you want to build</label>
           <textarea id="q-idea" rows={2} value={idea} maxLength={600} autoComplete="off" enterKeyHint="go" placeholder={hearing ? "Listening. Say what you want to build" : writing ? "" : "Describe what you want to build"} onChange={(e) => setIdea(e.target.value)} onFocus={() => setAuto(false)}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); go(); } }}/>
+            onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); go(); } }}/>
           {writing && <span className="q-console-typed" aria-hidden="true">{typed}<i/></span>}
         </div>
         {files.length > 0 && <ul className="q-console-files" aria-label="Attached">
@@ -245,6 +243,7 @@ function Hero() {
         <input ref={docs} className="q-co-sr" type="file" accept={FILE_ACCEPT} multiple tabIndex={-1} aria-hidden="true" onChange={(e) => add(e.currentTarget)}/>
       </form>
       <div className="q-starters" role="group" aria-label="Ideas to start with">{STARTERS.map(x => <button key={x.label} type="button" onClick={() => { setIdea(x.idea); document.getElementById("q-idea")?.focus(); }}>{x.label}</button>)}</div>
+      <p className="q-lead">Build a new financial product, or add payments, accounts, cards and crypto to the app you already have. Tell us what you have in mind.</p>
       <Link to="/dashboard" className="q-hero-free">Or use the ready made bank</Link>
     </div>
   </section>;
@@ -369,10 +368,7 @@ function Cards({ ask }: { ask: CardAsk | null }) {
 
 export function QuarterHome() {
   const root = useRef<HTMLDivElement>(null);
-  const [copied, setCopied] = useState(false);
-  const [copyError, setCopyError] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [reading, setReading] = useState(false);
   const navigate = useNavigate();
   const [cardAsk, setCardAsk] = useState<CardAsk | null>(null);
   const [coinAsk, setCoinAsk] = useState<CoinAsk | null>(null);
@@ -413,10 +409,6 @@ export function QuarterHome() {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => { window.removeEventListener("scroll", onScroll); if (frame) cancelAnimationFrame(frame); };
   }, []);
-  async function copyPrompt() {
-    try { await navigator.clipboard.writeText(PROMPT); setCopied(true); setCopyError(false); }
-    catch { setCopyError(true); setReading(true); }
-  }
   const close = () => setMenu(false);
   return <div className="q-site" ref={root}>
     <a className="q-skip" href="#main">Skip to content</a>
@@ -436,8 +428,8 @@ export function QuarterHome() {
       <section className="q-partners q-dark" aria-label="Businesses using Quarter"><div className="q-wrap"><p>Businesses building with Quarter</p><div className="q-partner-marks"><span className="q-keshpay">KeshPay</span><span className="q-monex">monex</span><span className="q-paynaija">PayNaija</span></div></div></section>
 
       <section className="q-band q-paper" id="for"><div className="q-wrap">
-        <Reveal><h2>Your users already<br/>move money.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">They get paid, buy airtime and send money every day, somewhere else. Bring it inside your product and earn each time it moves. Quarter brings the licensed accounts, cards, crypto and identity checks.</p></Reveal>
+        <Reveal><h2>Build something new.<br/>Or keep what you have.</h2></Reveal>
+        <Reveal delay={90}><p className="q-lead">Tell us what you want to offer your customers. Quarter can create a branded financial website around your services, or help you add those services to your existing product. Your cofounder helps you work out what fits your business.</p></Reveal>
         <Reveal delay={140}><Sectors/></Reveal>
       </div></section>
 
@@ -451,22 +443,22 @@ export function QuarterHome() {
 
       <section className="q-band q-dark" id="run"><div className="q-wrap q-run">
         <div>
-          <Reveal><h2>Every naira that<br/>moves pays you.</h2></Reveal>
-          <Reveal delay={90}><p className="q-lead">Quarter has a base price for each service. You set yours on top and keep what you add. Your earnings go to your own bank account whenever you cash out.</p></Reveal>
+          <Reveal><h2>You decide what<br/>your services cost.</h2></Reveal>
+          <Reveal delay={90}><p className="q-lead">See Quarter’s base prices in your dashboard, then add your own fee where the service allows it. You keep the fee you add. Airtime and data share their commission with you, and you can cash out your earnings to your bank account.</p></Reveal>
         </div>
         <Reveal delay={140}><Desk/></Reveal>
       </div></section>
 
       <section className="q-band q-paper" id="tour"><div className="q-wrap">
-        <Reveal><h2>Help is built in.<br/>So they stay.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">A helper inside your app. Your customer says what they need, it gets it ready, and they only approve.</p></Reveal>
+        <Reveal><h2>Your customers have<br/>someone to ask.</h2></Reveal>
+        <Reveal delay={90}><p className="q-lead">Your customers can talk or type to an assistant inside your app. It helps them send money, buy airtime and complete identity checks, preparing each step for them to review and approve. When they need a person, they can message your team.</p></Reveal>
         <Reveal delay={140}><Demo/></Reveal>
       </div></section>
 
       <section className="q-band q-paper"><div className="q-wrap">
-        <Reveal><h2>Start with one thing.<br/>Add the next.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">Take payments today. Add airtime and bills when your users ask for them. Cards, crypto and dollar accounts are one switch away, and your app stays yours.</p></Reveal>
-        {([["Every business gets", CORE], ["Add what earns for you", EXTRAS]] as const).map(([cap, rows]) => <div key={cap}>
+        <Reveal><h2>Choose what works<br/>for your business.</h2></Reveal>
+        <Reveal delay={90}><p className="q-lead">You do not have to offer everything. Use payment links for a marketplace, cards for an expense app, or accounts and crypto for a new financial product. Sign in, identity checks and customer support are part of the services you choose.</p></Reveal>
+        {([["The foundation", CORE], ["Your services", EXTRAS]] as const).map(([cap, rows]) => <div key={cap}>
           <Reveal><p className="q-everyday-cap">{cap}</p></Reveal>
           <div className="q-everyday">{rows.map(([title, text], i) => <Reveal key={title} delay={i * 60}><div className="q-everyday-row"><h3>{title}</h3><p>{text}</p></div></Reveal>)}</div>
         </div>)}
@@ -476,23 +468,18 @@ export function QuarterHome() {
         <Reveal className="q-dock q-dock-own"><div id="prompt">
           <div className="q-dock-row">
             <div>
-              <h3>Already building? Keep going.</h3>
-              <p className="q-dock-sub">Keep your app. Copy the prompt into the tool you already use.</p>
+              <h3>Already have a product? Let’s connect it.</h3>
+              <p className="q-dock-sub">Create your Quarter account and tell your cofounder what you want to add. Your dashboard has a setup prompt with your business’s details to paste into the tool you already use. Quarter does not edit your existing product for you.</p>
             </div>
-            <div className="q-dock-actions">
-              <button type="button" className="q-button q-button-white" onClick={() => { void copyPrompt(); }}>{copied ? <Check size={20}/> : <Copy size={20}/>} {copied ? "Prompt copied" : "Copy the prompt"}</button>
-              <button type="button" className="q-dock-read" aria-expanded={reading} aria-controls="prompt-text" onClick={() => setReading(r => !r)}>{reading ? "Hide it" : "Read it"}</button>
-            </div>
+            <div className="q-dock-actions"><Link to="/dashboard/install" className="q-button q-button-white">Get your setup prompt <ArrowUpRight size={20}/></Link></div>
           </div>
-          <p className="q-copy-status" role="status">{copyError ? "Copying isn’t available here. Open the prompt and copy it yourself." : copied ? "Ready to paste into your AI coding tool." : ""}</p>
-          <div className="q-dock-more" id="prompt-text" data-open={reading} inert={!reading}><div><div className="q-prompt-code"><pre tabIndex={0} aria-label="Quarter integration prompt">{PROMPT}</pre></div></div></div>
-          <Link to="/dashboard/install" className="q-text-link">Open the setup guide <ArrowUpRight size={18}/></Link>
+          <p className="q-dock-sub">The prompt works with Claude Code, Cursor, Lovable, Bolt or Windsurf. Your existing design and sign in stay yours.</p>
         </div></Reveal>
       </div></section>
 
       <section className="q-band q-paper q-last"><div className="q-wrap">
-        <Reveal><h2>Your product.<br/>Your earnings.</h2></Reveal>
-        <Reveal delay={90} className="q-last-row"><p className="q-lead">Your brand, your prices, and what you earn paid into your own bank account.</p><Link to="/dashboard" className="q-button q-button-ink">Start building <ArrowUpRight size={20}/></Link></Reveal>
+        <Reveal><h2>Tell us what you<br/>want to offer.</h2></Reveal>
+        <Reveal delay={90} className="q-last-row"><p className="q-lead">Start with an idea for a new financial product, or tell us what your existing app needs. Your conversation continues in your dashboard, with your services and setup prompt in one place.</p><Link to="/dashboard" className="q-button q-button-ink">Start building <ArrowUpRight size={20}/></Link></Reveal>
       </div></section>
     </main>
     <footer className="q-footer q-dark"><div className="q-wrap">
