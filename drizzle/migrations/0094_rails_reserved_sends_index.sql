@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS rails_transactions_reserved_sends_idx ON public.rails_transactions (updated_at) WHERE (details->>'send') = 'claimed';

@@ -138,8 +138,8 @@ async function chargeLookup(sb: any, p: Partner, identityId: string) {
   await chargeCreditNgn(sb, p.id, "kyc_lookup", computeFee("0", ruleFor("kyc_lookup", p.fee_schedule)), `lookup-${identityId}`);
 }
 
-/** Records a ledger row with the fee split; returns the existing row on idempotent replay. */
-async function record(p: Partner, row: { kind: Operation; provider: string; customer_id: string | null; currency: string; amount: string; fee: bigint; flat_fee?: bigint; partner_fee?: bigint; markup?: bigint; idempotency_key?: string | undefined; provider_ref?: string | null; status: string; details: unknown }) {
+/** The fee of a ledger row as charged, and how it is shared between the business and the platform. */
+function sharesOf(p: Partner, row: { kind: Operation; currency: string; amount: string; fee: bigint; flat_fee?: bigint; partner_fee?: bigint; markup?: bigint }) {
   const dec = decimalsFor(row.currency), rule = ruleFor(row.kind, p.fee_schedule);
   const swap = row.kind === "conversion" || row.kind === "crypto_buy" || row.kind === "crypto_sell";
   // The partner's own price inside the fee (`markup`, in the row's currency; worked out from the rule when the caller
@@ -150,6 +150,12 @@ async function record(p: Partner, row: { kind: Operation; provider: string; cust
     ? conversionSplit(row.fee, row.flat_fee ?? 0n, p.revenue_share_pct, dec, row.partner_fee ?? 0n)
     : addMarkup(isPlatformOnly(row.kind, p.platform_schedule) ? splitFee(base, 0, dec)
       : tierSplit(row.amount, rule, dec) ?? splitFee(base, rule.partner_pct ?? p.revenue_share_pct, dec), markup, dec);
+  return split;
+}
+
+/** Records a ledger row with the fee split; returns the existing row on idempotent replay. */
+async function record(p: Partner, row: { kind: Operation; provider: string; customer_id: string | null; currency: string; amount: string; fee: bigint; flat_fee?: bigint; partner_fee?: bigint; markup?: bigint; idempotency_key?: string | undefined; provider_ref?: string | null; status: string; details: unknown }) {
+  const split = sharesOf(p, row);
   const sb = await db();
   const { data, error } = await sb.from("rails_transactions").insert({
     partner_id: p.id, customer_id: row.customer_id, kind: row.kind, provider: row.provider, currency: row.currency.toLowerCase(),
@@ -242,6 +248,8 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       try { await (await import("./wallet.server")).drainWalletEvents(2, tx.partner_id); } catch { /* queued */ }
       return json({ transaction: result.transaction });
     }
+    // Payments that were reserved and never confirmed: the list, and the owner's one decision by hand (nothing was sent).
+    if (seg[1] === "sends") return (await import("./pre-send.server")).adminSends(req, m, seg, sendDeps(sb));
     if (m === "PATCH" && at("admin", "card-loads", "*")) {
       const b = await body(req, z.object({ status: z.enum(["successful", "failed"]) }).strict());
       if (b instanceof Response) return b;
@@ -1038,9 +1046,11 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     if (b instanceof Response) return b;
     const missing = kind.needs.filter((f) => !(b as any)[f]);
     if (missing.length) return err(400, "missing_fields", `Required: ${missing.join(", ")}`);
-    const prev = await replay(p, b.idempotency_key); if (prev) return json({ transaction: prev, replayed: true });
     const c = await customerOf(p, b.customer_id);
     if (!c) return err(404, "not_found");
+    // A repeated request is answered from the ledger; one still without an answer is looked up at the bank, never paid again.
+    const sends = await import("./pre-send.server"), deps = sendDeps(sb);
+    { const again = await sends.replaySend(p, b.idempotency_key, kind.op, c.id, deps, c); if (again) return again; }
     const wallet = fundingOf(c) === "wallet";
     if (!wallet && !c.safehaven_account_number) return err(409, "customer_has_no_bank_account");
     if (wallet) {
@@ -1052,25 +1062,21 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     const fee = computeFee(b.amount, ruleFor(kind.op, p.fee_schedule));
     const debitAccount = wallet ? process.env["SAFEHAVEN_REVENUE_ACCOUNT"] : c.safehaven_account_number;
     if (!debitAccount) return err(503, "wallet_not_configured");
-    let held: any = null;
-    if (wallet) {
-      try { held = await record(p, { kind: kind.op, provider: "safehaven", customer_id: c.id, currency: "ngn", amount: b.amount, fee, idempotency_key: b.idempotency_key, status: "pending", details: { funding: "wallet", beneficiary: b.phone_number ?? b.card_number ?? b.meter_number } }); }
-      catch { const prev = await replay(p, b.idempotency_key); return prev ? json({ transaction: prev, replayed: true }, prev.status === "pending" ? 202 : 200) : err(402, "insufficient_wallet_funds"); }
-    }
+    // Written down before the bank is asked, from a wallet or a bank account alike: one request key buys a bill once.
+    let held: any;
+    try { held = await record(p, { kind: kind.op, provider: "safehaven", customer_id: c.id, currency: "ngn", amount: b.amount, fee, idempotency_key: b.idempotency_key, status: "pending", details: { ...(wallet ? { funding: "wallet" } : {}), send: "claimed", beneficiary: b.phone_number ?? b.card_number ?? b.meter_number } }); }
+    catch { return (await sends.replaySend(p, b.idempotency_key, kind.op, c.id, deps, c).catch(() => null)) ?? (wallet ? err(402, "insufficient_wallet_funds") : err(503, "reservation_unavailable")); }
     let r;
     try { r = await safeHaven("POST", kind.path, {
       serviceCategoryId: b.service_category_id, amount: Number(b.amount), channel: "WEB", debitAccountNumber: debitAccount,
       phoneNumber: b.phone_number, bundleCode: b.bundle_code, cardNumber: b.card_number, meterNumber: b.meter_number, vendType: b.vend_type,
       externalReference: b.idempotency_key,
-    }); } catch {
-      if (held) return json({ transaction: held, reconciliation_required: true }, 202);
-      throw new Error("bill_provider_unavailable");
-    }
+    }); } catch { return json({ transaction: held, reconciliation_required: true }, 202); }
     if (!r.ok || (r.data?.statusCode && r.data.statusCode >= 400)) {
-      if (held) {
-        if (!definiteRefusal(r)) return json({ transaction: held, reconciliation_required: true }, 202);
-        await (await import("./usd-cards.server")).closeTx(sb, held, "failed", { reason: "provider_refused" });
-      }
+      if (!r.unsent && !definiteRefusal(r)) return json({ transaction: held, reconciliation_required: true }, 202);
+      // Nothing was bought. A wallet bill keeps its failed row (its hold is released); a bank bill took nothing, so its reservation goes.
+      if (wallet) await (await import("./usd-cards.server")).closeTx(sb, held, "failed", { reason: "provider_refused", send: "answered" });
+      else await sends.dropClaim({ sb }, held);
       return providerFail("safehaven", { status: r.ok ? 400 : r.status, data: r.data });
     }
     const d = r.data?.data ?? {};
@@ -1084,12 +1090,10 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     const reported = rawCommission != null && /^\d+(\.\d+)?$/.test(String(rawCommission)) ? toUnits(String(rawCommission)) : 0n;
     const earned = discount > 0n ? discount : reported;
     const commission = status !== "failed" && earned > 0n ? { ...vasCommissionSplit(kind.op, earned, 2, p.platform_schedule), source: discount > 0n ? "discount_collected" : "provider_reported" } : null;
-    const details = { ...walletMark(c), service_category_id: b.service_category_id, beneficiary: b.phone_number ?? b.card_number ?? b.meter_number, bundle_code: b.bundle_code, token: d.utilityToken ?? d.token ?? undefined, fee_collection: feeCollection, commission };
-    const tx = held ? await (await import("./usd-cards.server")).closeTx(sb, held, status, details, d._id ?? d.reference ?? null) : await record(p, { kind: kind.op, provider: "safehaven", customer_id: c.id, currency: "ngn", amount: b.amount, fee: status === "failed" ? 0n : fee, idempotency_key: b.idempotency_key, provider_ref: d._id ?? d.reference ?? null, status, details });
-    if (held) {
-      const { data: saved, error } = await sb.from("rails_transactions").select("*").eq("id", held.id).maybeSingle();
-      if (error || !saved || saved.status !== status) return json({ transaction: held, reconciliation_required: true }, 202);
-    }
+    const details = { ...walletMark(c), send: "answered", service_category_id: b.service_category_id, beneficiary: b.phone_number ?? b.card_number ?? b.meter_number, bundle_code: b.bundle_code, token: d.utilityToken ?? d.token ?? undefined, fee_collection: feeCollection, commission };
+    const tx = await (await import("./usd-cards.server")).closeTx(sb, held, status, details, d._id ?? d.reference ?? null);
+    const { data: saved, error } = await sb.from("rails_transactions").select("*").eq("id", held.id).maybeSingle();
+    if (error || !saved || saved.status !== status) return json({ transaction: held, reconciliation_required: true }, 202);
     return json({ transaction: tx }, 201);
   }
 
@@ -1131,21 +1135,17 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       network: z.string().max(20).optional(), destination_tag: z.string().max(50).optional(), idempotency_key: z.string().min(8).max(100),
     }));
     if (b instanceof Response) return b;
-    const prev = await replay(p, b.idempotency_key); if (prev) return json({ transaction: prev, replayed: true });
     const c = await customerOf(p, b.customer_id);
     if (!c?.quidax_user_id) return err(409, "customer_has_no_crypto_account");
+    const sends = await import("./pre-send.server"), deps = sendDeps(sb);
+    { const again = await sends.replaySend(p, b.idempotency_key, "crypto_withdrawal", c.id, deps, c); if (again) return again; }
     { const no = await levelRefusal(sb, p, c, "crypto", levelDeps); if (no) return no; }
     const cur = b.currency.toLowerCase();
     const fee = computeFee(b.amount, ruleFor("crypto_withdrawal", p.fee_schedule));
     const limits = await checkCryptoSend(c.quidax_user_id, cur, b.amount, b.network, fee);
     if (limits) return json({ error: limits.code, message: limits.message, ...(limits.minimum ? { minimum: limits.minimum, currency: limits.currency } : {}) }, limits.status);
-    const r = await quidax("POST", `/users/${c.quidax_user_id}/withdraws`, {
-      currency: cur, amount: b.amount, fund_uid: b.address, fund_uid2: b.destination_tag, network: b.network, reference: b.idempotency_key, transaction_note: "withdrawal",
-    });
-    if (!r.ok || r.data?.status === "error" || r.data?.data?.code) { const limit = cryptoLimitRefusal(r.data); return limit ? json({ error: limit.code, message: limit.message, ...(limit.minimum ? { minimum: limit.minimum, currency: limit.currency } : {}) }, limit.status) : providerFail("quidax", r); }
-    const feeCollection = await collectCryptoFee(c.quidax_user_id, cur, fee, `${b.idempotency_key}-fee`);
-    const tx = await record(p, { kind: "crypto_withdrawal", provider: "quidax", customer_id: c.id, currency: cur, amount: b.amount, fee, idempotency_key: b.idempotency_key, provider_ref: r.data?.data?.id ?? null, status: mapStatus(r.data?.data?.status), details: { address: b.address, network: b.network, fee_collection: feeCollection } });
-    return json({ transaction: tx }, 201);
+    // Reserved under the request key, sent once, and looked up (never sent again) when the answer is unclear.
+    return sends.startCryptoSend(p, c, b, fee, deps);
   }
 
   // Conversion quote: provider quote minus our spread. The quote id is Quidax's.
@@ -1178,23 +1178,13 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
   if (m === "POST" && at("conversions", "*", "execute")) {
     const b = await body(req, z.object({ customer_id: z.string().uuid(), idempotency_key: z.string().min(8).max(100) }));
     if (b instanceof Response) return b;
-    const prev = await replay(p, b.idempotency_key); if (prev) return json({ transaction: prev, replayed: true });
     const c = await customerOf(p, b.customer_id);
     if (!c?.quidax_user_id) return err(409, "customer_has_no_crypto_account");
+    const sends = await import("./pre-send.server"), deps = sendDeps(sb);
+    { const again = await sends.replaySend(p, b.idempotency_key, "conversion", c.id, deps, c); if (again) return again; }
     { const no = await levelRefusal(sb, p, c, "crypto", levelDeps); if (no) return no; }
-    const r = await quidax("POST", `/users/${c.quidax_user_id}/swap_quotation/${encodeURIComponent(seg[1]!)}/confirm`);
-    if (!r.ok) return providerFail("quidax", r);
-    const s = r.data?.data ?? {};
-    const to = String(s.to_currency ?? "").toLowerCase() || "usdt";
-    const rule = ruleFor("conversion", p.fee_schedule);
-    // The swap already happened at Quidax, so a missing USDT price never blocks it; the flat fee is then recorded as 0.
-    const flat = (await conversionFlatFee(to, rule.usdt_fee)) ?? 0n;
-    const mine = partnerExchange(p.exchange_fee_bps, p.exchange_fee_usdt, p.platform_schedule), own = mine.bps;
-    const price = priceConversion(String(s.received_amount ?? s.to_amount ?? "0"), String(s.from_currency ?? "usdt"), rule, flat, own, (await conversionFlatFee(to, mine.usdt)) ?? 0n);
-    const feeCollection = await collectCryptoFee(c.quidax_user_id, to, price.spread + price.flatFee + price.partnerFee, `${b.idempotency_key}-fee`);
-    const dec = decimalsFor(to);
-    const tx = await record(p, { kind: "conversion", provider: "quidax", customer_id: c.id, currency: to, amount: fromUnits(price.net, dec), fee: price.spread, flat_fee: price.flatFee, partner_fee: price.partnerFee, idempotency_key: b.idempotency_key, provider_ref: s.id ?? seg[1]!, status: mapStatus(s.status), details: { from_currency: s.from_currency, from_amount: s.from_amount, fee_collection: feeCollection, exchange_fee: { bps: own, usdt: mine.usdt, amount: fromUnits(price.partnerFee, dec) } } });
-    return json({ transaction: tx }, 201);
+    // Reserved under the request key before the quote is confirmed: one key confirms a quote at most once.
+    return sends.startSwap(p, c, seg[1]!, b.idempotency_key, deps);
   }
 
   return err(404, "not_found");
@@ -1383,6 +1373,33 @@ async function conversionFlatFee(currency: string, usdt: string | undefined): Pr
   const it = inv.ok ? tickerOf(inv.data, `${cur}usdt`) : null;
   if (it?.last && Number(it.last) > 0) return usdtFeeIn(cur, usdt, (1 / Number(it.last)).toFixed(8));
   return null;
+}
+
+/** What a confirmed swap gave the customer and what it earned, at this business's prices. */
+async function swapPrice(p: Partner, s: any, to: string) {
+  const rule = ruleFor("conversion", p.fee_schedule);
+  // The swap already happened at Quidax, so a missing USDT price never blocks it; the flat fee is then recorded as 0.
+  const flat = (await conversionFlatFee(to, rule.usdt_fee)) ?? 0n;
+  const mine = partnerExchange(p.exchange_fee_bps, p.exchange_fee_usdt, p.platform_schedule);
+  const price = priceConversion(String(s?.received_amount ?? s?.to_amount ?? "0"), String(s?.from_currency ?? "usdt"), rule, flat, mine.bps, (await conversionFlatFee(to, mine.usdt)) ?? 0n);
+  return { net: price.net, spread: price.spread, flatFee: price.flatFee, partnerFee: price.partnerFee, bps: mine.bps, usdt: mine.usdt };
+}
+
+/** What the reserve-then-send paths (bills, crypto sent out, swaps) need from this router. */
+function sendDeps(sb: any): import("./pre-send.server").SendDeps {
+  return {
+    sb, json, record, existing: replay, quidax: (method, path, body) => quidax(method, path, body), bills: vasRecords, collectFee: collectCryptoFee, priceSwap: swapPrice, shares: sharesOf, status: mapStatus,
+    refusal: (r) => { const limit = cryptoLimitRefusal(r.data); return limit ? json({ error: limit.code, message: limit.message, ...(limit.minimum ? { minimum: limit.minimum, currency: limit.currency } : {}) }, limit.status) : providerFail("quidax", r); },
+    alert: async (tx) => { await (await import("./customer-alert.server")).emailCustomerAlert(sb, tx); },
+  };
+}
+/** The watchdog's pass over payments that were reserved and never got an answer: looked up at the provider, never sent again. */
+export async function sweepReservedSends() {
+  const sb = await db();
+  return (await import("./pre-send.server")).sweepSends(sendDeps(sb), async (id) => {
+    const { data } = await sb.from("rails_partners").select("*").eq("id", id).maybeSingle();
+    return data ? (await withPricing(sb, data)) as Partner : null;
+  });
 }
 
 /** Moves a crypto fee from the customer's Quidax sub-account to the master account. */

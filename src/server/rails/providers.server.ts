@@ -7,7 +7,8 @@
 
 import { issuerFromAssertion, signClientAssertion } from "./safehaven-assertion";
 
-export type ProviderResult = { ok: boolean; status: number; data: any };
+/** `unsent` marks a call that never left this server (not set up, or no sign-in with the provider): certainly nothing happened. */
+export type ProviderResult = { ok: boolean; status: number; data: any; unsent?: boolean };
 
 async function call(url: string, init: RequestInit): Promise<ProviderResult> {
   try {
@@ -45,7 +46,7 @@ function relaySettings(provider: RelayProvider): { url: string; token: string } 
 async function providerCall(provider: RelayProvider, base: string, path: string, init: RequestInit): Promise<ProviderResult> {
   const relay = relaySettings(provider);
   if (!relay) return call(`${base}${path}`, init);
-  if (!relay.token || !relay.url.startsWith("https://")) return { ok: false, status: 503, data: { message: "relay_not_configured" } };
+  if (!relay.token || !relay.url.startsWith("https://")) return { ok: false, status: 503, data: { message: "relay_not_configured" }, unsent: true };
   const headers = new Headers(init.headers);
   headers.set("X-Relay-Token", relay.token);
   // The relay owns the Quidax credential. Safe Haven's JWT stays in Petal.
@@ -91,9 +92,9 @@ async function safeHavenAuth(): Promise<{ token: string; ibsClientId: string } |
 }
 
 export async function safeHaven(method: string, path: string, body?: unknown): Promise<ProviderResult> {
-  if (!safeHavenConfigured()) return { ok: false, status: 503, data: { message: "safehaven_not_configured" } };
+  if (!safeHavenConfigured()) return { ok: false, status: 503, data: { message: "safehaven_not_configured" }, unsent: true };
   const auth = await safeHavenAuth();
-  if ("ok" in auth) return auth;
+  if ("ok" in auth) return { ...auth, unsent: true };
   return providerCall("SAFEHAVEN", safeHavenBaseUrl(), path, {
     method,
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth.token}`, ClientID: auth.ibsClientId },
@@ -112,7 +113,7 @@ const qxBase = () => (process.env["QUIDAX_BASE_URL"] || "https://openapi.quidax.
 export async function quidax(method: string, path: string, body?: unknown): Promise<ProviderResult> {
   // Quidax only accepts allow-listed IPs; Workers have none, so calls go through
   // the fixed-IP relay (which holds the Quidax key) when one is configured.
-  if (!quidaxConfigured()) return { ok: false, status: 503, data: { message: "quidax_not_configured" } };
+  if (!quidaxConfigured()) return { ok: false, status: 503, data: { message: "quidax_not_configured" }, unsent: true };
   return providerCall("QUIDAX", qxBase(), path, {
     method,
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env["QUIDAX_SECRET_KEY"]}` },

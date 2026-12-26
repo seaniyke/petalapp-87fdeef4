@@ -17,10 +17,11 @@ function fakeDb() {
       const field = (r: any, k: string) => k.includes("->>") ? r[k.split("->>")[0]!]?.[k.split("->>")[1]!] : r[k];
       const hits = rows.filter((r) => filters.every(([k, v]) => Array.isArray(v) ? v.includes(field(r, k)) : field(r, k) === v));
       if (mode === "update") hits.forEach((r) => Object.assign(r, values));
+      if (mode === "delete") hits.forEach((r) => rows.splice(rows.indexOf(r), 1));
       return { data: hits, error: null };
     };
     const q: any = { select: () => q, eq: (k: string, v: unknown) => { filters.push([k, v]); return q; }, in: (k: string, v: unknown[]) => { filters.push([k, v]); return q; }, is: (k: string, v: unknown) => { filters.push([k, v]); return q; }, lte: () => q, order: () => q, limit: () => q,
-      insert: (v: any) => { mode = "insert"; values = v; return q; }, update: (v: any) => { mode = "update"; values = v; return q; },
+      insert: (v: any) => { mode = "insert"; values = v; return q; }, update: (v: any) => { mode = "update"; values = v; return q; }, delete: () => { mode = "delete"; return q; },
       maybeSingle: async () => { const r = run(); return { ...r, data: r.data?.[0] ?? null }; }, single: async () => { const r = run(); return { ...r, data: Array.isArray(r.data) ? r.data[0] ?? null : r.data }; }, then: (yes: any, no: any) => Promise.resolve(run()).then(yes, no) };
     return q;
   } };
@@ -145,6 +146,50 @@ describe("wallet bill payments through the actual Rails router", () => {
     const retry = await handleRailsAsPartner(p, request(bill), "vas/airtime");
     expect((await retry.json()).transaction.status).toBe("pending");
     expect(state.provider).toHaveBeenCalledTimes(1);
+  });
+});
+describe("bills paid from a bank account are reserved before the bank is asked", () => {
+  const bill = { customer_id: a, service_category_id: "a".repeat(24), amount: "100.00", phone_number: "08012345678", idempotency_key: "bank-airtime-0001" };
+  const pays = () => state.provider.mock.calls.filter((c) => c[0] === "POST" && String(c[1]).startsWith("/vas/pay")).length;
+  beforeEach(() => { state.tables["rails_partners"] = [{ id: p, status: "active", name: "Bank check", revenue_share_pct: 80, fee_schedule: {} }]; });
+  it("writes the pending bill first and completes it on the bank's yes", async () => {
+    state.provider.mockImplementation(async () => {
+      expect(state.tables["rails_transactions"]?.[0]).toMatchObject({ status: "pending", kind: "vas_airtime", details: { send: "claimed" } });
+      return { ok: true, status: 200, data: { data: { status: "Completed", debitedAmount: 100, _id: "vas-2" } } };
+    });
+    const res = await handleRailsAsPartner(p, request(bill), "vas/airtime");
+    expect(res.status).toBe(201);
+    expect(state.provider).toHaveBeenCalledWith("POST", "/vas/pay/airtime", expect.objectContaining({ debitAccountNumber: "1234567890", externalReference: "bank-airtime-0001" }));
+    expect((await res.json()).transaction).toMatchObject({ status: "successful", amount: "100.00", provider_ref: "vas-2", details: { send: "answered" } });
+  });
+  it("an unanswered bill is held as pending and a retry does not buy it twice", async () => {
+    state.provider.mockResolvedValue({ ok: false, status: 502, data: {} });
+    expect((await handleRailsAsPartner(p, request(bill), "vas/airtime")).status).toBe(202);
+    const retry = await handleRailsAsPartner(p, request(bill), "vas/airtime");
+    expect(retry.status).toBe(202);
+    expect((await retry.json()).transaction.status).toBe("pending");
+    expect(pays()).toBe(1);
+  });
+  it("a bill that was bought but could not be written is never bought again", async () => {
+    state.provider.mockResolvedValue({ ok: true, status: 200, data: { data: { status: "Completed", debitedAmount: 100, _id: "vas-3" } } });
+    state.txUpdateDown = true;
+    expect((await handleRailsAsPartner(p, request(bill), "vas/airtime")).status).toBe(202);
+    state.txUpdateDown = false;
+    expect((await handleRailsAsPartner(p, request(bill), "vas/airtime")).status).toBe(202);
+    expect(pays()).toBe(1);
+    expect(state.tables["rails_transactions"]).toHaveLength(1);
+  });
+  it("a bill the bank refuses leaves no row, and the key works again", async () => {
+    state.provider.mockResolvedValueOnce({ ok: false, status: 400, data: { message: "Insufficient funds" } });
+    expect((await handleRailsAsPartner(p, request(bill), "vas/airtime")).status).toBe(502);
+    expect(state.tables["rails_transactions"] ?? []).toHaveLength(0);
+    state.provider.mockResolvedValue({ ok: true, status: 200, data: { data: { status: "Completed", debitedAmount: 100, _id: "vas-4" } } });
+    expect((await handleRailsAsPartner(p, request(bill), "vas/airtime")).status).toBe(201);
+  });
+  it("refuses a key already used for another customer's bill", async () => {
+    state.provider.mockResolvedValue({ ok: false, status: 502, data: {} });
+    await handleRailsAsPartner(p, request(bill), "vas/airtime");
+    expect((await handleRailsAsPartner(p, request({ ...bill, customer_id: b }), "vas/airtime")).status).toBe(409);
   });
 });
 describe("outward bank-transfer durable reservations", () => {

@@ -47,6 +47,10 @@ export async function handleBuildWatchdog(request: Request): Promise<Response> {
     .then(([m, c]) => m.sweepCardWithdrawals(c.supabaseAdmin))
     .catch(() => { console.error("[cron/build-watchdog] card cash returns unavailable"); });
 
+  // Bills, crypto sends and swaps whose request ended without an answer are looked up at the provider, never sent again.
+  await import("@/server/rails/router.server").then((m) => m.sweepReservedSends())
+    .catch(() => { console.error("[cron/build-watchdog] reserved payments unavailable"); });
+
   // Bills paid before the bank said what it really debited get their commission filled in here.
   const billCommissions = await Promise.all([import("@/server/rails/vas-commission.server"), import("@/server/rails/router.server"), import("@/integrations/supabase/client.server")])
     .then(([m, r, c]) => m.reconcileVasCommissions(c.supabaseAdmin, { records: r.vasRecords, collect: r.collectNgnFee }))
