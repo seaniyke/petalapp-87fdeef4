@@ -477,8 +477,8 @@ export function QuarterHome() {
       </div></section>
 
       <section className="q-band q-paper q-last"><div className="q-wrap">
-        <Reveal><h2>Tell us what you<br/>want to offer.</h2></Reveal>
-        <Reveal delay={90} className="q-last-row"><p className="q-lead">Start with an idea for a new financial product, or tell us what your existing app needs. Your conversation continues in your dashboard, with your services and setup prompt in one place.</p><Link to="/dashboard" className="q-button q-button-ink">Start building <ArrowUpRight size={20}/></Link></Reveal>
+        <Reveal><h2>Start building<br/>with Quarter.</h2></Reveal>
+        <Reveal delay={90} className="q-last-row"><p className="q-lead">Describe a new product, or the services your existing app needs. The conversation continues in your dashboard, where your services and your setup prompt are kept.</p><Link to="/dashboard" className="q-button q-button-ink">Start building <ArrowUpRight size={20}/></Link></Reveal>
       </div></section>
     </main>
     <footer className="q-footer q-dark"><div className="q-wrap">

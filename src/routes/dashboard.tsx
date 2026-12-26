@@ -382,7 +382,7 @@ function RegisterBusiness({ email, onSignOut }: { email: string; onSignOut: () =
   return (
     <AuthFrame
       title="Name your business."
-      sub="Choose what you need. Keep your app, or start something new. You can add more later. Real money opens after Quarter reviews your business."
+      sub="Choose what you need. It works with the app you already have, or with a new one. You can add more later. Real money opens after Quarter reviews your business."
       foot={<p className="q-auth-signed">Signed in as {email}. <button type="button" className="q-text-link" onClick={onSignOut}>Sign out</button></p>}
     >
       <form onSubmit={(e) => { void submit(e); }} className="q-auth-fields">
