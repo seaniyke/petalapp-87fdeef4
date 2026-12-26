@@ -197,7 +197,7 @@ describe("a refund never sends out money that is no longer there", () => {
 CREATE TABLE rails_partners(id uuid PRIMARY KEY);CREATE TABLE rails_customers(id uuid PRIMARY KEY);
 CREATE TABLE rails_wallet_events(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),partner_id uuid,transaction_id uuid,status text,payload jsonb,UNIQUE(transaction_id,status));
 CREATE TABLE rails_transactions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),partner_id uuid,customer_id uuid,kind text,provider text,provider_ref text,idempotency_key text,currency text,amount numeric,fee numeric,partner_share numeric,platform_share numeric,status text,details jsonb,created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now(),UNIQUE(partner_id,idempotency_key));`);
-    for (const f of ["0096_quarter_connect_and_pay_links", "0097_connect_full_refund_frees_remainder", "0098_connect_refund_must_be_covered"]) await db.exec(readFileSync(`drizzle/migrations/${f}.sql`, "utf8"));
+    for (const f of ["0096_quarter_connect_and_pay_links", "0097_connect_full_refund_frees_remainder", "0098_connect_refund_must_be_covered", "0100_connect_refund_fee_needs_no_cover"]) await db.exec(readFileSync(`drizzle/migrations/${f}.sql`, "utf8"));
   }, 60000);
   afterAll(async () => { await db?.close(); });
 
@@ -207,12 +207,11 @@ CREATE TABLE rails_transactions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),pa
     await expect(w.refund(null, "refund-0001")).rejects.toThrow(/refund_not_covered/);
     expect(await total(w.biz)).toBe(0);
   });
-  it("a payment whose money is still with the business is refunded, the fee included, when the balance covers it", async () => {
+  it("a whole payment still with the business is refunded, and the business owes only Quarter's fee", async () => {
     const w = await world();
-    await expect(w.refund(null, "refund-0002")).rejects.toThrow(/refund_not_covered/); // 990 held of the 1,000 to send back
-    const part = await w.refund(990, "refund-0003");
-    expect(Number(part.amount)).toBe(990);
-    expect(await total(w.biz)).toBe(0);
+    const all = await w.refund(null, "refund-0002");
+    expect(Number(all.amount)).toBe(1000);
+    expect(await total(w.biz)).toBe(-10);
   });
   it("a seller already paid out goes below zero only when the business's balance stands behind it", async () => {
     const w = await world(990);
