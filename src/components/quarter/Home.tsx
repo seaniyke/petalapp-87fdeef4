@@ -243,7 +243,6 @@ function Hero() {
         <input ref={docs} className="q-co-sr" type="file" accept={FILE_ACCEPT} multiple tabIndex={-1} aria-hidden="true" onChange={(e) => add(e.currentTarget)}/>
       </form>
       <div className="q-starters" role="group" aria-label="Ideas to start with">{STARTERS.map(x => <button key={x.label} type="button" onClick={() => { setIdea(x.idea); document.getElementById("q-idea")?.focus(); }}>{x.label}</button>)}</div>
-      <p className="q-lead">Build a new financial product, or add payments, accounts, cards and crypto to the app you already have. Tell us what you have in mind.</p>
       <Link to="/dashboard" className="q-hero-free">Or use the ready made bank</Link>
     </div>
   </section>;
@@ -428,8 +427,8 @@ export function QuarterHome() {
       <section className="q-partners q-dark" aria-label="Businesses using Quarter"><div className="q-wrap"><p>Businesses building with Quarter</p><div className="q-partner-marks"><span className="q-keshpay">KeshPay</span><span className="q-monex">monex</span><span className="q-paynaija">PayNaija</span></div></div></section>
 
       <section className="q-band q-paper" id="for"><div className="q-wrap">
-        <Reveal><h2>Build something new.<br/>Or keep what you have.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">Tell us what you want to offer your customers. Quarter can create a branded financial website around your services, or help you add those services to your existing product. Your cofounder helps you work out what fits your business.</p></Reveal>
+        <Reveal><h2>For new products<br/>and existing ones.</h2></Reveal>
+        <Reveal delay={90}><p className="q-lead">Starting from scratch? Describe your idea and Quarter builds the product with you. Already have an app? Add accounts, payments, cards or crypto to it and keep your own design.</p></Reveal>
         <Reveal delay={140}><Sectors/></Reveal>
       </div></section>
 
