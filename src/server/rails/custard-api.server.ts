@@ -4,13 +4,14 @@
  * never logged or returned. A business Custard AI has not linked to Quarter has no co-founder; nothing is made up.
  */
 import { chiefUrl, cofounderName, helperActivity, openingRequest, readOpening, OPENING_RETRY_MINUTES, OPENING_WAIT_HOURS, type HelperActivity } from "./custard";
+import { GUIDANCE_VERSION, actionsBody, guidanceBody } from "./custard-guidance";
 import { cleanParts, programGuide, programOf } from "@/lib/quarter-plan";
 
 const BASE = "https://custardai.dev/api/public/v1";
 // Redirects are never followed: "manual", not "error", which the live server refuses outright and so reached nothing.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function call(method: "GET" | "POST" | "DELETE", path: string, body?: unknown, waitMs = 8000): Promise<{ status: number; data: any } | null> {
+async function call(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown, waitMs = 8000): Promise<{ status: number; data: any } | null> {
   const key = process.env["QUARTER_CUSTARD_API_KEY"];
   if (!key) return null;
   try {
@@ -87,6 +88,29 @@ export async function syncBankAddress(sb: any, partnerId: string, before: string
   } catch { console.error("custard address not synced"); }
 }
 
+/**
+ * Sends a linked business's co-founder Quarter's guidance and its dashboard actions, once per version. The business
+ * is claimed before Custard AI is asked, so two open screens send once; a miss gives the claim back and is tried
+ * again the next time the dashboard opens. Never fails the owner's page.
+ */
+export async function sendGuidance(sb: any, partnerId: string, workspace: string, sent: unknown): Promise<void> {
+  if (!UUID.test(workspace) || (typeof sent === "number" && sent >= GUIDANCE_VERSION)) return;
+  try {
+    const { data: claimed } = await sb.from("rails_partners").update({ custard_guidance_version: GUIDANCE_VERSION }).eq("id", partnerId)
+      .or(`custard_guidance_version.is.null,custard_guidance_version.lt.${GUIDANCE_VERSION}`).select("id").maybeSingle();
+    if (!claimed) return;
+    const [kn, ea] = await Promise.all([call("GET", `/partners/${workspace}/knowledge`), call("GET", `/partners/${workspace}/executive-actions`)]);
+    const words = kn?.status === 200 ? guidanceBody(kn.data) : null, actions = ea?.status === 200 ? actionsBody(ea.data) : null;
+    const [a, b] = await Promise.all([
+      words ? call("PUT", `/partners/${workspace}/knowledge`, words) : null,
+      actions ? call("PUT", `/partners/${workspace}/executive-actions`, actions) : null,
+    ]);
+    if (a?.status === 200 && a.data?.ok === true && b?.status === 200 && b.data?.ok === true) return;
+    console.error("custard guidance not sent", words ? a?.status ?? "unreached" : "unread", actions ? b?.status ?? "unreached" : "unread");
+    await sb.from("rails_partners").update({ custard_guidance_version: typeof sent === "number" ? sent : null }).eq("id", partnerId).eq("custard_guidance_version", GUIDANCE_VERSION);
+  } catch (e) { console.error("custard guidance not sent", e instanceof Error ? e.name : "unknown"); }
+}
+
 export type CofounderSetup = { state: "linked" | "connecting" | "waiting" | "none" };
 /**
  * Opens a new founder's own business in Custard AI (its letter of 21 Dec 2026): their own co-founder and their
@@ -96,9 +120,9 @@ export type CofounderSetup = { state: "linked" | "connecting" | "waiting" | "non
  */
 export async function openBusiness(sb: any, partnerId: string): Promise<CofounderSetup> {
   try {
-    const { data: p } = await sb.from("rails_partners").select("id, name, status, brief, parts, card_funding, owner_user_id, custard_workspace_id, support_agent_id, custard_link_state").eq("id", partnerId).maybeSingle();
+    const { data: p } = await sb.from("rails_partners").select("id, name, status, brief, parts, card_funding, owner_user_id, custard_workspace_id, support_agent_id, custard_link_state, custard_guidance_version").eq("id", partnerId).maybeSingle();
     if (!p) return { state: "none" };
-    if (typeof p.custard_workspace_id === "string" && p.custard_workspace_id) return { state: "linked" };
+    if (typeof p.custard_workspace_id === "string" && p.custard_workspace_id) { await sendGuidance(sb, p.id, p.custard_workspace_id, p.custard_guidance_version); return { state: "linked" }; }
     const held: CofounderSetup = { state: p.custard_link_state === "owner_has_account" ? "connecting" : "waiting" };
     if (!p.owner_user_id || (p.status !== "testing" && p.status !== "active")) return { state: "none" };
     const { data: account } = await sb.auth.admin.getUserById(p.owner_user_id);
@@ -127,7 +151,7 @@ export async function openBusiness(sb: any, partnerId: string): Promise<Cofounde
       ...(answer.staff && !p.support_agent_id ? { support_agent_id: answer.staff } : {}),
     }).eq("id", p.id).is("custard_workspace_id", null).select("id").maybeSingle();
     if (error) { console.error("custard business not saved", String(error.code ?? "unknown")); return held; }
-    if (saved) listed = null;
+    if (saved) { listed = null; await sendGuidance(sb, p.id, answer.workspace, null); }
     return { state: "linked" };
   } catch (e) { console.error("custard business not opened", e instanceof Error ? e.name : "unknown"); return { state: "none" }; }
 }

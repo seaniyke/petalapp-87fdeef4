@@ -29,6 +29,9 @@ const whole = z.preprocess((v) => (typeof v === "string" && /^\d{1,13}$/.test(v.
 const decimal = z.preprocess((v) => (typeof v === "string" && /^\d{1,13}(\.\d{1,8})?$/.test(v.trim()) ? Number(v.trim()) : blank(v)), z.number().positive().max(1e12).optional());
 const need = <T extends z.ZodType>(shape: T) => shape.refine((v) => v !== undefined, "required");
 
+/** The dashboard screens a business's assistant may open by name. Custard AI is sent this same list. */
+export const PARTNER_TABS = ["overview", "customers", "cards", "payouts", "get_paid", "integration", "settings"] as const;
+
 /** Every request a page accepts, with the details each may carry. Anything else is left out or refused. */
 export const TOOLS = {
   landing: {
@@ -37,7 +40,7 @@ export const TOOLS = {
     quarter_select_card_finish: z.object({ finish: oneOf(["titanium", "carbon", "sand", "emerald"]), currency: oneOf(["NGN", "USD"], true) }),
   },
   partner_dashboard: {
-    quarter_partner_action: z.object({ tab: need(oneOf(["overview", "customers", "cards", "payouts", "integration", "settings"])) }),
+    quarter_partner_action: z.object({ tab: need(oneOf(PARTNER_TABS)) }),
     partner_step: z.object({ step: need(oneOf(["copy_key", "open_custom_domain", "view_payout"])) }),
     // The co-founder suggests switching one of the parts customers see on or off; the owner says yes or no in the studio.
     studio_part: z.object({

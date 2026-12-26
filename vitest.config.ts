@@ -40,7 +40,7 @@ export default defineConfig({
       "src/server/__tests__/rails-safehaven-forwarding.test.ts",
       "src/server/__tests__/rails-transaction-event.test.ts",
       "src/server/__tests__/rails-card-events.test.ts",
-      "src/server/__tests__/rails-card-float.test.ts", "src/server/__tests__/rails-card-return.test.ts", "src/server/__tests__/rails-pre-send.test.ts", "src/server/__tests__/rails-wave1.test.ts", "src/server/__tests__/rails-connect.test.ts",
+      "src/server/__tests__/rails-card-float.test.ts", "src/server/__tests__/rails-card-return.test.ts", "src/server/__tests__/rails-pre-send.test.ts", "src/server/__tests__/rails-wave1.test.ts", "src/server/__tests__/rails-connect.test.ts", "src/server/__tests__/rails-custard-guidance.test.ts",
       "src/server/__tests__/rails-crypto-ramp.test.ts",
       "src/server/__tests__/rails-crypto-auto.test.ts",
       "src/server/__tests__/rails-crypto-limits.test.ts",

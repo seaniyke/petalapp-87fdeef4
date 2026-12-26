@@ -75,10 +75,10 @@ const GUIDE_TO: Record<string, To> = { earnings: "/dashboard/cashout", getpaid: 
 const GUIDE_PART: Record<string, string> = { keys: "developers" };
 type Place = { to: To; hash?: string };
 /** Where the assistant's names for the screens lead. There is no cards screen on the dashboard. */
-const ASSISTANT_TAB: Record<string, Place> = { overview: { to: "/dashboard" }, customers: { to: "/dashboard/customers" }, payouts: { to: "/dashboard/cashout", hash: "payouts-h" }, integration: { to: "/dashboard/install" }, settings: { to: "/dashboard/settings" } };
+const ASSISTANT_TAB: Record<string, Place> = { overview: { to: "/dashboard" }, customers: { to: "/dashboard/customers" }, payouts: { to: "/dashboard/cashout", hash: "payouts-h" }, get_paid: { to: "/dashboard/connect" }, integration: { to: "/dashboard/install" }, settings: { to: "/dashboard/settings" } };
 const ASSISTANT_STEP: Record<string, Place> = { copy_key: { to: "/dashboard/install", hash: "developers" }, open_custom_domain: { to: "/dashboard/install", hash: "address" }, view_payout: { to: "/dashboard/cashout", hash: "payouts-h" } };
 const ASSISTANT_CHANGE: Record<Proposal["change"], Place> = { update_fee: { to: "/dashboard/settings", hash: "fee-h" }, update_brand_color: { to: "/dashboard/settings", hash: "bank-h" }, request_payout: { to: "/dashboard/cashout", hash: "out-h" }, update_payout_account: { to: "/dashboard/cashout", hash: "acct-h" }, set_part: { to: "/dashboard" }, build_product: { to: "/dashboard" } };
-const SCREEN: Record<string, string> = { "/dashboard": "overview", "/dashboard/customers": "customers", "/dashboard/install": "integration", "/dashboard/settings": "settings", "/dashboard/businesses": "businesses", "/dashboard/earnings": "earnings", "/dashboard/payments": "payments", "/dashboard/credit": "credit", "/dashboard/cashout": "payouts" };
+const SCREEN: Record<string, string> = { "/dashboard": "overview", "/dashboard/customers": "customers", "/dashboard/install": "integration", "/dashboard/settings": "settings", "/dashboard/businesses": "businesses", "/dashboard/earnings": "earnings", "/dashboard/payments": "payments", "/dashboard/credit": "credit", "/dashboard/cashout": "payouts", "/dashboard/connect": "get_paid" };
 function DashboardLayout() {
   const { user } = useAuth();
   const queryClient = useQueryClient();

@@ -7483,6 +7483,7 @@ export type Database = {
           connect_hold_hours: number | null
           connect_manual_release: boolean
           created_at: string
+          custard_guidance_version: number | null
           custard_link_checked_at: string | null
           custard_link_state: string | null
           custard_workspace_id: string | null
@@ -7539,6 +7540,7 @@ export type Database = {
           connect_hold_hours?: number | null
           connect_manual_release?: boolean
           created_at?: string
+          custard_guidance_version?: number | null
           custard_link_checked_at?: string | null
           custard_link_state?: string | null
           custard_workspace_id?: string | null
@@ -7594,6 +7596,7 @@ export type Database = {
           connect_hold_hours?: number | null
           connect_manual_release?: boolean
           created_at?: string
+          custard_guidance_version?: number | null
           custard_link_checked_at?: string | null
           custard_link_state?: string | null
           custard_workspace_id?: string | null

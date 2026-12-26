@@ -1,0 +1,2 @@
+ALTER TABLE public.rails_partners ADD COLUMN IF NOT EXISTS custard_guidance_version integer;
+COMMENT ON COLUMN public.rails_partners.custard_guidance_version IS 'Version of Quarter''s guidance and co-founder actions last sent to this business''s Custard AI workspace; null = not sent.';
