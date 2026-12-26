@@ -1,7 +1,7 @@
 ## Custard AI's reply of 26 Dec 2026
 - [x] Guidance sent to every new business by itself (and when the wording changes)
 - [x] Get paid tab added for co-founders; saved for Monex, PayNaija and KeshPay
-- [ ] Monex and dollar cards: waiting on the owner's answer, then tell Custard AI
+- [x] Monex and dollar cards: owner chose Coming soon (26 Dec); reply to Custard AI updated for the owner to send
 
 # Refund safety, branded checkout and the revenue story (26 Dec, 10:30 UTC)
 - [x] A refund can no longer send out money that was already paid out: refused unless the business's Connect balance covers it; payouts and refunds of one business are reserved one at a time. Run in a practice database (5 checks).
