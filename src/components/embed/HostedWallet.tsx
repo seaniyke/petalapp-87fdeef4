@@ -14,7 +14,8 @@ import { heardText, speechListener, type Listener } from "@/lib/speech";
 import { toolNames, type GuideRequest } from "@/lib/guide-bridge";
 import { useGuideBridge, type First } from "@/lib/use-guide-bridge";
 import { useAssistant } from "@/lib/custard-widget";
-import { BankProvider, Btn, CopyButton, CountUp, Field, Group, Row, Sheet, brandStyle, cx, day, naira, type TabAsk, type Tell } from "@/components/bank/kit";
+import { BankProvider, Btn, CopyButton, CountUp, Field, Group, Row, Sheet, brandStyle, cx, day, naira, useBank, type Practice, type TabAsk, type Tell } from "@/components/bank/kit";
+import { PRACTICE_TOPUP_NGN } from "@/lib/bank-practice";
 
 export type BankTab = "home" | "cards" | "crypto" | "dollars" | "me";
 const UNLOCKS: Record<string, string> = { bank_account: "Bank account", bill_payments: "Bills and airtime", bank_transfer: "Transfers", ngn_card: "Naira card", crypto: "Crypto", usd_account: "Dollar account", usd_card: "Dollar card" };
@@ -31,7 +32,7 @@ type Panel = { kind: "send" | "pin" | "add" | "ask" | "help" } | { kind: "bill";
  * A customer's bank. `token` is the session link's secret; null when the customer signed in themselves on a
  * business's banking address (`slug` names it on Quarter's own address). `tab` lives in the page address.
  */
-export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, sample }: { token: string | null; slug?: string; wallet: Wallet; returned: boolean; tab?: string | undefined; onTab?: (t: BankTab) => void; /** Show one part only, such as buying and selling crypto, when it is switched on. */ only?: BankTab | undefined; /** Example answers for a still picture; see `sample` in the bank kit. */ sample?: Record<string, unknown> }) {
+export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, sample, practice }: { token: string | null; slug?: string; wallet: Wallet; returned: boolean; tab?: string | undefined; onTab?: (t: BankTab) => void; /** Show one part only, such as buying and selling crypto, when it is switched on. */ only?: BankTab | undefined; /** Example answers for a still picture; see `sample` in the bank kit. */ sample?: Record<string, unknown>; /** Practice mode: every request is answered in this browser; see `practice` in the bank kit. */ practice?: Practice }) {
   const router = useRouter();
   const start = useServerFn(startHostedUpgrade), startOwn = useServerFn(bankStartUpgrade), signOut = useServerFn(bankSignOut);
   const [busy, setBusy] = useState(false);
@@ -78,13 +79,15 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
     if (busy) return;
     setBusy(true); setProblem(null);
     try {
+      // Practice mode has no identity check to send anyone to: the level simply moves up.
+      if (practice) { await practice.call("upgrade", {}); setBusy(false); return; }
       const r = token ? await start({ data: { token } }) : await startOwn({ data: slug ? { slug } : {} });
       if (r.url) { window.location.assign(r.url); return; }
       if (r.error) setProblem(UPGRADE_ERRORS[r.error] ?? UPGRADE_ERRORS["unavailable"]!);
       await router.invalidate();
     } catch { setProblem("We couldn't start the check. Check your connection and try again."); }
     setBusy(false);
-  }, [busy, token, slug, start, startOwn, router]);
+  }, [busy, token, slug, start, startOwn, router, practice]);
 
   const style = brandStyle(wallet.partner.color, wallet.partner.on_color);
   const scope = useMemo(() => ({ ...(token ? { token } : {}), ...(slug ? { slug } : {}) }), [token, slug]);
@@ -194,10 +197,10 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
   const report = useCallback<Tell>((stage, detail, figures) => { if (asked.current !== null && (asked.current.startsWith("tab:") || panelNow.current === asked.current)) tellGuide(stage, detail, figures); }, [tellGuide]);
   const bank = useMemo(() => ({
     style, scope, canPay: Boolean(pay), hasPin: Boolean(pay?.has_pin),
-    onUpgrade: () => { setPanel(null); setLocal("me"); onTab?.("me"); void upgrade(); }, onPin: () => setPanel({ kind: "pin" }), refresh: () => router.invalidate(), report, ask: tabAsk, askClosed, ...(sample ? { sample } : {}),
+    onUpgrade: () => { setPanel(null); setLocal("me"); onTab?.("me"); void upgrade(); }, onPin: () => setPanel({ kind: "pin" }), refresh: practice ? async () => undefined : () => router.invalidate(), report, ask: tabAsk, askClosed, ...(sample ? { sample } : {}), ...(practice ? { practice } : {}),
     // The brand colours only change with the business.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [wallet.partner.color, wallet.partner.on_color, scope, pay?.has_pin, Boolean(pay), upgrade, router, report, tabAsk, askClosed, sample]);
+  }), [wallet.partner.color, wallet.partner.on_color, scope, pay?.has_pin, Boolean(pay), upgrade, router, report, tabAsk, askClosed, sample, practice]);
 
   const act = (action: string) => {
     if (action === "upgrade") { go("me"); void upgrade(); }
@@ -227,7 +230,7 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
             {current === "cards" ? <div className="qb-rise"><CardsTab holder={name || "Card holder"} /></div> : null}
             {current === "crypto" ? <div className="qb-rise"><CryptoTab /></div> : null}
             {current === "dollars" ? <div className="qb-rise"><DollarsTab /></div> : null}
-            {current === "me" ? <Me wallet={wallet} waiting={waiting} busy={busy} problem={problem} onUpgrade={() => { void upgrade(); }} onPin={() => open({ kind: "pin" })} help={wallet.help ? { team: wallet.partner.name ?? "the team", fresh: newReply, open: () => { setHelpSeen(true); open({ kind: "help" }); } } : null} onSignOut={wallet.signed_in && !token ? () => { void signOut().then(() => router.invalidate(), () => router.invalidate()); } : null} /> : null}
+            {current === "me" ? <Me wallet={wallet} waiting={waiting} busy={busy} problem={problem} onUpgrade={() => { void upgrade(); }} onPin={() => open({ kind: "pin" })} help={wallet.help ? { team: wallet.partner.name ?? "the team", fresh: newReply, open: () => { setHelpSeen(true); open({ kind: "help" }); } } : null} onSignOut={wallet.signed_in && !token ? () => { if (practice) void practice.call("signout", {}); else void signOut().then(() => router.invalidate(), () => router.invalidate()); } : null} /> : null}
             {token ? <p className="pt-2 text-center text-[11px] text-muted-foreground">Secured by Quarter</p> : null}
           </div>
         </main>
@@ -259,7 +262,12 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
         <HelpSheet open={panel?.kind === "help"} onClose={() => setPanel(null)} team={wallet.partner.name ?? "the team"} draft={prefill.note} seq={seq} />
         <PinSheet open={panel?.kind === "pin"} onClose={() => setPanel(null)} firstPin={firstPin} hint={pay?.email_hint ?? null} />
         <Sheet open={panel?.kind === "add"} onClose={() => setPanel(null)} title="Add money">
-          {wallet.account?.account_number ? (
+          {practice ? (
+            <div className="flex flex-col gap-4">
+              <p className="text-[15px] leading-snug text-muted-foreground">Once you are live, your customers see their own account number here and add money from any Nigerian bank. In practice mode, add practice money instead.</p>
+              <Btn onClick={() => { void practice.call("topup", {}).then(() => setPanel(null)); }}>Add {naira(PRACTICE_TOPUP_NGN, 0)} practice money</Btn>
+            </div>
+          ) : wallet.account?.account_number ? (
             <div className="flex flex-col gap-3">
               <p className="text-[15px] leading-snug text-muted-foreground">Send money to this account from any Nigerian bank or app. It arrives in your balance within moments.</p>
               {([["Account number", wallet.account.account_number], ["Bank", wallet.account.bank], ["Account name", wallet.account.account_name]] as [string, string | null][]).filter(([, v]) => v).map(([k, v]) => (
@@ -349,8 +357,9 @@ function Home({ wallet, onOpen, onAct }: { wallet: Wallet; onOpen: (p: Panel, fi
 }
 /** The customer's own username: chosen once here, then usable to sign in instead of their email. */
 function UsernameRow({ username }: { username: string | null }) {
-  const router = useRouter();
-  const save = useServerFn(bankSetUsername);
+  const router = useRouter(), { practice } = useBank();
+  const real = useServerFn(bankSetUsername);
+  const save = (a: { data: { username: string } }): Promise<{ ok: boolean; message?: string }> => (practice ? practice.call("username", a.data) : real(a));
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState(username ?? "");
   const [busy, setBusy] = useState(false);
@@ -360,7 +369,7 @@ function UsernameRow({ username }: { username: string | null }) {
     e.preventDefault();
     if (!ok || busy) return;
     setBusy(true); setProblem(null);
-    void save({ data: { username: value } }).then(async (r) => { if (r.ok) { await router.invalidate(); setOpen(false); } else setProblem(r.message); }, () => setProblem("Your username could not be saved. Check your connection and try again.")).finally(() => setBusy(false));
+    void save({ data: { username: value } }).then(async (r) => { if (r.ok) { if (!practice) await router.invalidate(); setOpen(false); } else setProblem(r.message ?? "Your username could not be saved."); }, () => setProblem("Your username could not be saved. Check your connection and try again.")).finally(() => setBusy(false));
   };
   return (
     <>

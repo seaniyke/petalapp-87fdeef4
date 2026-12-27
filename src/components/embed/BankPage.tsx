@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAssistant } from "@/lib/custard-widget";
 import { useGuideBridge } from "@/lib/use-guide-bridge";
 import { useRouter } from "@tanstack/react-router";
@@ -9,10 +9,13 @@ import { signInId, usernameOf, usernameTyped } from "@/lib/bank-sign-in";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 import type { HostedWallet as Wallet } from "@/server/rails/hosted.server";
-import { Btn, CodeCells, Field, GoogleLogo, Segmented, brandStyle, digits } from "@/components/bank/kit";
+import { Btn, CodeCells, Field, GoogleLogo, Segmented, brandStyle, digits, type Practice } from "@/components/bank/kit";
+import { PRACTICE_CODE, emptyPractice, practiceAnswer, practiceWallet, readPractice, type PracticeSetup, type PracticeState } from "@/lib/bank-practice";
 import { HostedWallet, type BankTab } from "./HostedWallet";
 
-export type BankData = { site: { id: string; live: boolean; name: string; color: string | null; on_color: string | null; logo: string | null; signup: boolean; agent: string | null } | null; wallet: Wallet | null };
+export type BankData = { site: { id: string; live: boolean; name: string; color: string | null; on_color: string | null; logo: string | null; signup: boolean; agent: string | null } | null; wallet: Wallet | null;
+  /** Set only while the business is still testing: its app then runs in practice mode, with no real customers or money. */
+  practice?: PracticeSetup | null };
 
 /** A business's own bank: the welcome screen (sign in or open an account), then the customer's account. `slug` is set on Quarter's own address only. */
 export function BankPage({ data, slug, returned, tab, onTab, only }: { data: BankData; slug?: string; returned: boolean; tab?: string | undefined; onTab?: (t: BankTab) => void; only?: BankTab | undefined }) {
@@ -26,6 +29,8 @@ export function BankPage({ data, slug, returned, tab, onTab, only }: { data: Ban
       </main>
     );
   }
+  // A business that is still testing has no customers and moves no money: its app is a practice version of itself.
+  if (!data.wallet && !data.site.live && data.practice) return <PracticeBank site={data.site} setup={data.practice} tab={tab} {...(onTab ? { onTab } : {})} {...(only ? { only } : {})} />;
   return <>
     {data.wallet ? <HostedWallet token={null} {...(slug ? { slug } : {})} wallet={data.wallet} returned={returned} tab={tab} {...(onTab ? { onTab } : {})} {...(only ? { only } : {})} /> : <Welcome site={data.site} {...(slug ? { slug } : {})} />}
     <Launch site={data.site} />
@@ -81,9 +86,60 @@ function Stage({ site }: { site: Site }) {
   );
 }
 
-function Welcome({ site, slug }: { site: Site; slug?: string }) {
+/**
+ * Practice mode for a business that is still testing. The same screens as the live app, answered in this browser
+ * from `bank-practice.ts`: nothing is emailed, texted or checked, and no money exists. What the visitor does is
+ * kept on their own device only, so they can come back to it, and "Start over" clears it.
+ */
+function PracticeBank({ site, setup, tab, onTab, only }: { site: Site; setup: PracticeSetup; tab?: string | undefined; onTab?: (t: BankTab) => void; only?: BankTab | undefined }) {
+  const storeKey = `qb:practice:${site.id}`;
+  const [state, setState] = useState<PracticeState>(emptyPractice);
+  const [ready, setReady] = useState(false);
+  const now = useRef(state), facts = useRef(setup);
+  facts.current = setup;
+  useEffect(() => {
+    let saved = emptyPractice();
+    try { saved = readPractice(window.localStorage.getItem(storeKey)); } catch { /* storage is off */ }
+    now.current = saved; setState(saved); setReady(true);
+  }, [storeKey]);
+  const keep = useCallback((next: PracticeState) => {
+    now.current = next; setState(next);
+    try { window.localStorage.setItem(storeKey, JSON.stringify({ ...next, pending: null })); } catch { /* storage is off */ }
+  }, [storeKey]);
+  const practice = useMemo<Practice>(() => ({
+    call: async (fn, input) => {
+      // A short pause, so each screen behaves as it does when a real answer is on its way.
+      await new Promise<void>((done) => { window.setTimeout(done, 350); });
+      const r = practiceAnswer(now.current, fn, input, { now: new Date().toISOString(), id: () => crypto.randomUUID(), setup: facts.current });
+      if (r.state !== now.current) keep(r.state);
+      return r.result;
+    },
+  }), [keep]);
+  const account = state.account?.signedIn ? state.account : null;
+  const style = brandStyle(site.color, site.on_color);
+  return <>
+    <div className="qb bg-foreground" style={style} role="note" data-testid="practice-bar">
+      <div className="mx-auto flex min-h-9 w-full max-w-md items-center justify-between gap-3 px-4 py-1.5 text-[13px] font-semibold text-background">
+        <span>Practice mode. No real money moves.</span>
+        {state.account ? <button type="button" className="shrink-0 underline underline-offset-4" onClick={() => keep(emptyPractice())}>Start over</button> : null}
+      </div>
+    </div>
+    {!ready ? <main className="qb min-h-dvh bg-background" style={style} />
+      : account ? <HostedWallet token={null} wallet={practiceWallet(account, site, setup) as unknown as Wallet} returned={false} tab={tab} {...(onTab ? { onTab } : {})} {...(only ? { only } : {})} practice={practice} />
+      : <Welcome site={{ ...site, signup: true }} practice={practice} />}
+    <Launch site={site} />
+  </>;
+}
+
+function Welcome({ site, slug, practice }: { site: Site; slug?: string; practice?: Practice }) {
   const router = useRouter();
-  const request = useServerFn(bankRequestCode), verify = useServerFn(bankVerifyCode), details = useServerFn(bankSignupDetails), finish = useServerFn(bankSignupFinish), googleIn = useServerFn(bankGoogle);
+  const realRequest = useServerFn(bankRequestCode), realVerify = useServerFn(bankVerifyCode), realDetails = useServerFn(bankSignupDetails), realFinish = useServerFn(bankSignupFinish), googleIn = useServerFn(bankGoogle);
+  // In practice mode the same four steps are answered in this browser.
+  const request: typeof realRequest = practice ? (a) => practice.call("signin.request", (a?.data ?? {}) as Record<string, unknown>) : realRequest;
+  const verify: typeof realVerify = practice ? (a) => practice.call("signin.verify", (a?.data ?? {}) as Record<string, unknown>) : realVerify;
+  const details: typeof realDetails = practice ? (a) => practice.call("signup.details", (a?.data ?? {}) as Record<string, unknown>) : realDetails;
+  const finish: typeof realFinish = practice ? (a) => practice.call("signup.finish", (a?.data ?? {}) as Record<string, unknown>) : realFinish;
+  const entered = async () => { if (!practice) await router.invalidate(); };
   const scope = slug ? { slug } : {};
   const [step, setStep] = useState<Step>("email");
   const [who, setWho] = useState("");
@@ -103,9 +159,9 @@ function Welcome({ site, slug }: { site: Site; slug?: string }) {
   const id = signInId(who);
 
   // The business's own assistant can open sign-up with the details a person gave it; identity is still checked here.
-  const assistant = useAssistant(site.agent);
+  const assistant = useAssistant(practice ? null : site.agent);
   useGuideBridge({
-    surface: "customer_bank", on: Boolean(site.agent), tools: site.signup ? ["start_signup"] : [],
+    surface: "customer_bank", on: Boolean(site.agent) && !practice, tools: site.signup ? ["start_signup"] : [],
     state: { partner_id: site.id, environment: site.live ? "live" : "test", signed_in: false, screen: step === "email" || step === "code" ? "sign_in" : "open_account", available_routes: site.signup ? ["sign_in", "open_account"] : ["sign_in"] },
     run: (req) => {
       const p = req.params, mail = typeof p["email"] === "string" ? p["email"] : "", name = typeof p["full_name"] === "string" ? p["full_name"].trim().split(/\s+/) : [];
@@ -142,7 +198,7 @@ function Welcome({ site, slug }: { site: Site; slug?: string }) {
     if (!r.ok) { setWrong(true); setCode(""); setProblem("That code isn't right or has expired. Check it, or ask for a new one."); return; }
     if (r.signup) { setSignup(r.signup); setStep("details"); return; }
     remember();
-    await router.invalidate();
+    await entered();
   }, "We couldn't check the code. Try again."); };
   const identify = (e: FormEvent) => { e.preventDefault(); if (!signup) return; void run(async () => {
     const r = await details({ data: { ...scope, signup, details: { first_name: first, last_name: last, phone, id_type: idType, number, ...(username ? { username } : {}) } } });
@@ -150,7 +206,7 @@ function Welcome({ site, slug }: { site: Site; slug?: string }) {
   }, "We couldn't check that. Check your connection and try again."); };
   const complete = (e: FormEvent) => { e.preventDefault(); if (!signup) return; void run(async () => {
     const r = await finish({ data: { ...scope, signup, details: { number, otp } } });
-    if (r.ok) { remember(); await router.invalidate(); return; }
+    if (r.ok) { remember(); await entered(); return; }
     if ("restart" in r && r.restart) restart(r.message); else setProblem(r.message);
   }, "We couldn't confirm that. Check your connection and try again."); };
 
@@ -200,7 +256,14 @@ function Welcome({ site, slug }: { site: Site; slug?: string }) {
     code: `We've sent a 6-digit code to ${id?.kind === "email" ? id.email : "the email on your account"}. It lasts 10 minutes.`,
     details: "Your email is confirmed. Your account opens as soon as your BVN or NIN is checked.",
     bank_code: `Your bank has texted a code to the phone number linked to your ${idType}.`,
-  };
+  };  // Practice mode sends nothing, so each step says what to type.
+  const note: Partial<Record<Step, string>> = practice ? {
+    email: "Use any email. Nothing is sent and no real account is opened.",
+    code: `No email is sent in practice mode. Your code is ${PRACTICE_CODE}.`,
+    details: "Try opening an account the way your customers will.",
+    bank_code: `No text is sent in practice mode. Your code is ${PRACTICE_CODE}.`,
+  } : {};
+
   const nameOk = !username || usernameOf(username) !== null;
   const round = "qb-press flex h-10 w-10 items-center justify-center rounded-lg bg-card text-foreground shadow-(--qb-shadow)";
 
@@ -221,11 +284,11 @@ function Welcome({ site, slug }: { site: Site; slug?: string }) {
           {step === "email" ? <Stage site={site} /> : null}
           <div className={step === "email" ? "qb-auth mt-auto" : "qb-rise mt-5"}>
             <h1 className="text-[30px] font-bold leading-[1.08] tracking-[-0.04em] text-foreground">{heading[step]}</h1>
-            <p className="mt-2 text-[16px] leading-snug text-muted-foreground">{sub[step]}</p>
+            <p className="mt-2 text-[16px] leading-snug text-muted-foreground">{note[step] ?? sub[step]}</p>
 
             {step === "email" ? (
               <div className="mt-6 flex flex-col gap-3">
-                {slug ? (
+                {slug && !practice ? (
                   <>
                     <button type="button" disabled={busy} onClick={google} className="qb-press inline-flex h-[54px] w-full items-center justify-center gap-3 rounded-2xl border border-border bg-card px-5 text-[16px] font-semibold text-foreground shadow-(--qb-shadow) disabled:opacity-50">
                       <GoogleLogo /> Continue with Google
@@ -245,7 +308,7 @@ function Welcome({ site, slug }: { site: Site; slug?: string }) {
                 <CodeCells label="6-digit code" autoFocus wrong={wrong} value={code} onChange={(v) => { setCode(v); setWrong(false); if (v.length === 6) enter(v); }} />
                 <Btn type="submit" busy={busy} disabled={code.length !== 6} className="mt-1">Continue</Btn>
                 <Btn tone="plain" className="h-10" disabled={busy} onClick={() => ask()}>Send a new code</Btn>
-                <p className="text-center text-[13px] leading-snug text-muted-foreground">{id?.kind === "username" ? "No code? Check the username, or go back and use your email." : site.signup ? "No code? Look in your spam folder." : "No code? Check the address is the one on your account."}</p>
+                <p className="text-center text-[13px] leading-snug text-muted-foreground">{id?.kind === "username" ? "No code? Check the username, or go back and use your email." : practice ? `In practice mode the code is ${PRACTICE_CODE}.` : site.signup ? "No code? Look in your spam folder." : "No code? Check the address is the one on your account."}</p>
               </form>
             ) : null}
 
@@ -261,7 +324,7 @@ function Welcome({ site, slug }: { site: Site; slug?: string }) {
                 <Segmented label="Which number will you use?" value={idType} onChange={setIdType} options={[{ value: "BVN", label: "BVN" }, { value: "NIN", label: "NIN" }]} />
                 <Field label={`Your ${idType}`} required inputMode="numeric" autoComplete="off" maxLength={11} value={number} onChange={(e) => setNumber(digits(e.target.value, 11))} hint={idType === "BVN" ? "11 digits. Dial *565*0# on the phone linked to your bank to see it." : "The 11 digits on your NIN slip or ID card."} />
                 <Btn type="submit" busy={busy} disabled={first.trim().length < 2 || last.trim().length < 2 || phone.length !== 11 || number.length !== 11 || !nameOk} className="mt-1">Check my {idType}</Btn>
-                <p className="text-center text-[13px] leading-snug text-muted-foreground">Your {idType} is sent to the bank to confirm it's you. It isn't kept by {site.name}.</p>
+                <p className="text-center text-[13px] leading-snug text-muted-foreground">{practice ? "Practice mode checks nothing and keeps nothing. Type any 11 digits." : `Your ${idType} is sent to the bank to confirm it's you. It isn't kept by ${site.name}.`}</p>
               </form>
             ) : null}
 

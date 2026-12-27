@@ -18,7 +18,10 @@ export const quiet: Tell = () => undefined;
 export type TabAsk = { seq: number; form: string; fill: Record<string, string> };
 type Brand = { style: CSSProperties; scope: Scope; canPay: boolean; hasPin: boolean; onUpgrade: () => void; onPin: () => void; refresh: () => Promise<void>; report: Tell; ask: TabAsk | null; askClosed: (seq: number) => void;
   /** Example answers for a still picture of the bank (store screenshots): when given, a screen shows these and never asks the server. */
-  sample?: Record<string, unknown> };
+  sample?: Record<string, unknown>;
+  /** Practice mode for a business that is still testing: every request is answered in this browser and never reaches the server. */
+  practice?: Practice };
+export type Practice = { call: (fn: string, input: Record<string, unknown>) => Promise<any> };
 const Ctx = createContext<Brand>({ style: {}, scope: {}, canPay: false, hasPin: false, onUpgrade: () => undefined, onPin: () => undefined, refresh: async () => undefined, report: quiet, ask: null, askClosed: () => undefined });
 export const BankProvider = Ctx.Provider;
 export const useBank = () => useContext(Ctx);
@@ -47,10 +50,15 @@ export const day = (iso: string | null) => {
 
 /** One call to the bank's actions for this page's customer. */
 export function useAct() {
-  const { scope } = useBank();
+  const { scope, practice } = useBank();
   const act = useServerFn(bankAct);
   const token = scope.token, slug = scope.slug;
-  return useCallback((action: string, input: Record<string, unknown> = {}): Promise<any> => act({ data: { ...(token ? { token } : {}), ...(slug ? { slug } : {}), action, input } }), [act, token, slug]);
+  return useCallback((action: string, input: Record<string, unknown> = {}): Promise<any> => (practice ? practice.call(action, input) : act({ data: { ...(token ? { token } : {}), ...(slug ? { slug } : {}), action, input } })), [act, token, slug, practice]);
+}
+/** A server call that practice mode answers itself, under `name`, with the same input. */
+export function useFn<F extends (a: any) => Promise<any>>(name: string, fn: F): F {
+  const { practice } = useBank();
+  return useCallback((a: any) => (practice ? practice.call(name, (a?.data ?? {}) as Record<string, unknown>) : fn(a)), [practice, name, fn]) as F;
 }
 /** Loads one action's answer when a screen opens; `reload` reads it again. `null` while loading, `false` when it could not be read. */
 export function useLoad<T>(action: string, input?: Record<string, unknown>) {

@@ -6,7 +6,7 @@ import ngnCoin from "@/assets/quarter-coin-ngn.webp.asset.json";
 import usdtCoin from "@/assets/quarter-coin-usdt.webp.asset.json";
 import { hostedBanks } from "@/lib/bank.functions";
 import type { Explained } from "@/server/rails/insights";
-import { Btn, CountUp, Field, Notice, Pick, PinDots, Sheet, coinAmount, digits, lost, naira, useAct, useBank } from "./kit";
+import { Btn, CountUp, Field, Notice, Pick, PinDots, Sheet, coinAmount, digits, lost, naira, useAct, useBank, useFn } from "./kit";
 
 export type Held = { coin: string; balance: string };
 export type Price = { coin: string; sell: string };
@@ -117,7 +117,7 @@ export function AutoConvertCard({ auto, onChange }: { auto: Auto; onChange: (a: 
 /** Names the bank account, in the customer's own name, that converted crypto is paid into. Approved with their PIN. */
 function PayoutAccount({ onDone }: { onDone: (a: Auto) => void }) {
   const act = useAct(), { scope, hasPin, canPay, onPin } = useBank();
-  const loadBanks = useServerFn(hostedBanks);
+  const loadBanks = useFn("banks", useServerFn(hostedBanks));
   const [banks, setBanks] = useState<{ code: string; name: string }[] | null>(null);
   const [bank, setBank] = useState("");
   const [account, setAccount] = useState("");

@@ -41,7 +41,14 @@ export const getBank = createServerFn({ method: "POST" })
     const site = await siteFor(sb, data.slug ? { slug: data.slug } : { host });
     if (!site) return { site: null, wallet: null };
     const token = await tokenOf(undefined);
-    if (!(await customerSession(sb, token, site))) return { site: publicSite(site), wallet: null };
+    if (!(await customerSession(sb, token, site))) {
+      // A business still testing shows a practice version of its app: the real levels and the parts it switched on, no customers and no money.
+      if (site.status !== "testing") return { site: publicSite(site), wallet: null };
+      const [{ publicLadder }, { levelRules }, { cleanParts, shows }] = await Promise.all([import("@/server/rails/levels"), import("@/server/rails/levels.server"), import("@/lib/quarter-plan")]);
+      const parts = cleanParts(site.parts);
+      const levels = publicLadder(await levelRules(sb)).filter((l) => l.level >= 1).map((l) => ({ level: l.level as number, name: l.name, unlocks: l.unlocks as string[], limits: l.limits, requires: l.requires as string[] }));
+      return { site: publicSite(site), wallet: null, practice: { levels, parts: { cards: shows(parts, "cards"), crypto: shows(parts, "crypto"), dollars: shows(parts, "dollars") } } };
+    }
     const { hostedPage } = await import("@/server/rails/hosted.server");
     const { forwardToPartner } = await import("@/server/rails/router.server");
     const page = await hostedPage(token, sb, forwardToPartner);

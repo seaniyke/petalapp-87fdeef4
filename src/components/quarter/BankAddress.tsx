@@ -124,6 +124,13 @@ export function BankAddress({ partner, scope, facts, launch, free }: { partner: 
         {facts.short_url ? <Address url={serviceAddress(facts.short_url, parts)} title={host ? "Your Quarter link" : "Your link"} state={approved ? "Live" : "Test mode"} live={approved} /> : null}
       </div>
 
+      {!approved && facts.short_url && editing === null ? (
+        <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl bg-muted p-4" data-testid="practice-entry">
+          <p className="min-w-0 text-sm text-muted-foreground"><span className="block font-semibold text-foreground">Try it as a customer</span>Open an account and use every screen with practice money. No real money moves until you're live.</p>
+          <a className={primaryBtn} href={serviceAddress(facts.short_url, parts)} target="_blank" rel="noreferrer">Open</a>
+        </div>
+      ) : null}
+
       {host && editing === null && step !== "live" ? (
         <div className="mt-5" data-testid="host-record">
           <h3 className="text-[15px] font-semibold text-foreground">One record to add</h3>

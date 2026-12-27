@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { bankSetFirstPin, hostedBanks, hostedPreviewTransfer, hostedSendMoney, hostedSendPinCode, hostedSetPin } from "@/lib/bank.functions";
 import type { Explained } from "@/server/rails/insights";
-import { Btn, Field, Lines, Notice, Pick, PinDots, Segmented, Sheet, Skeleton, Success, cx, digits, lost, money, naira, newKey, useAct, useBank } from "./kit";
+import { Btn, Field, Lines, Notice, Pick, PinDots, Segmented, Sheet, Skeleton, Success, cx, digits, lost, money, naira, newKey, useAct, useBank, useFn } from "./kit";
 
 export type Prefill = { amount?: string; account_number?: string; bank_name?: string; phone?: string; network?: string; note?: string; number?: string; plan?: string };
 export type BillKind = "airtime" | "data" | "tv" | "power";
@@ -37,7 +37,7 @@ export function SendSheet({ open, onClose, prefill, seq = 0 }: { open: boolean; 
 function Send({ prefill, onClose }: { prefill: Prefill; onClose: () => void }) {
   const { scope, refresh, report } = useBank();
   const tok = scope.token ? { token: scope.token } : {};
-  const loadBanks = useServerFn(hostedBanks), preview = useServerFn(hostedPreviewTransfer), send = useServerFn(hostedSendMoney);
+  const loadBanks = useFn("banks", useServerFn(hostedBanks)), preview = useFn("transfer.preview", useServerFn(hostedPreviewTransfer)), send = useFn("transfer.send", useServerFn(hostedSendMoney));
   const [banks, setBanks] = useState<{ code: string; name: string }[] | null>(null);
   const [bank, setBank] = useState("");
   const [account, setAccount] = useState(prefill.account_number ?? "");
@@ -263,7 +263,7 @@ export function PinSheet({ open, onClose, firstPin, hint }: { open: boolean; onC
 function PinSetup({ firstPin, hint, onClose }: { firstPin: boolean; hint: string | null; onClose: () => void }) {
   const { scope, refresh, report } = useBank();
   const tok = scope.token ? { token: scope.token } : {};
-  const sendCode = useServerFn(hostedSendPinCode), save = useServerFn(hostedSetPin), saveFirst = useServerFn(bankSetFirstPin);
+  const sendCode = useFn("pin.code", useServerFn(hostedSendPinCode)), save = useFn("pin.set", useServerFn(hostedSetPin)), saveFirst = useFn("pin.first", useServerFn(bankSetFirstPin));
   const [sent, setSent] = useState(firstPin);
   const [code, setCode] = useState("");
   const [pin, setPin] = useState("");

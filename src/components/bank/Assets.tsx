@@ -377,10 +377,11 @@ type DollarsHome = { state: string; can_pay: boolean; check_url?: string | null;
 
 export function DollarsTab() {
   const { data, reload } = useLoad<DollarsHome>("dollars.home");
+  const { practice } = useBank();
   const [panel, setPanel] = useState<"apply" | "convert" | null>(null);
   if (data === null) return <div className="flex flex-col gap-4"><Skeleton className="h-40 rounded-[22px]" /><Skeleton className="h-48 rounded-[22px]" /></div>;
   if (data === false || data.state === "unavailable") return <Empty icon={<DollarSign className="h-6 w-6" />} title="Your dollar account can't be shown right now" body="Please try again in a moment."><Btn tone="soft" onClick={reload}>Try again</Btn></Empty>;
-  const apply = <Sheet open={panel === "apply"} onClose={() => setPanel(null)} title="Dollar account">{panel === "apply" ? <Apply /> : null}</Sheet>;
+  const apply = <Sheet open={panel === "apply"} onClose={() => setPanel(null)} title="Dollar account">{panel === "apply" ? <Apply onDone={() => { setPanel(null); reload(); }} /> : null}</Sheet>;
   if (data.state === "none" || data.state === "failed" || data.state === "closed") {
     return (
       <div className="flex flex-col gap-5">
@@ -418,14 +419,14 @@ export function DollarsTab() {
             </div>
           ))}
         </Group>
-      )) : <Group><Row icon={<Landmark className="h-5 w-5" />} title="Your receiving details are being prepared" sub="Check back in a few minutes." /></Group>}
+      )) : <Group><Row icon={<Landmark className="h-5 w-5" />} title={practice ? "Receiving details show here once you are live" : "Your receiving details are being prepared"} sub={practice ? "Practice mode has no account that can be paid into." : "Check back in a few minutes."} /></Group>}
       <Sheet open={panel === "convert"} onClose={() => setPanel(null)} title="Move to naira">{panel === "convert" ? <Convert balance={data.balance ?? "0"} onDone={() => { setPanel(null); reload(); }} /> : null}</Sheet>
     </div>
   );
 }
 
-function Apply() {
-  const act = useAct();
+function Apply({ onDone }: { onDone: () => void }) {
+  const act = useAct(), { practice } = useBank();
   const [dob, setDob] = useState("");
   const [bvn, setBvn] = useState("");
   const [street, setStreet] = useState("");
@@ -441,6 +442,8 @@ function Apply() {
     try {
       const r = await act("dollars.apply", { date_of_birth: dob, bvn, address: { street, city, state, postal_code: postal } });
       if (r?.ok && r.url) { window.location.assign(r.url); return; }
+      // Practice mode has no identity check to go to: the account simply opens.
+      if (r?.ok && practice) { onDone(); return; }
       setRefusal(r?.ok ? { title: "Almost there", body: "Close this and tap “Continue my check” to finish.", nothingMoved: true, actions: [] } : r?.explained ?? lost);
     } catch { setRefusal(lost); }
     setBusy(false);
