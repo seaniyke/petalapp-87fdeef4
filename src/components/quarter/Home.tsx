@@ -427,8 +427,8 @@ export function QuarterHome() {
       <section className="q-partners q-dark" aria-label="Businesses using Quarter"><div className="q-wrap"><p>Businesses building with Quarter</p><div className="q-partner-marks"><span className="q-keshpay">KeshPay</span><span className="q-monex">monex</span><span className="q-paynaija">PayNaija</span></div></div></section>
 
       <section className="q-band q-paper" id="for"><div className="q-wrap">
-        <Reveal><h2>For new products<br/>and existing ones.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">Bring your idea to Quarter. Build a new product with regulated financial services, or connect those services to a product you already run. Accounts, payments, cards and crypto come together around what you want your customers to do.</p></Reveal>
+        <Reveal><h2>Turn financial services<br/>into revenue.</h2></Reveal>
+        <Reveal delay={90}><p className="q-lead">Build a new product or grow an existing one with financial products that help you earn more from every customer. Offer accounts, payments, bills, cards and crypto in ways that create new revenue streams, increase customer spending and keep more value within your business.</p></Reveal>
         <Reveal delay={140}><Sectors/></Reveal>
       </div></section>
 
