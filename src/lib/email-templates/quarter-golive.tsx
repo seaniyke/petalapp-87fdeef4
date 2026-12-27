@@ -26,7 +26,7 @@ export function QuarterApplicationReplyEmail(d: Reply) {
     <QuarterEmail preview={d.declined ? `We can't approve ${d.businessName} yet.` : `We need one more thing to approve ${d.businessName}.`} footnote={owns(d.businessName)}>
       <Title>{d.declined ? "We can't approve this yet." : "One more thing."}</Title>
       <Lead>{d.note}</Lead>
-      {d.declined ? <Note>Your test bank stays as it is. Reply to this email if you'd like to talk it through.</Note> : <Action href={d.url}>Update your application</Action>}
+      {d.declined ? <Note>Your product stays in test mode. Reply to this email if you'd like to talk it through.</Note> : <Action href={d.url}>Update your application</Action>}
       {d.declined ? null : <Note>Everything else you told us is saved. Change what's needed and send it again.</Note>}
     </QuarterEmail>
   );

@@ -15,7 +15,7 @@ import { shows, type Part } from "@/lib/quarter-plan";
 import { field, heading, hint, label, panel, primaryBtn, quietBtn, useQuarterConsole } from "@/components/quarter/use-console";
 
 const TITLE = "Set up | Quarter";
-const DESCRIPTION = "Your bank's look, your prices, your team and your own account on Quarter.";
+const DESCRIPTION = "Your brand, your prices, your team and your own account on Quarter.";
 const HASH_TAB: Record<string, SetupTab> = { "fee-h": "prices", "features-h": "brand", "bank-h": "brand", "mail-h": "brand", "own-mail-h": "account", "team-h": "team", "pass-h": "account" };
 
 export const Route = createFileRoute("/dashboard/settings")({

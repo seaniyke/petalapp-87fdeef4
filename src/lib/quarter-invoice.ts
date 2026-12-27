@@ -26,8 +26,8 @@ export const invoiceCredits = (amountUsd: unknown): string => showCredits(credit
 /** The one line an invoice carries: what was bought, and a short plain description of it. */
 export function invoiceLine(kind: InvoiceKind, amountUsd: unknown): { title: string; detail: string } {
   if (kind === "credit") return { title: `${invoiceCredits(amountUsd)} Quarter credits`, detail: "Added to your balance as soon as your transfer arrives." };
-  if (kind === "domain") return { title: "Your own domain name", detail: "Your bank on your own domain name. The domain itself is paid where you buy it." };
-  return { title: "Product launch", detail: "Your website and bank, live for real customers. Phone app included." };
+  if (kind === "domain") return { title: "Your own domain name", detail: "Your financial app on your own domain name. The domain itself is paid where you buy it." };
+  return { title: "Product launch", detail: "Your website and financial services, live for real customers. Phone app included." };
 }
 
 /** What a business is told once an invoice is paid, on screen and by email. */

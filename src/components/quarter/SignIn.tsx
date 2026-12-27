@@ -31,7 +31,7 @@ export function AuthFrame({ title, sub, children, foot }: { title: string; sub: 
           </div></div>
           <img className="q-auth-coin q-auth-coin-a" src={ngn.url} alt="" width={640} height={640}/>
           <img className="q-auth-coin q-auth-coin-b" src={btc.url} alt="" width={640} height={640}/>
-          <p>Your brand.<br/>Your bank.</p>
+          <p>Your brand.<br/>Your financial products.</p>
         </aside>
       </div>
     </main>

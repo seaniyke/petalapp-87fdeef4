@@ -100,7 +100,7 @@ export function readPictures(input: unknown): string[] | null {
 
 /** Why an iPhone package cannot be started. Null when it can. */
 export function iphoneRefusal(a: { paid: boolean; url: string | null; bundleId: string | null; appName: string | null; connected: boolean; appFound: boolean }): Refusal | null {
-  if (!a.url || !a.url.startsWith("https://")) return no("no_address", "Give your bank a short name first, under Connect. Your app opens that address.");
+  if (!a.url || !a.url.startsWith("https://")) return no("no_address", "Add your short name under Set up, Connect first. Your app opens that link.");
   if (!a.appName || !a.bundleId) return no("no_details", "Save your app name and store ID in step 2 first.");
   if (!a.connected) return no("not_connected", "Connect your Apple account in step 1 first. Apple only takes an app from your own account.");
   if (!a.paid) return no("not_paid", "The App Store package comes with going live. Pay for your launch in the studio, then come back here.");

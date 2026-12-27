@@ -31,7 +31,7 @@ const COSTS: readonly { what: string; note: string; cost: string }[] = [
   { what: "BVN or NIN lookup", note: "Each time a customer is looked up", cost: `₦${CREDIT_USE.lookup_naira} in credits` },
   { what: "ID and selfie check", note: "Each full identity check", cost: `${CREDIT_USE.id_check} credits` },
   { what: "Customer helper", note: `First ${CREDIT_USE.assistant_free} each month are free`, cost: "By the work done" },
-  { what: "Everyday banking", note: "Deposits, transfers, cards and bills", cost: "Free" },
+  { what: "Everyday account use", note: "Deposits, transfers, cards and bills", cost: "Free" },
 ];
 
 function Costs() {

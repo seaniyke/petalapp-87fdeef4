@@ -160,7 +160,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
       </div>
       <div className="qs-desk">
         <h2>{live ? "What do you need?" : standalone ? nameOfProgram : partner.brief ? "Shape your product." : "Start with an idea."}</h2>
-        <p className="qs-intro">{live ? "Ask about your customers, money or setup." : standalone ? "Keep your app. Connect only what you came for." : partner.brief ? "Tell Quarter what to change." : "Describe it. Your bank is already here."}</p>
+        <p className="qs-intro">{live ? "Ask about your customers, money or setup." : standalone ? "Keep your app. Connect only what you came for." : partner.brief ? "Tell Quarter what to change." : "Describe it. Try your financial app here."}</p>
         {!live && standalone ? <div className="qs-said" data-testid="program-guide"><span>Your next step</span>{programGuide(partner.parts, partner.card_float)} <Link to="/dashboard/install" search={scope} className="qs-next">Connect {program === "cards" ? "cards" : "your wallet"} <ArrowUpRight size={17}/></Link></div> : null}
         {!live && partner.brief ? (
           <p className="qs-said" data-testid="kept-idea"><span>Your idea</span>{partner.brief} <button type="button" onClick={() => { setRewrite(true); setText(partner.brief ?? ""); document.getElementById("qs-say")?.focus(); }}>Change</button></p>
@@ -202,7 +202,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
         {live && partner.site_slug ? (
           <Link to="/bank/$slug" params={{ slug: partner.site_slug }} search={{ ...(view ? { view } : {}) }} target="_blank" rel="noreferrer" className="qs-chief" data-testid="open-bank">
             <i aria-hidden="true"><Landmark size={18} /></i>
-            <span><b>{standalone ? nameOfProgram : "Your bank"}</b><small>See it as your customers do</small></span>
+            <span><b>{standalone ? nameOfProgram : "Your financial app"}</b><small>See it as your customers do</small></span>
             <ArrowUpRight size={18} aria-hidden="true" />
           </Link>
         ) : null}
@@ -252,7 +252,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
           </p>
         ) : !live && partner.brief && !existing && !standalone && built.isSuccess ? (
           <div className="qs-launch" data-testid="product-offer">
-            <p><b>Your own website</b><small>Built around your bank. Try it before you pay.</small></p>
+            <p><b>Your own website</b><small>Built around your financial services. Try it before you pay.</small></p>
             <button type="button" className="qs-live" disabled={busy} onClick={() => { void build(); }}>Build it</button>
           </div>
         ) : null}
@@ -282,8 +282,8 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
       </div>
 
       {live ? null : (
-        <aside className="qs-view" aria-label={standalone ? "Your service preview" : "Your bank preview"}>
-          <div className="qs-preview-head"><span>{standalone ? "Preview your service" : "Try your bank"}</span>{partner.site_slug ? <Link to="/bank/$slug" params={{ slug: partner.site_slug }} search={{ ...(view ? { view } : {}) }} target="_blank" rel="noreferrer" className="qs-open">Open <ArrowUpRight size={15} aria-hidden="true" /></Link> : null}</div>
+        <aside className="qs-view" aria-label={standalone ? "Your service preview" : "Your financial app preview"}>
+          <div className="qs-preview-head"><span>{standalone ? "Preview your service" : "Try your financial app"}</span>{partner.site_slug ? <Link to="/bank/$slug" params={{ slug: partner.site_slug }} search={{ ...(view ? { view } : {}) }} target="_blank" rel="noreferrer" className="qs-open">Open <ArrowUpRight size={15} aria-hidden="true" /></Link> : null}</div>
           <div className="qs-phone">
             <div className="qs-screen">
               {partner.site_slug ? <iframe key={stamp} title={`${partner.name} as your customers see it`} src={serviceAddress(`http://localhost/bank/${partner.site_slug}`, partner.parts).replace("http://localhost", "")} loading="lazy" />

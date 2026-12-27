@@ -29,7 +29,7 @@ const no = (code: string, message: string): PackageRefusal => ({ ok: false, code
 
 /** Why a package cannot be started, in the owner's words. Null when it can. */
 export function packageRefusal(a: { kind: PackageKind; paid: boolean; url: string | null; bundleId: string | null; appName: string | null }): PackageRefusal | null {
-  if (!a.url || !a.url.startsWith("https://")) return no("no_address", "Give your bank a short name first, under Connect. Your app opens that address.");
+  if (!a.url || !a.url.startsWith("https://")) return no("no_address", "Add your short name under Set up, Connect first. Your app opens that link.");
   if (!a.appName) return no("no_details", "Save your app name in step 2 first.");
   if (!a.bundleId || a.bundleId.length > 100 || !BUNDLE_ID.test(a.bundleId)) return no("no_store_id", "Save your app's store ID in step 2 first, for example com.yourbusiness.app.");
   if (a.kind === "store" && !a.paid) return no("not_paid", "The store package comes with going live. Pay for your launch in the studio, then come back here.");

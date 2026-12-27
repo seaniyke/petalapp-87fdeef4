@@ -129,7 +129,7 @@ export async function startProduct(sb: any, partnerId: string, origin: string): 
   const brief = typeof p.brief === "string" ? p.brief.trim() : "";
   if (brief.length < 12) return no("say_more", "Say what you are building first, in a sentence or two.");
   const bank = bankAddress(p, process.env["QUARTER_DASHBOARD_ORIGIN"] || "https://usequarter.com");
-  if (!bank) return no("no_bank", "Your bank is still being set up. Try again in a moment.");
+  if (!bank) return no("no_bank", "Your financial services are still being set up. Try again in a moment.");
   const { count } = await sb.from("quarter_products").select("id", { count: "exact", head: true }).gt("created_at", new Date(Date.now() - 86_400_000).toISOString());
   if (typeof count !== "number" || count >= DAILY_BUILDS) return no("busy", "Quarter is building as many products as it can today. Try again tomorrow.");
   const userId = await builder(sb);

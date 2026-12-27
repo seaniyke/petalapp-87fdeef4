@@ -26,7 +26,7 @@ function WebFirst({ web, url }: { web: "live" | "preview" | "paused"; url: strin
     <Globe size={21} className="mt-0.5 shrink-0" aria-hidden="true" />
     <div className="min-w-0">
       <h4 id="web-first-h">{!url ? "Your web product comes first." : web === "live" ? "Already live on the web." : web === "paused" ? "Your web preview is paused." : "Already working on the web."}</h4>
-      <p>{!url ? "Add your bank's short name above. The stores are optional."
+      <p>{!url ? "Add your short name above. The stores are optional."
         : web === "live" ? "Customers can join today while the stores review your app."
         : web === "paused" ? "Pay for launch in the studio to switch it back on. Your store work is saved."
         : "Store review never holds up your web product."}</p>
@@ -61,7 +61,7 @@ function IphoneTest({ test }: { test: { join_url: string | null; open_link: stri
   </div>;
   if (!test.open_link) return <div className="qd-store-card" data-testid="iphone-test">
     <p className="qd-store-card-title">Try on iPhone <span>Add your short name</span></p>
-    <p className={hint}>Your bank's short name under Connect opens it in Custard Go.</p>
+    <p className={hint}>Your short name under Connect opens your app in Custard Go.</p>
   </div>;
   return <div className="qd-store-card" data-testid="iphone-test">
     <p className="qd-store-card-title">Try on iPhone <span>Ready</span></p>

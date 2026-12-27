@@ -12,11 +12,11 @@ export type AddressLive = { businessName: string; host: string; url: string };
 export const addressLiveSubject = (d: Pick<AddressLive, "host">) => `${d.host} is live`;
 export function QuarterAddressLiveEmail(d: AddressLive) {
   return (
-    <QuarterEmail preview={`${d.businessName}'s bank now opens at ${d.host}.`} footnote={owns(d.businessName)}>
+    <QuarterEmail preview={`${d.businessName}'s app now opens at ${d.host}.`} footnote={owns(d.businessName)}>
       <Title>Your domain name is live.</Title>
-      <Lead>{`${d.businessName}'s bank now opens at ${d.host}, with a secure connection. You can share it with your customers.`}</Lead>
+      <Lead>{`${d.businessName}'s app now opens at ${d.host}, with a secure connection. You can share it with your customers.`}</Lead>
       <Rows rows={[["Domain name", d.host], ["Status", "Live and secure"]]} />
-      <Action href={d.url}>Open your bank</Action>
+      <Action href={d.url}>Open your app</Action>
       <Note>Your Quarter link keeps working too, so nothing you already shared breaks.</Note>
     </QuarterEmail>
   );
@@ -28,7 +28,7 @@ export function QuarterProductReadyEmail(d: ProductReady) {
   return (
     <QuarterEmail preview={`${d.businessName}'s website is built. Open it and see.`} footnote={owns(d.businessName)}>
       <Title>Your product is ready.</Title>
-      <Lead>{`We built ${d.businessName} from what you told us, around your own bank. Open it, try it, and tell us what to change.`}</Lead>
+      <Lead>{`We built ${d.businessName} from what you told us, with your financial services. Open it, try it, and tell us what to change.`}</Lead>
       <Rows rows={[["Where it is", d.url.replace(/^https:\/\//, "")], ["To go live", `$${d.price} by bank transfer`]]} />
       <Action href={d.url}>Open your product</Action>
       <Note>{`Nothing is charged until you choose to go live. Your studio is at ${d.dashboard.replace(/^https:\/\//, "")}.`}</Note>
@@ -130,9 +130,9 @@ export type GoLive = { businessName: string; askedAt: string; url: string };
 export const goLiveSubject = (d: Pick<GoLive, "businessName">) => `${d.businessName} asked to go live`;
 export function QuarterGoLiveEmail(d: GoLive) {
   return (
-    <QuarterEmail preview={`${d.businessName} wants their bank in front of real customers.`} footnote={owns(d.businessName)}>
+    <QuarterEmail preview={`${d.businessName} wants their product in front of real customers.`} footnote={owns(d.businessName)}>
       <Title>{d.businessName} asked to go live.</Title>
-      <Lead>{`${d.businessName} asked to open their bank to real customers on ${d.askedAt}. Approve them from your dashboard, and their share of fees starts from that moment.`}</Lead>
+      <Lead>{`${d.businessName} asked to open their product to real customers on ${d.askedAt}. Approve them from your dashboard, and their share of fees starts from that moment.`}</Lead>
       <Rows rows={[["Business", d.businessName], ["Asked", d.askedAt]]} />
       <Action href={d.url}>Open Businesses</Action>
       <Note>Nothing changes for them until you approve. Their preview stays as it is.</Note>

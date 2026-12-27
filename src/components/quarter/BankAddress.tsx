@@ -6,7 +6,7 @@ import { ArrowUpRight, Check, Copy } from "lucide-react";
 import { quarterInvoiceOpen, quarterSaveAddress, quarterSiteHostCheck } from "@/lib/quarter-console.functions";
 import { toast } from "@/lib/notify";
 import { recordName } from "@/lib/quarter-address";
-import { programOf, serviceAddress, type Part } from "@/lib/quarter-plan";
+import { serviceAddress, type Part } from "@/lib/quarter-plan";
 import { field, heading, hint, panel, primaryBtn, quietBtn } from "./use-console";
 
 type Scope = { partner?: string };
@@ -70,8 +70,6 @@ export function BankAddress({ partner, scope, facts, launch, free }: { partner: 
   const [since, setSince] = useState(() => Date.now());
   const approved = partner.status === "active";
   const parts = partner.parts ?? null;
-  const program = programOf(parts);
-  const standalone = program === "cards" || program === "wallet";
   const host = partner.site_host;
   const waiting = Boolean(host) && partner.site_host_status !== "active";
   const status = useQuery({
@@ -118,7 +116,7 @@ export function BankAddress({ partner, scope, facts, launch, free }: { partner: 
   const short = recordName(host);
   return (
     <section id="address" aria-labelledby="address-h" className={`${panel} scroll-mt-28`}>
-      <h2 id="address-h" className={heading}>{partner.site_slug ? standalone ? "Your service link" : "Your bank's link" : "Name your service"}</h2>
+      <h2 id="address-h" className={heading}>{partner.site_slug ? "Your service link" : "Name your service"}</h2>
       <p className={hint}>{partner.site_slug ? "Share it anywhere. Tap to copy." : "A short name gives you your link and your setup prompt straight away."}</p>
 
       <div className="mt-4 space-y-2">
@@ -152,7 +150,7 @@ export function BankAddress({ partner, scope, facts, launch, free }: { partner: 
         <form onSubmit={submit} className="mt-5">
           <label className="block text-sm font-medium text-foreground" htmlFor="address-field">{editing === "name" ? "Short name" : "Your domain name"}</label>
           <div className="mt-1.5 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-            <input id="address-field" autoFocus autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode={editing === "host" ? "url" : "text"} placeholder={editing === "name" ? "yourbusiness" : "banking.yourbusiness.com"} maxLength={editing === "name" ? 40 : 253} required={editing === "name"} value={value} onChange={(e) => setValue(e.target.value)} className={field} />
+            <input id="address-field" autoFocus autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode={editing === "host" ? "url" : "text"} placeholder={editing === "name" ? "yourbusiness" : "app.yourbusiness.com"} maxLength={editing === "name" ? 40 : 253} required={editing === "name"} value={value} onChange={(e) => setValue(e.target.value)} className={field} />
             <button type="submit" className={primaryBtn} disabled={busy}>{busy ? "Saving…" : "Save"}</button>
             {partner.site_slug ? <button type="button" className={quietBtn} disabled={busy} onClick={() => { setEditing(null); setError(null); }}>Cancel</button> : null}
           </div>

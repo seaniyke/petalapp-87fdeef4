@@ -1,3 +1,7 @@
+# Quarter wording cleanup (27 Dec, 10:41 UTC)
+- [x] Replace product-as-bank labels across the dashboard, sign-in, setup, previews, invoices, emails and setup messages; keep real bank terms accurate.
+- [x] Build clean; 95 existing tests pass. Sign-in wording and landing legal disclosure checked in the browser. Signed-in dashboard not checked: the requesting owner has no matching app account.
+
 # CreatorOS readiness (27 Dec, 10:20 UTC)
 - [x] Top of the front page placed like the owner's reference; headline "Build or embed financial products." Seen at phone and computer sizes.
 - [x] John (cofounder) as a planner inside Quarter's defined services; front page and dashboard helpers reworded. Reaches each cofounder when its business next opens the dashboard after publishing; not seen in a real conversation.

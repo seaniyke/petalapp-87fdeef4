@@ -114,7 +114,7 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
           <div className="qg-q qg-done" data-testid="golive-sent">
             <span className="qg-tick" aria-hidden="true"><Check size={30} strokeWidth={2.6} /></span>
             <h1>Sent. We're on it.</h1>
-            <p className="qg-hint">We'll email you within {REVIEW_HOURS} hours. Nothing to pay now, so keep testing your bank.</p>
+            <p className="qg-hint">We'll email you within {REVIEW_HOURS} hours. Nothing to pay now, so keep testing your product.</p>
             <Link to="/dashboard" search={scope} className="qg-ok" data-first>Back to your dashboard</Link>
           </div>
         ) : status === "approved" ? (

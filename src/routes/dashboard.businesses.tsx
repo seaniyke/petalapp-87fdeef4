@@ -80,7 +80,7 @@ function BusinessesPage() {
                   </div>
                   <div className="mt-2 space-y-1 text-sm text-muted-foreground">
                     <p>{r.owner ? (r.owner.waiting ? `Waiting for ${r.owner.email}` : r.owner.email ?? "Owner linked") : "No owner yet"} · added {when(r.created_at)}</p>
-                    <p className="break-words">{r.site_slug ? <Link to="/bank/$slug" params={{ slug: r.site_slug }} target="_blank" className="font-medium text-foreground underline underline-offset-4">/bank/{r.site_slug}</Link> : "No bank address yet"}{r.site_host ? ` · ${r.site_host}` : ""}</p>
+                    <p className="break-words">{r.site_slug ? <Link to="/bank/$slug" params={{ slug: r.site_slug }} target="_blank" className="font-medium text-foreground underline underline-offset-4">/bank/{r.site_slug}</Link> : "No service link yet"}{r.site_host ? ` · ${r.site_host}` : ""}</p>
                     {r.asked_live_at ? <p className="font-semibold text-foreground">Applied to go live · {when(r.asked_live_at)} · <Link to="/dashboard/businesses" search={{ ...c.scope, view: "applications" }} className="underline underline-offset-4">Review</Link></p> : null}
                   </div>
                   <BusinessControls id={r.id} name={r.name} status={r.status} share={r.revenue_share_pct} />
@@ -191,7 +191,7 @@ function AddBusiness() {
         <label className="block text-sm text-foreground">Business keeps (%)
           <input inputMode="decimal" placeholder="Empty for test mode" value={share} onChange={(e) => setShare(e.target.value.replace(/[^\d.]/g, ""))} className={`${field} mt-1.5`} />
         </label>
-        <label className="block text-sm text-foreground">Bank short name (optional)
+        <label className="block text-sm text-foreground">Service short name (optional)
           <input placeholder="yourbusiness" maxLength={40} value={slug} onChange={(e) => setSlug(e.target.value)} className={`${field} mt-1.5`} />
         </label>
       </div>
@@ -236,8 +236,8 @@ function HoldControl({ id, name, held }: { id: string; name: string; held: boole
 
 const STATE_SAYS: Record<string, string> = {
   active: "Real customers and money.",
-  testing: "Look around only. No bank, card or money is reached.",
-  suspended: "Its bank, keys and dashboard stop working.",
+  testing: "Look around only. No real account, card or money is reached.",
+  suspended: "Its financial services, keys and dashboard stop working.",
 };
 /** Live, test mode or off, and the share of fees a business keeps. Nothing is saved until the second tap. */
 function BusinessControls({ id, name, status, share }: { id: string; name: string; status: string; share: number }) {
