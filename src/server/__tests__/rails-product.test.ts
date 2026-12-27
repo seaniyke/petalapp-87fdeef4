@@ -50,7 +50,9 @@ describe("what happens next while a product is built", () => {
   });
   it("leaves a stopped build to continue by itself first, then sends it again", () => {
     expect(nextStep(row(), { status: "failed", committed: false, ended_at: ago(RESEND_MINUTES - 1) }, null, at)).toEqual({ do: "wait" });
-    expect(nextStep(row(), { status: "failed", committed: false, ended_at: ago(RESEND_MINUTES + 1) }, null, at)).toEqual({ do: "send" });
+    expect(nextStep(row({ updated_at: ago(RESEND_MINUTES + 1) }), { status: "failed", committed: false, ended_at: ago(RESEND_MINUTES + 1) }, null, at)).toEqual({ do: "send" });
+    // A send that was refused a minute ago left no new run: it is waited out, not sent again on every look.
+    expect(nextStep(row({ updated_at: ago(1) }), { status: "failed", committed: false, ended_at: ago(60) }, null, at)).toEqual({ do: "wait" });
   });
   it("sends again a build that never started or wrote nothing", () => {
     expect(nextStep(row({ turn_id: null, updated_at: ago(RESEND_MINUTES + 1) }), null, null, at)).toEqual({ do: "send" });
@@ -58,7 +60,7 @@ describe("what happens next while a product is built", () => {
     expect(nextStep(row(), { status: "succeeded", committed: false, ended_at: ago(0) }, null, at)).toEqual({ do: "send" });
   });
   it("calls Quarter in after the last try instead of trying for ever", () => {
-    expect(nextStep(row({ attempts: MAX_ATTEMPTS }), { status: "failed", committed: false, ended_at: ago(60) }, null, at)).toEqual({ do: "fail", note: "writing_stopped" });
+    expect(nextStep(row({ attempts: MAX_ATTEMPTS, updated_at: ago(RESEND_MINUTES + 1) }), { status: "failed", committed: false, ended_at: ago(60) }, null, at)).toEqual({ do: "fail", note: "writing_stopped" });
     expect(nextStep(row({ state: "shipping", build_id: "b", attempts: MAX_ATTEMPTS }), null, { status: "failed", url: null }, at)).toEqual({ do: "fail", note: "putting_online_failed" });
   });
   it("is ready only with a real address", () => {

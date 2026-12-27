@@ -76,8 +76,9 @@ export async function handleBuildWatchdog(request: Request): Promise<Response> {
     .catch(() => { console.error("[cron/build-watchdog] app days unavailable"); });
 
   // Products being built for businesses whose owners are not watching are moved on and their owners told.
-  await Promise.all([import("@/server/rails/product.server"), import("@/integrations/supabase/client.server"), import("@/server/public-origin")])
-    .then(([m, c, o]) => m.sweepProducts(c.supabaseAdmin, o.trustedAppOrigin(request.url)))
+  // The builder's private routes are refused on the address this job is called on, so it calls the primary one.
+  await Promise.all([import("@/server/rails/product.server"), import("@/integrations/supabase/client.server"), import("@/server/internal-origin")])
+    .then(([m, c, o]) => m.sweepProducts(c.supabaseAdmin, o.internalOrigin(request.url)))
     .catch(() => { console.error("[cron/build-watchdog] products unavailable"); });
 
   // Crypto orders that were paid for but are still waiting for coins are completed here.

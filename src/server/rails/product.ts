@@ -74,7 +74,8 @@ export function nextStep(row: ProductRow, turn: { status: string; committed: boo
     if (turn.status === "succeeded") return turn.committed ? { do: "ship" } : again("send", "nothing_written");
     if (turn.status === "running") return { do: "wait" };
     // Stopped: the engine continues it by itself first; only a long silence sends it again.
-    return quietFor(turn.ended_at) ? again("send", "writing_stopped") : { do: "wait" };
+    // A send that was refused leaves no new run behind, so the last try is waited out too before the next.
+    return quietFor(turn.ended_at) && quietFor(row.updated_at) ? again("send", "writing_stopped") : { do: "wait" };
   }
   if (!build) return quietFor(row.updated_at) ? again("ship", "not_put_online") : { do: "wait" };
   if (build.status === "ready") return build.url ? { do: "ready", url: build.url } : again("ship", "no_address");

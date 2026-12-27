@@ -4,13 +4,15 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowRight, ArrowUp, Check, X } from "lucide-react";
 import { quarterApplication, quarterApplicationSave, quarterApplicationSubmit } from "@/lib/quarter-console.functions";
+import { missingDocs, type PublicDoc } from "@/lib/quarter-documents";
+import { GoLiveDocuments } from "./GoLiveDocuments";
 import { BAND_WORDS, CUSTOMER_BANDS, REVIEW_HOURS, answered, firstOpen, questionsFor, type ApplicantKind, type CustomerBand, type Draft, type QuestionId } from "@/lib/quarter-golive";
 
 type Scope = { partner?: string };
 type TextKey = Exclude<keyof Draft, "confirmed" | "customers" | "party">;
 const MISSING: Record<QuestionId, string> = {
   party: "Pick one.", name: "Add the full name.", number: "That doesn't look like a CAC number. Try RC 1234567.", about: "Tell us a little more, at least a short sentence.",
-  place: "Add your street, city and state.", person: "Add a phone number we can reach.", customers: "Pick the closest one.", website: "That link is too long.",
+  place: "Add your street, city and state.", person: "Add a phone number we can reach.", customers: "Pick the closest one.", website: "That link is too long.", documents: "Add each document that isn't marked optional.",
 };
 const PARTY_WORDS: Record<ApplicantKind, [string, string]> = { company: ["A registered company", "You have a CAC number"], individual: ["Just me", "No company yet"] };
 
@@ -23,6 +25,7 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
   const load = useServerFn(quarterApplication), saveFn = useServerFn(quarterApplicationSave), sendFn = useServerFn(quarterApplicationSubmit);
   const app = useQuery({ queryKey: ["quarter-application", scope.partner ?? null], queryFn: () => load({ data: scope }), staleTime: 0 });
   const [draft, setDraft] = useState<Draft>({});
+  const [docs, setDocs] = useState<PublicDoc[]>([]);
   const [step, setStep] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -37,8 +40,8 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
   useEffect(() => {
     if (!data || filled.current) return;
     filled.current = true;
-    setDraft(data.answers);
-    const open = firstOpen(data.answers);
+    setDraft(data.answers); setDocs(data.documents);
+    const open = firstOpen(data.answers, data.documents.map((d) => d.kind));
     const list = questionsFor(data.answers.party);
     setStep(open ? Math.max(0, list.findIndex((q) => q.id === open)) : list.length);
   }, [data]);
@@ -46,6 +49,7 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
   // Each new question takes the cursor, so the whole thing can be done from the keyboard.
   useEffect(() => { stage.current?.querySelector<HTMLElement>("input:not([type=checkbox]), textarea, [data-first]")?.focus({ preventScroll: true }); }, [step, data]);
 
+  const kinds = docs.map((d) => d.kind);
   const set = (key: TextKey, value: string) => { setDraft((d) => ({ ...d, [key]: value })); setError(null); };
   const keep = (next: Draft) => { void saveFn({ data: { ...scope, answers: next } }).catch(() => undefined); };
   function go(to: number) { setError(null); setStep(Math.max(0, Math.min(REVIEW, to))); }
@@ -53,15 +57,15 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
     e?.preventDefault();
     const q = questionsFor(with_.party)[step];
     if (!q) return;
-    if (!answered(q.id, with_)) { setError(MISSING[q.id]); return; }
+    if (!answered(q.id, with_, kinds)) { setError(MISSING[q.id]); return; }
     keep(with_);
     // Fixing what Quarter asked for goes straight back to the last screen once nothing else is missing.
-    go(data?.status === "changes" && firstOpen(with_) === null ? REVIEW : step + 1);
+    go(data?.status === "changes" && firstOpen(with_, kinds) === null ? REVIEW : step + 1);
   }
   async function send(e: FormEvent) {
     e.preventDefault();
     if (draft.confirmed !== true) { setError("Tick the box to confirm."); return; }
-    const open = firstOpen(draft);
+    const open = firstOpen(draft, kinds);
     if (open) { go(at(open)); setError(MISSING[open]); return; }
     setBusy(true); setError(null);
     try {
@@ -73,6 +77,9 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
   }
 
   const status = sent ? "submitted" : data?.status ?? "none";
+  // A company whose application went in before documents were asked for adds them here, without sending again.
+  const owed = status === "submitted" && draft.party === "company" ? missingDocs("company", draft.reg_number, kinds).length : 0;
+  const late = status === "submitted" && draft.party === "company" && (owed > 0 || (data?.status === "submitted" && data.documents.length < docs.length));
   const editing = status === "none" || status === "draft" || status === "changes";
   const shown = editing ? step : REVIEW + 1;
   const input = (key: TextKey, label: string, o: { placeholder?: string; type?: string; mode?: "tel" | "url" | "text"; auto?: string; solo?: boolean } = {}) => (
@@ -97,6 +104,7 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
     [solo ? "Home address" : "Based at", [draft.address_line, draft.city, draft.state].filter(Boolean).join(", "), "place"],
     [solo ? "Phone" : "Run by", (solo ? [draft.phone] : [draft.director_name, draft.phone]).filter(Boolean).join(", "), "person"],
     ["Customers expected", draft.customers && draft.customers in BAND_WORDS ? BAND_WORDS[draft.customers as CustomerBand] : "", "customers"], ["Website", draft.website || "None", "website"],
+    ...(solo ? [] : [["Company documents", docs.length ? `${docs.length} added` : "", "documents"] as [string, string, QuestionId]]),
   ];
 
   return (
@@ -110,7 +118,15 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
       <div className="qg-stage" ref={stage}>
         {app.isPending ? <p role="status" className="qg-wait">One moment…</p>
         : !data ? <div className="qg-q"><h1>This isn't available right now.</h1><p className="qg-hint">{app.data && !app.data.ok ? app.data.message : "Refresh to try again."}</p><Link to="/dashboard" search={scope} className="qg-ok">Back to your dashboard</Link></div>
-        : status === "submitted" ? (
+        : late ? (
+          <div className="qg-q" data-testid="golive-documents">
+            <p className="qg-n">In review</p>
+            <h1>{owed > 0 ? "Add your company documents." : "That's everything. Thank you."}</h1>
+            <p className="qg-hint">{owed > 0 ? "We need these to finish your review. A PDF or a clear photo, up to 10 MB each." : "We have your documents and will carry on with your review."}</p>
+            <GoLiveDocuments scope={scope} reg={draft.reg_number} docs={docs} onDocs={(next) => { setDocs(next); void queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }} />
+            <Link to="/dashboard" search={scope} className="qg-ok">Back to your dashboard</Link>
+          </div>
+        ) : status === "submitted" ? (
           <div className="qg-q qg-done" data-testid="golive-sent">
             <span className="qg-tick" aria-hidden="true"><Check size={30} strokeWidth={2.6} /></span>
             <h1>Sent. We're on it.</h1>
@@ -157,6 +173,7 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
             : q === "name" ? (solo ? frame("name", "What's your full legal name?", "Just as it is on your ID.", input("legal_name", "Full legal name", { placeholder: "Ada Ngozi Okafor", auto: "name", solo: true }))
               : frame("name", "What's your business's registered name?", "Just as it is on your CAC certificate.", input("legal_name", "Registered name", { placeholder: "Acme Technologies Limited", auto: "organization", solo: true })))
             : q === "number" ? frame("number", "What's your CAC number?", "It starts with RC or BN.", input("reg_number", "CAC number", { placeholder: "RC 1234567", solo: true }))
+            : q === "documents" ? frame("documents", "Add your company documents.", "A PDF or a clear photo, up to 10 MB each.", <GoLiveDocuments scope={scope} reg={draft.reg_number} docs={docs} onDocs={(next) => { setDocs(next); setError(null); }} />)
             : q === "about" ? frame("about", `What does ${business} do?`, "A sentence or two is plenty.", (
               <label className="qg-field"><span className="sr-only">What you do</span>
                 <textarea rows={3} maxLength={600} value={draft.about ?? ""} onChange={(e) => set("about", e.target.value)} enterKeyHint="next"

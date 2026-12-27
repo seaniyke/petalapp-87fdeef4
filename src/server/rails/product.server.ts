@@ -23,11 +23,14 @@ async function builder(sb: any): Promise<string | null> {
   return (builderId = typeof id === "string" ? id : null);
 }
 
-/** Keeps the building account able to build. What building may cost is held by the daily ceiling on new products. */
+/**
+ * Keeps the building account able to build. What building may cost is held by the daily ceiling on new products.
+ * The reason must be one the credit history accepts: an unknown one is refused and leaves the account empty.
+ */
 async function fund(sb: any, userId: string): Promise<void> {
   const { data } = await sb.from("user_wallets").select("topup_credits_remaining").eq("user_id", userId).maybeSingle();
   if (Number(data?.topup_credits_remaining ?? 0) >= 300) return;
-  const { error } = await sb.rpc("grant_credits", { _user_id: userId, _amount: 2000, _bucket: "topup", _reason: "quarter_house_grant", _metadata: {} });
+  const { error } = await sb.rpc("grant_credits", { _user_id: userId, _amount: 2000, _bucket: "topup", _reason: "admin_grant", _metadata: { house_account: "quarter" } });
   if (error) console.error("quarter product account not funded", String(error.code ?? "unknown"));
 }
 

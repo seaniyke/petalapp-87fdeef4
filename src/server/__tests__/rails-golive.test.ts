@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { docName, docType, missingDocs, offeredDocs, requiredDocs } from "@/lib/quarter-documents";
 import { Answers, REVIEW_HOURS, answered, approvalOutcome, cleanDraft, firstOpen, questionsFor } from "@/lib/quarter-golive";
 import { invoiceLine, paidWords, usd } from "@/lib/quarter-invoice";
 import { InvoiceTopupInput, topupNaira } from "../rails/credit-topup";
@@ -51,7 +52,34 @@ describe("going live", () => {
     expect(firstOpen({})).toBe("party");
     expect(firstOpen(cleanDraft({ party: "company", legal_name: "Acme Ltd", reg_number: "BN 445566" }))).toBe("about");
     expect(answered("website", {})).toBe(true);
-    expect(firstOpen(cleanDraft(full))).toBeNull();
+    // A company's typed answers alone are not enough: its three CAC papers come next.
+    expect(firstOpen(cleanDraft(full))).toBe("documents");
+    expect(firstOpen(cleanDraft(full), ["certificate", "status_report"])).toBe("documents");
+    expect(firstOpen(cleanDraft(full), ["certificate", "status_report", "memorandum"])).toBeNull();
+  });
+
+  it("asks a registered company for its certificate, status report and memorandum, and a person for nothing", () => {
+    expect(requiredDocs("company", "RC 1234567")).toEqual(["certificate", "status_report", "memorandum"]);
+    expect(offeredDocs("company", "RC 1234567")).toEqual(["certificate", "status_report", "memorandum", "address_proof", "licence"]);
+    expect(missingDocs("company", "RC 1234567", ["certificate", "address_proof", "licence"])).toEqual(["status_report", "memorandum"]);
+    expect(requiredDocs("individual")).toEqual([]);
+    expect(offeredDocs("individual")).toEqual([]);
+    expect(questionsFor("individual").map((q) => q.id)).not.toContain("documents");
+    expect(questionsFor("company").map((q) => q.id).at(-1)).toBe("documents");
+    // A registered business name has no memorandum to give.
+    expect(requiredDocs("company", "BN 445566")).toEqual(["certificate", "status_report"]);
+  });
+
+  it("takes a file for what its first bytes say it is, never its name", () => {
+    expect(docType(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]))).toBe("application/pdf");
+    expect(docType(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe("image/jpeg");
+    expect(docType(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))).toBe("image/png");
+    expect(docType(new TextEncoder().encode("<html><script>"))).toBeNull();
+    expect(docType(new Uint8Array([]))).toBeNull();
+    expect(docName("../../etc/passwd")).toBe("passwd");
+    expect(docName("a<b>.pdf")).toBe("a b .pdf");
+    expect(docName("C:\\files\\cert.pdf")).toBe("cert.pdf");
+    expect(docName("")).toBe("Document");
   });
 
   it("lets a person with no company apply: no CAC number, no director, everything else the same", () => {

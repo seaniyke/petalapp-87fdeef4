@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { StoreDetails } from "./quarter-store";
+import { DOC_KINDS, MAX_DOC_BYTES } from "./quarter-documents";
 import type { When } from "@/lib/quarter-earnings";
 import { STAFF_ROLES, isStaff, roleMay, type Area } from "@/lib/quarter-team";
 import { SignUpInput } from "@/server/rails/console";
@@ -941,6 +942,34 @@ export const quarterApplicationSubmit = createServerFn({ method: "POST" })
     if (!partner) return refusal ?? NOT_YOURS;
     const { submitApplication } = await import("@/server/rails/golive.server");
     return submitApplication(sb, partner, data.answers);
+  });
+
+/** Keeps one company document for the go-live application. The file is checked on the server, never trusted by name. */
+export const quarterDocumentSave = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => {
+    if (!(d instanceof FormData)) throw new Error("Send the document as a file.");
+    const partner = d.get("partner"), file = d.get("file");
+    return { ...Partner.extend({ kind: z.enum(DOC_KINDS) }).parse({ kind: d.get("kind"), ...(typeof partner === "string" && partner ? { partner } : {}) }), file: file instanceof File ? file : null };
+  })
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    if (!data.file) return { ok: false as const, code: "no_file", message: "Choose a file first." };
+    if (data.file.size > MAX_DOC_BYTES) return { ok: false as const, code: "too_big", message: "That file is over 10 MB. Choose a smaller one." };
+    const { saveDocument } = await import("@/server/rails/documents.server");
+    return saveDocument(sb, partner, context.userId, { kind: data.kind, name: data.file.name, bytes: new Uint8Array(await data.file.arrayBuffer()) });
+  });
+
+/** A short-lived link to one of a business's documents, for its own owner or Quarter's owner reviewing it. */
+export const quarterDocumentLink = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ kind: z.enum(DOC_KINDS) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { documentLink } = await import("@/server/rails/documents.server");
+    return documentLink(sb, partner.id, data.kind);
   });
 
 /** Platform owner only: the applications waiting for a decision, and the latest decided ones. */

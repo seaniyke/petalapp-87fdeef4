@@ -3,6 +3,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { quarterOwnerDecide } from "@/lib/quarter-console.functions";
 import { toast } from "@/lib/notify";
+import { DOC_WORDS, type PublicDoc } from "@/lib/quarter-documents";
+import { useOpenDocument } from "./GoLiveDocuments";
 import { BAND_WORDS, type CustomerBand, type Draft } from "@/lib/quarter-golive";
 import { usd } from "@/lib/quarter-invoice";
 import { Choices, Empty } from "./Shell";
@@ -13,6 +15,7 @@ export type ApplicationRow = {
   submitted_at: string | null; decided_at: string | null; owner_email: string | null; product_url: string | null;
   outcome: { kind: "free" } | { kind: "invoice"; amount: string } | { kind: "wait" };
   invoice: { number: string; amount_usd: string; status: string } | null;
+  documents: PublicDoc[]; missing: string[];
 };
 type Decision = "approved" | "changes" | "declined";
 const DECIDED: Record<string, string> = { approved: "Approved", changes: "Asked for more", declined: "Declined" };
@@ -20,7 +23,7 @@ const DECIDED: Record<string, string> = { approved: "Approved", changes: "Asked 
 /** One application: what the business said, and Quarter's decision. Nothing is saved until the second tap. */
 function Application({ row }: { row: ApplicationRow }) {
   const queryClient = useQueryClient();
-  const decide = useServerFn(quarterOwnerDecide);
+  const decide = useServerFn(quarterOwnerDecide), openDoc = useOpenDocument({ partner: row.partner_id });
   const [to, setTo] = useState<Decision>("approved");
   const [share, setShare] = useState("80"), [note, setNote] = useState("");
   const [review, setReview] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
@@ -32,7 +35,7 @@ function Application({ row }: { row: ApplicationRow }) {
     ["Customers expected", a.customers && a.customers in BAND_WORDS ? BAND_WORDS[a.customers as CustomerBand] : ""], ["Website", a.website ?? ""], ["Signs in as", row.owner_email ?? ""],
   ];
   const says = row.outcome.kind === "invoice" ? `Signs its agreement first, then gets an invoice for ${usd(row.outcome.amount)} and goes live when it's paid.` : row.outcome.kind === "free" ? "Signs its agreement, then goes live when its first $20 of credit is paid." : "Its product is still being built. Approve it once the product is ready.";
-  const blocked = to === "approved" ? row.outcome.kind === "wait" || share === "" || !(Number(share) <= 100) : note.trim().length < 5;
+  const blocked = to === "approved" ? row.outcome.kind === "wait" || row.missing.length > 0 || share === "" || !(Number(share) <= 100) : note.trim().length < 5;
 
   async function save() {
     if (!review) { setReview(true); return; }
@@ -55,13 +58,19 @@ function Application({ row }: { row: ApplicationRow }) {
       </div>
       <p className="mt-1 text-sm text-muted-foreground">{row.status === "submitted" ? `Sent ${when(row.submitted_at)}` : `Decided ${when(row.decided_at)}`}{row.invoice ? ` · Invoice ${row.invoice.number} ${row.invoice.status === "paid" ? "paid" : "not paid yet"}` : ""}</p>
       <dl className="qd-facts">{facts.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      {row.documents.length ? (
+        <ul className="qd-docs" aria-label={`Documents from ${row.business}`}>
+          {row.documents.map((d) => <li key={d.kind}><button type="button" onClick={() => { void openDoc(d.kind).then((text) => setError(text)); }}>{DOC_WORDS[d.kind].name}</button></li>)}
+        </ul>
+      ) : null}
+      {row.status === "submitted" && row.missing.length ? <p className="mt-2 text-sm text-muted-foreground" data-testid="docs-missing">Not uploaded yet: {row.missing.join(", ")}. Their dashboard is asking for {row.missing.length === 1 ? "it" : "them"}.</p> : null}
       {row.product_url ? <p className="mt-2 text-sm"><a href={row.product_url} target="_blank" rel="noreferrer" className="font-medium text-foreground underline underline-offset-4">Open its product</a></p> : null}
       {row.status !== "submitted" ? (row.note ? <p className="mt-3 text-sm text-muted-foreground">You wrote: {row.note}</p> : null) : (
         <div className="qd-inline-form">
           <Choices<Decision> label={`Decision for ${row.business}`} value={to} options={[{ id: "approved", label: "Approve" }, { id: "changes", label: "Ask for more" }, { id: "declined", label: "Decline" }]} onPick={(d) => { setTo(d); setReview(false); setError(null); }} />
           {to === "approved" ? (
             <>
-              <p className="text-sm text-muted-foreground">{says}</p>
+              <p className="text-sm text-muted-foreground">{row.missing.length ? "You can approve once its company documents are in." : says}</p>
               <label className="block text-sm text-foreground">Business keeps (%)
                 <input inputMode="decimal" value={share} onChange={(e) => { setShare(e.target.value.replace(/[^\d.]/g, "")); setReview(false); }} className={`${field} mt-1.5 max-w-40`} />
               </label>

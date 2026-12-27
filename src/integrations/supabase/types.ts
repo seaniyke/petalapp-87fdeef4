@@ -5094,6 +5094,51 @@ export type Database = {
           },
         ]
       }
+      quarter_application_documents: {
+        Row: {
+          created_at: string
+          id: string
+          kind: string
+          mime: string
+          name: string
+          partner_id: string
+          path: string
+          size: number
+          uploaded_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          kind: string
+          mime: string
+          name: string
+          partner_id: string
+          path: string
+          size: number
+          uploaded_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          kind?: string
+          mime?: string
+          name?: string
+          partner_id?: string
+          path?: string
+          size?: number
+          uploaded_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quarter_application_documents_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       quarter_applications: {
         Row: {
           answers: NonNullable<Json>

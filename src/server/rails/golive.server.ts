@@ -8,6 +8,8 @@
  */
 import * as React from "react";
 import { Answers, REVIEW_HOURS, approvalOutcome, cleanDraft, type GoLiveStatus } from "@/lib/quarter-golive";
+import { DOC_WORDS, missingDocs } from "@/lib/quarter-documents";
+import { documentsOf, listDocuments } from "./documents.server";
 import { invoiceFile, invoiceKind, invoiceLine, paidWords, usd, type InvoiceKind } from "@/lib/quarter-invoice";
 import { QuarterApplicationReceivedEmail, QuarterApplicationReplyEmail, receivedSubject, replySubject } from "@/lib/email-templates/quarter-golive";
 import { QuarterInvoiceEmail, QuarterInvoicePaidEmail, invoiceSubject } from "@/lib/email-templates/quarter-invoice";
@@ -52,12 +54,19 @@ async function latestInvoice(sb: any, partnerId: string, id?: string | null) {
 /** Where a business's go-live stands, for its first screen: the review, Quarter's note, and its invoice. */
 export async function goLiveFacts(sb: any, partnerId: string) {
   const [{ data: app }, invoice, { data: signed }] = await Promise.all([
-    sb.from("quarter_applications").select("status, note, submitted_at").eq("partner_id", partnerId).maybeSingle(),
+    sb.from("quarter_applications").select("status, note, submitted_at, answers").eq("partner_id", partnerId).maybeSingle(),
     // What stands between an approved business and going live: a built product's launch, or its first credits.
     sb.from("quarter_invoices").select("*").eq("partner_id", partnerId).or("kind.eq.launch,ref.like.golive:*").neq("status", "void").order("issued_at", { ascending: false }).limit(1).maybeSingle().then((r: any) => r.data ?? null),
     sb.from("quarter_agreements").select("number, signed_at").eq("partner_id", partnerId).maybeSingle(),
   ]);
+  // A company still being reviewed is told when its papers are missing, so it can add them from its dashboard.
+  let documents_missing = 0;
+  if (app && (app.status === "submitted" || app.status === "changes")) {
+    const draft = cleanDraft(app.answers), have = draft.party === "company" ? await listDocuments(sb, partnerId) : [];
+    documents_missing = have ? missingDocs(draft.party, draft.reg_number, have.map((d) => d.kind)).length : 0;
+  }
   return {
+    documents_missing,
     // The agreement a business signs after approval, or from its first screen when it was already live.
     agreement: signed ? { number: String(signed.number), signed_at: String(signed.signed_at) } : null,
     status: STATUS(app?.status), note: typeof app?.note === "string" ? app.note : null,
@@ -71,7 +80,9 @@ export async function applicationOf(sb: any, partner: Partner) {
   const { data } = await sb.from("quarter_applications").select("status, answers, note, submitted_at").eq("partner_id", partner.id).maybeSingle();
   const draft = cleanDraft(data?.answers);
   if (!draft.about && partner.brief && partner.brief.length >= 10) draft.about = partner.brief.slice(0, 600);
-  return { ok: true as const, status: STATUS(data?.status), answers: draft, note: typeof data?.note === "string" ? data.note : null, submitted_at: typeof data?.submitted_at === "string" ? data.submitted_at : null, hours: REVIEW_HOURS };
+  const documents = await listDocuments(sb, partner.id);
+  if (!documents) return fail("not_read", "Your application could not be loaded. Refresh to try again.");
+  return { ok: true as const, documents, status: STATUS(data?.status), answers: draft, note: typeof data?.note === "string" ? data.note : null, submitted_at: typeof data?.submitted_at === "string" ? data.submitted_at : null, hours: REVIEW_HOURS };
 }
 
 /** Keeps what was typed so far. An application already with Quarter, or already decided, is not changed. */
@@ -94,6 +105,12 @@ export async function submitApplication(sb: any, partner: Partner, input: unknow
   if (partner.status !== "testing") return fail("not_testing", "This business is already live.");
   const parsed = Answers.safeParse(cleanDraft(input));
   if (!parsed.success) return fail("incomplete", "Some answers are missing. Go back and fill them in.");
+  // A company sends its CAC papers with its answers; a person with no company is asked for none.
+  if (parsed.data.party === "company") {
+    const have = await listDocuments(sb, partner.id);
+    if (!have) return fail("not_sent", "That could not be sent. Try again.");
+    if (missingDocs("company", parsed.data.reg_number, have.map((d) => d.kind)).length) return fail("documents", "Add your company documents first.");
+  }
   const now = new Date().toISOString();
   const { data: cur, error } = await sb.from("quarter_applications").select("id, status, submitted_at").eq("partner_id", partner.id).maybeSingle();
   if (error) return fail("not_sent", "That could not be sent. Try again.");
@@ -150,13 +167,17 @@ export async function listApplications(sb: any) {
     sb.from("quarter_products").select("partner_id, state, price_usd, paid_at, url").in("partner_id", ids),
     sb.from("quarter_invoices").select("*").in("partner_id", ids).eq("kind", "launch").neq("status", "void"),
   ]);
+  const documents = await documentsOf(sb, ids);
+  if (!documents) return fail("not_read", "The applications could not be loaded. Refresh to try again.");
   const owners = await Promise.all((waiting ?? []).map((r: any) => ownerAddress(sb, r.partner_id).then((o) => o?.to ?? null, () => null)));
   return {
     ok: true as const,
     rows: rows.map((r, i) => {
       const partner = (partners ?? []).find((p: any) => p.id === r.partner_id), product = (products ?? []).find((p: any) => p.partner_id === r.partner_id) ?? null;
       const invoice = (invoices ?? []).find((v: any) => v.partner_id === r.partner_id) ?? null;
+      const answers = cleanDraft(r.answers), docs = documents.get(String(r.partner_id)) ?? [];
       return {
+        documents: docs, missing: missingDocs(answers.party, answers.reg_number, docs.map((d) => d.kind)).map((k) => DOC_WORDS[k].name),
         partner_id: String(r.partner_id), business: String(partner?.name ?? "A business"), business_status: String(partner?.status ?? ""),
         status: STATUS(r.status), answers: cleanDraft(r.answers), note: typeof r.note === "string" ? r.note : null,
         submitted_at: typeof r.submitted_at === "string" ? r.submitted_at : null, decided_at: typeof r.decided_at === "string" ? r.decided_at : null,
@@ -169,6 +190,13 @@ export async function listApplications(sb: any) {
 
 /** Platform owner only: approves an application, asks for more, or declines it, then tells the business. */
 export async function decideApplication(sb: any, actor: string, partnerId: string, input: { decision: "approved" | "changes" | "declined"; share?: number | undefined; note?: string | undefined }) {
+  // A company is approved only with its CAC papers in; an unreadable list is never taken to mean they are there.
+  if (input.decision === "approved") {
+    const { data: app, error: unread } = await sb.from("quarter_applications").select("answers").eq("partner_id", partnerId).maybeSingle();
+    const answers = cleanDraft(app?.answers), have = unread ? null : await listDocuments(sb, partnerId);
+    if (!have) return fail("not_saved", "That could not be saved. Nothing changed.");
+    if (missingDocs(answers.party, answers.reg_number, have.map((d) => d.kind)).length) return fail("documents_missing", "This company hasn't added its documents yet. Approve it once they are in.");
+  }
   const { data, error } = await sb.rpc("quarter_decide_application", { p_actor: actor, p_partner: partnerId, p_decision: input.decision, p_share: input.share ?? null, p_note: input.note ?? null });
   if (error || !data || typeof data !== "object") return fail("not_saved", "That could not be saved. Nothing changed.");
   const done = data as { status?: string; application_id?: string; decided_at?: string };

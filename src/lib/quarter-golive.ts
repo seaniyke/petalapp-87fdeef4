@@ -7,6 +7,7 @@
  * product gets an invoice and goes live the moment it is paid (owner decisions, 22 Dec 2026).
  */
 import { z } from "zod";
+import { missingDocs } from "./quarter-documents";
 
 /** The longest a review takes, as every screen and email promises it. */
 export const REVIEW_HOURS = 48;
@@ -64,7 +65,7 @@ export function cleanDraft(input: unknown): Draft {
   return out;
 }
 
-type Question = { id: "party" | "name" | "number" | "about" | "place" | "person" | "customers" | "website"; keys: ReadonlyArray<Exclude<AnswerKey, "confirmed">> };
+type Question = { id: "party" | "name" | "number" | "about" | "place" | "person" | "customers" | "website" | "documents"; keys: ReadonlyArray<Exclude<AnswerKey, "confirmed">> };
 const ALL: ReadonlyArray<Question> = [
   { id: "party", keys: ["party"] },
   { id: "name", keys: ["legal_name"] },
@@ -74,24 +75,27 @@ const ALL: ReadonlyArray<Question> = [
   { id: "person", keys: ["director_name", "phone"] },
   { id: "customers", keys: ["customers"] },
   { id: "website", keys: ["website"] },
+  // A company's CAC papers: files, not typed answers, so there is nothing here to parse.
+  { id: "documents", keys: [] },
 ];
 export type QuestionId = Question["id"];
-/** The questions, in the order they are asked. A person with no company is not asked for a CAC number or a director. */
+/** The questions, in the order they are asked. A person with no company is not asked for a CAC number, a director or documents. */
 export function questionsFor(party: ApplicantKind | undefined): ReadonlyArray<Question> {
   if (party !== "individual") return ALL;
-  return ALL.filter((q) => q.id !== "number").map((q) => (q.id === "person" ? { id: q.id, keys: ["phone"] as const } : q));
+  return ALL.filter((q) => q.id !== "number" && q.id !== "documents").map((q) => (q.id === "person" ? { id: q.id, keys: ["phone"] as const } : q));
 }
 
-/** Whether one question is answered well enough to move on. */
-export function answered(id: QuestionId, draft: Draft): boolean {
+/** Whether one question is answered well enough to move on. `docs` is the kinds of document already uploaded. */
+export function answered(id: QuestionId, draft: Draft, docs: ReadonlyArray<string> = []): boolean {
   const q = questionsFor(draft.party).find((x) => x.id === id);
   if (!q) return false;
+  if (q.id === "documents") return missingDocs(draft.party, draft.reg_number, docs).length === 0;
   return q.keys.every((key) => Fields.shape[key].safeParse(draft[key]).success);
 }
 
 /** The first question still to answer, or null when the application is ready to send. */
-export function firstOpen(draft: Draft): QuestionId | null {
-  return questionsFor(draft.party).find((q) => !answered(q.id, draft))?.id ?? null;
+export function firstOpen(draft: Draft, docs: ReadonlyArray<string> = []): QuestionId | null {
+  return questionsFor(draft.party).find((q) => !answered(q.id, draft, docs))?.id ?? null;
 }
 
 export const PRODUCT_PRICES = ["199.99", "499.99", "999.99", "1999.99"] as const;

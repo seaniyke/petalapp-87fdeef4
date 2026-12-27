@@ -14,7 +14,7 @@ type Business = { id: string; name: string; status: string; site_slug: string | 
 /** What going live costs and how far a preview bank may still go, as the server worked it out. */
 type Launch = { fee_usd: string | null; available: boolean; paid: boolean; paid_at: string | null; customers: number; slots_left: number | null };
 /** Where the go-live application stands, and the invoice that follows approval of a built product. */
-export type GoLiveFacts = { agreement: { number: string; signed_at: string } | null; status: string; note: string | null; submitted_at: string | null; invoice: { id: string; number: string; status: string } | null };
+export type GoLiveFacts = { documents_missing?: number; agreement: { number: string; signed_at: string } | null; status: string; note: string | null; submitted_at: string | null; invoice: { id: string; number: string; status: string } | null };
 const FOLD_KEY = "quarter-talk-small";
 
 /**
@@ -263,7 +263,12 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
               {existing || standalone ? <Link to="/dashboard/install" search={scope} className="qs-next">Add Quarter to your product <ArrowUpRight size={17} aria-hidden="true" /></Link> : null}
               <Link to="/dashboard/settings" search={scope} className="qs-next">Choose what customers get <ArrowUpRight size={17} aria-hidden="true" /></Link>
             </div>
-            {stage === "submitted" ? <p className="qs-asked" role="status" data-testid="golive-state">In review. We'll email you within 48 hours.</p>
+            {stage === "submitted" && (golive?.documents_missing ?? 0) > 0 ? (
+              <div className="qs-approved" data-testid="golive-state">
+                <p className="qs-asked" role="status">In review. We need your company documents.</p>
+                <Link to="/dashboard/go-live" search={scope} className="qs-live">Add your documents</Link>
+              </div>
+            ) : stage === "submitted" ? <p className="qs-asked" role="status" data-testid="golive-state">In review. We'll email you within 48 hours.</p>
               : stage === "approved" && !golive?.agreement ? (
                 <div className="qs-approved" data-testid="golive-state">
                   <p className="qs-asked" role="status">You're approved.</p>

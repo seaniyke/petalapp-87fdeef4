@@ -832,7 +832,7 @@ Everything discussed 21 Dec, in the order a founder meets it.
 - [x] The email's button opens the payment itself; credit pays in one tap, otherwise the bank account for exactly what is missing opens by itself and the invoice is paid when the money arrives
 - [x] Tried as two temporary businesses (removed) on a phone-sized screen and a computer: the form, ask for more and resend, both approvals, the invoice email accepted with its attachment, the invoice download, the bank account opening, paying from pretend credit and going live
 - [ ] Not tried: a real bank transfer paying an invoice; an invoice above $500 (a single transfer that large); how the emails look in a real inbox
-- [ ] Not built: a PDF invoice for the $199.99 own domain name (still paid under Set up → Connect); documents or a BVN check inside the application
+- [ ] Not built: a PDF invoice for the $199.99 own domain name (still paid under Set up → Connect); a BVN check inside the application
 - [ ] Owner: publish so the live site has all of this
 
 ## Quarter landing: money into the wallet, shorter crypto (22 Dec, 14:16)
@@ -846,3 +846,11 @@ Everything discussed 21 Dec, in the order a founder meets it.
 - [x] Earnings rebuilt: nine services, 100 to 1,000,000 payments, turning digits, compact on a phone; figures tied to the price rules by test
 - [ ] Owner: confirm what the provider gives back on data purchases (the example uses airtime's 3% until a data purchase records one)
 - [ ] Owner: publish so the live site has all of this
+
+## Quarter: Toluwase's website and company documents (27 Dec, 12:29)
+- [x] Found why his website stopped: Quarter's building account was never topped up (the top-up was refused), and the background restart called an address that refuses it
+- [x] Building account topped up; both faults fixed in code
+- [x] Company documents in the go-live application: certificate, status report and memorandum required; proof of address and licence optional; individuals asked for nothing
+- [x] A company already in review is asked for its documents from its dashboard; approval is refused until they are in
+- [ ] Publish, then restart his website build and confirm it finishes and he is emailed
+- [ ] Not tried on screen: the upload step and the review list (both need a signed-in owner)
