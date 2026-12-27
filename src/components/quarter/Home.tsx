@@ -9,6 +9,7 @@ import { useGuideBridge } from "@/lib/use-guide-bridge";
 import { Logo, QUARTER_LINKS } from "./brand";
 import { CryptoStage, type CoinAsk } from "./Crypto";
 import { Desk } from "./Desk";
+import { Paths } from "./Paths";
 import { Sectors } from "./Sectors";
 import { Wallets } from "./Wallets";
 import { COLLECT_IDEA } from "@/lib/quarter-plan";
@@ -218,7 +219,7 @@ function Hero() {
   return <section className="q-hero">
     <div className="q-hero-sky" aria-hidden="true"><i/><i/></div>
     <div className="q-hero-copy q-wrap">
-      <h1>Launch, build or embed<br/>financial products.</h1>
+      <h1>Build or embed<br/>financial products.</h1>
       <form className="q-console" onSubmit={start} ref={box}>
         {menu && <div className="q-console-menu" role="menu" aria-label="Attach">
           {SOURCES.map(([label, Icon, input]) => <button key={label} type="button" role="menuitem" onClick={() => input.current?.click()}><i><Icon size={21} strokeWidth={1.8}/></i>{label}</button>)}
@@ -428,17 +429,12 @@ export function QuarterHome() {
 
       <section className="q-band q-paper" id="for"><div className="q-wrap">
         <Reveal><h2>Three ways<br/>to get started.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">Pick where you are today. Use our ready made app under your brand, build a new financial product from an idea, or add financial services to the website or app you already run.</p></Reveal>
-        <div className="q-paths">
-          <Reveal><article className="q-path"><span className="q-path-number">01</span><h3>Use the ready<br/>made app.</h3><p>Your name, colours and domain. A financial app you can make your own, with accounts, payments and customer help already built in.</p><Link to="/dashboard" className="q-text-link">Explore the app <ArrowUpRight size={18}/></Link></article></Reveal>
-          <Reveal delay={70}><article className="q-path"><span className="q-path-number">02</span><h3>Build your<br/>own product.</h3><p>Describe your idea. Quarter builds the software with the financial services your product needs connected to it.</p><a href="#q-idea" className="q-text-link">Describe your idea <ArrowUpRight size={18}/></a></article></Reveal>
-          <Reveal delay={140}><article className="q-path"><span className="q-path-number">03</span><h3>Add to what<br/>you already run.</h3><p>Offer accounts, payments, bills, cards or crypto inside your existing website or app, without starting again.</p><Link to="/dashboard/install" className="q-text-link">Add financial services <ArrowUpRight size={18}/></Link></article></Reveal>
-        </div>
+        <Reveal delay={90}><Paths/></Reveal>
       </div></section>
 
       <section className="q-band q-dark q-earnings" id="run"><div className="q-wrap">
         <Reveal><h2>You set the price.<br/>You keep the upside.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">See Quarter’s base price, add your own fee where the service allows it, and keep what you add. Earn shared commission on airtime and data too. Your earnings can be paid to your bank account.</p></Reveal>
+        <Reveal delay={90}><p className="q-lead">Pick a service and see what your business makes as your customers use it.</p></Reveal>
         <Reveal delay={140}><Desk/></Reveal>
       </div></section>
 

@@ -1,96 +1,94 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, CreditCard, QrCode, Bitcoin, Zap } from "lucide-react";
+import { START_VOLUME, STREAMS, VOLUMES, count, earned, money, short, type Money } from "@/lib/quarter-earn-example";
 
-// These are illustrative dashboard figures, never prices or projected customer returns.
-const SOURCES = [
-  { name: "Cards", description: "Your added fee", amount: 4800, Icon: CreditCard },
-  { name: "Payment links", description: "Your share of each sale", amount: 9200, Icon: QrCode },
-  { name: "Crypto", description: "Your exchange fee", amount: 3600, Icon: Bitcoin },
-  { name: "Airtime and data", description: "Shared commission", amount: 800, Icon: Zap },
-] as const;
-const ACTIVITY = [25, 50, 75, 100] as const;
-const TOTAL = SOURCES.reduce((sum, source) => sum + source.amount, 0);
-const MONEY = new Intl.NumberFormat("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const STRIP = [9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0] as const;
+const SIGN: Record<Money, [string, string]> = { ngn: ["₦", ""], usd: ["$", ""], usdt: ["", "USDT"] };
 
-/** A damped spring, with frame time bounded after a tab has been in the background. */
-function useMoneySpring(target: number, reduced: boolean) {
-  const [value, setValue] = useState(target);
-  const position = useRef(target), velocity = useRef(0);
-  useEffect(() => {
-    if (reduced) { position.current = target; velocity.current = 0; setValue(target); return; }
-    let frame = 0, last = 0;
-    function tick(now: number) {
-      const dt = last ? Math.min((now - last) / 1000, .032) : 1 / 60;
-      last = now;
-      velocity.current += ((target - position.current) * 110 - velocity.current * 21) * dt;
-      position.current += velocity.current * dt;
-      if (Math.abs(target - position.current) < .1 && Math.abs(velocity.current) < .1) {
-        position.current = target; velocity.current = 0; setValue(target); return;
-      }
-      setValue(position.current);
-      frame = requestAnimationFrame(tick);
-    }
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [target, reduced]);
-  return value;
+/** A counter whose digits each turn on their own drum, right to left. Places are kept by their distance from the right so a growing number never re-spins. */
+function Odometer({ value, kind }: { value: number; kind: Money }) {
+  const text = count(value), [before, after] = SIGN[kind];
+  const places = [...text].reverse().map((c, i) => c === ","
+    ? <span className="q-odo-gap" key={`c${i}`}>,</span>
+    : <span className="q-odo-digit" key={`d${i}`} style={{ "--d": Number(c) + 1, "--i": i } as CSSProperties}><span>{STRIP.map((n, j) => <span key={j}>{n}</span>)}</span></span>).reverse();
+  return <div className="q-odo" data-testid="example-earnings" data-value={money(value, kind)} style={{ "--n": text.length + (before ? .8 : 0) + (after ? 3.4 : 0) } as CSSProperties}>
+    <span className="q-co-sr">{money(value, kind)}</span>
+    <span className="q-odo-row" aria-hidden="true">{before && <span className="q-odo-sign">{before}</span>}{places}{after && <span className="q-odo-tail">{after}</span>}</span>
+  </div>;
 }
 
-/** A tactile earnings illustration; choosing an activity level stops automatic playback. */
+/** Earnings example: one service at a time, two things to drag. It plays by itself until someone touches it. */
 export function Desk() {
-  const box = useRef<HTMLDivElement>(null);
-  const [activity, setActivity] = useState(50);
-  const [playing, setPlaying] = useState(false);
+  const box = useRef<HTMLDivElement>(null), row = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState(0);
+  const [vol, setVol] = useState<number>(START_VOLUME);
+  const [knobs, setKnobs] = useState<number[]>(() => STREAMS.map(s => s.knob.start));
+  const [auto, setAuto] = useState(false);
   const [seen, setSeen] = useState(false);
-  const [reduced, setReduced] = useState(true);
-  const earned = useMoneySpring(TOTAL * activity / 100, reduced);
+  const [ink, setInk] = useState<{ x: number; w: number } | null>(null);
+  const stream = STREAMS[at] ?? STREAMS[0]!;
+  const volume = VOLUMES[vol] ?? VOLUMES[0];
+  const step = knobs[at] ?? stream.knob.start;
+  const knob = stream.knob.values[step] ?? 0;
+  const last = VOLUMES.length - 1, top = stream.knob.values.length - 1;
+
   useEffect(() => {
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => { setReduced(motion.matches); setPlaying(!motion.matches); };
-    update(); motion.addEventListener("change", update);
-    const observer = new IntersectionObserver(([entry]) => setSeen(Boolean(entry?.isIntersecting)), { threshold: .25 });
+    setAuto(!motion.matches);
+    const calm = () => { if (motion.matches) setAuto(false); };
+    motion.addEventListener("change", calm);
+    const observer = new IntersectionObserver(([entry]) => setSeen(Boolean(entry?.isIntersecting)), { threshold: .4 });
     if (box.current) observer.observe(box.current);
-    return () => { observer.disconnect(); motion.removeEventListener("change", update); };
+    return () => { observer.disconnect(); motion.removeEventListener("change", calm); };
   }, []);
+  // Climb to a million, then move to the next service.
   useEffect(() => {
-    if (!playing || !seen || reduced) return;
-    const id = window.setTimeout(() => setActivity(a => a >= 100 ? 25 : Math.min(100, (Math.floor(a / 25) + 1) * 25)), 5200);
+    if (!auto || !seen) return;
+    const id = window.setTimeout(() => {
+      if (vol < last) setVol(vol + 1); else { setAt((at + 1) % STREAMS.length); setVol(1); }
+    }, vol === last ? 2600 : 1500);
     return () => window.clearTimeout(id);
-  }, [activity, playing, seen, reduced]);
-  function choose(value: number) { setPlaying(false); setActivity(value); }
-  function lean(e: React.PointerEvent<HTMLDivElement>) {
-    if (reduced || e.pointerType !== "mouse") return;
-    const bounds = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.style.setProperty("--revenue-x", `${((e.clientX - bounds.left) / bounds.width - .5) * 2}deg`);
-    e.currentTarget.style.setProperty("--revenue-y", `${((e.clientY - bounds.top) / bounds.height - .5) * -2}deg`);
-  }
-  function rest() { box.current?.style.setProperty("--revenue-x", "0deg"); box.current?.style.setProperty("--revenue-y", "0deg"); }
-  return <div className="q-revenue" ref={box} onPointerMove={lean} onPointerLeave={rest} data-playing={playing && seen}>
-    <div className="q-revenue-top"><span><b>Qtr</b> Your business</span><span>Earnings overview <ArrowUpRight size={17}/></span></div>
-    <div className="q-revenue-body">
-      <div className="q-revenue-main">
-        <p className="q-revenue-caption">Example earnings</p>
-        <div className="q-revenue-amount" data-testid="example-earnings"><span>₦</span>{MONEY.format(earned)}</div>
-        <p className="q-revenue-note">From the services your customers use.</p>
-        <div className="q-revenue-track" role="img" aria-label="Illustration of earnings from cards, payments, crypto and shared commission">
-          {SOURCES.map(source => <span key={source.name} style={{ flexGrow: source.amount, "--revenue-fill": activity / 100 } as CSSProperties}/>)}
-        </div>
-        <div className="q-revenue-key"><span><i/> Your fees and shares</span><span><i/> Shared commission</span></div>
-        <div className="q-revenue-control">
-          <div><label htmlFor="revenue-activity">Explore customer activity</label><output htmlFor="revenue-activity">{activity} payments</output></div>
-          <input id="revenue-activity" type="range" min="25" max="100" step="1" value={activity} onChange={e => choose(Number(e.target.value))}/>
-          <div className="q-revenue-levels" role="group" aria-label="Choose an earnings example">{ACTIVITY.map(value => <button key={value} type="button" aria-pressed={activity === value} onClick={() => choose(value)}>{value} payments</button>)}</div>
-        </div>
+  }, [auto, seen, vol, at, last]);
+  // The line under the chosen service slides to it, and the row brings it into view without moving the page.
+  useEffect(() => {
+    const strip = row.current;
+    if (!strip) return;
+    function place() {
+      const tab = strip?.querySelector<HTMLElement>('[aria-selected="true"]');
+      if (!strip || !tab) return;
+      setInk({ x: tab.offsetLeft, w: tab.offsetWidth });
+      strip.scrollTo({ left: tab.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2, behavior: "smooth" });
+    }
+    place();
+    void document.fonts?.ready.then(place);
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [at]);
+
+  function pick(i: number) { setAuto(false); setAt(i); }
+  function turn(i: number) { setAuto(false); setKnobs(all => all.map((v, j) => j === at ? i : v)); }
+  return <div className="q-earn" ref={box} data-playing={auto && seen}>
+    <div className="q-earn-tabs" role="tablist" aria-label="Choose a service" ref={row}>
+      {STREAMS.map((s, i) => <button key={s.id} type="button" role="tab" aria-selected={i === at} onClick={() => pick(i)}>{s.name}{s.soon && <small>Soon</small>}</button>)}
+      <i className="q-earn-ink" aria-hidden="true" style={ink ? { "--x": `${ink.x}px`, "--w": ink.w, opacity: 1 } as CSSProperties : undefined}/>
+    </div>
+    <div className="q-earn-body" role="tabpanel" aria-label={stream.name}>
+      <div className="q-earn-main">
+        <p className="q-earn-say"><b>{count(volume)}</b> {stream.unit}</p>
+        <Odometer value={earned(stream, volume, knob)} kind={stream.money}/>
+        <p className="q-earn-each">You make <b>{money(stream.each(knob), stream.money)}</b> on each one{stream.soon ? ". Coming soon." : "."}</p>
       </div>
-      <div className="q-revenue-ledger">
-        <div className="q-revenue-ledger-head"><span>Where you earn</span><span>Your earnings</span></div>
-        {SOURCES.map((source, i) => <div className="q-revenue-entry" key={source.name} style={{ "--revenue-i": i } as CSSProperties}>
-          <i><source.Icon size={20} strokeWidth={1.5}/></i><span><strong>{source.name}</strong><small>{source.description}</small></span><b>₦{MONEY.format(source.amount * earned / TOTAL)}</b>
-        </div>)}
-        <div className="q-revenue-bank"><span>Your earnings.<br/><strong>Your bank account.</strong></span><Link to="/dashboard" aria-label="See earnings in your dashboard"><ArrowUpRight size={24}/></Link></div>
+      <div className="q-earn-set">
+        <div className="q-earn-field">
+          <div><label htmlFor="earn-volume">How many</label><output htmlFor="earn-volume">{count(volume)}</output></div>
+          <input id="earn-volume" type="range" min={0} max={last} step={1} value={vol} aria-valuetext={count(volume)} style={{ "--p": `${vol / last * 100}%` } as CSSProperties} onChange={e => { setAuto(false); setVol(Number(e.target.value)); }}/>
+          <div className="q-earn-marks" aria-hidden="true">{VOLUMES.map((v, i) => <span key={v} data-on={i <= vol}>{short(v)}</span>)}</div>
+        </div>
+        <div className="q-earn-field">
+          <div><label htmlFor="earn-knob">{stream.knob.label}</label><output htmlFor="earn-knob">{money(knob, stream.knob.money)}</output></div>
+          <input id="earn-knob" type="range" min={0} max={top} step={1} value={step} aria-valuetext={money(knob, stream.knob.money)} style={{ "--p": `${step / top * 100}%` } as CSSProperties} onChange={e => turn(Number(e.target.value))}/>
+        </div>
       </div>
     </div>
-    <div className="q-revenue-foot"><span>Illustrative figures, not an earnings forecast.</span><span>{playing ? "Choose an example to explore" : "Your example"}</span></div>
+    <p className="q-earn-foot">An example, not a promise. Your prices and your customers decide what you make.</p>
   </div>;
 }

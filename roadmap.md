@@ -828,3 +828,10 @@ Everything discussed 21 Dec, in the order a founder meets it.
 - [x] Naira removed from the wallet currencies
 - [x] Wallet shows paper notes dropping into the wallet instead of cards
 - [x] Crypto: the "You keep" figure and the three part list removed, story folded into the heading line
+
+## Quarter landing: headline, three ways switcher, earnings showcase (27 Dec, 11:30)
+- [x] Headline back to "Build or embed financial products."
+- [x] Three ways shown as one switcher (Launch, Build, Embed) instead of numbered columns
+- [x] Earnings rebuilt: nine services, 100 to 1,000,000 payments, turning digits, compact on a phone; figures tied to the price rules by test
+- [ ] Owner: confirm what the provider gives back on data purchases (the example uses airtime's 3% until a data purchase records one)
+- [ ] Owner: publish so the live site has all of this
