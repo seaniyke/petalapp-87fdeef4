@@ -462,7 +462,18 @@ export const quarterInstall = createServerFn({ method: "POST" })
     const { installFacts } = await import("@/server/rails/console.server");
     const { trustedAppOrigin } = await import("@/server/public-origin");
     const { getRequest } = await import("@tanstack/react-start/server");
-    return installFacts(partner, process.env["QUARTER_EMBED_ORIGIN"] || trustedAppOrigin(getRequest().url));
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { connectionView } = await import("@/lib/quarter-connection");
+    const [product, used] = await Promise.all([
+      supabaseAdmin.from("quarter_products").select("state, url").eq("partner_id", partner.id).maybeSingle(),
+      supabaseAdmin.from("rails_partner_keys").select("id").eq("partner_id", partner.id).is("revoked_at", null).not("last_used_at", "is", null).limit(1),
+    ]);
+    if (product.error || used.error) throw new Error("Your connection could not be loaded. Try again.");
+    return {
+      ...installFacts(partner, process.env["QUARTER_EMBED_ORIGIN"] || trustedAppOrigin(getRequest().url)),
+      connection: connectionView({ status: partner.status, usedKey: Boolean(used.data?.length), webhook: Boolean(partner.webhook_url), productState: product.data?.state ?? null, productUrl: product.data?.url ?? null }),
+      product_url: product.data?.state === "ready" ? product.data.url : null,
+    };
   });
 
 /** Whether this address is Quarter's own, so the first page shows Quarter rather than the engine. */

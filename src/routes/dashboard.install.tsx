@@ -19,7 +19,7 @@ export const Route = createFileRoute("/dashboard/install")({ component: ConnectP
 ] }) });
 
 type Scope = { partner?: string };
-type Facts = { own_url: string | null; short_url: string | null; point_to: string | null; api_base: string };
+type Facts = { own_url: string | null; short_url: string | null; point_to: string | null; api_base: string; product_url: string | null; connection: { built: boolean; connected: boolean; showPrompt: boolean; live: boolean } };
 
 /** Everything about putting the bank in front of customers: the prompt first, then other ways, then the technical parts. */
 function ConnectPage() {
@@ -51,13 +51,20 @@ function ConnectPage() {
   const program = programOf(partner.parts);
   const standalone = program === "cards" || program === "wallet";
   const live = partner.status === "active";
+  const prompt = bank ? quarterPrompt({ name: partner.name, bank, color: partner.brand_color, parts: partner.parts, live, float: partner.card_float, api: f.api_base }) : null;
+  const productUrl = f.product_url ?? partner.embed_origins[0] ?? null;
 
   return (
     <div>
       <PageHead title="Set up" />
       <SetupTabs scope={c.scope} on="connect" />
       <div className="space-y-5">
-      {bank ? <PromptCard prompt={quarterPrompt({ name: partner.name, bank, color: partner.brand_color, parts: partner.parts, live, float: partner.card_float, api: f.api_base })} /> : null}
+      {f.connection.showPrompt ? (prompt ? <PromptCard prompt={prompt} /> : null) : <section className={`${panel} qd-hero`} aria-label="Your connected product">
+        <p className="text-sm text-muted-foreground">{live ? "Live with Quarter" : "Built with Petal"}</p>
+        <h2 className="mt-2 font-display text-2xl font-bold tracking-[-0.03em] text-foreground sm:text-3xl">{live ? "Your product is connected." : "Your product is ready to try."}</h2>
+        <p className="mt-2 text-sm text-muted-foreground">{live ? "Manage your services and domain here." : "Try your product, then finish going live from Home."}</p>
+        {productUrl ? <a href={productUrl} target="_blank" rel="noreferrer" className={`${primaryBtn} mt-5`}>Open your product</a> : null}
+      </section>}
       {standalone ? <section className={panel} aria-label="Your service connection">
         <h2 className={heading}>{PROGRAM_WORDS[program].name}</h2>
         <p className="mt-2 text-sm text-muted-foreground">{programGuide(partner.parts, partner.card_float)}</p>
@@ -66,13 +73,14 @@ function ConnectPage() {
       <SetupSteps onOpen={(id) => { setPart(id); window.requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start" })); }} steps={[
         { id: "developers", name: "Keys", state: keys.data ? (() => { const made: KeyRow[] = keys.data.keys ?? []; const n = made.filter((k) => !k.revoked).length; return n === 0 ? "None yet" : n === 1 ? "1 key" : `${n} keys`; })() : "" },
         { id: "alerts", name: "Alerts", state: partner.webhook_url ? "Connected" : "Not set" },
-        { id: "websites", name: "Websites", state: partner.embed_origins.length === 0 ? "None yet" : partner.embed_origins.length === 1 ? "1 allowed" : `${partner.embed_origins.length} allowed` },
+        { id: "websites", name: "Websites", state: partner.embed_origins.length === 0 ? "Not needed" : partner.embed_origins.length === 1 ? "1 added" : `${partner.embed_origins.length} added` },
       ]} />
       <BankAddress key={partner.id} partner={partner} scope={c.scope} facts={f} launch={c.data?.launch ?? null} free={c.data?.role === "admin"} />
 
       <section aria-labelledby="more-h" className={panel}>
         <h2 id="more-h" className={heading}>More, if you need it</h2>
         <div className="mt-4 divide-y divide-border border-y border-border">
+          {!f.connection.showPrompt && prompt ? <More title="Connect another product" hint="Only if you need it."><CopyButton text={prompt} label="Copy the prompt" done="Prompt copied" className={quietBtn} /></More> : null}
           <More id="phone-app" title="Put it in the app stores" hint="Your web product works without it." open={part === "phone-app"}>
             <StoreGuide name={partner.name} scope={c.scope} />
           </More>

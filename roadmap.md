@@ -1,3 +1,8 @@
+# Monex connected experience (27 Dec, 13:07 UTC)
+- [ ] Record confirmed manual launch payment and existing website without replacing it.
+- [ ] Show connected/Petal-built products without a setup prompt; keep optional tools folded.
+- [ ] Check connected and new-product views, domain entitlement and website state.
+
 # Quarter landing cleanup (27 Dec, 11:54 UTC)
 - [x] Remove duplicate wheel and closing actions, shorten the foundation.
 - [x] Put payment and crypto actions below previews, card selection below the deck.
