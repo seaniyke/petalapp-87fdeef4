@@ -119,7 +119,7 @@ export function BankAddress({ partner, scope, facts, launch, free }: { partner: 
   return (
     <section id="address" aria-labelledby="address-h" className={`${panel} scroll-mt-28`}>
       <h2 id="address-h" className={heading}>{partner.site_slug ? standalone ? "Your service link" : "Your bank's link" : "Name your service"}</h2>
-      <p className={hint}>{partner.site_slug ? "Share it anywhere. Tap to copy." : "A short name gives your bank its link straight away."}</p>
+      <p className={hint}>{partner.site_slug ? "Share it anywhere. Tap to copy." : "A short name gives you your link and your setup prompt straight away."}</p>
 
       <div className="mt-4 space-y-2">
         {host ? <Address url={serviceAddress(`https://${host}`, parts)} title="Your domain name" live={step === "live"} state={step === "live" ? "Live" : step === "certificate" ? "Securing it" : "Waiting for your record"} /> : null}

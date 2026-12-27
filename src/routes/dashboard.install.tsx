@@ -13,7 +13,7 @@ import { quarterPrompt, toolList } from "@/components/quarter/prompt";
 import { field, heading, label, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 
 export const Route = createFileRoute("/dashboard/install")({ component: ConnectPage, head: () => ({ meta: [
-  { title: "Connect your product · Quarter" }, { name: "description", content: "Connect your bank and prepare your app store submission, one step at a time." },
+  { title: "Connect your product · Quarter" }, { name: "description", content: "Connect Quarter's services to your product, one step at a time." },
   { property: "og:title", content: "Connect your product · Quarter" }, { property: "og:description", content: "Prepare your app store submission with Quarter." },
   { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
 ] }) });
@@ -39,6 +39,8 @@ function ConnectPage() {
     const frame = window.requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
     return () => window.cancelAnimationFrame(frame);
   }, [ready, hash]);
+  const loadKeys = useServerFn(quarterKeys);
+  const keys = useQuery({ queryKey: ["quarter-keys", c.scope.partner ?? null], queryFn: () => loadKeys({ data: c.scope }), enabled: Boolean(partner) });
   if (!partner) return null;
   if (facts.isPending) return <p role="status" className="text-sm text-muted-foreground">Loading…</p>;
   if (facts.isError || !facts.data) return <p role="alert" className="text-sm text-destructive">This page could not be loaded. Refresh to try again.</p>;
@@ -59,8 +61,13 @@ function ConnectPage() {
       {standalone ? <section className={panel} aria-label="Your service connection">
         <h2 className={heading}>{PROGRAM_WORDS[program].name}</h2>
         <p className="mt-2 text-sm text-muted-foreground">{programGuide(partner.parts, partner.card_float)}</p>
-        <p className="mt-3 text-sm text-muted-foreground">{live ? "Keep your existing app. You do not need to build another website." : "Prepare your connection in test mode, then apply from Home. Sign your agreement after approval. Only a built product or an own domain name needs a launch invoice."}</p>
+        <p className="mt-3 text-sm text-muted-foreground">{live ? "Your services connect to the app you already have." : "Prepare your connection in test mode, then apply from Home. Sign your agreement after approval. Only a built product or an own domain name needs a launch invoice."}</p>
       </section> : null}
+      <SetupSteps onOpen={(id) => { setPart(id); window.requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start" })); }} steps={[
+        { id: "developers", name: "Keys", state: keys.data ? (() => { const made: KeyRow[] = keys.data.keys ?? []; const n = made.filter((k) => !k.revoked).length; return n === 0 ? "None yet" : n === 1 ? "1 key" : `${n} keys`; })() : "" },
+        { id: "alerts", name: "Alerts", state: partner.webhook_url ? "Connected" : "Not set" },
+        { id: "websites", name: "Websites", state: partner.embed_origins.length === 0 ? "None yet" : partner.embed_origins.length === 1 ? "1 allowed" : `${partner.embed_origins.length} allowed` },
+      ]} />
       <BankAddress key={partner.id} partner={partner} scope={c.scope} facts={f} launch={c.data?.launch ?? null} free={c.data?.role === "admin"} />
 
       <section aria-labelledby="more-h" className={panel}>
@@ -85,18 +92,34 @@ function ConnectPage() {
             <Code label="On your server" code={serverCode(f.api_base, serviceCapabilities(partner.parts, Boolean(partner.support_agent_id)))} />
             <Code label="Or from a terminal" code={curlCode(f.api_base, serviceCapabilities(partner.parts, Boolean(partner.support_agent_id)))} />
             <Code label="Then show the address you got back" code={frameCode(partner.name)} />
+          </More>
+          <More id="websites" title="Websites" hint="Where your customers' pages may show inside your own site." open={part === "websites"}>
             <FrameSites key={partner.id} partner={partner} scope={c.scope} />
           </More>
           <More id="developers" title="Keys" hint="For your developer." open={part === "developers"}>
             <Keys scope={c.scope} live={live} />
           </More>
-          <More title="Alerts to your server" hint="For your developer.">
+          <More id="alerts" title="Alerts to your server" hint="For your developer." open={part === "alerts"}>
             <AlertForm key={partner.id} partner={partner} scope={c.scope} />
           </More>
         </div>
       </section>
       </div>
     </div>
+  );
+}
+
+/** Keys, alerts and allowed websites, each one tap away with where it stands. */
+function SetupSteps({ steps, onOpen }: { steps: { id: string; name: string; state: string }[]; onOpen: (id: string) => void }) {
+  return (
+    <nav aria-label="Your connection" className="grid grid-cols-3 gap-2">
+      {steps.map((s) => (
+        <button key={s.id} type="button" onClick={() => onOpen(s.id)} className="min-w-0 rounded-md border border-border bg-card px-3 py-3 text-left transition-colors hover:bg-muted">
+          <span className="block truncate text-sm font-semibold text-foreground">{s.name}</span>
+          <span className="mt-0.5 block truncate text-sm text-muted-foreground">{s.state || "\u00a0"}</span>
+        </button>
+      ))}
+    </nav>
   );
 }
 
@@ -238,7 +261,7 @@ function FrameSites({ partner, scope }: { partner: P; scope: Scope }) {
   const s = useServerSetting(partner, scope);
   const [sites, setSites] = useState(partner.embed_origins.join("\n"));
   return (
-    <form onSubmit={(e: FormEvent) => { e.preventDefault(); void s.run({ embed_origins: sites.split(/\s+/).map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean) }); }} className="mt-5 space-y-4">
+    <form onSubmit={(e: FormEvent) => { e.preventDefault(); void s.run({ embed_origins: sites.split(/\s+/).map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean) }); }} className="space-y-4">
       <label className={label}>Showing it inside a page of your website?
         <textarea rows={2} placeholder="https://app.yourbusiness.com" value={sites} onChange={(e) => setSites(e.target.value)} className={`${field} mt-1.5 h-auto py-2.5 font-mono text-xs`} />
         <span className="mt-1.5 block text-sm font-normal text-muted-foreground">List that website here, one per line, so browsers allow it. Not needed for a link or a phone app.</span>

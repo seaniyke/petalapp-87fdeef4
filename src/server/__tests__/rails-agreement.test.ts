@@ -102,6 +102,7 @@ describe("signing, in PostgreSQL", () => {
     await db.exec("alter table quarter_products add column trial_started_at timestamptz, add column trial_warning_at timestamptz, add column trial_expired_notice_at timestamptz, add column trial_notice_after timestamptz not null default now();");
     await db.exec(readFileSync("drizzle/migrations/0080_quarter_agreements_signed_on_screen.sql", "utf8"));
     await db.exec(readFileSync("drizzle/migrations/0082_quarter_owner_signature.sql", "utf8"));
+    await db.exec(readFileSync("drizzle/migrations/0102_first_credits_before_live.sql", "utf8"));
   }, 60000);
   afterAll(async () => { await db?.close(); });
   beforeEach(async () => {
@@ -157,13 +158,30 @@ describe("signing, in PostgreSQL", () => {
     expect(await count("quarter_agreements")).toBe(0);
   });
 
-  it("takes a ready-made bank live at its agreed share the moment it signs", async () => {
+  it("invoices the first $20 of credit on signing, and goes live at the agreed share only when it is paid, once", async () => {
     await apply(); await decide("approved", 75);
     const done = await sign();
-    expect(done.status).toBe("live");
+    expect(done.status).toBe("invoiced");
     expect(done.number).toMatch(/^QSA-\d{4}-\d{5}$/);
+    expect(await business()).toMatchObject({ status: "testing" });
+    const inv = (await db.query<{ amount_usd: string; kind: string; ref: string }>("select amount_usd::text, kind, ref from quarter_invoices where id=$1", [done.invoice_id])).rows[0];
+    expect(inv).toMatchObject({ amount_usd: "20", kind: "credit", ref: `golive:${partner}` });
+    const pay = async (session: string) => { const id = (await db.query<{ id: string }>("insert into rails_credit_topups(partner_id,amount_usd,amount_ngn,invoice_id) values($1,20,30000,$2) returning id", [partner, done.invoice_id])).rows[0]?.id; return (await db.query<{ status: string }>("select status from confirm_rails_credit_topup($1,$2,30000,now())", [id, session])).rows[0]?.status; };
+    expect(await pay("g1")).toBe("paid");
     expect(await business()).toMatchObject({ status: "active", share: "75" });
-    expect(await count("quarter_invoices")).toBe(0);
+    expect((await db.query<{ live: boolean; status: string }>("select went_live as live, status from quarter_invoices where id=$1", [done.invoice_id])).rows[0]).toEqual({ live: true, status: "paid" });
+    expect((await db.query<{ total: string }>("select coalesce(sum(amount_usd),0)::text as total from rails_partner_credits where partner_id=$1 and kind='topup'", [partner])).rows[0]?.total).toBe("20");
+    // A second transfer for the same invoice is held, never credited again.
+    expect(await pay("g2")).toBe("review");
+    expect((await db.query<{ total: string }>("select coalesce(sum(amount_usd),0)::text as total from rails_partner_credits where partner_id=$1 and kind='topup'", [partner])).rows[0]?.total).toBe("20");
+  });
+
+  it("does not take a business live on a credit payment when it has not signed", async () => {
+    await apply(); await decide("approved", 75);
+    const inv = (await db.query<{ id: string }>("insert into quarter_invoices(partner_id,kind,number,ref,description,amount_usd) values($1,'credit','QTR-X',$2,'Quarter credits',20) returning id", [partner, `golive:${partner}`])).rows[0]?.id;
+    const id = (await db.query<{ id: string }>("insert into rails_credit_topups(partner_id,amount_usd,amount_ngn,invoice_id) values($1,20,30000,$2) returning id", [partner, inv])).rows[0]?.id;
+    await db.query("select status from confirm_rails_credit_topup($1,'g3',30000,now())", [id]);
+    expect(await business()).toMatchObject({ status: "testing" });
   });
 
   it("gives a built product its invoice on signing, and it goes live only when that is paid", async () => {

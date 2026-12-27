@@ -10,7 +10,7 @@ const at = (mins: number) => new Date(NOW + mins * 60_000).toISOString();
 
 describe("adding credit by bank transfer", () => {
   it("asks for whole dollars within the limits, with a key for the press", () => {
-    expect(TopupInput.safeParse({ amount_usd: 10, key: "abcdefgh-1234" }).success).toBe(true);
+    expect(TopupInput.safeParse({ amount_usd: 20, key: "abcdefgh-1234" }).success).toBe(true);
     expect(TopupInput.safeParse({ amount_usd: TOPUP_MIN_USD - 1, key: "abcdefgh-1234" }).success).toBe(false);
     expect(TopupInput.safeParse({ amount_usd: TOPUP_MAX_USD + 1, key: "abcdefgh-1234" }).success).toBe(false);
     expect(TopupInput.safeParse({ amount_usd: 10.5, key: "abcdefgh-1234" }).success).toBe(false);

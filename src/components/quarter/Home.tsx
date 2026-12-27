@@ -218,7 +218,7 @@ function Hero() {
   return <section className="q-hero">
     <div className="q-hero-sky" aria-hidden="true"><i/><i/></div>
     <div className="q-hero-copy q-wrap">
-      <h1>Everything your product needs to handle money.</h1>
+      <h1>Build or embed<br/>financial products.</h1>
       <form className="q-console" onSubmit={start} ref={box}>
         {menu && <div className="q-console-menu" role="menu" aria-label="Attach">
           {SOURCES.map(([label, Icon, input]) => <button key={label} type="button" role="menuitem" onClick={() => input.current?.click()}><i><Icon size={21} strokeWidth={1.8}/></i>{label}</button>)}
@@ -468,7 +468,7 @@ export function QuarterHome() {
           <div className="q-dock-row">
             <div>
               <h3>Already have a product? Let’s connect it.</h3>
-              <p className="q-dock-sub">Create your Quarter account and tell your cofounder what you want to add. Your dashboard has a setup prompt with your business’s details to paste into the tool you already use. Quarter does not edit your existing product for you.</p>
+              <p className="q-dock-sub">Create your Quarter account and tell your cofounder what you want to add. Your dashboard has a setup prompt with your business’s details to paste into the tool you already use.</p>
             </div>
             <div className="q-dock-actions"><Link to="/dashboard/install" className="q-button q-button-white">Get your setup prompt <ArrowUpRight size={20}/></Link></div>
           </div>
