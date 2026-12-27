@@ -241,6 +241,7 @@ function Hero() {
         <input ref={docs} className="q-co-sr" type="file" accept={FILE_ACCEPT} multiple tabIndex={-1} aria-hidden="true" onChange={(e) => add(e.currentTarget)}/>
       </form>
       <div className="q-starters" role="group" aria-label="Ideas to start with">{STARTERS.map(x => <button key={x.label} type="button" onClick={() => { setIdea(x.idea); document.getElementById("q-idea")?.focus(); }}>{x.label}</button>)}</div>
+      <p className="q-hero-or">Or</p>
       <Link to="/dashboard" className="q-hero-free">Start with a ready made app</Link>
     </div>
   </section>;
