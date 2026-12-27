@@ -1,7 +1,7 @@
 # Monex connected experience (27 Dec, 13:07 UTC)
-- [ ] Record confirmed manual launch payment and existing website without replacing it.
-- [ ] Show connected/Petal-built products without a setup prompt; keep optional tools folded.
-- [ ] Check connected and new-product views, domain entitlement and website state.
+- [x] Record confirmed manual launch payment and existing website without replacing it.
+- [x] Show connected/Petal-built products without a setup prompt; keep optional tools folded.
+- [x] Checked Monex’s connected view and unlocked domain editor as its owner at 430 and 1280 pixels; 21 connection/launch tests pass and review is clean. Existing website does not resolve from this environment; no hosting or DNS was changed.
 
 # Quarter landing cleanup (27 Dec, 11:54 UTC)
 - [x] Remove duplicate wheel and closing actions, shorten the foundation.
