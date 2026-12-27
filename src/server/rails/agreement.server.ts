@@ -4,7 +4,7 @@
  *
  * The words signed are always built here from the business's own details (`agreementBody`), never taken from the
  * page, and a copy of them is kept with the signature. The database signs once and does the next step in the
- * same breath (`quarter_sign_agreement`): a ready-made bank goes live, a built product gets its invoice, and a
+ * same breath (`quarter_sign_agreement`): a ready-made product gets its first credit invoice and goes live when it is paid, a built product gets its launch invoice, and a
  * business that is already live just has its agreement recorded. Emails follow and never undo the signing.
  */
 import * as React from "react";
@@ -121,7 +121,7 @@ async function partyFor(sb: any, partner: Partner, input: PartyDraft): Promise<A
 }
 
 /**
- * Signs the agreement, once. What follows depends on the business: a ready-made bank goes live, a built product
+ * Signs the agreement, once. What follows depends on the business: a ready-made product is invoiced for its first credits, a built product
  * gets its invoice, and a business that was already live carries on as it was.
  */
 export async function signAgreement(sb: any, partner: Partner, who: { id: string; email: string | null; ip: string | null; agent: string | null }, input: { party: PartyDraft; signature: unknown; agreed: boolean }) {

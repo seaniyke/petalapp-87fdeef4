@@ -52,12 +52,12 @@ describe("adding credit by bank transfer", () => {
     expect(reusable({ ...row, status: "paid" }, 10, NOW)).toBe(false);
   });
   it("is its own kind of credit row", () => { expect(CREDIT_KINDS).toContain("topup"); });
-  it("offers $10, $20, $50 and $100, and takes a typed whole amount from $5 to $500", () => {
-    expect([...TOPUP_PRESETS]).toEqual([10, 20, 50, 100]);
+  it("offers $20, $50, $100 and $200, and takes a typed whole amount from $20 to $500", () => {
+    expect([...TOPUP_PRESETS]).toEqual([20, 50, 100, 200]);
     expect(topupAmount("35")).toBe(35);
-    expect(topupAmount("5")).toBe(5);
+    expect(topupAmount("20")).toBe(20);
     expect(topupAmount("500")).toBe(500);
-    expect(topupAmount("4")).toBeNull();
+    expect(topupAmount("19")).toBeNull();
     expect(topupAmount("501")).toBeNull();
     expect(topupAmount("12.5")).toBeNull();
     expect(topupAmount("")).toBeNull();

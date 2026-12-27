@@ -23,8 +23,8 @@ export const shows = (parts: Part[] | null, part: Part): boolean => parts === nu
 export const PROGRAMS = ["bank", "cards", "wallet"] as const;
 export type Program = (typeof PROGRAMS)[number];
 export const PROGRAM_WORDS: Record<Program, { name: string; does: string; idea: string }> = {
-  bank: { name: "Full bank", does: "Accounts, cards, payments and more under your brand.", idea: "Build a full bank with accounts, transfers, cards and customer support under my brand." },
-  cards: { name: "Cards only", does: "Offer naira cards inside the app you already have.", idea: "Add naira card services to my existing app. I only need cards, not a new bank or website." },
+  bank: { name: "Financial app", does: "Accounts, cards, payments and more under your brand.", idea: "Build a financial app with accounts, transfers, cards and customer support under my brand." },
+  cards: { name: "Cards only", does: "Offer naira cards inside the app you already have.", idea: "Add naira card services to my existing app. Cards are the service I need." },
   wallet: { name: "Stablecoin wallet & checkout", does: "Receive stablecoins, collect payments and cash out to naira.", idea: "Add a stablecoin wallet and checkout to my existing app, with payment requests and cash-out to naira." },
 };
 /** What "Get paid" on the front page says for the visitor: payments first, on the bank every business has. It names no added part on purpose. */
@@ -48,7 +48,7 @@ export function programGuide(parts: Part[] | null, float = false): string {
     ? "Your card program uses a company float. Fund it, then load and manage your customers’ cards. Keep your existing app."
     : "Your card program is ready to connect to your app. Customer identity and funding are still required. If you bank elsewhere, Quarter reviews company float funding before switching it on.";
   if (program === "wallet") return "Connect stablecoin receiving and checkout to your app. Customers complete identity checks before sending or cashing out. Payments being processed keep their original reference.";
-  return "Connect the services you chose to your app, or use your branded bank. Add more whenever you need them.";
+  return "Connect the services you chose to your app, or use your ready made app. Add more whenever you need them.";
 }
 /** One safe link into the same signed-in bank, focused on the selected service. */
 export function serviceAddress(bank: string, parts: Part[] | null): string {
@@ -65,7 +65,7 @@ export function serviceCapabilities(parts: Part[] | null, support = false): stri
   return ["identity", "account", "payments", ...(shows(parts, "cards") ? ["cards"] : []), ...(shows(parts, "crypto") ? ["crypto"] : []), ...(shows(parts, "dollars") ? ["usd"] : []), ...(support ? ["support"] : [])];
 }
 
-const WHOLE = /neo\s?bank|digital bank|full bank|whole bank|everything|super\s?app|all in one/i;
+const WHOLE = /neo\s?bank|digital bank|full bank|financial app|whole bank|everything|super\s?app|all in one/i;
 const NAMED: Record<Part, RegExp> = {
   crypto: /crypto|usdt|bitcoin|\bbtc\b|stablecoin|web3|\bcoins?\b/i,
   dollars: /dollar|\busd\b|\$|remit|diaspora|abroad|cross.?border|international|foreign|freelanc|\bexport|\bimport/i,

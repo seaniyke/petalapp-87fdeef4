@@ -7,8 +7,12 @@
  * A signed agreement keeps its own copy of these words, so changing them here never changes what was signed.
  */
 import { z } from "zod";
+import { creditsForPurchase } from "./credit-units";
+import { TOPUP_MIN_USD } from "./topup-limits";
 
-export const AGREEMENT_VERSION = "2026.2";
+/** The first credits a business buys before it goes live, and the smallest purchase: $20. */
+export const FIRST_CREDITS = creditsForPurchase(TOPUP_MIN_USD);
+export const AGREEMENT_VERSION = "2026.3";
 export const QUARTER_PARTY = {
   company: "HashIT App Limited",
   trading: "Quarter",
@@ -118,6 +122,7 @@ export function agreementBody(party: AgreementParty): AgreementBody {
       ] },
       { heading: "Credits", clauses: [
         "Your app runs on systems that Quarter pays for and looks after. Credits are how you pay for that, and for the checks and help we provide for you. You buy credits by bank transfer.",
+        `You go live once your first ${FIRST_CREDITS} credits are paid for. They are yours to use, and ${FIRST_CREDITS} credits is the smallest amount you can buy.`,
         `Running your app uses ${CREDIT_USE.app_day} credits for each day your customers use it. A day when nobody signs in and no money moves costs nothing.`,
         `Looking up a customer's BVN or NIN uses ${CREDIT_USE.lookup_naira} naira worth of credits. A full check of an ID and a selfie uses ${CREDIT_USE.id_check} credits.`,
         `Your customer assistant is free for the first ${CREDIT_USE.assistant_free} times it helps a customer each month. After that it uses credits for the work it does.`,

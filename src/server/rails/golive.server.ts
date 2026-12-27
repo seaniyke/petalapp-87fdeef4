@@ -44,7 +44,7 @@ export type PublicInvoice = ReturnType<typeof publicInvoice>;
 /** One invoice of this business by id, or (with no id) the one it has to pay: an open launch or domain invoice first. */
 async function latestInvoice(sb: any, partnerId: string, id?: string | null) {
   let q = sb.from("quarter_invoices").select("*").eq("partner_id", partnerId).neq("status", "void");
-  if (id) { if (!UUID.test(id)) return null; q = q.eq("id", id); } else q = q.neq("kind", "credit").order("status", { ascending: true });
+  if (id) { if (!UUID.test(id)) return null; q = q.eq("id", id); } else q = q.or("kind.neq.credit,ref.like.golive:*").order("status", { ascending: true });
   const { data } = await q.order("issued_at", { ascending: false }).limit(1).maybeSingle();
   return data ?? null;
 }
@@ -53,8 +53,8 @@ async function latestInvoice(sb: any, partnerId: string, id?: string | null) {
 export async function goLiveFacts(sb: any, partnerId: string) {
   const [{ data: app }, invoice, { data: signed }] = await Promise.all([
     sb.from("quarter_applications").select("status, note, submitted_at").eq("partner_id", partnerId).maybeSingle(),
-    // Only the launch invoice belongs to going live; a domain name or credits are paid from their own screens.
-    sb.from("quarter_invoices").select("*").eq("partner_id", partnerId).eq("kind", "launch").neq("status", "void").order("issued_at", { ascending: false }).limit(1).maybeSingle().then((r: any) => r.data ?? null),
+    // What stands between an approved business and going live: a built product's launch, or its first credits.
+    sb.from("quarter_invoices").select("*").eq("partner_id", partnerId).or("kind.eq.launch,ref.like.golive:*").neq("status", "void").order("issued_at", { ascending: false }).limit(1).maybeSingle().then((r: any) => r.data ?? null),
     sb.from("quarter_agreements").select("number, signed_at").eq("partner_id", partnerId).maybeSingle(),
   ]);
   return {

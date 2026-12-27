@@ -31,7 +31,7 @@ function Application({ row }: { row: ApplicationRow }) {
     [solo ? "Home address" : "Based at", [a.address_line, a.city, a.state].filter(Boolean).join(", ")], [solo ? "Phone" : "Run by", (solo ? [a.phone] : [a.director_name, a.phone]).filter(Boolean).join(", ")],
     ["Customers expected", a.customers && a.customers in BAND_WORDS ? BAND_WORDS[a.customers as CustomerBand] : ""], ["Website", a.website ?? ""], ["Signs in as", row.owner_email ?? ""],
   ];
-  const says = row.outcome.kind === "invoice" ? `Signs its agreement first, then gets an invoice for ${usd(row.outcome.amount)} and goes live when it's paid.` : row.outcome.kind === "free" ? "Ready-made bank. Goes live free as soon as it signs its agreement." : "Its product is still being built. Approve it once the product is ready.";
+  const says = row.outcome.kind === "invoice" ? `Signs its agreement first, then gets an invoice for ${usd(row.outcome.amount)} and goes live when it's paid.` : row.outcome.kind === "free" ? "Signs its agreement, then goes live when its first $20 of credit is paid." : "Its product is still being built. Approve it once the product is ready.";
   const blocked = to === "approved" ? row.outcome.kind === "wait" || share === "" || !(Number(share) <= 100) : note.trim().length < 5;
 
   async function save() {

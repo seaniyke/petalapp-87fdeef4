@@ -96,7 +96,7 @@ export function firstOpen(draft: Draft): QuestionId | null {
 
 export const PRODUCT_PRICES = ["199.99", "499.99", "999.99", "1999.99"] as const;
 /**
- * What approving a business leads to. A ready-made bank goes live free; a built product that is ready and not
+ * What approving a business leads to. A business with no built product signs and goes live once its first credits are paid (`free` here means no launch invoice); a built product that is ready and not
  * yet paid is invoiced at its own price; one still being built cannot be approved yet.
  */
 export function approvalOutcome(product: { state?: unknown; price_usd?: unknown; paid_at?: unknown } | null | undefined): { kind: "free" } | { kind: "invoice"; amount: string } | { kind: "wait" } {

@@ -1,3 +1,10 @@
+# CreatorOS readiness (27 Dec, 10:20 UTC)
+- [ ] Top of the front page placed like the owner's reference; headline "Build or embed financial products."
+- [ ] John (cofounder) as a planner inside Quarter's defined services; front page and dashboard helpers reworded
+- [ ] Setup prompt: progressive, customers first, getting paid for every business, keys and alerts explained
+- [ ] Set up, Connect: keys, alerts and allowed websites one tap away with their state
+- [ ] First $20 of credit paid before a business goes live (owner, 27 Dec); $20 is the smallest purchase; no paid setup package
+
 # Quarter finish (26 Dec, 11:44 UTC)
 - [x] Natural landing wording and clear new/existing product journeys
 - [x] Dollar card offer marked Coming soon; rectangular page controls

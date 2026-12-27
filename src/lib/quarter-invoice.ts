@@ -34,6 +34,7 @@ export function invoiceLine(kind: InvoiceKind, amountUsd: unknown): { title: str
 export function paidWords(kind: InvoiceKind, amountUsd: unknown, business: string, live: boolean): { title: string; detail: string; subject: string } {
   if (kind === "credit") {
     const credits = invoiceCredits(amountUsd);
+    if (live) return { title: `${business} is live`, detail: `${business} is open to real customers and real money, with ${credits} credits in its balance.`, subject: `${business} is live` };
     return { title: `${credits} credits added`, detail: `They are in ${business}'s balance, ready to use.`, subject: `${credits} credits added to ${business}` };
   }
   if (kind === "domain") return { title: "Paid. Thank you.", detail: `${business} can now use its own domain name. Add it under Set up, Connect.`, subject: `Payment received for ${business}` };

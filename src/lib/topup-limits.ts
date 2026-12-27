@@ -1,6 +1,6 @@
 /** Adding credit: the amounts offered, and the limits on an amount the business types itself. Shared by the page and the server. */
-export const TOPUP_MIN_USD = 5, TOPUP_MAX_USD = 500;
-export const TOPUP_PRESETS = [10, 20, 50, 100] as const;
+export const TOPUP_MIN_USD = 20, TOPUP_MAX_USD = 500;
+export const TOPUP_PRESETS = [20, 50, 100, 200] as const;
 
 /** The whole dollars a typed amount stands for, or null when it is not a whole number within the limits. */
 export function topupAmount(text: string): number | null {

@@ -186,7 +186,7 @@ export function PayInvoice({ scope, invoice, onDone, onCancel }: { scope: Scope;
   if (view.isPending) return <p role="status" className="text-sm text-muted-foreground">Opening your invoice…</p>;
   if (!data) return <section className={panel}><Empty title="Nothing to pay">{view.data && !view.data.ok && view.data.code !== "not_found" ? view.data.message : "You have no open invoice."}</Empty><Link to="/dashboard" search={scope} className={`${quietBtn} mt-4`}>Back to Home</Link></section>;
   const inv = data.invoice, amount = usd(inv.amount_usd), left = timeLeft(topup?.expires_at ?? null, now);
-  const words = paidWords(inv.kind, inv.amount_usd, data.business, inv.kind === "launch" && (done?.live === true || inv.went_live || data.live));
+  const words = paidWords(inv.kind, inv.amount_usd, data.business, inv.kind === "launch" ? (done?.live === true || inv.went_live || data.live) : inv.kind === "credit" && inv.went_live === true);
   const unreachable = waiting && (poll.isError || (poll.data ? !poll.data.ok : false));
 
   return (
