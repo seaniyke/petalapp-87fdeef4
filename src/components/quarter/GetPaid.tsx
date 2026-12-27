@@ -61,22 +61,21 @@ export function GetPaid() {
       <p className="q-paid-eyebrow">Payment links, QR codes and Quarter Connect</p>
       <h2 id="q-paid-title">Get paid.<br/>Share every sale.</h2>
       <p className="q-lead">Let customers pay from anywhere with a branded payment link or QR code. Collect each payment for your business and automatically share it with your sellers. You decide who receives what and when it is paid out.</p>
-      <button type="button" className="q-button q-button-ink q-paid-go" onClick={start}>Explore payments <ArrowUpRight size={20}/></button>
     </div>
-    <div className="q-paid-stage q-stage" ref={box} data-live={seen}>
+    <div className="q-paid-preview"><div className="q-paid-stage q-stage" ref={box} data-live={seen}>
       <div className="q-beats" role="group" aria-label="How a payment moves">
         {PAID_STEPS.map((x, i) => <button key={x.name} type="button" aria-pressed={i === step} data-past={i < step} onClick={() => { setPlaying(false); setStep(i); }}>
           <i aria-hidden="true"><b key={`${step}-${running}`} data-running={running && i === step} style={{ animationDuration: `${STEP_MS}ms` }}/></i>{x.name}
         </button>)}
       </div>
-      <div className="q-paid-scene" key={step} aria-hidden="true">
+      <div className="q-paid-scene" key={step}>
         {step === 0 && <div className="q-paid-check q-glass">
           <div className="q-paid-who"><b>TK</b><span><small>You are paying</small>Tola’s Kitchen</span></div>
           <div className="q-paid-row">
             <span><small>Party tray of jollof</small><strong>₦20,000</strong></span>
             <i className="q-paid-code">{CODE.map((on, i) => <u key={i} data-on={on}/>)}</i>
           </div>
-          <span className="q-paid-btn">Pay by bank transfer</span>
+          <button type="button" className="q-paid-btn" onClick={() => { setStep(1); setPlaying(false); }}>Pay by bank transfer</button>
         </div>}
         {step === 1 && <div className="q-paid-split">
           <div className="q-paid-total q-glass"><small>Payment received</small><strong>₦20,000</strong></div>
@@ -84,14 +83,18 @@ export function GetPaid() {
             <div className="q-glass" style={{ "--q-i": 0 } as React.CSSProperties}><span><small>The seller</small>Tola’s Kitchen</span><em>85%</em><i style={{ "--q-v": 85 } as React.CSSProperties}/></div>
             <div className="q-glass" style={{ "--q-i": 1 } as React.CSSProperties}><span><small>You</small>Your platform</span><em>15%</em><i style={{ "--q-v": 15 } as React.CSSProperties}/></div>
           </div>
+          <button type="button" className="q-paid-btn" onClick={() => { setStep(2); setPlaying(false); }}>See everyone paid</button>
         </div>}
         {step === 2 && <div className="q-paid-outs">
           <div className="q-glass" style={{ "--q-i": 0 } as React.CSSProperties}><b><Check size={16} strokeWidth={3}/></b><span><small>Tola’s Kitchen</small>Sent to the seller’s bank</span></div>
           <div className="q-glass" style={{ "--q-i": 1 } as React.CSSProperties}><b><Check size={16} strokeWidth={3}/></b><span><small>Your platform</small>Ready to cash out</span></div>
-          <div className="q-glass" style={{ "--q-i": 2 } as React.CSSProperties}><b><Check size={16} strokeWidth={3}/></b><span><small>Your server</small>Told the moment it landed</span></div>
+          <div className="q-glass" style={{ "--q-i": 2 } as React.CSSProperties}><b><Check size={16} strokeWidth={3}/></b><span><small>Your business</small>Notified when it arrived</span></div>
         </div>}
       </div>
+      {step === 2 && <button type="button" className="q-paid-replay" onClick={() => { setStep(0); setPlaying(false); }}>Try again</button>}
       <div className="q-paid-caption" aria-live={playing ? "off" : "polite"}><strong>{now.title}</strong><p>{now.detail}</p></div>
+    </div>
+    <button type="button" className="q-button q-button-ink q-paid-go" onClick={start}>Explore payments <ArrowUpRight size={20}/></button>
     </div>
   </div></section>;
 }

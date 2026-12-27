@@ -47,19 +47,19 @@ type CardKind = keyof typeof CARD_COPY;
 
 // What every business stands on, and what each one chooses to add.
 const CORE = [
-  ["Sign in", "Safe customer sign in with payment PINs."],
-  ["Identity checks", "Levels 0 to 3. Identity, document, face and screening checks, already built in."],
-  ["Customer support", "A voice and chat helper inside your app to answer questions and help resolve problems."],
+  ["Sign in", "Secure sign in and payment PINs."],
+  ["Identity checks", "Built in identity checks and customer levels."],
+  ["Customer support", "Voice, chat and your team, right inside your product."],
 ] as const;
 const EXTRAS = [
-  ["Payment links & QR codes", "Share a link or print a code. Your customer pays by bank transfer and you watch it land."],
-  ["Split payments", "Quarter Connect shares each payment between you and your sellers, holds it for as long as you choose, and pays everyone to their bank."],
-  ["Bills", "Let your customers buy airtime and data or pay electricity and TV bills without leaving your app."],
-  ["Accounts & transfers", "An account number in each customer’s name. Send and receive naira."],
-  ["Cards", "Give your customers naira cards for everyday spending. Company float funding is reviewed by Quarter."],
-  ["Crypto & stablecoin wallets", "Receive and hold, collect payments, and cash out to naira. Your own fee on every exchange."],
-  ["Dollar accounts", "Your customers receive dollars and take them out in naira."],
-  ["Multicurrency wallets", "Coming soon. More currencies for your customers, in one place."],
+  ["Payment links & QR codes", "A link or code your customers can pay by transfer."],
+  ["Split payments", "Share payments and pay sellers using your rules."],
+  ["Bills", "Airtime, data, electricity and TV in your product."],
+  ["Accounts & transfers", "Named customer accounts to send and receive naira."],
+  ["Cards", "Branded naira cards for everyday spending."],
+  ["Crypto & stablecoin wallets", "Receive crypto, take payments and convert to naira."],
+  ["Dollar accounts", "Receive dollars and withdraw in naira."],
+  ["Multicurrency wallets", "More currencies in one place. Coming soon."],
 ] as const;
 
 const STARTERS = [
@@ -345,7 +345,6 @@ function Cards({ ask }: { ask: CardAsk | null }) {
       <Reveal><h2>Give customers cards<br/>they use every day.</h2></Reveal>
       <Reveal delay={90} className="q-lead-row">
         <p className="q-lead" key={kind}>{CARD_COPY[kind]}</p>
-        <div className="q-segment" aria-label="Card type">{(Object.keys(CARD_COPY) as CardKind[]).map(x => <button key={x} type="button" aria-pressed={kind === x} onClick={() => setKind(x)}>{x === "Dollar" ? "USD" : x} card{x === "Dollar" && <small className="q-coming">Coming soon</small>}</button>)}</div>
       </Reveal>
     </div>
     <Reveal className="q-deck"><div ref={stage}><Tilt><div className="q-deck-stack">
@@ -360,6 +359,7 @@ function Cards({ ask }: { ask: CardAsk | null }) {
         </button>;
       })}
     </div></Tilt></div></Reveal>
+    <div className="q-wrap q-card-controls"><Reveal><div className="q-segment" aria-label="Card type">{(Object.keys(CARD_COPY) as CardKind[]).map(x => <button key={x} type="button" aria-pressed={kind === x} onClick={() => setKind(x)}>{x === "Dollar" ? "USD" : x} card{x === "Dollar" && <small className="q-coming">Coming soon</small>}</button>)}</div></Reveal></div>
   </section>;
 }
 
@@ -456,9 +456,9 @@ export function QuarterHome() {
         <Reveal delay={140}><Demo/></Reveal>
       </div></section>
 
-      <section className="q-band q-paper"><div className="q-wrap">
+      <section className="q-band q-paper q-foundation"><div className="q-wrap">
         <Reveal><h2>One foundation.<br/>Add what you need.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">Sign in, identity checks and customer support come ready from day one. Bring payments, accounts, bills, cards, crypto and dollar accounts together around your business.</p></Reveal>
+        <Reveal delay={90}><p className="q-lead">Sign in, identity checks and support are built in. Choose the financial services that suit your business.</p></Reveal>
         {([["The foundation", CORE], ["Your services", EXTRAS]] as const).map(([cap, rows]) => <div key={cap}>
           <Reveal><p className="q-everyday-cap">{cap}</p></Reveal>
           <div className="q-everyday">{rows.map(([title, text], i) => <Reveal key={title} delay={i * 60}><div className="q-everyday-row"><h3>{title}</h3><p>{text}</p></div></Reveal>)}</div>
@@ -467,20 +467,7 @@ export function QuarterHome() {
 
 
 
-      <section className="q-band q-dark"><div className="q-wrap">
-        <Reveal className="q-dock q-dock-own"><div id="prompt">
-          <div className="q-dock-row">
-            <div>
-              <h3>Your website or app.<br/>With financial services.</h3>
-              <p className="q-dock-sub">Let customers open accounts, pay bills, use cards or receive crypto inside the website or app they already know. Create your Quarter account and choose what you want to offer. Your dashboard brings together what you need to connect it.</p>
-            </div>
-            <div className="q-dock-actions"><Link to="/dashboard/install" className="q-button q-button-white">Add financial services <ArrowUpRight size={20}/></Link></div>
-          </div>
-
-        </div></Reveal>
-      </div></section>
-
-      <section className="q-band q-paper q-last"><div className="q-wrap">
+      <section className="q-band q-paper q-last" id="prompt"><div className="q-wrap">
         <Reveal><h2>Your brand.<br/>Your next move.</h2></Reveal>
         <Reveal delay={90} className="q-last-row"><p className="q-lead">Use the ready made app, bring a new idea to life, or add financial services to what you already run. Tell Quarter where you want to begin.</p><Link to="/dashboard" className="q-button q-button-ink">Get started <ArrowUpRight size={20}/></Link></Reveal>
       </div></section>

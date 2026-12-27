@@ -48,9 +48,8 @@ export function CryptoStage({ ask = null }: { ask?: CoinAsk | null }) {
         <p className="q-crypto-eyebrow">Crypto & stablecoin wallets</p>
         <h2 id="q-crypto-title">Turn crypto into<br/>everyday naira.</h2>
         <p className="q-lead">Offer wallets under your brand where customers can receive crypto, pay your business and convert to naira in their own bank account. You choose the exchange fee you earn on each conversion.</p>
-        <button type="button" className="q-button q-button-white" onClick={start}>Start with a wallet <ArrowUpRight size={18}/></button>
       </div>
-      <div className="q-crypto-product" data-step={step} data-playing={playing && visible}>
+      <div className="q-crypto-preview"><div className="q-crypto-product" data-step={step} data-playing={playing && visible}>
         <div className="q-crypto-toolbar">
           <span>Inside your product</span>
           <div role="group" aria-label="Explore wallet assets">
@@ -75,6 +74,8 @@ export function CryptoStage({ ask = null }: { ask?: CoinAsk | null }) {
         <div className="q-crypto-steps" role="group" aria-label="Explore the wallet journey">
           {STEPS.map((item, index) => <button key={item.name} type="button" aria-pressed={step === index} onClick={() => chooseStep(index)}><span className="q-crypto-progress"><i/></span><span><small>0{index + 1}</small>{item.name}</span></button>)}
         </div>
+      </div>
+      <button type="button" className="q-button q-button-white q-crypto-go" onClick={start}>Explore crypto <ArrowUpRight size={18}/></button>
       </div>
     </div>
   </section>;

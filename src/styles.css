@@ -1306,7 +1306,22 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
 .q-run { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); align-items: center; gap: clamp(32px, 5vw, 80px); }
 /* Get paid: a payment taken by link or code, shared out, and paid on. */
 .q-paid-eyebrow { margin-bottom: 22px !important; font-size: 15px; font-weight: 700; color: var(--q-soft); }
-.q-paid-go { margin-top: 32px; }
+.q-paid-preview,.q-crypto-preview { min-width: 0; }
+.q-paid-go,.q-crypto-go { margin-top: 24px; }
+.q-paid-btn { width: 100%; border: 0; cursor: pointer; transition: transform .3s var(--q-spring); }
+.q-paid-btn:active { transform: scale(.97); }
+.q-paid-btn:focus-visible,.q-paid-replay:focus-visible { outline: 2px solid var(--q-white); outline-offset: 4px; }
+.q-paid-replay { margin-top: 12px; min-height: 36px; font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.q-card-controls { display: flex; justify-content: center; margin-top: 24px; }
+.q-card-controls>.q-reveal { width: min(100%, 390px); }
+.q-card-controls .q-segment { display: flex; width: 100%; }
+.q-card-controls .q-segment button { flex: 1; white-space: nowrap; }
+.q-cards .q-deck { margin-top: 24px; padding-top: calc(var(--q-card) * .36); }
+.q-foundation .q-everyday { border-width: 1px; }
+.q-foundation .q-everyday-row { border-width: 1px; padding-block: 10px; gap: 6px 24px; }
+.q-foundation .q-everyday-row h3 { font-size: clamp(20px, 2.2vw, 28px); line-height: 1.2; }
+.q-foundation .q-everyday-row p { font-size: 16px; line-height: 1.4; font-weight: 400; }
+.q-foundation .q-everyday-cap { margin-top: 28px !important; font-size: 13px; }
 .q-paid-stage { padding: clamp(16px, 2vw, 26px); }
 .q-paid-scene { display: grid; align-items: center; min-height: 268px; margin-top: 20px; animation: q-fade .6s var(--q-ease) both; }
 .q-paid-scene small { display: block; font-size: 13px; font-weight: 600; color: var(--q-soft); }

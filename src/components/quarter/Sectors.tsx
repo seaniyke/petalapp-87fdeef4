@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ArrowUp, ArrowUpRight, Bitcoin, Check, CreditCard, DollarSign, Headset, Landmark, ListChecks, Mic, QrCode, ScanFace, Split, Send, Wallet, Zap, type LucideIcon } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Bitcoin, Check, CreditCard, DollarSign, Headset, Landmark, ListChecks, Mic, QrCode, ScanFace, Split, Send, Wallet, Zap, type LucideIcon } from "lucide-react";
 
 /**
  * Who Quarter is for, and how it comes together for each one. Every entry is an example: what the owner
@@ -152,7 +152,6 @@ export function Sectors() {
     </div>
     <div className="q-for-go">
       <Link to="/dashboard" className="q-button q-button-ink">Start building <ArrowUpRight size={20}/></Link>
-      <a href="#prompt" className="q-text-link">Add financial services to your website or app <ArrowRight size={18}/></a>
     </div>
   </div>;
 }

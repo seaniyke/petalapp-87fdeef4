@@ -1,3 +1,8 @@
+# Quarter landing cleanup (27 Dec, 11:54 UTC)
+- [x] Remove duplicate wheel and closing actions, shorten the foundation.
+- [x] Put payment and crypto actions below previews, card selection below the deck.
+- [x] Make the payment picture directly interactive and check phone and desktop layouts.
+
 # Quarter audience and journey update (27 Dec, 11:43 UTC)
 - [x] Bring the wheel after the trust bar with the owner’s heading and paragraph.
 - [x] Use Fintech app, Crypto wallet and My own idea as three compact starters; show active standalone and embedded experiences.
