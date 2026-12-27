@@ -456,7 +456,7 @@ export function QuarterHome() {
         <Reveal delay={140}><Demo/></Reveal>
       </div></section>
 
-      <section className="q-band q-paper q-foundation"><div className="q-wrap">
+      <section className="q-band q-paper"><div className="q-wrap">
         <Reveal><h2>One foundation.<br/>Add what you need.</h2></Reveal>
         <Reveal delay={90}><p className="q-lead">Sign in, identity checks and support are built in. Choose the financial services that suit your business.</p></Reveal>
         {([["The foundation", CORE], ["Your services", EXTRAS]] as const).map(([cap, rows]) => <div key={cap}>

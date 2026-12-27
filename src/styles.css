@@ -1317,11 +1317,6 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
 .q-card-controls .q-segment { display: flex; width: 100%; }
 .q-card-controls .q-segment button { flex: 1; white-space: nowrap; }
 .q-cards .q-deck { margin-top: 24px; padding-top: calc(var(--q-card) * .36); }
-.q-foundation .q-everyday { border-width: 1px; }
-.q-foundation .q-everyday-row { border-width: 1px; padding-block: 10px; gap: 6px 24px; }
-.q-foundation .q-everyday-row h3 { font-size: clamp(20px, 2.2vw, 28px); line-height: 1.2; }
-.q-foundation .q-everyday-row p { font-size: 16px; line-height: 1.4; font-weight: 400; }
-.q-foundation .q-everyday-cap { margin-top: 28px !important; font-size: 13px; }
 .q-paid-stage { padding: clamp(16px, 2vw, 26px); }
 .q-paid-scene { display: grid; align-items: center; min-height: 268px; margin-top: 20px; animation: q-fade .6s var(--q-ease) both; }
 .q-paid-scene small { display: block; font-size: 13px; font-weight: 600; color: var(--q-soft); }
