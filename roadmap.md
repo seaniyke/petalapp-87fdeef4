@@ -1,3 +1,9 @@
+# Quarter audience and journey update (27 Dec, 11:43 UTC)
+- [x] Bring the wheel after the trust bar with the owner’s heading and paragraph.
+- [x] Use Fintech app, Crypto wallet and My own idea as three compact starters; show active standalone and embedded experiences.
+- [x] Raise the wheel’s illustrative payment amounts, keeping them distinct from earnings.
+- [x] Checked order, starters, amount display, Launch/Embed, reduced motion and activity animation at 344, 430 and 1280 pixels; four existing sector tests pass.
+
 # Quarter landing story (27 Dec, 11:12 UTC)
 - [x] Rewrite the page around launch, build and embed, with clear next steps and no setup prompt wording.
 - [x] Move earnings up and replace its illustration with a tactile interactive revenue example. Figures are illustrative, never real revenue or guaranteed returns.

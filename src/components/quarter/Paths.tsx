@@ -3,17 +3,20 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, Check, Lock } from "lucide-react";
 
 const WAYS = [
-  { id: "launch", tab: "Launch", title: "Go live with the ready made app.", text: "Your name, your colours and your domain. Accounts, payments and customer help already work." },
+  { id: "launch", tab: "Launch", title: "Your brand. Ready to do business.", text: "Use Quarter’s ready made financial app on your own domain. Your customers get accounts, payments, cards and help in one place." },
   { id: "build", tab: "Build", title: "Describe it. Quarter builds it.", text: "Tell Quarter your idea and get a product with the financial services it needs connected." },
-  { id: "embed", tab: "Embed", title: "Add it to what you already run.", text: "Put accounts, payments, bills, cards or crypto inside your website or app, without starting again." },
+  { id: "embed", tab: "Embed", title: "Your product. With Quarter inside.", text: "Bring Quarter’s accounts, payments, bills, cards and crypto into the website or app your customers already use." },
 ] as const;
 type Way = (typeof WAYS)[number]["id"];
 
 function Art({ way }: { way: Way }) {
   if (way === "launch") return <div className="q-way-art" data-way="launch" aria-hidden="true">
     <div className="q-art-bar"><Lock size={11} strokeWidth={2.4}/> app.yourbusiness.com</div>
-    <div className="q-art-brand"><b>YB</b><span>Your business</span></div>
-    <div className="q-art-tiles">{["Accounts", "Payments", "Cards", "Help"].map((x, i) => <span key={x} style={{ "--i": i } as CSSProperties}>{x}</span>)}</div>
+    <div className="q-art-brand"><b>YB</b><span>Your business<small>Your financial app</small></span></div>
+    <div className="q-art-live"><div className="q-art-live-track">
+      {["Payment received|₦250,000", "Airtime bought|₦5,000", "Card payment|₦45,000", "Payment received|₦250,000"].map((row, i) => <div key={i}><span><Check size={12}/>{row.split("|")[0]}</span><strong>{row.split("|")[1]}</strong></div>)}
+    </div></div>
+    <div className="q-art-tiles">{["Accounts", "Cards", "Crypto", "Help"].map((x, i) => <span key={x} style={{ "--i": i } as CSSProperties}>{x}</span>)}</div>
   </div>;
   if (way === "build") return <div className="q-way-art" data-way="build" aria-hidden="true">
     <p className="q-art-say"><span>A savings app for market traders</span></p>
@@ -21,8 +24,11 @@ function Art({ way }: { way: Way }) {
   </div>;
   return <div className="q-way-art" data-way="embed" aria-hidden="true">
     <div className="q-art-bar"><Lock size={11} strokeWidth={2.4}/> yourwebsite.com</div>
-    <div className="q-art-page"><i/><i/><i/></div>
-    <div className="q-art-slot"><b>Qtr</b><span>Pay by transfer</span><ArrowUpRight size={16}/></div>
+    <div className="q-art-host"><span>Your existing product</span><div className="q-art-page"><i/><i/></div>
+      <div className="q-art-services"><div className="q-art-services-head"><b>Qtr</b><span>Financial services</span></div>
+        <div className="q-art-service-grid">{["Accounts", "Payments", "Bills", "Cards", "Crypto", "Help"].map((x, i) => <span key={x} style={{ "--i": i } as CSSProperties}>{x}</span>)}</div>
+      </div>
+    </div>
   </div>;
 }
 

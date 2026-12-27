@@ -12,7 +12,6 @@ import { Desk } from "./Desk";
 import { Paths } from "./Paths";
 import { Sectors } from "./Sectors";
 import { Wallets } from "./Wallets";
-import { COLLECT_IDEA } from "@/lib/quarter-plan";
 import { GetPaid } from "./GetPaid";
 
 export const QUARTER_TITLE = "Quarter | Financial services for your product";
@@ -64,9 +63,7 @@ const EXTRAS = [
 ] as const;
 
 const STARTERS = [
-  { label: "Payments & splits", idea: COLLECT_IDEA },
-  { label: "Financial app", idea: "I want to start a financial app with accounts, transfers, naira cards and customer support under my brand. Help me bring the idea together with Quarter." },
-  { label: "Naira cards", idea: "I want to build a product with naira cards for my customers. Help me plan how cards fit into the experience." },
+  { label: "Fintech app", idea: "I want to start a financial app with accounts, transfers, naira cards and customer support under my brand. Help me bring the idea together with Quarter." },
   { label: "Crypto wallet", idea: "I want to build a crypto wallet where customers can receive crypto and convert it to naira. Help me shape the product with Quarter." },
   { label: "My own idea", idea: "I want to start something of my own. Help me explore my idea and how I can build it with Quarter." },
 ] as const;
@@ -427,6 +424,12 @@ export function QuarterHome() {
 
       <section className="q-partners q-dark" aria-label="Businesses using Quarter"><div className="q-wrap"><p>Businesses building with Quarter</p><div className="q-partner-marks"><span className="q-keshpay">KeshPay</span><span className="q-monex">monex</span><span className="q-paynaija">PayNaija</span></div></div></section>
 
+      <section className="q-band q-paper q-use-cases"><div className="q-wrap">
+        <Reveal><h2>For your business.<br/>For your next idea.</h2></Reveal>
+        <Reveal delay={90}><p className="q-lead">Whether you’re running a business or starting something new, see what you can build with Quarter, from marketplaces and schools to financial products.</p></Reveal>
+        <Reveal delay={140}><Sectors/></Reveal>
+      </div></section>
+
       <section className="q-band q-paper" id="for"><div className="q-wrap">
         <Reveal><h2>Three ways<br/>to get started.</h2></Reveal>
         <Reveal delay={90}><Paths/></Reveal>
@@ -462,11 +465,7 @@ export function QuarterHome() {
         </div>)}
       </div></section>
 
-      <section className="q-band q-paper q-use-cases"><div className="q-wrap">
-        <Reveal><h2>See it in<br/>your business.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">From marketplaces and schools to financial products, see how Quarter brings the idea, the services and the customer experience together.</p></Reveal>
-        <Reveal delay={140}><Sectors/></Reveal>
-      </div></section>
+
 
       <section className="q-band q-dark"><div className="q-wrap">
         <Reveal className="q-dock q-dock-own"><div id="prompt">
