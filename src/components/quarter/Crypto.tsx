@@ -46,8 +46,8 @@ export function CryptoStage({ ask = null }: { ask?: CoinAsk | null }) {
     <div className="q-wrap q-crypto-layout">
       <div className="q-crypto-copy">
         <p className="q-crypto-eyebrow">Crypto & stablecoin wallets</p>
-        <h2 id="q-crypto-title">Offer crypto wallets<br/>under your brand.</h2>
-        <p className="q-lead">Give your customers a crypto wallet inside your app, or a wallet on its own with your name. They can receive crypto, pay your business and choose to convert it to naira in their bank account. You set your own exchange fee.</p>
+        <h2 id="q-crypto-title">Turn crypto into<br/>everyday naira.</h2>
+        <p className="q-lead">Offer wallets under your brand where customers can receive crypto, pay your business and convert to naira in their own bank account. You choose the exchange fee you earn on each conversion.</p>
         <button type="button" className="q-button q-button-white" onClick={start}>Start with a wallet <ArrowUpRight size={18}/></button>
       </div>
       <div className="q-crypto-product" data-step={step} data-playing={playing && visible}>

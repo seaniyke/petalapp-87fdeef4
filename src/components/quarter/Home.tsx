@@ -15,7 +15,7 @@ import { COLLECT_IDEA } from "@/lib/quarter-plan";
 import { GetPaid } from "./GetPaid";
 
 export const QUARTER_TITLE = "Quarter | Financial services for your product";
-export const QUARTER_DESCRIPTION = "Build a new financial product or add payments, accounts, cards, bills and crypto to the product you already have. Get started with your own brand and a cofounder who understands your business.";
+export const QUARTER_DESCRIPTION = "Launch a ready made financial app, build a new product or embed accounts, payments, bills, cards and crypto into your existing website or app with Quarter.";
 export { QUARTER_LINKS, QUARTER_SHARE_META } from "./brand";
 
 
@@ -40,7 +40,7 @@ const TABS = [["Home", Home], ["Cards", CreditCard], ["Crypto", Bitcoin], ["Acti
 const FINISHES = ["silver", "black", "sand", "green"] as const;
 
 const CARD_COPY = {
-  Naira: "Give every customer a naira card for shops and online checkouts. You set the price and keep what you add.",
+  Naira: "Issue branded naira cards for online and everyday spending. Add your own fee to Quarter’s base price and keep what you add.",
   Dollar: "Dollar cards are coming soon. They are not available to request yet.",
 } as const;
 type CardKind = keyof typeof CARD_COPY;
@@ -218,7 +218,7 @@ function Hero() {
   return <section className="q-hero">
     <div className="q-hero-sky" aria-hidden="true"><i/><i/></div>
     <div className="q-hero-copy q-wrap">
-      <h1>Build or embed<br/>financial products.</h1>
+      <h1>Launch, build or embed<br/>financial products.</h1>
       <form className="q-console" onSubmit={start} ref={box}>
         {menu && <div className="q-console-menu" role="menu" aria-label="Attach">
           {SOURCES.map(([label, Icon, input]) => <button key={label} type="button" role="menuitem" onClick={() => input.current?.click()}><i><Icon size={21} strokeWidth={1.8}/></i>{label}</button>)}
@@ -243,7 +243,7 @@ function Hero() {
         <input ref={docs} className="q-co-sr" type="file" accept={FILE_ACCEPT} multiple tabIndex={-1} aria-hidden="true" onChange={(e) => add(e.currentTarget)}/>
       </form>
       <div className="q-starters" role="group" aria-label="Ideas to start with">{STARTERS.map(x => <button key={x.label} type="button" onClick={() => { setIdea(x.idea); document.getElementById("q-idea")?.focus(); }}>{x.label}</button>)}</div>
-      <Link to="/dashboard" className="q-hero-free">Explore the ready made app</Link>
+      <Link to="/dashboard" className="q-hero-free">Start with a ready made app</Link>
     </div>
   </section>;
 }
@@ -344,7 +344,7 @@ function Cards({ ask }: { ask: CardAsk | null }) {
   }, [visible, held]);
   return <section className="q-band q-dark q-cards" data-paused={held}>
     <div className="q-wrap">
-      <Reveal><h2>Cards for your<br/>customers.</h2></Reveal>
+      <Reveal><h2>Give customers cards<br/>they use every day.</h2></Reveal>
       <Reveal delay={90} className="q-lead-row">
         <p className="q-lead" key={kind}>{CARD_COPY[kind]}</p>
         <div className="q-segment" aria-label="Card type">{(Object.keys(CARD_COPY) as CardKind[]).map(x => <button key={x} type="button" aria-pressed={kind === x} onClick={() => setKind(x)}>{x === "Dollar" ? "USD" : x} card{x === "Dollar" && <small className="q-coming">Coming soon</small>}</button>)}</div>
@@ -427,9 +427,19 @@ export function QuarterHome() {
       <section className="q-partners q-dark" aria-label="Businesses using Quarter"><div className="q-wrap"><p>Businesses building with Quarter</p><div className="q-partner-marks"><span className="q-keshpay">KeshPay</span><span className="q-monex">monex</span><span className="q-paynaija">PayNaija</span></div></div></section>
 
       <section className="q-band q-paper" id="for"><div className="q-wrap">
-        <Reveal><h2>Turn financial services<br/>into revenue.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">Build a new product or grow an existing one with financial products that help you earn more from every customer. Offer accounts, payments, bills, cards and crypto in ways that create new revenue streams, increase customer spending and keep more value within your business.</p></Reveal>
-        <Reveal delay={140}><Sectors/></Reveal>
+        <Reveal><h2>Three ways<br/>to get started.</h2></Reveal>
+        <Reveal delay={90}><p className="q-lead">Pick where you are today. Use our ready made app under your brand, build a new financial product from an idea, or add financial services to the website or app you already run.</p></Reveal>
+        <div className="q-paths">
+          <Reveal><article className="q-path"><span className="q-path-number">01</span><h3>Use the ready<br/>made app.</h3><p>Your name, colours and domain. A financial app you can make your own, with accounts, payments and customer help already built in.</p><Link to="/dashboard" className="q-text-link">Explore the app <ArrowUpRight size={18}/></Link></article></Reveal>
+          <Reveal delay={70}><article className="q-path"><span className="q-path-number">02</span><h3>Build your<br/>own product.</h3><p>Describe your idea. Quarter builds the software with the financial services your product needs connected to it.</p><a href="#q-idea" className="q-text-link">Describe your idea <ArrowUpRight size={18}/></a></article></Reveal>
+          <Reveal delay={140}><article className="q-path"><span className="q-path-number">03</span><h3>Add to what<br/>you already run.</h3><p>Offer accounts, payments, bills, cards or crypto inside your existing website or app, without starting again.</p><Link to="/dashboard/install" className="q-text-link">Add financial services <ArrowUpRight size={18}/></Link></article></Reveal>
+        </div>
+      </div></section>
+
+      <section className="q-band q-dark q-earnings" id="run"><div className="q-wrap">
+        <Reveal><h2>You set the price.<br/>You keep the upside.</h2></Reveal>
+        <Reveal delay={90}><p className="q-lead">See Quarter’s base price, add your own fee where the service allows it, and keep what you add. Earn shared commission on airtime and data too. Your earnings can be paid to your bank account.</p></Reveal>
+        <Reveal delay={140}><Desk/></Reveal>
       </div></section>
 
       <GetPaid/>
@@ -440,45 +450,44 @@ export function QuarterHome() {
 
       <Wallets/>
 
-      <section className="q-band q-dark" id="run"><div className="q-wrap q-run">
-        <div>
-          <Reveal><h2>You decide what<br/>your services cost.</h2></Reveal>
-          <Reveal delay={90}><p className="q-lead">See Quarter’s base prices in your dashboard, then add your own fee where the service allows it. You keep the fee you add. Airtime and data share their commission with you, and you can cash out your earnings to your bank account.</p></Reveal>
-        </div>
-        <Reveal delay={140}><Desk/></Reveal>
-      </div></section>
 
       <section className="q-band q-paper" id="tour"><div className="q-wrap">
-        <Reveal><h2>Your customers have<br/>someone to ask.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">Your customers can talk or type to an assistant inside your app. It helps them send money, buy airtime and complete identity checks, preparing each step for them to review and approve. When they need a person, they can message your team.</p></Reveal>
+        <Reveal><h2>They ask.<br/>Help is right there.</h2></Reveal>
+        <Reveal delay={90}><p className="q-lead">Your customers can type or speak to get help sending money, buying airtime or completing identity checks. They review and approve each step. When they need a person, they can message your team.</p></Reveal>
         <Reveal delay={140}><Demo/></Reveal>
       </div></section>
 
       <section className="q-band q-paper"><div className="q-wrap">
-        <Reveal><h2>Bring your product<br/>to life with Quarter.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">Build an experience where customers can pay, receive money, spend with cards and use crypto. Combine Quarter’s services around your idea, with sign in, identity checks and customer support helping the whole experience work together.</p></Reveal>
+        <Reveal><h2>One foundation.<br/>Add what you need.</h2></Reveal>
+        <Reveal delay={90}><p className="q-lead">Sign in, identity checks and customer support come ready from day one. Bring payments, accounts, bills, cards, crypto and dollar accounts together around your business.</p></Reveal>
         {([["The foundation", CORE], ["Your services", EXTRAS]] as const).map(([cap, rows]) => <div key={cap}>
           <Reveal><p className="q-everyday-cap">{cap}</p></Reveal>
           <div className="q-everyday">{rows.map(([title, text], i) => <Reveal key={title} delay={i * 60}><div className="q-everyday-row"><h3>{title}</h3><p>{text}</p></div></Reveal>)}</div>
         </div>)}
       </div></section>
 
+      <section className="q-band q-paper q-use-cases"><div className="q-wrap">
+        <Reveal><h2>See it in<br/>your business.</h2></Reveal>
+        <Reveal delay={90}><p className="q-lead">From marketplaces and schools to financial products, see how Quarter brings the idea, the services and the customer experience together.</p></Reveal>
+        <Reveal delay={140}><Sectors/></Reveal>
+      </div></section>
+
       <section className="q-band q-dark"><div className="q-wrap">
         <Reveal className="q-dock q-dock-own"><div id="prompt">
           <div className="q-dock-row">
             <div>
-              <h3>Already have a product? Let’s connect it.</h3>
-              <p className="q-dock-sub">Create your Quarter account and tell your cofounder what you want to add. Your dashboard has a setup prompt with your business’s details to paste into the tool you already use.</p>
+              <h3>Your website or app.<br/>With financial services.</h3>
+              <p className="q-dock-sub">Let customers open accounts, pay bills, use cards or receive crypto inside the website or app they already know. Create your Quarter account and choose what you want to offer. Your dashboard brings together what you need to connect it.</p>
             </div>
-            <div className="q-dock-actions"><Link to="/dashboard/install" className="q-button q-button-white">Get your setup prompt <ArrowUpRight size={20}/></Link></div>
+            <div className="q-dock-actions"><Link to="/dashboard/install" className="q-button q-button-white">Add financial services <ArrowUpRight size={20}/></Link></div>
           </div>
-          <p className="q-dock-sub">Use your setup prompt with Claude Code, Cursor, Lovable, Bolt or Windsurf to connect Quarter’s services to your product.</p>
+
         </div></Reveal>
       </div></section>
 
       <section className="q-band q-paper q-last"><div className="q-wrap">
-        <Reveal><h2>Start building<br/>with Quarter.</h2></Reveal>
-        <Reveal delay={90} className="q-last-row"><p className="q-lead">Describe a new product, or the services your existing app needs. The conversation continues in your dashboard, where your services and your setup prompt are kept.</p><Link to="/dashboard" className="q-button q-button-ink">Start building <ArrowUpRight size={20}/></Link></Reveal>
+        <Reveal><h2>Your brand.<br/>Your next move.</h2></Reveal>
+        <Reveal delay={90} className="q-last-row"><p className="q-lead">Use the ready made app, bring a new idea to life, or add financial services to what you already run. Tell Quarter where you want to begin.</p><Link to="/dashboard" className="q-button q-button-ink">Get started <ArrowUpRight size={20}/></Link></Reveal>
       </div></section>
     </main>
     <footer className="q-footer q-dark"><div className="q-wrap">

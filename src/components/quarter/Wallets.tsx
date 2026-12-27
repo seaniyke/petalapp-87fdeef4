@@ -38,8 +38,8 @@ export function Wallets() {
   return <section className="q-band q-paper q-wallets" id="wallets" aria-labelledby="q-wallet-title">
     <div className="q-wrap">
       <span className="q-coming">Coming soon</span>
-      <h2 id="q-wallet-title">Multicurrency wallets<br/>under your brand.</h2>
-      <p className="q-lead">Multicurrency wallets are coming soon. Your customers will be able to hold different currencies in your product, under your brand.</p>
+      <h2 id="q-wallet-title">More currencies.<br/>One place.</h2>
+      <p className="q-lead">Multicurrency wallets are coming soon. Your customers will be able to hold more currencies inside your product, under your brand.</p>
       <div className="q-wallet-stage" ref={stage} data-playing={playing}>
         <div className="q-wallet-object" aria-label="Wallet design preview">
           <div className="q-wallet-lining" aria-hidden="true"/>

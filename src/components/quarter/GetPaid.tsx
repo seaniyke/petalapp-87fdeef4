@@ -59,8 +59,8 @@ export function GetPaid() {
   return <section className="q-band q-paper q-paid" id="paid" aria-labelledby="q-paid-title"><div className="q-wrap q-run">
     <div>
       <p className="q-paid-eyebrow">Payment links, QR codes and Quarter Connect</p>
-      <h2 id="q-paid-title">Get paid.<br/>Grow your revenue.</h2>
-      <p className="q-lead">Make it easy for customers to pay you, wherever they are. Create branded payment links and QR codes, collect payments directly into your business, and automatically share revenue with your sellers. Decide who gets paid, how much they receive and when.</p>
+      <h2 id="q-paid-title">Get paid.<br/>Share every sale.</h2>
+      <p className="q-lead">Let customers pay from anywhere with a branded payment link or QR code. Collect each payment for your business and automatically share it with your sellers. You decide who receives what and when it is paid out.</p>
       <button type="button" className="q-button q-button-ink q-paid-go" onClick={start}>Explore payments <ArrowUpRight size={20}/></button>
     </div>
     <div className="q-paid-stage q-stage" ref={box} data-live={seen}>

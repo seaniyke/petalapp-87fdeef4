@@ -152,7 +152,7 @@ export function Sectors() {
     </div>
     <div className="q-for-go">
       <Link to="/dashboard" className="q-button q-button-ink">Start building <ArrowUpRight size={20}/></Link>
-      <a href="#prompt" className="q-text-link">Already have an app? Get the prompt <ArrowRight size={18}/></a>
+      <a href="#prompt" className="q-text-link">Add financial services to your website or app <ArrowRight size={18}/></a>
     </div>
   </div>;
 }

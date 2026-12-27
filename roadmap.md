@@ -1,3 +1,8 @@
+# Quarter landing story (27 Dec, 11:12 UTC)
+- [x] Rewrite the page around launch, build and embed, with clear next steps and no setup prompt wording.
+- [x] Move earnings up and replace its illustration with a tactile interactive revenue example. Figures are illustrative, never real revenue or guaranteed returns.
+- [x] Checked at 344, 430 and 1280 pixels: two-line headings, order, no overflow, earnings autoplay, keyboard slider, example selection, reduced motion and existing-product account destination. Build clean; 18 relevant tests passed.
+
 # Quarter wording cleanup (27 Dec, 10:41 UTC)
 - [x] Replace product-as-bank labels across the dashboard, sign-in, setup, previews, invoices, emails and setup messages; keep real bank terms accurate.
 - [x] Build clean; 95 existing tests pass. Sign-in wording and landing legal disclosure checked in the browser. Signed-in dashboard not checked: the requesting owner has no matching app account.
