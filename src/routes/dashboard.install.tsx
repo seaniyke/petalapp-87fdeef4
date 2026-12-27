@@ -52,7 +52,7 @@ function ConnectPage() {
   const standalone = program === "cards" || program === "wallet";
   const live = partner.status === "active";
   const prompt = bank ? quarterPrompt({ name: partner.name, bank, color: partner.brand_color, parts: partner.parts, live, float: partner.card_float, api: f.api_base }) : null;
-  const productUrl = f.product_url ?? partner.embed_origins[0] ?? null;
+  const productUrl = f.product_url ?? bank;
 
   return (
     <div>

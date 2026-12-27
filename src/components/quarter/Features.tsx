@@ -27,6 +27,7 @@ export function Features({ partner, scope }: { partner: Business; scope: { partn
     <section aria-labelledby="features-h" className={panel} data-testid="features">
         <h2 id="features-h" className={heading}>{programOf(partner.parts) ? PROGRAM_WORDS[programOf(partner.parts)!].name : "What customers get"}</h2>
       <p className={hint}>Only your chosen services are shown. Identity and payment security stay included.</p>
+      {!programOf(partner.parts) || programOf(partner.parts) === "bank" ? <p className="mt-3 text-sm text-muted-foreground"><span className="font-medium text-foreground">Included by default:</span> Sign in, identity checks, accounts, transfers, bills and payment links.</p> : null}
       <div className="mt-3 divide-y divide-border border-t border-border">
         {PARTS.filter((p) => shows(partner.parts, p)).map((p) => <Toggle key={p} label={p === "crypto" ? "Crypto & stablecoin wallet" : PART_WORDS[p].name} hint={PART_SHORT[p]} checked onChange={(on) => flip(p, on)} />)}
         <Toggle label="Customer helper" hint={talks} checked={partner.assistant_enabled} onChange={(on) => { if (!save.isPending) save.mutate({ helper: on }); }} />

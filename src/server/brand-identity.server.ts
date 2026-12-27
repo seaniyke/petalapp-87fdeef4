@@ -518,19 +518,31 @@ function usableName(name: string | null | undefined): string | null {
  * there never reached the published site ("App" on the live Aura site).
  *
  * `productName` is the product's own name from the brief; the header
- * wordmark is the fallback. A real title already present is never replaced.
+ * wordmark is the fallback. Ordinary projects keep real titles; a Quarter
+ * business's saved name overrides inferred descriptions in its first build.
  */
 export function ensureSiteIdentity(
   files: ProjectFile[],
   productName?: string | null,
+  project?: { title: string | null; external_user_id: string | null } | null,
 ): { files: ProjectFile[]; notes: string[] } {
   const html = files.find((f) => f.path === "index.html");
   if (!html) return { files, notes: [] };
-  const brand = usableName(productName) ?? usableName(detectBrandName(files)) ?? "Studio";
+  // Quarter owns the business identity; an inferred PRD label is not its name.
+  // Ordinary projects keep their existing title-preservation behaviour.
+  const businessName = /^quarter:[0-9a-f-]{36}$/i.test(project?.external_user_id ?? "")
+    ? usableName(project?.title) : null;
+  const brand = businessName ?? usableName(productName) ?? usableName(detectBrandName(files)) ?? "Studio";
   const initials = initialsFrom(brand);
   const primary = resolvePrimaryHex(files) ?? "#111318";
   const glyph = markGlyphFrom(files);
-  const content = ensureFavicon(html.content, initials, brand, primary, glyph);
+  let content = ensureFavicon(html.content, initials, brand, primary, glyph);
+  if (businessName) {
+    const escaped = businessName.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    content = /<title>[^<]*<\/title>/i.test(content)
+      ? content.replace(/<title>[^<]*<\/title>/i, () => `<title>${escaped}</title>`)
+      : content.replace(/<\/head>/i, () => `<title>${escaped}</title></head>`);
+  }
   if (content === html.content) return { files, notes: [] };
   return {
     files: files.map((f) => (f.path === "index.html" ? { ...f, content } : f)),

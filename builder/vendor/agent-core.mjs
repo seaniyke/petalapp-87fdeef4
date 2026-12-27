@@ -38967,7 +38967,6 @@ function detectIntents(userText, assistantText) {
 var BACKEND_ENTITY_WORDS, BACKEND_PERSIST_VERBS, ACCOUNTS_OPT_OUT, DEVICE_ONLY, SHOP_BUTTONS, AI_PROVIDER_NAMES, AI_ACTION_VERBS, RULES, BACKEND_OPT_OUT;
 var init_intent_registry = __esm({
   "src/lib/intent-registry.ts"() {
-    "use strict";
     init_define_import_meta_env();
     init_site_flags();
     BACKEND_ENTITY_WORDS = /\b(post|posts|comment|comments|order|orders|booking|bookings|invoice|invoices|task|tasks|todo|todos|note|notes|message|messages|product|products|listing|listings|review|reviews|appointment|appointments|reservation|reservations|customer|customers|client|clients|profile|profiles|account|accounts)\b/i;
@@ -70763,7 +70762,6 @@ function styleSeedHash(seed) {
 var LAYOUT_ARCHETYPE_IDS, PUBLIC_LOOK_SLUGS;
 var init_style_catalog = __esm({
   "src/server/design/style-catalog.ts"() {
-    "use strict";
     init_define_import_meta_env();
     LAYOUT_ARCHETYPE_IDS = [
       "bento-showcase",
@@ -71145,7 +71143,6 @@ function applyDesignSystem(files, pkg, accent) {
 var TOKENS_START, TOKENS_END, FONTS_START, FONTS_END, HTML_FONTS_START, HTML_FONTS_END, LEGACY, STYLE_PATHS, ROOT_PATH, HTML_PATH;
 var init_apply = __esm({
   "src/server/design-systems/apply.ts"() {
-    "use strict";
     init_define_import_meta_env();
     init_loader();
     TOKENS_START = "/* petal-design-system:start */";
@@ -71552,7 +71549,6 @@ function pickTemplateForBrief(brief, seed) {
 var TEMPLATES;
 var init_templates_server = __esm({
   "src/server/templates.server.ts"() {
-    "use strict";
     init_define_import_meta_env();
     TEMPLATES = {
       "saas-landing": {
@@ -141524,14 +141520,19 @@ function usableName(name) {
   if (/^(app|my app|untitled|untitled project|website|site|studio|project|document)$/i.test(n)) return null;
   return n;
 }
-function ensureSiteIdentity(files, productName) {
+function ensureSiteIdentity(files, productName, project) {
   const html = files.find((f) => f.path === "index.html");
   if (!html) return { files, notes: [] };
-  const brand = usableName(productName) ?? usableName(detectBrandName(files)) ?? "Studio";
+  const businessName = /^quarter:[0-9a-f-]{36}$/i.test(project?.external_user_id ?? "") ? usableName(project?.title) : null;
+  const brand = businessName ?? usableName(productName) ?? usableName(detectBrandName(files)) ?? "Studio";
   const initials = initialsFrom(brand);
   const primary = resolvePrimaryHex(files) ?? "#111318";
   const glyph = markGlyphFrom(files);
-  const content = ensureFavicon(html.content, initials, brand, primary, glyph);
+  let content = ensureFavicon(html.content, initials, brand, primary, glyph);
+  if (businessName) {
+    const escaped = businessName.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    content = /<title>[^<]*<\/title>/i.test(content) ? content.replace(/<title>[^<]*<\/title>/i, () => `<title>${escaped}</title>`) : content.replace(/<\/head>/i, () => `<title>${escaped}</title></head>`);
+  }
   if (content === html.content) return { files, notes: [] };
   return {
     files: files.map((f) => f.path === "index.html" ? { ...f, content } : f),
@@ -143671,7 +143672,6 @@ function withRequiredPeers(names) {
 var KNOWN_PACKAGES, PACKAGE_ALIASES, COMMON_LUCIDE_ICONS, SAFE_ICON_FALLBACK, REACT_ICONS_TO_LUCIDE, REQUIRED_PEERS;
 var init_known_packages = __esm({
   "src/server/known-packages.ts"() {
-    "use strict";
     init_define_import_meta_env();
     init_dynamicIconImports2();
     KNOWN_PACKAGES = {
@@ -166143,6 +166143,7 @@ init_authority();
 init_define_import_meta_env();
 init_style_catalog();
 init_product_personalities();
+init_style_catalog();
 var LAYOUT_ARCHETYPES = {
   "bento-showcase": {
     name: "Bento showcase",
@@ -183645,7 +183646,9 @@ ${currentContent.slice(0, 24e3)}${currentContent.length > 24e3 ? "\n/* ...trimme
           }
           if (isInitial) {
             const { ensureSiteIdentity: ensureSiteIdentity2 } = await Promise.resolve().then(() => (init_brand_identity_server(), brand_identity_server_exports));
-            const identity = ensureSiteIdentity2(nextFiles, resolvedPrd?.prd?.productName ?? null);
+            const { data: identityProject, error: identityError } = body.projectId ? await supabaseAdmin.from("projects").select("title, external_user_id").eq("id", body.projectId).maybeSingle() : { data: null, error: null };
+            if (identityError) throw new Error("Site identity could not be read. Retry before saving.");
+            const identity = ensureSiteIdentity2(nextFiles, resolvedPrd?.prd?.productName ?? null, identityProject);
             nextFiles = identity.files;
             for (const n of identity.notes) console.info("[site-identity]", n);
           }

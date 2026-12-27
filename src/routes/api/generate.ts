@@ -7349,7 +7349,11 @@ async function handleGenerateRequestCore(
           // cleanup, because cleanup restores Kimble-owned index.html.
           if (isInitial) {
             const { ensureSiteIdentity } = await import("@/server/brand-identity.server");
-            const identity = ensureSiteIdentity(nextFiles, resolvedPrd?.prd?.productName ?? null);
+            const { data: identityProject, error: identityError } = body.projectId
+              ? await supabaseAdmin.from("projects").select("title, external_user_id").eq("id", body.projectId).maybeSingle()
+              : { data: null, error: null };
+            if (identityError) throw new Error("Site identity could not be read. Retry before saving.");
+            const identity = ensureSiteIdentity(nextFiles, resolvedPrd?.prd?.productName ?? null, identityProject);
             nextFiles = identity.files;
             for (const n of identity.notes) console.info("[site-identity]", n);
           }

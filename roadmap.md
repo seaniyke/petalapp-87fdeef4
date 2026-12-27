@@ -1,3 +1,9 @@
+# Quarter identity and product clarity (27 Dec, 13:21 UTC)
+- [x] Fix the naming cause for future Quarter-built websites without changing or re-shipping Toluwase's existing website. Saved business identity overrides an inferred description; ordinary project titles are preserved.
+- [x] Use the current landing page for link previews; point Monex's product button at https://usequarter.com/bank/monex and preserve its separately saved website.
+- [x] Add a read-only included-services line; checked as Monex's owner at 430 and 1280 pixels, naming and product tests pass, review clean.
+- [ ] Live use of the naming correction waits for the next app publish and the existing builder deployment workflow. No customer site was regenerated or re-shipped.
+
 # Monex connected experience (27 Dec, 13:07 UTC)
 - [x] Record confirmed manual launch payment and existing website without replacing it.
 - [x] Show connected/Petal-built products without a setup prompt; keep optional tools folded.

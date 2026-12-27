@@ -8,10 +8,10 @@ export const QUARTER_SHARE_META = [
   { property: "og:image:width", content: "1200" },
   { property: "og:image:height", content: "630" },
   { property: "og:image:type", content: "image/jpeg" },
-  { property: "og:image:alt", content: "Quarter. Financial services for your product." },
+  { property: "og:image:alt", content: "Quarter. Build or embed financial products." },
   { name: "twitter:card", content: "summary_large_image" },
   { name: "twitter:image", content: `https://usequarter.com${quarterShare.url}` },
-  { name: "twitter:image:alt", content: "Quarter. Financial services for your product." },
+  { name: "twitter:image:alt", content: "Quarter. Build or embed financial products." },
 ];
 
 export const QUARTER_LINKS = [

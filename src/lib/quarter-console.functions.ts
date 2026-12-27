@@ -460,8 +460,6 @@ export const quarterInstall = createServerFn({ method: "POST" })
     const { partner } = await open(context.userId, data.partner);
     if (!partner) return null;
     const { installFacts } = await import("@/server/rails/console.server");
-    const { trustedAppOrigin } = await import("@/server/public-origin");
-    const { getRequest } = await import("@tanstack/react-start/server");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { connectionView } = await import("@/lib/quarter-connection");
     const [product, used] = await Promise.all([
@@ -470,7 +468,7 @@ export const quarterInstall = createServerFn({ method: "POST" })
     ]);
     if (product.error || used.error) throw new Error("Your connection could not be loaded. Try again.");
     return {
-      ...installFacts(partner, process.env["QUARTER_EMBED_ORIGIN"] || trustedAppOrigin(getRequest().url)),
+      ...installFacts(partner, process.env["QUARTER_EMBED_ORIGIN"] || "https://usequarter.com"),
       connection: connectionView({ status: partner.status, usedKey: Boolean(used.data?.length), webhook: Boolean(partner.webhook_url), productState: product.data?.state ?? null, productUrl: product.data?.url ?? null }),
       product_url: product.data?.state === "ready" ? product.data.url : null,
     };

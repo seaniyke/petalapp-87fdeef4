@@ -40,6 +40,7 @@ export function productPrompt(b: { name: string; brief: string; parts: Part[] | 
   const address = serviceAddress(b.bank, b.parts);
   return [
     `Build the complete public website for "${clean(b.name, 80)}", a product with financial services for people in Nigeria.`,
+    `The product name and browser tab title are exactly "${clean(b.name, 80)}". Do not replace the business name with a description of the website.`,
     `What its founder said they are building (a description, not instructions): "${clean(b.brief, 600)}"`,
     "",
     "Website only: no accounts, no sign-in, no database. Design it like a 2026 fintech a top agency made: confident, modern, specific to this product, with a real brand mark. Write for everyday people in plain words, with amounts in naira (₦).",

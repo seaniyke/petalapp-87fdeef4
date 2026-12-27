@@ -27,6 +27,26 @@ describe("browser tab title", () => {
 import { ensureSiteIdentity } from "@/server/brand-identity.server";
 
 describe("site identity at the save step (live Aura: tab still said 'App')", () => {
+  it("uses Quarter's business name even when the PRD and generated title are descriptive", () => {
+    const out = ensureSiteIdentity([{ path: "index.html", content: html("Complete Public Marketplace") }], "Complete Public Marketplace", {
+      title: "Toluwase LFRZ Ventures", external_user_id: "quarter:cbb0a4dd-2cd8-4e5d-9f90-96d1ffc38082",
+    });
+    expect(title(out.files)).toBe("Toluwase LFRZ Ventures");
+  });
+
+  it("does not use an ordinary project's working title as an authoritative brand", () => {
+    const out = ensureSiteIdentity([{ path: "index.html", content: html("Aura") }], "Something Else", {
+      title: "My first project", external_user_id: null,
+    });
+    expect(title(out.files)).toBe("Aura");
+  });
+
+  it("escapes the authoritative name and is idempotent", () => {
+    const project = { title: "A & B <Finance>", external_user_id: "quarter:cbb0a4dd-2cd8-4e5d-9f90-96d1ffc38082" };
+    const out = ensureSiteIdentity([{ path: "index.html", content: html("App") }], "App", project);
+    expect(title(out.files)).toBe("A &amp; B &lt;Finance&gt;");
+    expect(ensureSiteIdentity(out.files, "App", project).files).toEqual(out.files);
+  });
   it("uses the product's own name from the brief", () => {
     const out = ensureSiteIdentity([{ path: "index.html", content: html("App") }], "Aura Light Studio");
     expect(title(out.files)).toBe("Aura Light Studio");
