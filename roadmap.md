@@ -852,5 +852,6 @@ Everything discussed 21 Dec, in the order a founder meets it.
 - [x] Building account topped up; both faults fixed in code
 - [x] Company documents in the go-live application: certificate, status report and memorandum required; proof of address and licence optional; individuals asked for nothing
 - [x] A company already in review is asked for its documents from its dashboard; approval is refused until they are in
-- [ ] Publish, then restart his website build and confirm it finishes and he is emailed
+- [x] Published and restarted his website build (writing started 12:44 UTC)
+- [ ] Confirm the build finishes and the ready email reaches him
 - [ ] Not tried on screen: the upload step and the review list (both need a signed-in owner)
