@@ -24,6 +24,12 @@ const SPECULATIVE_FLOW_PATTERNS = [
 // deployment offline — it queues a polish pass instead.
 const VISUAL_DEFECT_PREFIX = /^(?:Visual|Craft) QA \(/i;
 
+/** Measured first-screen failures from the build server's browser (a headline
+ * that wraps too far, a main button below the fold). The page works, so they
+ * never take a deployment offline, but they are provable, so they are repaired
+ * like any other visual finding instead of being filed as advice. */
+const FIRST_SCREEN_DEFECT = /: first screen: /i;
+
 /** Screenshot findings that mean the page is empty or a stand-in — broken,
  * not merely unpolished. These block "ready" even though they come from the
  * screenshot reviewer. */
@@ -101,7 +107,7 @@ export function partitionVerificationDefects(value: unknown): {
   const advisory: string[] = [];
   for (const defect of defects) {
     if (BLOCKING_VISUAL_PATTERNS.some((pattern) => pattern.test(defect))) blocking.push(defect);
-    else if (VISUAL_DEFECT_PREFIX.test(defect)) visual.push(defect);
+    else if (VISUAL_DEFECT_PREFIX.test(defect) || FIRST_SCREEN_DEFECT.test(defect)) visual.push(defect);
     else if (BLOCKING_RUNTIME_PATTERNS.some((pattern) => pattern.test(defect))) blocking.push(defect);
     else advisory.push(defect);
   }

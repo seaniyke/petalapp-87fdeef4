@@ -6,13 +6,13 @@ Energy first. Syne (wide, expressive) for display at huge sizes, Plus Jakarta Sa
 
 - **Semantic tokens only.** `bg-background`, `bg-card`, `bg-muted`, `bg-primary text-primary-foreground`, `bg-foreground text-background` for inverted panels, `border-border`. Never a hex value or a raw palette utility.
 - **Two faces, fixed roles.** `font-serif` (Syne) for headlines, big numbers and section labels; `font-sans` (Plus Jakarta Sans) for body, nav, buttons and forms.
-- **One oversized moment per screen.** A headline at `text-6xl md:text-8xl`, a giant numeral, or a full-bleed colour panel.
+- **One oversized moment per screen.** A headline of five words or fewer at `text-5xl md:text-7xl`, a giant numeral, or a full-bleed colour panel. The headline never runs past three lines and never pushes the main button off the first screen.
 
 ## Type scale
 
 | Role | Classes |
 |---|---|
-| Hero headline | `font-serif font-extrabold text-5xl md:text-8xl leading-[0.95] tracking-tight uppercase` |
+| Hero headline | `font-serif font-extrabold text-4xl md:text-7xl leading-[0.98] tracking-tight text-balance` (2 to 5 words at this size; uppercase only when it is 4 words or fewer) |
 | Section heading | `font-serif font-bold text-4xl md:text-6xl tracking-tight` |
 | Big number | `font-serif font-extrabold text-6xl md:text-7xl tabular-nums` |
 | Body | `text-base md:text-lg leading-relaxed text-muted-foreground` |

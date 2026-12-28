@@ -1,3 +1,11 @@
+# Generated website design quality (28 Dec, 05:30 UTC)
+- [x] Style choice: a request naming no style gets crisp light, bold colour-led (new look) or sleek dark; monospace and poster looks only by the person's words. Fixed "browser" being read as a beauty word. Tested with Quarter's own brief.
+- [x] First-screen check on the building service: headline lines and main button below the window. Run against Toluwase's live page (flags 7 lines and the hidden button), Monexa, Stripe, Wise, Mercury, Linear (no false findings).
+- [x] Design rules: first screen, button states, motion, finished footer; Quarter's website brief asks for them.
+- [x] Powered by Quarter is a slim bottom strip with room under the footer; tried on Toluwase's live page at 390 and 1280.
+- [ ] Reaches new builds after the next publish and the owner's Deploy Petal Builder workflow. No test website was built with the new look, and no existing website was rebuilt.
+- [ ] Not measured on a phone-sized window yet: the building service checks the first screen at computer size only.
+
 # Quarter identity and product clarity (27 Dec, 13:21 UTC)
 - [x] Fix the naming cause for future Quarter-built websites without changing or re-shipping Toluwase's existing website. Saved business identity overrides an inferred description; ordinary project titles are preserved.
 - [x] Use the current landing page for link previews; point Monex's product button at https://usequarter.com/bank/monex and preserve its separately saved website.

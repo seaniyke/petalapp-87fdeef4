@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "slug": "vivid",
+  "name": "Vivid",
+  "description": "Bold colour-led modern product style: a full-bleed saturated brand colour on the first screen, crisp white sections after it, a tight neo-grotesque display, real photography and floating product surfaces, large soft radii and smooth confident motion.",
+  "when_to_use": "Consumer fintech, banking, payments, marketplaces, mobile apps and any modern product that should feel confident, friendly and premium.",
+  "version": "1.0.0",
+  "default_accent": "royal",
+  "accents": [
+    "royal",
+    "emerald",
+    "violet"
+  ],
+  "capabilities": [
+    "light",
+    "dark",
+    "motion",
+    "photography",
+    "product-ui"
+  ],
+  "token_categories": [
+    "color",
+    "typography",
+    "radius",
+    "shadow",
+    "motion",
+    "spacing"
+  ],
+  "fonts": [
+    "Inter Tight",
+    "Inter"
+  ],
+  "has_components": false
+}

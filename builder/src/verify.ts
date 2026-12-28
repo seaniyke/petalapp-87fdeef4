@@ -257,6 +257,38 @@ function inspectDom(): DomProbeResult {
     problems.push(brokenImgs.length + ' image(s) failed to load, e.g. ' + (brokenImgs[0].getAttribute('src') || '(no src)').slice(0, 80));
   }
 
+  // The first screen of the home page, measured rather than judged: a headline
+  // that wraps too far, or one so large that the main button starts below the
+  // window. Whether the screen has a picture is left to the craft reviewer:
+  // measuring it flagged well-made sites whose visual loads late. Only a display-size headline on "/" before any scrolling counts.
+  const h1 = location.pathname === '/' && window.scrollY === 0 ? root.querySelector<HTMLElement>('h1') : null;
+  if (h1) {
+    const vh = window.innerHeight;
+    const hr = h1.getBoundingClientRect();
+    const cs = getComputedStyle(h1);
+    const size = parseFloat(cs.fontSize) || 0;
+    const lineHeight = parseFloat(cs.lineHeight) > 0 ? parseFloat(cs.lineHeight) : size * 1.15;
+    if (size >= 36 && hr.width > 4 && hr.top < vh) {
+      const lines = Math.round((hr.height - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0)) / lineHeight);
+      const most = vw >= 900 ? 4 : 6;
+      if (lines > most) {
+        problems.push('first screen: the main headline wraps to ' + lines + ' lines at ' + vw + 'px wide (at most ' + (most - 1) + ' reads well). Shorten it to 4-9 words, then reduce its size if it still wraps.');
+      }
+      const scope = h1.closest('section, [data-section]') || h1.parentElement?.parentElement || root;
+      const action = Array.from(scope.querySelectorAll<HTMLElement>('a[href], button')).find((el) => {
+        if (!(h1.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) return false;
+        const r = el.getBoundingClientRect();
+        return r.width >= 80 && r.height >= 36 && getComputedStyle(el).visibility !== 'hidden';
+      });
+      if (action) {
+        const ar = action.getBoundingClientRect();
+        if (ar.bottom > vh) {
+          problems.push('first screen: the main button "' + (action.innerText || '').trim().slice(0, 40) + '" sits ' + Math.round(ar.bottom - vh) + 'px below the bottom of a ' + vw + 'x' + vh + ' window, so a visitor must scroll to act. Shorten or shrink the headline and tighten the space above it.');
+        }
+      }
+    }
+  }
+
   return { blank, errorScreen, problems, textLength: text.length };
 }
 

@@ -6,12 +6,18 @@
  * Each personality fixes a matching layout + look + accent and adds a few
  * positive composition moves. Pure and deterministic: explicit reference
  * words in the brief win ("like Linear", "like Notion", …); otherwise the
- * project seed picks one, so one project always keeps its personality.
+ * project seed picks one of the three curated defaults (crisp light, bold
+ * colour-led, sleek dark), so one project always keeps its personality. The
+ * loud or niche ones (terminal, kinetic, editorial, friendly) are reached only
+ * by the person's own words: a brief that names no style never lands on a
+ * monospace or poster look.
  * Applies only to software-product briefs; never adds pages or sections.
  */
 import { styleSeedHash, type LayoutArchetypeId, type PublicLookSlug } from "./style-catalog";
 
-export const PRODUCT_PERSONALITY_IDS = ["terminal", "editorial", "kinetic", "enterprise", "friendly"] as const;
+export const PRODUCT_PERSONALITY_IDS = ["terminal", "editorial", "kinetic", "enterprise", "friendly", "vivid", "midnight"] as const;
+/** What a brief that names no style can be given: crisp light, bold colour-led, sleek dark. */
+export const DEFAULT_PERSONALITY_IDS = ["enterprise", "vivid", "midnight"] as const satisfies readonly (typeof PRODUCT_PERSONALITY_IDS)[number][];
 export type ProductPersonalityId = (typeof PRODUCT_PERSONALITY_IDS)[number];
 
 export interface ProductPersonality {
@@ -73,6 +79,30 @@ export const PRODUCT_PERSONALITIES: Record<ProductPersonalityId, ProductPersonal
       "Quiet confidence: precise numbers, clear trust signals, no hype.",
     ],
   },
+  vivid: {
+    id: "vivid",
+    name: "Bold colour-led consumer product",
+    references: "Wise, Monzo, Cash App",
+    layout: "split-screen",
+    look: "vivid",
+    accent: "royal",
+    moves: [
+      "The brand colour fills the first screen edge to edge; a short confident headline sits beside a real photograph or the product's own screen, with small floating surfaces (a payment received, a card, a rate) overlapping its edge.",
+      "After the opening, crisp white sections with tall rounded showcase cards that alternate dark, light and brand colour, each pairing one claim with one product screen or photograph.",
+    ],
+  },
+  midnight: {
+    id: "midnight",
+    name: "Sleek dark product",
+    references: "Linear, Arc, Mercury",
+    layout: "bento-showcase",
+    look: "obsidian",
+    accent: "platinum",
+    moves: [
+      "Near-black canvas with soft layered depth: the product's own screens glow on glass surfaces, lit by one quiet ambient light behind the opening.",
+      "Everyday language and warm product moments, never terminal jargon; colour appears once per screen, on the main button.",
+    ],
+  },
   friendly: {
     id: "friendly",
     name: "Friendly consumer tool",
@@ -94,9 +124,11 @@ export const PRODUCT_BRIEF_RE =
 const EXPLICIT: Array<{ id: ProductPersonalityId; re: RegExp }> = [
   { id: "terminal", re: /\b(linear|vercel|terminal|command[- ]line|cli|keyboard[- ]first|hacker)\b/i },
   { id: "editorial", re: /\b(notion|anthropic|substack|editorial|essay|calm|thoughtful)\b/i },
-  { id: "kinetic", re: /\b(raycast|supabase|interactive|playful tech|animated|futuristic)\b/i },
+  { id: "kinetic", re: /\b(raycast|supabase|playful tech|futuristic)\b/i },
   { id: "enterprise", re: /\b(stripe|ramp|mercury|enterprise|institutional|bank[- ]grade|corporate)\b/i },
-  { id: "friendly", re: /\b(loom|pitch|craft|friendly|consumer|for everyone|beginner)\b/i },
+  { id: "friendly", re: /\b(loom|pitch\.com|craft\.do|playful)\b/i },
+  { id: "vivid", re: /\b(wise|monzo|cash app|revolut|colou?r[- ]led|colou?rful|vibrant)\b/i },
+  { id: "midnight", re: /\b(arc browser|sleek dark|dark mode|dark theme)\b/i },
 ];
 
 /** The personality for a brief, or null when it is not a software product. */
@@ -106,7 +138,7 @@ export function pickProductPersonality(brief: string | null | undefined, seed?: 
   const explicit = EXPLICIT.find((e) => e.re.test(text));
   if (explicit) return PRODUCT_PERSONALITIES[explicit.id];
   if (!seed) return null;
-  const id = PRODUCT_PERSONALITY_IDS[styleSeedHash(`personality:${seed}`) % PRODUCT_PERSONALITY_IDS.length]!;
+  const id = DEFAULT_PERSONALITY_IDS[styleSeedHash(`personality:${seed}`) % DEFAULT_PERSONALITY_IDS.length]!;
   return PRODUCT_PERSONALITIES[id];
 }
 

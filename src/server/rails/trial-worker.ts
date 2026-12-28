@@ -1,4 +1,11 @@
-/** Infrastructure, not model-authored code: enforced even on the immutable Pages address. */
+/**
+ * Infrastructure, not model-authored code: enforced even on the immutable Pages address.
+ * The unpaid-preview mark is a slim strip along the bottom edge, and the page's footer is given the same
+ * height of extra room beneath it, so at the end of the page the strip sits under the footer's last line
+ * instead of on it. It is never a floating box: one in a corner covered the footer's last line and
+ * photographs on a phone. The room is added to the footer, not the page, because built pages differ in
+ * which element scrolls.
+ */
 export function trialWorker(projectId: string, origin: string): string {
   const status = new URL(`/api/public/quarter/products/${projectId}/access`, origin).href;
   return `export default { async fetch(request, env) {
@@ -9,6 +16,6 @@ export function trialWorker(projectId: string, origin: string): string {
     const headers = new Headers(response.headers); headers.set('Cache-Control','no-store');
     const result = new Response(response.body,{status:response.status,statusText:response.statusText,headers});
     if(access.paid || !(headers.get('Content-Type')||'').includes('text/html')) return result;
-    return new HTMLRewriter().on('body',{element(e){e.append('<a href="https://usequarter.com" style="position:fixed;z-index:2147483647;bottom:12px;right:12px;background:#111;color:#fff;padding:8px 12px;border-radius:8px;font:12px system-ui;text-decoration:none">Powered by Quarter</a>',{html:true});}}).transform(result);
+    return new HTMLRewriter().on('body',{element(e){e.append('<style>footer:not(article footer):not(blockquote footer):not(figure footer){border-bottom:28px solid transparent!important}</style><a href="https://usequarter.com" style="position:fixed;left:0;right:0;bottom:0;z-index:2147483647;display:block;box-sizing:border-box;height:28px;margin:0;background:#111;color:#fff;padding:0 12px;font:500 12px/28px system-ui,sans-serif;text-align:center;text-decoration:none">Powered by Quarter</a>',{html:true});}}).transform(result);
   }};`;
 }

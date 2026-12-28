@@ -19,6 +19,7 @@ export type LayoutArchetypeId = (typeof LAYOUT_ARCHETYPE_IDS)[number];
 export const PUBLIC_LOOK_SLUGS = [
   "substrate",
   "meridian",
+  "vivid",
   "atelier",
   "haven",
   "obsidian",

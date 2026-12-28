@@ -1,0 +1,50 @@
+{
+  "royal": {
+    "light": {
+      "primary": "oklch(0.46 0.22 264)",
+      "primary-foreground": "oklch(0.99 0.004 264)",
+      "ring": "oklch(0.46 0.22 264)",
+      "accent": "oklch(0.95 0.04 264)",
+      "accent-foreground": "oklch(0.3 0.13 264)"
+    },
+    "dark": {
+      "primary": "oklch(0.72 0.16 264)",
+      "primary-foreground": "oklch(0.16 0.02 264)",
+      "ring": "oklch(0.72 0.16 264)",
+      "accent": "oklch(0.3 0.06 264)",
+      "accent-foreground": "oklch(0.93 0.035 264)"
+    }
+  },
+  "emerald": {
+    "light": {
+      "primary": "oklch(0.47 0.12 165)",
+      "primary-foreground": "oklch(0.99 0.004 165)",
+      "ring": "oklch(0.47 0.12 165)",
+      "accent": "oklch(0.95 0.04 165)",
+      "accent-foreground": "oklch(0.3 0.13 165)"
+    },
+    "dark": {
+      "primary": "oklch(0.76 0.16 165)",
+      "primary-foreground": "oklch(0.16 0.02 165)",
+      "ring": "oklch(0.76 0.16 165)",
+      "accent": "oklch(0.3 0.06 165)",
+      "accent-foreground": "oklch(0.93 0.035 165)"
+    }
+  },
+  "violet": {
+    "light": {
+      "primary": "oklch(0.47 0.22 292)",
+      "primary-foreground": "oklch(0.99 0.004 292)",
+      "ring": "oklch(0.47 0.22 292)",
+      "accent": "oklch(0.95 0.04 292)",
+      "accent-foreground": "oklch(0.3 0.13 292)"
+    },
+    "dark": {
+      "primary": "oklch(0.74 0.16 292)",
+      "primary-foreground": "oklch(0.16 0.02 292)",
+      "ring": "oklch(0.74 0.16 292)",
+      "accent": "oklch(0.3 0.06 292)",
+      "accent-foreground": "oklch(0.93 0.035 292)"
+    }
+  }
+}

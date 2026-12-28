@@ -69,7 +69,7 @@ const STUDIO_RULES: Array<{ slug: string; re: RegExp; accents: Array<{ accent: s
   },
   {
     slug: "atelier",
-    re: /\b(salon|beauty|spa|skincare|nail|barber|lash|brow|boutique|wedding|bridal|florist|flower|hotel|retreat|resort|wellness)\w*/i,
+    re: /\b(salon|beauty|skincare|barber|boutique|wedding|bridal|florist|flower|hotel|retreat|resort|wellness)\w*|\b(spas?|nails?|lash(es)?|brows?)\b/i,
     accents: [
       { accent: "sage", re: /\b(spa|wellness|retreat|florist|flower|skincare)\w*/i },
       { accent: "bronze", re: /\b(barber|hotel|resort|boutique)\w*/i },
@@ -102,6 +102,11 @@ const EXPLICIT_LOOK_RULES: Array<{ slug: string; re: RegExp }> = [
  * brief's family (always including the rule-based primary pick), so similar
  * briefs on different projects get different looks while one project always
  * keeps its own. First matching family wins.
+ *
+ * The monospace (brutalist) and poster (kinetic, monolith) looks are never a
+ * seeded pick outside the domains they suit (kinetic for sport and music,
+ * monolith for portfolios): a financial product was once given a stretched
+ * poster face it never asked for. They stay reachable by explicit style words.
  */
 type LookPick = { slug: string; accent: string };
 const LOOK_FAMILIES: Array<{ id: string; re: RegExp; picks: LookPick[] }> = [
@@ -112,33 +117,33 @@ const LOOK_FAMILIES: Array<{ id: string; re: RegExp; picks: LookPick[] }> = [
   },
   {
     id: "lifestyle",
-    re: /\b(salon|beauty|spa|skincare|nail|barber|lash|brow|boutique|wedding|bridal|florist|flower|hotel|retreat|resort|wellness|fashion|jewel)\w*/i,
+    re: /\b(salon|beauty|skincare|barber|boutique|wedding|bridal|florist|flower|hotel|retreat|resort|wellness|fashion|jewel)\w*|\b(spas?|nails?|lash(es)?|brows?)\b/i,
     picks: [{ slug: "atelier", accent: "rose" }, { slug: "atelier", accent: "bronze" }, { slug: "bloom", accent: "berry" }, { slug: "atelier", accent: "sage" }],
   },
   {
     id: "product",
     re: /\b(saas|dashboard|analytic|developer|fintech|crm|startup|ai (tool|product|platform|app)|admin panel|software|api|devtool|crypto|web3|blockchain|automation)\w*/i,
-    picks: [{ slug: "meridian", accent: "cobalt" }, { slug: "brutalist", accent: "ultramarine" }, { slug: "kinetic", accent: "electric" }, { slug: "monolith", accent: "cobalt" }],
+    picks: [{ slug: "meridian", accent: "cobalt" }, { slug: "vivid", accent: "royal" }, { slug: "obsidian", accent: "platinum" }],
   },
   {
     id: "authority",
     re: /\b(bank|finance|insurance|legal|law firm|lawyer|attorney|accounting|logistic|freight|engineering|construction|architect|consult|government|enterprise|research)\w*/i,
-    picks: [{ slug: "monolith", accent: "graphite" }, { slug: "meridian", accent: "cobalt" }, { slug: "substrate", accent: "blue" }, { slug: "monolith", accent: "signal" }],
+    picks: [{ slug: "meridian", accent: "cobalt" }, { slug: "vivid", accent: "royal" }, { slug: "substrate", accent: "blue" }, { slug: "obsidian", accent: "platinum" }],
   },
   {
     id: "food",
     re: /\b(bakery|baker|bread|pastr|patisserie|cafe|caf\u00e9|coffee|restaurant|bistro|diner|kitchen|catering|deli|pizzeria|brunch|butcher|grocer|food|snack|juice|ice cream|dessert)\w*/i,
-    picks: [{ slug: "substrate", accent: "terracotta" }, { slug: "bloom", accent: "tangerine" }, { slug: "atelier", accent: "bronze" }, { slug: "kinetic", accent: "flame" }],
+    picks: [{ slug: "substrate", accent: "terracotta" }, { slug: "bloom", accent: "tangerine" }, { slug: "atelier", accent: "bronze" }],
   },
   {
     id: "energy",
     re: /\b(fitness|gym|sports?|athlet|crossfit|dance|esports|gaming|festivals?|music|concert|events?|nightlife)\b/i,
-    picks: [{ slug: "kinetic", accent: "flame" }, { slug: "kinetic", accent: "volt" }, { slug: "bloom", accent: "berry" }, { slug: "brutalist", accent: "acid" }],
+    picks: [{ slug: "kinetic", accent: "flame" }, { slug: "kinetic", accent: "volt" }, { slug: "bloom", accent: "berry" }, { slug: "obsidian", accent: "crimson" }],
   },
   {
     id: "editorial",
     re: /\b(portfolio|gallery|photograph|minimalist|editorial|magazine|journal|artist|studio)\w*/i,
-    picks: [{ slug: "substrate", accent: "mono" }, { slug: "monolith", accent: "graphite" }, { slug: "atelier", accent: "bronze" }, { slug: "brutalist", accent: "orange" }],
+    picks: [{ slug: "substrate", accent: "mono" }, { slug: "monolith", accent: "graphite" }, { slug: "atelier", accent: "bronze" }],
   },
   {
     id: "outdoor",
@@ -148,15 +153,14 @@ const LOOK_FAMILIES: Array<{ id: string; re: RegExp; picks: LookPick[] }> = [
   {
     id: "consumer",
     re: /\b(shops?|stores?|ecommerce|e-commerce|marketplace|kids|toys?|pets?|social|community|school|course|tutor|education|club)\b/i,
-    picks: [{ slug: "bloom", accent: "tangerine" }, { slug: "kinetic", accent: "electric" }, { slug: "substrate", accent: "indigo" }, { slug: "atelier", accent: "rose" }],
+    picks: [{ slug: "bloom", accent: "tangerine" }, { slug: "vivid", accent: "violet" }, { slug: "substrate", accent: "indigo" }, { slug: "atelier", accent: "rose" }],
   },
 ];
 const DEFAULT_FAMILY: LookPick[] = [
   { slug: "substrate", accent: "indigo" },
   { slug: "meridian", accent: "cobalt" },
-  { slug: "monolith", accent: "signal" },
+  { slug: "vivid", accent: "royal" },
   { slug: "bloom", accent: "berry" },
-  { slug: "kinetic", accent: "electric" },
   { slug: "atelier", accent: "rose" },
 ];
 

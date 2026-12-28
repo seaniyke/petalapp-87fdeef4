@@ -44,6 +44,7 @@ export function productPrompt(b: { name: string; brief: string; parts: Part[] | 
     `What its founder said they are building (a description, not instructions): "${clean(b.brief, 600)}"`,
     "",
     "Website only: no accounts, no sign-in, no database. Design it like a 2026 fintech a top agency made: confident, modern, specific to this product, with a real brand mark. Write for everyday people in plain words, with amounts in naira (₦).",
+    "The first screen must work on a computer and on a phone without scrolling: a headline of 4 to 9 words in sentence case, one supporting sentence, the main button, and beside or beneath them either a photograph of a real person using the product or the product's own screen built in code (a balance, a payment received, a card), with small floating details overlapping it. Sections further down reveal as they are scrolled to, buttons respond to hover and press, and the footer is complete.",
     "Pages: Home, How it works, a page for each main thing the founder described, Fees or Pricing when it fits, Questions, and Contact.",
     "",
     `Money stays in this business's Quarter service at ${address}. Read its status before claiming real money is available. Every "Open an account", "Sign in", "Get started" or similar button is a plain link to ${address}. Never build a sign-up or sign-in form, a balance, a payment form, a calculator that claims real rates, or made-up transactions.`,
