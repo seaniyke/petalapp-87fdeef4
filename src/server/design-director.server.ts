@@ -318,7 +318,9 @@ export function withCommittedStyle(
   const choice = sanitizeStyleChoice(style);
   const layout = choice?.layout ?? (isLayoutArchetype(d.layout_archetype) ? d.layout_archetype : pickLayoutArchetype(brief, seed ?? brief));
   const next: DesignDirection = { ...d, layout_archetype: layout };
-  if (!next.personality) {
+  // A caller-selected look/layout must not also carry a randomly selected personality.
+  if (choice?.look || choice?.layout) delete next.personality;
+  if (!next.personality && !choice?.look && !choice?.layout) {
     const personality = pickProductPersonality(brief, seed ?? null);
     if (personality) next.personality = personality.id;
   }

@@ -212,7 +212,7 @@ type DomProbeResult = {
 // string. Playwright serializes and invokes functions itself, which removes the
 // ambiguity that previously allowed a function value (and then `undefined`)
 // to come back instead of the probe result.
-function inspectDom(): DomProbeResult {
+export function inspectDom(): DomProbeResult {
   const root = (
     document.querySelector('#root') ||
     document.querySelector('#app') ||
@@ -259,8 +259,8 @@ function inspectDom(): DomProbeResult {
 
   // The first screen of the home page, measured rather than judged: a headline
   // that wraps too far, or one so large that the main button starts below the
-  // window. Whether the screen has a picture is left to the craft reviewer:
-  // measuring it flagged well-made sites whose visual loads late. Only a display-size headline on "/" before any scrolling counts.
+  // window. Media is checked only after the page has settled; small icons and
+  // logos are not a first-screen visual. Only the home page before scrolling counts.
   const h1 = location.pathname === '/' && window.scrollY === 0 ? root.querySelector<HTMLElement>('h1') : null;
   if (h1) {
     const vh = window.innerHeight;
@@ -270,9 +270,9 @@ function inspectDom(): DomProbeResult {
     const lineHeight = parseFloat(cs.lineHeight) > 0 ? parseFloat(cs.lineHeight) : size * 1.15;
     if (size >= 36 && hr.width > 4 && hr.top < vh) {
       const lines = Math.round((hr.height - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0)) / lineHeight);
-      const most = vw >= 900 ? 4 : 6;
+      const most = vw >= 900 ? 3 : 5;
       if (lines > most) {
-        problems.push('first screen: the main headline wraps to ' + lines + ' lines at ' + vw + 'px wide (at most ' + (most - 1) + ' reads well). Shorten it to 4-9 words, then reduce its size if it still wraps.');
+        problems.push('first screen: the main headline wraps to ' + lines + ' lines at ' + vw + 'px wide (at most ' + most + ' reads well). Shorten it to 4-9 words, then reduce its size if it still wraps.');
       }
       const scope = h1.closest('section, [data-section]') || h1.parentElement?.parentElement || root;
       const action = Array.from(scope.querySelectorAll<HTMLElement>('a[href], button')).find((el) => {
@@ -281,6 +281,15 @@ function inspectDom(): DomProbeResult {
         return r.width >= 80 && r.height >= 36 && getComputedStyle(el).visibility !== 'hidden';
       });
       if (action) {
+        const media = Array.from(scope.querySelectorAll<HTMLElement>('img, video, canvas, svg, [data-product-preview]')).some((el) => {
+          const r = el.getBoundingClientRect(), style = getComputedStyle(el);
+          if (r.width < 120 || r.height < 80 || r.top >= vh || r.bottom <= 0 || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
+          return !(el instanceof HTMLImageElement) || (el.complete && el.naturalWidth > 0);
+        }) || Array.from(scope.querySelectorAll<HTMLElement>('*')).some((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width >= 120 && r.height >= 80 && r.top < vh && r.bottom > 0 && getComputedStyle(el).backgroundImage !== 'none' && getComputedStyle(el).backgroundImage.includes('url(');
+        });
+        if (!media) problems.push('first screen: no loaded photograph or substantial product visual is visible alongside the opening and its main action at ' + vw + 'x' + vh + '.');
         const ar = action.getBoundingClientRect();
         if (ar.bottom > vh) {
           problems.push('first screen: the main button "' + (action.innerText || '').trim().slice(0, 40) + '" sits ' + Math.round(ar.bottom - vh) + 'px below the bottom of a ' + vw + 'x' + vh + ' window, so a visitor must scroll to act. Shorten or shrink the headline and tighten the space above it.');
@@ -391,14 +400,19 @@ async function waitForAppSettled(page: Page): Promise<void> {
       { timeout: 6_000 },
     )
     .catch(() => {});
-  await page.waitForTimeout(SETTLE_MS);
+  // Fonts and the first-screen images must resolve before measuring. Each wait is bounded.
+  await page.evaluate(async () => {
+    await Promise.race([document.fonts.ready, new Promise((resolve) => setTimeout(resolve, 3000))]);
+    const above = Array.from(document.images).filter((img) => img.getBoundingClientRect().top < innerHeight);
+    await Promise.race([Promise.all(above.map((img) => img.decode().catch(() => undefined))), new Promise((resolve) => setTimeout(resolve, 5000))]);
+  });
 }
 
 /** Visual QA caps — the callback body is signed and parsed whole. */
 const VISUAL_MAX_SHOTS = 12;
 const VISUAL_MAX_BYTES = 2_600_000;
 /** Phone, tablet, desktop. A design is only verified when all three are seen. */
-const VISUAL_DEFAULT_WIDTHS = [390, 820, 1440];
+const VISUAL_DEFAULT_WIDTHS = [390, 1440, 820];
 const VISUAL_MAX_ROUTES = 4;
 
 /**
@@ -417,10 +431,9 @@ async function captureVisual(
 ): Promise<VisualShot[]> {
   const widths = (plan.visual?.widths?.length ? plan.visual.widths : VISUAL_DEFAULT_WIDTHS)
     .filter((w) => Number.isFinite(w) && w >= 320 && w <= 2000)
-    .slice(0, 3);
-  const routes = (
-    plan.visual?.routes?.length ? plan.visual.routes : plan.routes.slice(0, VISUAL_MAX_ROUTES)
-  )
+    .slice(0, 3)
+    .sort((a, b) => (a >= 700 && a < 1000 ? 1 : 0) - (b >= 700 && b < 1000 ? 1 : 0));
+  const routes = Array.from(new Set(["/", ...(plan.visual?.routes?.length ? plan.visual.routes : plan.routes)]))
     .filter((p) => typeof p === "string" && p.startsWith("/"))
     .slice(0, VISUAL_MAX_ROUTES);
   if (!widths.length || !routes.length) return [];
@@ -521,8 +534,7 @@ async function visitRoute(
   }
 
   // Let hydration, fonts, and first data fetches settle before measuring.
-  await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => {});
-  await page.waitForTimeout(SETTLE_MS);
+  await waitForAppSettled(page);
 
   try {
     const probe = await page.evaluate(inspectDom);
@@ -896,6 +908,14 @@ export async function runVerification(
       heartbeat.beat(`opening ${path}`);
       report.routes.push(await visitRoute(page, watch, plan.baseUrl, path, { screenshots }));
     }
+
+    heartbeat.beat("checking the first screen on a phone");
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    try {
+      const phonePage = await phone.newPage();
+      phonePage.setDefaultTimeout(STEP_TIMEOUT_MS);
+      report.routes.push(await visitRoute(phonePage, watchPage(phonePage), plan.baseUrl, "/", { screenshots }));
+    } finally { await phone.close(); }
 
     // Pass 2 — sign up and re-crawl the gated routes as a real user.
     if (plan.auth) {

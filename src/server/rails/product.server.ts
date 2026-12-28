@@ -8,7 +8,7 @@
  */
 import { cleanParts } from "@/lib/quarter-plan";
 import { partitionVerificationDefects } from "@/lib/verification-report";
-import { DAILY_BUILDS, NO_REVIEW, bankAddress, holdNote, leakedWording, nextStep, priceFor, productLook, productPrompt, publicProduct, type Step } from "./product";
+import { DAILY_BUILDS, MAX_ATTEMPTS, NO_REVIEW, bankAddress, holdNote, leakedWording, nextStep, priceFor, productLook, productPrompt, publicProduct, isHeld, polishPrompt, type Step } from "./product";
 
 const BUILDER_EMAIL = "builds@usequarter.com";
 const COLS = "id, partner_id, project_id, turn_id, build_id, state, url, brief, credits, price_usd, attempts, note, told_at, created_at, updated_at, paid_at, trial_started_at";
@@ -78,6 +78,10 @@ async function look(sb: any, row: any): Promise<Step> {
     sb.from("turns").select("status, committed_revision, ended_at").eq("project_id", row.project_id).order("started_at", { ascending: false }).limit(1).maybeSingle(),
     row.build_id ? sb.from("project_builds").select("status, dist_path, project_revision, verification, ready_at").eq("id", row.build_id).eq("project_id", row.project_id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
+  const { data: current } = await sb.from("projects").select("revision").eq("id", row.project_id).maybeSingle();
+  if (build?.status === "ready" && current?.revision == null) return { do: "wait" };
+  // A correction is still writing against the old ready build: nextStep must see it to ship the new revision.
+  if (row.state === "shipping" && build?.status === "ready" && Number(current?.revision) !== Number(build.project_revision)) return row.attempts < MAX_ATTEMPTS ? { do: "ship" } : { do: "fail", note: "current_revision_not_shipped" };
   const url = typeof build?.dist_path === "string" && /^https:\/\//.test(build.dist_path) ? build.dist_path : null;
   // Only what the live check proved about how the website looks is sent back; advice and noise are not.
   const checked = build?.verification as { defects?: unknown; craftChecked?: unknown } | null;
@@ -86,7 +90,8 @@ async function look(sb: any, row: any): Promise<Step> {
   const reviewed = typeof checked?.craftChecked === "boolean";
   if (checked?.craftChecked === false) findings.push(NO_REVIEW);
   if (row.state === "shipping" && build?.status === "ready") {
-    const { data: files } = await sb.from("project_files").select("path, content").eq("project_id", row.project_id).like("path", "src/%");
+    const { data: files, error } = await sb.from("project_files").select("path, content").eq("project_id", row.project_id).like("path", "src/%");
+    if (error || !files?.length) findings.push("design review: website wording could not be checked.");
     findings.push(...leakedWording(files ?? []));
   }
   const rev = (v: unknown) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -101,11 +106,8 @@ export async function advance(sb: any, row: any, origin: string): Promise<void> 
   // Every send after the first, and every second try at putting it online, counts towards the limit.
   const retry = step.do === "send" || (step.do === "ship" && row.build_id !== null);
   let pricing: { credits: number; price_usd: string } | null = null;
-  // The price is worked out once, when the website is delivered or held, and kept: a repair Quarter's owner
-  // asks for afterwards never moves a business up a step.
-  const priced = typeof row.price_usd === "string" && row.price_usd && row.credits != null;
-  if (priced && (step.do === "ready" || step.do === "hold")) pricing = { credits: Number(row.credits), price_usd: row.price_usd };
-  else if (step.do === "ready" || step.do === "hold") {
+  // Effort-based pricing includes all writing runs, including an owner-requested correction.
+  if (step.do === "ready" || step.do === "hold") {
     // Aggregate every writing run in the database; an unread or absent bill must not become a zero-cost build.
     const { data: work, error } = await sb.rpc("quarter_product_work", { p_project: row.project_id });
     if (error || work === null || work === undefined) return;
@@ -183,4 +185,26 @@ export async function sweepProducts(sb: any, origin: string, limit = 5): Promise
     if (typeof row.url === "string" && (await notice.emailProductReady(sb, row.partner_id, row.url))) await sb.from("quarter_products").update({ told_at: new Date().toISOString() }).eq("id", row.id);
   }
   return { looked: (data ?? []).length };
+}
+
+/** Explicit platform-owner decision; callers must authorize with consoleAccess first. */
+export async function reviewProduct(sb: any, actor: string, partnerId: string, action: "deliver" | "repair", origin: string) {
+  const { data: row } = await sb.from("quarter_products").select(COLS).eq("partner_id", partnerId).maybeSingle();
+  if (!row || !isHeld(row)) return { ok: false as const, message: "This website is not waiting for review. Refresh and try again." };
+  const { data: project } = await sb.from("projects").select("revision, owner_id").eq("id", row.project_id).maybeSingle();
+  const { data: build } = await sb.from("project_builds").select("project_revision, status").eq("id", row.build_id).eq("project_id", row.project_id).maybeSingle();
+  if (!project || build?.status !== "ready" || Number(project.revision) !== Number(build.project_revision)) return { ok: false as const, message: "The website changed after this review. It must be checked again." };
+  if (action === "deliver" && priceFor(row.credits) !== row.price_usd) return { ok: false as const, message: "The price has not been confirmed yet." };
+  const findings = String(row.note).slice("Held for your review: ".length).split(" | ");
+  const patch = action === "deliver" ? { state: "ready", note: null } : { state: "building", brief: polishPrompt(findings), attempts: 0, note: null };
+  const { data: claimed, error } = await sb.from("quarter_products").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", row.id).eq("updated_at", row.updated_at).eq("state", "failed").select("id").maybeSingle();
+  if (error || !claimed) return { ok: false as const, message: "This review changed a moment ago. Refresh and try again." };
+  await sb.from("quarter_owner_actions").insert({ actor_user_id: actor, partner_id: partnerId, action: `product_${action}`, detail: { product_id: row.id, build_id: row.build_id, findings } });
+  if (action === "deliver") {
+    if (await (await import("./owner-notice.server")).emailProductReady(sb, partnerId, row.url)) await sb.from("quarter_products").update({ told_at: new Date().toISOString() }).eq("id", row.id);
+  } else {
+    await fund(sb, project.owner_id);
+    await send(sb, { ...row, brief: patch.brief }, project.owner_id, origin);
+  }
+  return { ok: true as const, message: action === "deliver" ? "Website delivered." : "Website sent back with the review findings." };
 }

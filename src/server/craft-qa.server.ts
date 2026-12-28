@@ -20,7 +20,7 @@ import { aiChatCompletions } from "@/server/ai-provider.server";
 import { pickShotSpread, type VisualShot } from "@/server/visual-qa.server";
 
 const MODEL = "google/gemini-3.8-flash";
-const MAX_SHOTS = 6;
+const MAX_SHOTS = 8;
 const MAX_DEFECTS = 6;
 
 /** Craft categories. Anything outside this list is dropped as taste. */
@@ -94,6 +94,28 @@ export function parseCraftDefects(content: string): string[] {
   return Array.from(new Set(out)).slice(0, MAX_DEFECTS);
 }
 
+/** Null means no valid review; only an explicit defects array can mean clean. */
+export function hasCraftCoverage(shots: VisualShot[]): boolean {
+  if (!shots.length) return false;
+  const paths = [...new Set(shots.map((shot) => shot.path))];
+  return paths.includes("/") && paths.every((path) => shots.some((shot) => shot.path === path && shot.width < 700) && shots.some((shot) => shot.path === path && shot.width >= 1000));
+}
+
+export function parseCraftReview(content: string): string[] | null {
+  const start = content.indexOf("{"), end = content.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  try {
+    const result: unknown = JSON.parse(content.slice(start, end + 1));
+    if (!result || typeof result !== "object" || !Array.isArray((result as { defects?: unknown }).defects)) return null;
+    const defects = (result as { defects: unknown[] }).defects;
+    if (defects.some((item) => !item || typeof item !== "object" || typeof (item as { kind?: unknown }).kind !== "string" || typeof (item as { fix?: unknown }).fix !== "string")) return null;
+    const parsed = parseCraftDefects(content);
+    // Unknown or empty findings are not evidence of a clean verdict.
+    if (defects.length && !parsed.length) return null;
+    return parsed;
+  } catch { return null; }
+}
+
 /** Short description of the committed design contract, for the reviewer. */
 export interface CraftContract {
   productName?: string | null;
@@ -119,7 +141,7 @@ function contractBlock(contract?: CraftContract | null): string {
 
 /**
  * Score deployed screenshots for craft. Returns advisory defect strings for
- * the polish pass; [] on any failure.
+ * the delivery gate; null on any failure (never a clean review).
  */
 export async function scoreCraftQA(args: {
   shots: VisualShot[];
@@ -127,10 +149,11 @@ export async function scoreCraftQA(args: {
   projectId?: string | null;
   userId?: string | null;
   signal?: AbortSignal;
-}): Promise<string[]> {
-  if (!craftQaEnabled()) return [];
-  const shots = pickShotSpread(args.shots ?? [], MAX_SHOTS);
-  if (shots.length === 0) return [];
+}): Promise<string[] | null> {
+  if (!craftQaEnabled()) return null;
+  // Review every captured page at the two decisive sizes; tablet must not displace either.
+  const shots = pickShotSpread((args.shots ?? []).filter((shot) => shot.width < 700 || shot.width >= 1000), MAX_SHOTS);
+  if (!hasCraftCoverage(args.shots ?? [])) return null;
 
   const content: unknown[] = [
     {
@@ -164,10 +187,10 @@ export async function scoreCraftQA(args: {
         hadAttachments: true,
       },
     });
-    if (!res.ok) return [];
+    if (!res.ok) return null;
     const json = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-    return parseCraftDefects(json.choices?.[0]?.message?.content ?? "");
+    return parseCraftReview(json.choices?.[0]?.message?.content ?? "");
   } catch {
-    return [];
+    return null;
   }
 }

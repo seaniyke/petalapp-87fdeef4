@@ -1,9 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
 import { Plus } from "lucide-react";
-import { quarterAddBusiness, quarterBusinesses, quarterOwnerApplications, quarterCampaigns, quarterOversee, quarterOverseeService, quarterOwnerBusiness, quarterOwnerHold, quarterSendCampaign } from "@/lib/quarter-console.functions";
+import { quarterAddBusiness, quarterBusinesses, quarterOwnerApplications, quarterCampaigns, quarterOversee, quarterOverseeService, quarterOwnerBusiness, quarterOwnerProductReview, quarterOwnerHold, quarterSendCampaign } from "@/lib/quarter-console.functions";
 import { toast } from "@/lib/notify";
 import { kindName } from "@/lib/quarter-earnings";
 import { Applications, type ApplicationRow } from "@/components/quarter/Applications";
@@ -350,6 +350,13 @@ const BUILD: Record<string, string> = { building: "Building", shipping: "Going o
 /** What each business's customer helper has been doing, Quarter's reserve with Custard AI, and every built product. */
 function Service() {
   const load = useServerFn(quarterOverseeService);
+  const decide = useServerFn(quarterOwnerProductReview);
+  const cache = useQueryClient();
+  const [confirm, setConfirm] = useState<{ partner: string; action: "deliver" | "repair" } | null>(null);
+  const review = useMutation({ mutationFn: decide, onSuccess: (result) => {
+    if (result.ok) { setConfirm(null); void cache.invalidateQueries({ queryKey: ["quarter-oversee-service"] }); }
+    else toast.error(result.message);
+  } });
   const board = useQuery({ queryKey: ["quarter-oversee-service"], queryFn: () => load() });
   if (board.isPending) return <p role="status" className="text-sm text-muted-foreground">Loading activity…</p>;
   if (board.isError || !board.data.ok) return <section className={panel}><p role="alert" className="text-sm text-destructive">Activity could not be loaded. Refresh to try again.</p></section>;
@@ -357,6 +364,11 @@ function Service() {
   const helpers = board.data.helpers as { partner_id: string; business: string; activity: { conversations_week: number; conversations_month: number; open_cases: number; follow_ups: number } | null }[];
   const products = board.data.products as { partner_id: string; business: string; state: string; url: string | null; price_usd: string | null; note: string | null; created_at: string }[];
   return <div className="space-y-5">
+    {confirm ? <section className={panel} aria-label="Confirm website review">
+      <p>{confirm.action === "deliver" ? "Deliver this website despite the review findings?" : "Send this website back with the findings? This uses Quarter’s building account."}</p>
+      <div className="mt-3 flex gap-2"><button className={primaryBtn} disabled={review.isPending} onClick={() => review.mutate({ data: confirm })}>Confirm</button><button className={quietBtn} disabled={review.isPending} onClick={() => setConfirm(null)}>Cancel</button></div>
+      {review.isError ? <p role="alert">The decision could not be saved. Try again.</p> : null}
+    </section> : null}
     <section aria-labelledby="service-h" className={panel}>
       <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 id="service-h" className={heading}>Customer helpers</h2><p className="mt-1 text-sm text-muted-foreground">Conversations and open follow-ups.</p></div>{reserve_usd ? <span className="qd-stat-chip">Reserve ${reserve_usd}</span> : null}</div>
       {helpers.length === 0 ? <Empty title="No customer helpers yet" /> : (
@@ -381,6 +393,7 @@ function Service() {
             <p className="font-semibold text-foreground">{p.business} <span className="font-normal text-muted-foreground">· {BUILD[p.state] ?? p.state}</span></p>
             <p className="mt-1 break-words text-sm text-muted-foreground">{[p.price_usd ? `$${p.price_usd} to launch` : null, p.note, `Started ${when(p.created_at)}`].filter(Boolean).join(" · ")}</p>
           </div>
+          {p.state === "failed" && p.note?.startsWith("Held for your review") && p.url ? <div className="flex flex-wrap gap-2"><button className={quietBtn} onClick={() => setConfirm({ partner: p.partner_id, action: "repair" })}>Send back</button><button className={quietBtn} onClick={() => setConfirm({ partner: p.partner_id, action: "deliver" })}>Deliver</button></div> : null}
           {p.url ? <a href={p.url} target="_blank" rel="noreferrer" className={`${quietBtn} shrink-0`}>Open</a> : <Link to="/dashboard" search={{ partner: p.partner_id }} className={`${quietBtn} shrink-0`}>Open</Link>}
         </li>
       ))}</ul>}

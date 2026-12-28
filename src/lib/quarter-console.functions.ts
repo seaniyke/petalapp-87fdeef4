@@ -1331,3 +1331,15 @@ export const quarterConnectDo = createServerFn({ method: "POST" })
     // 202 means the bank has not answered yet: the payout or refund is being processed and will settle by itself.
     return { ok, status: r.status, pending: r.status === 202, message: ok ? "" : String(r.data?.message ?? issue ?? "That could not be done. Nothing was changed.") };
   });
+
+/** Platform owner only: a deliberate decision on a website held by its design review. */
+export const quarterOwnerProductReview = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ partner: z.string().uuid(), action: z.enum(["deliver", "repair"]) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { consoleAccess } = await import("@/server/rails/console.server");
+    if (!(await consoleAccess(supabaseAdmin, context.userId)).admin) return NOT_YOURS;
+    const { reviewProduct } = await import("@/server/rails/product.server");
+    return reviewProduct(supabaseAdmin, context.userId, data.partner, data.action, await dashboardOrigin());
+  });

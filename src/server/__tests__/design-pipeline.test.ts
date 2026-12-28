@@ -108,6 +108,14 @@ describe("layout archetypes", () => {
 });
 
 describe("design direction carries the archetype", () => {
+  it("an explicit look/layout drops the unrelated seeded personality", () => {
+    const base = { ...fallbackDesignDirection("a fintech app", "p1"), personality: "editorial" as const };
+    const chosen = withCommittedStyle(base, "a calm fintech app", "p1", { look: "vivid", layout: "split-screen" });
+    expect(chosen.look).toBe("vivid");
+    expect(chosen.layout_archetype).toBe("split-screen");
+    expect(chosen.personality).toBeUndefined();
+  });
+
   const base = fallbackDesignDirection("a bakery website", "p1");
 
   it("new directions commit one; a caller layout wins; a committed one is kept", () => {

@@ -1,5 +1,5 @@
 :root {
-  --kimble-font-display: "Sora", ui-serif, Georgia, serif;
+  --kimble-font-display: "Sora", ui-sans-serif, system-ui, sans-serif;
   --kimble-font-body: "Nunito Sans", ui-sans-serif, system-ui, sans-serif;
   --kimble-text-sm: 0.875rem;
   --kimble-text-base: 1rem;
