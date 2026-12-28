@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import { MarketingHeader, MarketingFooter } from "./MarketingShell";
-import { PUBLIC_PAGES, PRODUCT_PAGES, SOLUTION_PAGES, type MarketingKey } from "./marketing-content";
+import { PRODUCT_PAGES, SOLUTION_PAGES, type MarketingKey } from "./marketing-content";
 import { Cards, Demo, Reveal } from "./Home";
 import { AccountsStage, IdentityStage } from "./Showcases";
 import { BuildStage, EmbedStage, LaunchStage } from "./ProductStages";
@@ -14,7 +14,6 @@ function Lines({ text }: { text: string }) {
 }
 
 export function MarketingPage({ pageKey }: { pageKey: MarketingKey }) {
-  const page = PUBLIC_PAGES.find(p => p.key === pageKey)!;
   const productPage = PRODUCT_PAGES.find(p => p.key === pageKey);
   if (productPage) return <div className="q-site q-detail-site">
     <a className="q-skip" href="#main">Skip to content</a><MarketingHeader/>
@@ -42,12 +41,12 @@ export function MarketingPage({ pageKey }: { pageKey: MarketingKey }) {
           {pageKey === "embed" && <EmbedStage/>}
         </div>
       </section>
-      <section className="q-band q-dark">
+      {"rows" in productPage && <section className="q-band q-dark">
         <div className="q-wrap">
           <div className="q-detail-heading"><h2>{productPage.section}</h2><p className="q-lead">{productPage.intro}</p></div>
           <div className="q-prod-pillars">{productPage.rows.map(([title, text], i) => <Reveal key={title} delay={i * 90} className="q-prod-pillar"><h3>{title}</h3><p>{text}</p></Reveal>)}</div>
         </div>
-      </section>
+      </section>}
       <section className="q-band q-paper">
         <div className="q-wrap">
           <Reveal><h2>{productPage.stepsTitle}</h2></Reveal>
@@ -85,6 +84,7 @@ export function MarketingPage({ pageKey }: { pageKey: MarketingKey }) {
     </main><MarketingFooter/>
   </div>;
 
+  const page = SOLUTION_PAGES.find(p => p.key === pageKey) ?? SOLUTION_PAGES[0];
   return <div className="q-site q-detail-site">
     <a className="q-skip" href="#main">Skip to content</a><MarketingHeader/>
     <main id="main">

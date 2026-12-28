@@ -1,7 +1,7 @@
 # Real app pictures on product pages
 - [x] Replace Launch’s invented app and Build’s generic app card with photographs of the actual app using practice data.
 - [x] Check image loading and layout on phone and desktop: all three screenshots load and switch at 430 and 1280 pixels, without overflow.
-- Proposed only: fold Launch’s repeated “Start earning sooner” content into the opening highlights; waits for owner approval.
+- [x] Fold Launch’s repeated “Start earning sooner” section into the opening three-point strip, keeping its fuller wording.
 
 # Standalone card and John
 - [x] Centre virtual cards; practice-mode checks passed at 344 dark, 430 light and 1280 light.
