@@ -417,7 +417,7 @@ export function QuarterHome() {
 
       <section className="q-band q-paper q-use-cases"><div className="q-wrap">
         <Reveal><h2>For your business.<br/>For your next idea.</h2></Reveal>
-        <Reveal delay={90}><p className="q-lead">Whether you’re running a business or starting something new, see what you can build with Quarter, from marketplaces and schools to financial products.</p></Reveal>
+        <Reveal delay={90}><p className="q-lead">Whether you’re running a business or starting something new, you get two things at once: the financial product your customers use, and business intelligence that helps you run it.</p></Reveal>
         <Reveal delay={140}><Sectors/></Reveal>
       </div></section>
 

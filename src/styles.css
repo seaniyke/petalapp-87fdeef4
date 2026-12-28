@@ -1400,11 +1400,14 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
 .q-everyday-cap+.q-everyday,.q-reveal:has(.q-everyday-cap)+.q-everyday { margin-top: 16px; }
 .q-dock-own h3 { font-size: clamp(28px, 3.2vw, 42px); }
 .q-dock.q-dock-own { margin-top: 0; padding-top: 0; border-top: 0; }
-.q-wheel { --q-f: clamp(44px, 6.4vw, 96px); --q-h: calc(var(--q-f) * 1.1); --q-r: calc(var(--q-h) * var(--q-k, 1.2071)); position: relative; height: calc(var(--q-h) * 3.1); perspective: 1400px; overflow: clip; mask-image: linear-gradient(to bottom, transparent 0%, black 24%, black 76%, transparent 100%); }
-.q-wheel-drum { position: absolute; inset: 0; transform-style: preserve-3d; transform: translateZ(calc(var(--q-r) * -1)) rotateX(calc(var(--q-turn) * var(--q-a, 45deg))); transition: transform 1.2s var(--q-ease); }
-.q-wheel-drum button { position: absolute; left: 0; top: 50%; height: var(--q-h); margin-top: calc(var(--q-h) / -2); padding: 0; border: 0; background: none; color: var(--q-fg); font-size: var(--q-f); font-weight: 800; line-height: var(--q-h); letter-spacing: -.05em; white-space: nowrap; text-align: left; transform-origin: 50% 50%; transform: rotateX(calc(var(--q-i) * var(--q-a, 45deg) * -1)) translateZ(var(--q-r)); backface-visibility: hidden; opacity: .24; cursor: pointer; transition: opacity .7s var(--q-ease); }
-.q-wheel-drum button[data-on=true] { opacity: 1; }
-.q-wheel-drum button:hover { opacity: .6; }.q-wheel-drum button[data-on=true]:hover { opacity: 1; }
+.q-wheel { --q-fit: 1; --q-f: calc(clamp(44px, 6.4vw, 96px) * var(--q-fit)); --q-h: calc(var(--q-f) * 1.1); --q-r: calc(var(--q-h) * var(--q-k, 1.2071)); position: relative; height: calc(var(--q-h) * 3.1); perspective: 1400px; overflow: clip; mask-image: linear-gradient(to bottom, transparent 0%, black 24%, black 76%, transparent 100%); }
+.q-wheel-drum { position: absolute; inset: 0; transform-style: preserve-3d; transform: translateZ(calc(var(--q-r) * -1)) rotateX(calc(var(--q-turn) * var(--q-a, 45deg))); transition: transform 1.15s cubic-bezier(.22, .9, .18, 1); }
+.q-wheel-drum button { position: absolute; left: 0; top: 50%; height: var(--q-h); margin-top: calc(var(--q-h) / -2); padding: 0; border: 0; background: none; color: var(--q-fg); font-size: var(--q-f); font-weight: 800; line-height: var(--q-h); letter-spacing: -.05em; white-space: nowrap; text-align: left; transform-origin: 50% 50%; transform: rotateX(calc(var(--q-i) * var(--q-a, 45deg) * -1)) translateZ(var(--q-r)) scale(var(--q-s, .82)); backface-visibility: hidden; opacity: var(--q-o, .1); filter: blur(var(--q-b, 3.4px)); cursor: pointer; transition: opacity .75s var(--q-ease), filter .75s var(--q-ease), transform .75s var(--q-ease); }
+.q-wheel-drum button[data-near="3"] { --q-s: .86; --q-o: .16; --q-b: 2.4px; }
+.q-wheel-drum button[data-near="2"] { --q-s: .91; --q-o: .28; --q-b: 1.4px; }
+.q-wheel-drum button[data-near="1"] { --q-s: .96; --q-o: .52; --q-b: .5px; }
+.q-wheel-drum button[data-near="0"] { --q-s: 1; --q-o: 1; --q-b: 0px; }
+.q-wheel-drum button:hover { --q-o: .72; }.q-wheel-drum button[data-near="0"]:hover { --q-o: 1; }
 .q-wheel-drum button:focus-visible { outline: 2px solid var(--q-fg); outline-offset: -2px; }
 .q-for-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 22px; font-size: 16px; font-weight: 700; color: var(--q-soft); }
 .q-dock { margin-top: clamp(64px, 8vw, 120px); padding-top: clamp(32px, 4vw, 56px); border-top: 2px solid var(--q-rule); }
@@ -1549,7 +1552,7 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
   .q-nav,.q-signin { display: none; }.q-menu { display: flex; }
   .q-for,.q-run { grid-template-columns: 1fr; }
   .q-for { grid-template-areas: "wheel" "built" "go"; }
-  .q-wheel { --q-f: clamp(42px, 11.4vw, 84px); }
+  .q-wheel { --q-f: calc(clamp(42px, 11.4vw, 84px) * var(--q-fit)); }
   .q-demo { grid-template-columns: 1fr; justify-items: center; }.q-demo-list { width: 100%; order: 2; }
   .q-everyday-row { grid-template-columns: 1fr; gap: 8px; }
 }

@@ -138,7 +138,7 @@ export function helperActivity(list: unknown, workspaceId: string): HelperActivi
 export function cofounderName(list: unknown, workspaceId: string): string {
   const e = linkedBusiness(list, workspaceId)?.["executive"];
   const name = isRecord(e) && typeof e["name"] === "string" ? e["name"].replace(/[^\p{L}\p{N} .'-]/gu, "").trim().slice(0, 30) : "";
-  return name || "Your co-founder";
+  return name || "Your business intelligence";
 }
 
 /** How long Quarter waits before asking Custard AI again to open a business it could not open. */

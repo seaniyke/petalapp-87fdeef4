@@ -186,11 +186,11 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
         {cofounder ? (
           <button type="button" className="qs-chief" onClick={cofounder.open} data-testid="open-cofounder">
             <i aria-hidden="true">{cofounder.name.slice(0, 1)}</i>
-            <span><b>Talk to {cofounder.name}</b><small>Your co-founder</small></span>
+            <span><b>Talk to {cofounder.name}</b><small>Business intelligence</small></span>
             <ArrowUpRight size={18} aria-hidden="true" />
           </button>
         ) : partner.cofounder_connecting ? (
-          <p className="qs-said" data-testid="cofounder-connecting"><span>Your co-founder</span>We're connecting your Custard AI account.</p>
+          <p className="qs-said" data-testid="cofounder-connecting"><span>Business intelligence</span>We're connecting your Custard AI account.</p>
         ) : null}
         {cofounder ? (
           <button type="button" className="qs-chief" onClick={cofounder.workspace} data-testid="open-workspace">
@@ -207,8 +207,8 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
           </Link>
         ) : null}
         {suggested?.change === "build_product" && !product ? (
-          <div className="qs-suggest" role="group" aria-label="A suggestion from your co-founder" data-testid="suggestion">
-            <p><small>{cofounder?.name ?? "Your co-founder"} suggests</small><b>Build your product now</b></p>
+          <div className="qs-suggest" role="group" aria-label="A suggestion from your business intelligence" data-testid="suggestion">
+            <p><small>{cofounder?.name ?? "Your business intelligence"} suggests</small><b>Build your product now</b></p>
             <div>
               <button type="button" className="qs-quiet" disabled={busy} onClick={decline}>Not now</button>
               <button type="button" className="qs-live" disabled={busy} onClick={() => { void agree(); }}>Build it</button>
@@ -216,8 +216,8 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
           </div>
         ) : null}
         {suggested && part ? (
-          <div className="qs-suggest" role="group" aria-label="A suggestion from your co-founder" data-testid="suggestion">
-            <p><small>{cofounder?.name ?? "Your co-founder"} suggests</small><b>Turn {partName} {suggested.on ? "on" : "off"}</b></p>
+          <div className="qs-suggest" role="group" aria-label="A suggestion from your business intelligence" data-testid="suggestion">
+            <p><small>{cofounder?.name ?? "Your business intelligence"} suggests</small><b>Turn {partName} {suggested.on ? "on" : "off"}</b></p>
             <div>
               <button type="button" className="qs-quiet" disabled={busy} onClick={decline}>Not now</button>
               <button type="button" className="qs-live" disabled={busy} onClick={() => { void agree(); }}>Turn {suggested.on ? "on" : "off"}</button>

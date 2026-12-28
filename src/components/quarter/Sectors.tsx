@@ -8,7 +8,7 @@ import { ArrowUp, ArrowUpRight, Bitcoin, Check, CreditCard, DollarSign, Headset,
  */
 export const SECTORS = [
   { name: "Marketplaces", line: "Take the payment and pay my sellers their share.", steps: ["Seller identity checks", "Payment links and QR codes", "Every payment shared out for you", "Support for sellers, built in"], you: "214 sellers are due their share on Friday. The payouts are lined up.", act: "Pay them", did: "On its way", title: "Paid to your bank", note: "Your share of 1,200 orders", amount: "+ ₦6,240,000", plus: true },
-  { name: "Creator platforms", line: "Let my creators sell and get paid in naira.", steps: ["Creator identity checks", "A payment link for every product", "Earnings held, then paid to their bank", "Support for creators, built in"], you: "Creators sold 96 times today. Your cut is ready to cash out.", act: "Cash out", did: "On its way", title: "You made a sale", note: "Creator collection", amount: "+ ₦850,000", plus: true },
+  { name: "Creator apps", line: "Let my creators sell and get paid in naira.", steps: ["Creator identity checks", "A payment link for every product", "Earnings held, then paid to their bank", "Support for creators, built in"], you: "Creators sold 96 times today. Your cut is ready to cash out.", act: "Cash out", did: "On its way", title: "You made a sale", note: "Creator collection", amount: "+ ₦850,000", plus: true },
   { name: "Schools", line: "Collect fees without chasing parents.", steps: ["Identity checks", "A payment link or QR code for each term", "Fees matched to the right child", "Support for parents, built in"], you: "312 parents have paid this term. 38 have not yet.", act: "See who", did: "Opened for you", title: "Fees paid", note: "Chidera, second term", amount: "+ ₦1,200,000", plus: true },
   { name: "Businesses", line: "Add money to what I already run.", steps: ["Customer identity checks", "Payment links and QR codes", "Airtime and bills", "Customer support by voice and chat"], you: "Customers paid you 52 times today. Your earnings are ready to cash out.", act: "Cash out", did: "On its way", title: "Payment received", note: "Customer payment", amount: "+ ₦1,500,000", plus: true },
   { name: "Accounting", line: "Let my clients get paid inside my product.", steps: ["Identity checks", "A payment link on every invoice", "Money sent on to any bank", "Customer support by voice and chat"], you: "Four invoices were paid today. Each one is matched to its client.", act: "Got it", did: "Noted", title: "Invoice paid", note: "Okonkwo Supplies", amount: "+ ₦4,800,000", plus: true },
@@ -20,7 +20,7 @@ export const SECTORS = [
 ] as const;
 
 /** The three moments of every example, and how long each stays up while it plays. */
-export const BEATS = ["You say", "It sets up", "It earns"] as const;
+export const BEATS = ["You say", "Quarter builds it", "Intelligence runs it"] as const;
 const BEAT_MS = [2600, 3400, 5600] as const;
 /** While playing, the owner's yes is shown as a tap, a little after the result appears. */
 const TAP_MS = 2300;
@@ -58,6 +58,8 @@ type Auto = "loop" | "once" | "off";
 export function Sectors() {
   // Watches the panel, not the whole section: on a phone the section is taller than the screen.
   const box = useRef<HTMLDivElement>(null);
+  // The wheel itself: its width decides how large the names may be drawn.
+  const wheel = useRef<HTMLDivElement>(null);
   const [turn, setTurn] = useState(0);
   const [beat, setBeat] = useState(0);
   const [auto, setAuto] = useState<Auto>("off");
@@ -69,6 +71,12 @@ export function Sectors() {
   const sector = SECTORS[active] ?? SECTORS[0];
   const running = auto !== "off" && seen;
 
+  /** How far an example sits from the one in front, so the wheel can fade and shrink the rest. */
+  function near(i: number): number {
+    const away = Math.min(((i - active) + count) % count, ((active - i) + count) % count);
+    return Math.min(away, 3);
+  }
+
   // Decided after mount: the server cannot read the visitor's motion setting.
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setBeat(2);
@@ -79,6 +87,27 @@ export function Sectors() {
     if (!el) return;
     const observer = new IntersectionObserver(([entry]) => setSeen(entry?.isIntersecting ?? false), { threshold: .25 });
     observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  // The longest name must fit the wheel on every screen: measure it and scale the type down to suit.
+  useEffect(() => {
+    const el = wheel.current;
+    if (!el) return;
+    let last = 0;
+    const fit = (force = false) => {
+      const wide = el.clientWidth;
+      if (!wide || (!force && wide === last)) return;
+      last = wide;
+      el.style.setProperty("--q-fit", "1");
+      let widest = 0;
+      for (const b of Array.from(el.querySelectorAll<HTMLButtonElement>("button"))) widest = Math.max(widest, b.offsetWidth);
+      if (widest > 0) el.style.setProperty("--q-fit", String(Math.min(1, (wide - 8) / widest)));
+    };
+    fit(true);
+    const observer = new ResizeObserver(() => fit());
+    observer.observe(el);
+    // The names are drawn in Quarter's own font, which arrives after the first paint.
+    if (document.fonts) void document.fonts.ready.then(() => fit(true));
     return () => observer.disconnect();
   }, []);
   useEffect(() => {
@@ -107,9 +136,9 @@ export function Sectors() {
   }
 
   return <div className="q-for">
-    <div className="q-wheel" style={{ "--q-turn": turn, "--q-a": `${360 / count}deg`, "--q-k": 0.5 / Math.tan(Math.PI / count) } as React.CSSProperties}>
+    <div className="q-wheel" ref={wheel} style={{ "--q-turn": turn, "--q-a": `${360 / count}deg`, "--q-k": 0.5 / Math.tan(Math.PI / count) } as React.CSSProperties}>
       <div className="q-wheel-drum">
-        {SECTORS.map((x, i) => <button key={x.name} type="button" style={{ "--q-i": i } as React.CSSProperties} data-on={i === active} aria-pressed={i === active} tabIndex={Math.min((i - active + count) % count, (active - i + count) % count) > 1 ? -1 : 0} onClick={() => choose(i)}>{x.name}</button>)}
+        {SECTORS.map((x, i) => <button key={x.name} type="button" style={{ "--q-i": i } as React.CSSProperties} data-on={i === active} data-near={near(i)} aria-pressed={i === active} tabIndex={Math.min((i - active + count) % count, (active - i + count) % count) > 1 ? -1 : 0} onClick={() => choose(i)}>{x.name}</button>)}
       </div>
     </div>
     <div className="q-built q-stage" ref={box} data-live={seen}>
@@ -138,6 +167,7 @@ export function Sectors() {
             <p>{sector.you}</p>
             <button type="button" className="q-run-act" data-tap={tap} data-done={yes} onClick={() => { setTap(false); setYes(true); }}>{yes ? <><Check size={16} strokeWidth={3}/> {sector.did}</> : sector.act}</button>
           </div>
+          <p className="q-scene-hint">Your business intelligence tells you when a payout fails, a payment is late, or something needs your decision.</p>
           <p className="q-scene-hint q-scene-cap">Your customer sees</p>
           <div className="q-note q-glass">
             <b aria-hidden="true">Qtr</b>

@@ -23,7 +23,7 @@ export function Cofounder({ business, scope, name, shown, wide, onWide, onClose,
     try {
       const r = await openFn({ data: scope });
       setState(r.ok ? { step: "here", url: r.url } : { step: "missed", message: r.message });
-    } catch { setState({ step: "missed", message: "Your co-founder could not be reached just now. Try again in a moment." }); }
+    } catch { setState({ step: "missed", message: "Your business intelligence could not be reached just now. Try again in a moment." }); }
     asking.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openFn, scope.partner]);
@@ -41,9 +41,9 @@ export function Cofounder({ business, scope, name, shown, wide, onWide, onClose,
 
   if (state.step === "idle") return null;
   return (
-    <aside className="qc" data-shown={shown} data-wide={wide} aria-label={wide ? "Your workspace" : `${name}, your co-founder`} aria-hidden={!shown} inert={!shown}>
+    <aside className="qc" data-shown={shown} data-wide={wide} aria-label={wide ? "Your workspace" : `${name}, your business intelligence`} aria-hidden={!shown} inert={!shown}>
       <header className="qc-top">
-        <p><b>{wide ? "Your workspace" : name}</b><span>{wide ? `With ${name}, your co-founder` : "Your co-founder"}</span></p>
+        <p><b>{wide ? "Your workspace" : name}</b><span>{wide ? `With ${name}, your business intelligence` : "Business intelligence"}</span></p>
         <div className="qc-acts">
           <button type="button" className="qc-x" onClick={() => onWide(!wide)} aria-label={wide ? "Show beside the page" : "Open the whole workspace"} data-testid="workspace-size">{wide ? <Minimize2 size={18} aria-hidden="true" /> : <Maximize2 size={18} aria-hidden="true" />}</button>
           <button type="button" className="qc-x" onClick={onClose} aria-label="Close"><X size={20} aria-hidden="true" /></button>
@@ -51,7 +51,7 @@ export function Cofounder({ business, scope, name, shown, wide, onWide, onClose,
       </header>
       <div className="qc-body">
         {state.step === "here" ? (
-          <iframe title={`${name}, your co-founder`} src={state.url} allow="microphone; autoplay; clipboard-write" referrerPolicy="origin"
+          <iframe title={`${name}, your business intelligence`} src={state.url} allow="microphone; autoplay; clipboard-write" referrerPolicy="origin"
             ref={(el) => { frame.current = el?.contentWindow ?? null; }} />
         ) : state.step === "opening" ? <p role="status" className="qc-note">Getting {name}</p> : (
           <div className="qc-note" role="alert">

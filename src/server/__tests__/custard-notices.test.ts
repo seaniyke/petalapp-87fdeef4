@@ -108,7 +108,7 @@ describe("a business's own co-founder", () => {
   it("uses the co-founder's own name, cleaned, or a plain one", () => {
     expect(cofounderName(list, monex)).toBe("John");
     expect(cofounderName(list, paynaija)).toBe("Ada b");
-    expect(cofounderName(list, "00000000-0000-4000-8000-000000000000")).toBe("Your co-founder");
+    expect(cofounderName(list, "00000000-0000-4000-8000-000000000000")).toBe("Your business intelligence");
   });
 });
 

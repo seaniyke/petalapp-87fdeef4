@@ -61,12 +61,12 @@ export async function cofounderFacts(sb: any, partnerId: string): Promise<Cofoun
  */
 export async function cofounderOpen(sb: any, partnerId: string, email: string | null): Promise<{ ok: true; url: string } | { ok: false; code: string; message: string }> {
   const { workspace } = await linkOf(sb, partnerId);
-  if (!workspace) return { ok: false, code: "not_linked", message: "Your co-founder is not set up for this business yet." };
+  if (!workspace) return { ok: false, code: "not_linked", message: "Your business intelligence is not set up for this business yet." };
   const r = await call("POST", `/partners/${workspace}/executive-session`, email ? { owner: { email } } : {});
   const url = r?.status === 200 && r.data?.ok === true ? chiefUrl(r.data.url) : null;
   if (!url) {
     if (r) console.error("custard co-founder not opened", r.status, typeof r.data?.error === "string" ? r.data.error.slice(0, 40) : "unknown");
-    return r?.status === 404 ? { ok: false, code: "not_linked", message: "Your co-founder is not set up for this business yet." } : { ok: false, code: "unavailable", message: "Your co-founder could not be reached just now. Try again in a moment." };
+    return r?.status === 404 ? { ok: false, code: "not_linked", message: "Your business intelligence is not set up for this business yet." } : { ok: false, code: "unavailable", message: "Your business intelligence could not be reached just now. Try again in a moment." };
   }
   return { ok: true, url };
 }
