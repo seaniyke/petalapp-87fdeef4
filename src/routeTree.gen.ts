@@ -80,6 +80,7 @@ import { Route as PaySlugRouteImport } from './routes/pay.$slug'
 import { Route as SolutionsAccountsRouteImport } from './routes/solutions.accounts'
 import { Route as SolutionsCardsRouteImport } from './routes/solutions.cards'
 import { Route as SolutionsCryptoRouteImport } from './routes/solutions.crypto'
+import { Route as SolutionsIdentityRouteImport } from './routes/solutions.identity'
 import { Route as SolutionsPaymentsRouteImport } from './routes/solutions.payments'
 import { Route as ApiAdminAiProvidersRouteImport } from './routes/api/admin/ai-providers'
 import { Route as ApiAdminCreditsRouteImport } from './routes/api/admin/credits'
@@ -539,6 +540,11 @@ const SolutionsCardsRoute = SolutionsCardsRouteImport.update({
 const SolutionsCryptoRoute = SolutionsCryptoRouteImport.update({
   id: '/solutions/crypto',
   path: '/solutions/crypto',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SolutionsIdentityRoute = SolutionsIdentityRouteImport.update({
+  id: '/solutions/identity',
+  path: '/solutions/identity',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SolutionsPaymentsRoute = SolutionsPaymentsRouteImport.update({
@@ -1194,6 +1200,7 @@ export interface FileRoutesByFullPath {
   '/solutions/accounts': typeof SolutionsAccountsRoute
   '/solutions/cards': typeof SolutionsCardsRoute
   '/solutions/crypto': typeof SolutionsCryptoRoute
+  '/solutions/identity': typeof SolutionsIdentityRoute
   '/solutions/payments': typeof SolutionsPaymentsRoute
   '/admin/': typeof AdminIndexRoute
   '/bank/': typeof BankIndexRoute
@@ -1371,6 +1378,7 @@ export interface FileRoutesByTo {
   '/solutions/accounts': typeof SolutionsAccountsRoute
   '/solutions/cards': typeof SolutionsCardsRoute
   '/solutions/crypto': typeof SolutionsCryptoRoute
+  '/solutions/identity': typeof SolutionsIdentityRoute
   '/solutions/payments': typeof SolutionsPaymentsRoute
   '/admin': typeof AdminIndexRoute
   '/bank': typeof BankIndexRoute
@@ -1550,6 +1558,7 @@ export interface FileRoutesById {
   '/solutions/accounts': typeof SolutionsAccountsRoute
   '/solutions/cards': typeof SolutionsCardsRoute
   '/solutions/crypto': typeof SolutionsCryptoRoute
+  '/solutions/identity': typeof SolutionsIdentityRoute
   '/solutions/payments': typeof SolutionsPaymentsRoute
   '/admin/': typeof AdminIndexRoute
   '/bank/': typeof BankIndexRoute
@@ -1730,6 +1739,7 @@ export interface FileRouteTypes {
     | '/solutions/accounts'
     | '/solutions/cards'
     | '/solutions/crypto'
+    | '/solutions/identity'
     | '/solutions/payments'
     | '/admin/'
     | '/bank/'
@@ -1907,6 +1917,7 @@ export interface FileRouteTypes {
     | '/solutions/accounts'
     | '/solutions/cards'
     | '/solutions/crypto'
+    | '/solutions/identity'
     | '/solutions/payments'
     | '/admin'
     | '/bank'
@@ -2085,6 +2096,7 @@ export interface FileRouteTypes {
     | '/solutions/accounts'
     | '/solutions/cards'
     | '/solutions/crypto'
+    | '/solutions/identity'
     | '/solutions/payments'
     | '/admin/'
     | '/bank/'
@@ -2247,6 +2259,7 @@ export interface RootRouteChildren {
   SolutionsAccountsRoute: typeof SolutionsAccountsRoute
   SolutionsCardsRoute: typeof SolutionsCardsRoute
   SolutionsCryptoRoute: typeof SolutionsCryptoRoute
+  SolutionsIdentityRoute: typeof SolutionsIdentityRoute
   SolutionsPaymentsRoute: typeof SolutionsPaymentsRoute
   AdminIndexRoute: typeof AdminIndexRoute
   BankIndexRoute: typeof BankIndexRoute
@@ -2828,6 +2841,13 @@ declare module '@tanstack/react-router' {
       path: '/solutions/crypto'
       fullPath: '/solutions/crypto'
       preLoaderRoute: typeof SolutionsCryptoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/solutions/identity': {
+      id: '/solutions/identity'
+      path: '/solutions/identity'
+      fullPath: '/solutions/identity'
+      preLoaderRoute: typeof SolutionsIdentityRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/solutions/payments': {
@@ -3808,6 +3828,7 @@ const rootRouteChildren: RootRouteChildren = {
   SolutionsAccountsRoute: SolutionsAccountsRoute,
   SolutionsCardsRoute: SolutionsCardsRoute,
   SolutionsCryptoRoute: SolutionsCryptoRoute,
+  SolutionsIdentityRoute: SolutionsIdentityRoute,
   SolutionsPaymentsRoute: SolutionsPaymentsRoute,
   AdminIndexRoute: AdminIndexRoute,
   BankIndexRoute: BankIndexRoute,

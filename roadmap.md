@@ -3,6 +3,7 @@
 - [x] Create three product and four solution pages in Quarter’s existing style, with interactive help on Launch and Build.
 - [x] Add unique titles, descriptions, social metadata and canonical addresses; publish-ready sitemap and corrected robots reference.
 - [x] Browser checked all seven pages at 430 and 1280 pixels: no horizontal overflow, metadata, menus, FAQs, helper, card selection and Embed stage. Build clean.
+- [x] 28 Dec: folding phone menu, Identity & Compliance page, use cases on all eight pages, account and identity showcases, business-first wording; checked at 430 and 1280.
 - [ ] Published search indexing waits for publishing and search engines crawling the new pages; indexing or rankings cannot be guaranteed.
 
 # Generated website design quality
