@@ -420,7 +420,7 @@ export function installFacts(partner: { site_slug: string | null; site_host: str
 /** A signed-in person registers their business. It starts in test mode with no share set; one sign-up per person. */
 export async function signUp(sb: any, userId: string, input: unknown) {
   const parsed = SignUpInput.safeParse(input);
-  if (!parsed.success) return fail("invalid_name", "Enter your business name (letters, numbers and simple punctuation).");
+  if (!parsed.success) return fail("invalid_name", "Enter your business or project name (letters, numbers and simple punctuation).");
   const { count, error: e } = await sb.from("rails_partners").select("id", { count: "exact", head: true }).eq("owner_user_id", userId);
   if (e) return fail("not_saved", "We could not check your account. Try again.");
   if ((count ?? 0) > 0) return fail("already_registered", "This account already has a business.");

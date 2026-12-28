@@ -75,7 +75,8 @@ export function QuarterSignIn() {
 
   async function google() {
     setBusy(true); setError(null);
-    const r = await lovable.auth.signInWithOAuth("google", { redirect_uri: `${window.location.origin}/dashboard` });
+    try { window.sessionStorage.setItem("quarter-auth-next", "/dashboard"); } catch { /* ignore private browsing */ }
+    const r = await lovable.auth.signInWithOAuth("google", { redirect_uri: `${window.location.origin}/auth/callback` });
     if (r.error) { setError("Google sign-in did not finish. Try again."); setBusy(false); }
   }
 

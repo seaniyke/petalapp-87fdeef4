@@ -54,6 +54,7 @@ import { Route as ApiSubdomainRouteImport } from './routes/api/subdomain'
 import { Route as ApiTranscribeRouteImport } from './routes/api/transcribe'
 import { Route as ApiTriageRouteImport } from './routes/api/triage'
 import { Route as ApiVisitorsRouteImport } from './routes/api/visitors'
+import { Route as AuthCallbackRouteImport } from './routes/auth_.callback'
 import { Route as BankIndexRouteImport } from './routes/bank.index'
 import { Route as BankSlugRouteImport } from './routes/bank.$slug'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard.index'
@@ -410,6 +411,11 @@ const ApiTriageRoute = ApiTriageRouteImport.update({
 const ApiVisitorsRoute = ApiVisitorsRouteImport.update({
   id: '/api/visitors',
   path: '/api/visitors',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthCallbackRoute = AuthCallbackRouteImport.update({
+  id: '/auth_/callback',
+  path: '/auth/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BankIndexRoute = BankIndexRouteImport.update({
@@ -1176,6 +1182,7 @@ export interface FileRoutesByFullPath {
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/triage': typeof ApiTriageRoute
   '/api/visitors': typeof ApiVisitorsRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/bank/$slug': typeof BankSlugRoute
   '/dashboard/agreement': typeof DashboardAgreementRoute
   '/dashboard/businesses': typeof DashboardBusinessesRoute
@@ -1354,6 +1361,7 @@ export interface FileRoutesByTo {
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/triage': typeof ApiTriageRoute
   '/api/visitors': typeof ApiVisitorsRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/bank/$slug': typeof BankSlugRoute
   '/dashboard/agreement': typeof DashboardAgreementRoute
   '/dashboard/businesses': typeof DashboardBusinessesRoute
@@ -1534,6 +1542,7 @@ export interface FileRoutesById {
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/triage': typeof ApiTriageRoute
   '/api/visitors': typeof ApiVisitorsRoute
+  '/auth_/callback': typeof AuthCallbackRoute
   '/bank/$slug': typeof BankSlugRoute
   '/dashboard/agreement': typeof DashboardAgreementRoute
   '/dashboard/businesses': typeof DashboardBusinessesRoute
@@ -1715,6 +1724,7 @@ export interface FileRouteTypes {
     | '/api/transcribe'
     | '/api/triage'
     | '/api/visitors'
+    | '/auth/callback'
     | '/bank/$slug'
     | '/dashboard/agreement'
     | '/dashboard/businesses'
@@ -1893,6 +1903,7 @@ export interface FileRouteTypes {
     | '/api/transcribe'
     | '/api/triage'
     | '/api/visitors'
+    | '/auth/callback'
     | '/bank/$slug'
     | '/dashboard/agreement'
     | '/dashboard/businesses'
@@ -2072,6 +2083,7 @@ export interface FileRouteTypes {
     | '/api/transcribe'
     | '/api/triage'
     | '/api/visitors'
+    | '/auth_/callback'
     | '/bank/$slug'
     | '/dashboard/agreement'
     | '/dashboard/businesses'
@@ -2252,6 +2264,7 @@ export interface RootRouteChildren {
   ApiTranscribeRoute: typeof ApiTranscribeRoute
   ApiTriageRoute: typeof ApiTriageRoute
   ApiVisitorsRoute: typeof ApiVisitorsRoute
+  AuthCallbackRoute: typeof AuthCallbackRoute
   BankSlugRoute: typeof BankSlugRoute
   EmailUnsubscribeRoute: typeof EmailUnsubscribeRoute
   EmbedTokenRoute: typeof EmbedTokenRoute
@@ -2659,6 +2672,13 @@ declare module '@tanstack/react-router' {
       path: '/api/visitors'
       fullPath: '/api/visitors'
       preLoaderRoute: typeof ApiVisitorsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth_/callback': {
+      id: '/auth_/callback'
+      path: '/auth/callback'
+      fullPath: '/auth/callback'
+      preLoaderRoute: typeof AuthCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/bank/': {
@@ -3821,6 +3841,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTranscribeRoute: ApiTranscribeRoute,
   ApiTriageRoute: ApiTriageRoute,
   ApiVisitorsRoute: ApiVisitorsRoute,
+  AuthCallbackRoute: AuthCallbackRoute,
   BankSlugRoute: BankSlugRoute,
   EmailUnsubscribeRoute: EmailUnsubscribeRoute,
   EmbedTokenRoute: EmbedTokenRoute,

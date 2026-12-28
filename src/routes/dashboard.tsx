@@ -12,7 +12,7 @@ import { AuthFrame, QuarterSignIn } from "@/components/quarter/SignIn";
 import { Copilot } from "@/components/quarter/Ask";
 import { Cofounder } from "@/components/quarter/Cofounder";
 import { QUARTER_AGENT, toolNames, type Tell } from "@/lib/guide-bridge";
-import { PARTS, PROGRAMS, PROGRAM_WORDS, programFromBrief, programOf, shows, type Program } from "@/lib/quarter-plan";
+import { PARTS, planFromBrief, programFromBrief, programOf, shows, type Program } from "@/lib/quarter-plan";
 import { clearIdea, readIdea } from "@/lib/quarter-idea";
 import { isStaff, pathAllowed, roleMay } from "@/lib/quarter-team";
 import { useGuideBridge, type First } from "@/lib/use-guide-bridge";
@@ -356,6 +356,13 @@ function Menu({ label, at, dock = false, children }: { label: string; at: string
   return <nav aria-label={label} className={dock ? "qd-dock" : undefined} ref={ref}>{children}</nav>;
 }
 
+type StartPath = "launch" | "build" | "embed";
+const START_PATHS: readonly { id: StartPath; name: string; does: string; idea: string }[] = [
+  { id: "launch", name: "Launch a financial app", does: "A ready-made app under your name with accounts, transfers, bills, and more.", idea: "Launch a ready-made financial app with accounts, transfers, bills, cards, and customer support under my brand." },
+  { id: "build", name: "Build a new product", does: "Start with a website and financial setup shaped around your idea.", idea: "Build a new financial product with a website and financial services shaped around my idea." },
+  { id: "embed", name: "Add to my existing app", does: "Connect accounts, cards, payments, or crypto to a product you already run.", idea: "Add financial services such as accounts, cards, payments, or crypto to my existing app." },
+];
+
 function RegisterBusiness({ email, onSignOut }: { email: string; onSignOut: () => void }) {
   const queryClient = useQueryClient();
   const register = useServerFn(quarterSignUp);
@@ -364,15 +371,24 @@ function RegisterBusiness({ email, onSignOut }: { email: string; onSignOut: () =
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [program, setProgram] = useState<Program>("bank");
+  const [path, setPath] = useState<StartPath>("launch");
+  const [picked, setPicked] = useState(false);
   const [idea, setIdea] = useState("");
-  useEffect(() => { const saved = readIdea(); if (saved) { setIdea(saved); setProgram(programFromBrief(saved)); } }, []);
+  useEffect(() => {
+    const saved = readIdea();
+    if (!saved) return;
+    setIdea(saved);
+    setPath(planFromBrief(saved).kind === "existing" ? "embed" : "build");
+  }, []);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true); setError(null);
     try {
-      const r = await register({ data: { name, marketing, program, brief: idea.trim().length > 1 ? idea : PROGRAM_WORDS[program].idea } });
+      const chosen = START_PATHS.find((item) => item.id === path) ?? START_PATHS[0]!;
+      const keepIdea = !picked && idea.trim().length > 1;
+      const program: Program = keepIdea ? programFromBrief(idea) : "bank";
+      const r = await register({ data: { name, marketing, program, brief: keepIdea ? idea : chosen.idea } });
       if (r.ok) { clearIdea(); await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }
       else setError(r.message);
     } catch { setError("Your business could not be registered. Try again."); }
@@ -381,24 +397,25 @@ function RegisterBusiness({ email, onSignOut }: { email: string; onSignOut: () =
 
   return (
     <AuthFrame
-      title="Name your business."
-      sub="Choose what you need. It works with the app you already have, or with a new one. You can add more later. Real money opens after Quarter reviews your business."
+      title="Set up your workspace."
+      sub="Individuals and registered companies are both welcome. You start in test mode until Quarter reviews your account."
       foot={<p className="q-auth-signed">Signed in as {email}. <button type="button" className="q-text-link" onClick={onSignOut}>Sign out</button></p>}
     >
       <form onSubmit={(e) => { void submit(e); }} className="q-auth-fields">
         <fieldset className="q-programs">
-          <legend>What are you here for?</legend>
-          {PROGRAMS.map((id) => <label key={id} className="q-program" data-on={program === id}>
-            <input type="radio" name="program" value={id} checked={program === id} onChange={() => setProgram(id)} />
-            <span><strong>{PROGRAM_WORDS[id].name}</strong><small>{PROGRAM_WORDS[id].does}</small></span>
+          <legend>How do you want to start?</legend>
+          {START_PATHS.map((item) => <label key={item.id} className="q-program" data-on={path === item.id}>
+            <input type="radio" name="start-path" value={item.id} checked={path === item.id} onChange={() => { setPath(item.id); setPicked(true); }} />
+            <span><strong>{item.name}</strong><small>{item.does}</small></span>
           </label>)}
         </fieldset>
-        <label>Business name
+        <label>Business or project name
           <input required minLength={2} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+          <small className="q-auth-hint">Use your brand name, or your own name if you're just starting out.</small>
         </label>
         <label className="q-auth-opt"><input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} /><span>Send me Quarter product updates and partner news. Optional; account emails always arrive.</span></label>
         {error ? <p role="alert" className="q-auth-error">{error}</p> : null}
-        <button type="submit" disabled={busy} className="q-button q-button-white q-auth-wide">{busy ? "Registering…" : "Register"}</button>
+        <button type="submit" disabled={busy} className="q-button q-button-white q-auth-wide">{busy ? "Setting up…" : "Continue"}</button>
       </form>
     </AuthFrame>
   );
