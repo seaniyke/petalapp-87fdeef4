@@ -12,7 +12,7 @@
  * falls straight back to the regex verdict. Severity is never decided by an
  * absent model.
  */
-import { partitionVerificationDefects } from "@/lib/verification-report";
+import { isFirstScreenDefect, partitionVerificationDefects } from "@/lib/verification-report";
 import { aiChatCompletions } from "@/server/ai-provider.server";
 
 /**
@@ -188,7 +188,9 @@ export async function judgeDefects(args: {
       const defect = all[i]!;
       // The judge may escalate, never excuse: a deterministic blocking
       // finding (blank page, uncaught error, stand-in screen) stays blocking.
-      out[prior.blocking.includes(defect) ? "blocking" : severity].push(defect);
+      // A measured first-screen finding is neither an outage nor noise: it is
+      // pinned to visual so it is always repaired and never fails a deploy.
+      out[prior.blocking.includes(defect) ? "blocking" : isFirstScreenDefect(defect) ? "visual" : severity].push(defect);
       const why = typeof v?.why === "string" ? v.why.trim().slice(0, 120) : "";
       if (why) out.reasons[defect] = why;
     }

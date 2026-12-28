@@ -98,7 +98,7 @@ const FAMILIES: Array<{ re: RegExp; ids: LayoutArchetypeId[] }> = [
   { re: /\b(legal|law firm|lawyer|attorney|accounting|consult\w*|logistic\w*|freight|engineering|construction|architect\w*|crypto|web3|blockchain|research)\b/i, ids: ["swiss-minimal", "split-screen", "bento-showcase"] },
   { re: /\b(clinic|hospital|health|medical|dental|dentist|doctor|therap\w*|school|tutor\w*|course|education|charity|nonprofit)\b/i, ids: ["split-screen", "editorial-magazine", "bento-showcase"] },
   { re: /\b(hotel|resort|retreat|booking|reservation|rental|travel|tour)\w*/i, ids: ["split-screen", "visual-gallery", "editorial-magazine"] },
-  { re: /\b(restaurant|bakery|baker|cafe|caf\u00e9|coffee|bistro|kitchen|catering|bar|wine|salon|beauty|spa|skincare|fashion|boutique|wedding|florist)\w*/i, ids: ["editorial-magazine", "visual-gallery", "split-screen"] },
+  { re: /\b(restaurant|bakery|baker|cafe|caf\u00e9|coffee|bistro|kitchen|catering|wine|salon|beauty|skincare|fashion|boutique|wedding|florist)\w*|\b(bars?|spas?)\b/i, ids: ["editorial-magazine", "visual-gallery", "split-screen"] },
   { re: /\b(shops?|stores?|ecommerce|e-commerce|marketplace|portfolio|photograph\w*|gallery|artists?|creators?|studio|furniture|jewel\w*)\b/i, ids: ["visual-gallery", "editorial-magazine", "bento-showcase"] },
   { re: /\b(fitness|gym|sports?|events?|festivals?|music|bands?|dj|gaming|esports)\b/i, ids: ["visual-gallery", "split-screen", "bento-showcase"] },
 ];

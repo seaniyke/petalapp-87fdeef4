@@ -7,7 +7,8 @@
  * Nothing is charged to the business while it is built; the go-live price is fixed when the product is ready.
  */
 import { cleanParts } from "@/lib/quarter-plan";
-import { DAILY_BUILDS, bankAddress, nextStep, priceFor, productPrompt, publicProduct, type Step } from "./product";
+import { partitionVerificationDefects } from "@/lib/verification-report";
+import { DAILY_BUILDS, bankAddress, nextStep, polishPrompt, priceFor, productPrompt, publicProduct, type Step } from "./product";
 
 const BUILDER_EMAIL = "builds@usequarter.com";
 const COLS = "id, partner_id, project_id, turn_id, build_id, state, url, brief, credits, price_usd, attempts, note, told_at, created_at, updated_at, paid_at, trial_started_at";
@@ -72,10 +73,13 @@ async function ship(sb: any, row: { id: string; project_id: string }, userId: st
 async function look(sb: any, row: any): Promise<Step> {
   const [{ data: turn }, { data: build }] = await Promise.all([
     sb.from("turns").select("status, committed_revision, ended_at").eq("project_id", row.project_id).order("started_at", { ascending: false }).limit(1).maybeSingle(),
-    row.build_id ? sb.from("project_builds").select("status, dist_path").eq("id", row.build_id).eq("project_id", row.project_id).maybeSingle() : Promise.resolve({ data: null }),
+    row.build_id ? sb.from("project_builds").select("status, dist_path, project_revision, verification").eq("id", row.build_id).eq("project_id", row.project_id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
   const url = typeof build?.dist_path === "string" && /^https:\/\//.test(build.dist_path) ? build.dist_path : null;
-  return nextStep(row, turn ? { status: String(turn.status), committed: turn.committed_revision != null, ended_at: turn.ended_at ?? null } : null, build ? { status: String(build.status), url } : null);
+  // Only what the live check proved about how the website looks is sent back; advice and noise are not.
+  const findings = partitionVerificationDefects((build?.verification as { defects?: unknown } | null)?.defects).visual;
+  const rev = (v: unknown) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
+  return nextStep(row, turn ? { status: String(turn.status), committed: turn.committed_revision != null, ended_at: turn.ended_at ?? null, revision: rev(turn.committed_revision) } : null, build ? { status: String(build.status), url, revision: rev(build.project_revision), findings } : null);
 }
 
 /** Moves one product on by at most one step. Safe to call from anywhere, as often as wanted. */
@@ -86,7 +90,11 @@ export async function advance(sb: any, row: any, origin: string): Promise<void> 
   // Every send after the first, and every second try at putting it online, counts towards the limit.
   const retry = step.do === "send" || (step.do === "ship" && row.build_id !== null);
   let pricing: { credits: number; price_usd: string } | null = null;
-  if (step.do === "ready") {
+  // The price is fixed by the work done before any repair of Quarter's own making: it is worked out when the
+  // first repair is sent and kept, so putting right what the live check found never moves a business up a step.
+  const priced = typeof row.price_usd === "string" && row.price_usd && row.credits != null;
+  if (priced && (step.do === "ready" || step.do === "polish")) pricing = { credits: Number(row.credits), price_usd: row.price_usd };
+  else if (step.do === "ready" || step.do === "polish") {
     // Aggregate every writing run in the database; an unread or absent bill must not become a zero-cost build.
     const { data: work, error } = await sb.rpc("quarter_product_work", { p_project: row.project_id });
     if (error || work === null || work === undefined) return;
@@ -94,7 +102,7 @@ export async function advance(sb: any, row: any, origin: string): Promise<void> 
     if (price === null) return;
     pricing = { credits, price_usd: price };
   }
-  const change = step.do === "ready" ? { state: "ready", url: step.url, ...pricing } : step.do === "fail" ? { state: "failed", note: step.note } : retry ? { attempts: row.attempts + 1 } : {};
+  const change = step.do === "ready" ? { state: "ready", url: step.url, ...pricing } : step.do === "polish" ? { state: "building", attempts: row.attempts + 1, ...pricing } : step.do === "fail" ? { state: "failed", note: step.note } : retry ? { attempts: row.attempts + 1 } : {};
   const { data: mine } = await sb.from("quarter_products").update({ ...change, updated_at: new Date().toISOString() }).eq("id", row.id).eq("updated_at", row.updated_at).select("id").maybeSingle();
   if (!mine) return;
   if (step.do === "ready") {
@@ -105,6 +113,7 @@ export async function advance(sb: any, row: any, origin: string): Promise<void> 
   if (step.do === "fail") { await (await import("./owner-notice.server")).emailProductStuck(sb, row.partner_id, step.note); return; }
   const userId = await builder(sb);
   if (!userId) return;
+  if (step.do === "polish") { await fund(sb, userId); await send(sb, { ...row, brief: polishPrompt(step.findings) }, userId, origin); return; }
   if (step.do === "send") { await fund(sb, userId); await send(sb, row, userId, origin); } else await ship(sb, row, userId, origin);
 }
 

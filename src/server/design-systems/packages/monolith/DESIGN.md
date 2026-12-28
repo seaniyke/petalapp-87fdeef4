@@ -13,7 +13,7 @@ Swiss and architectural. Archivo Black for display (it has one heavy weight), Ar
 
 | Role | Classes |
 |---|---|
-| Hero headline | `font-serif text-5xl md:text-8xl leading-[0.92] tracking-tight uppercase` |
+| Hero headline | `font-serif text-4xl md:text-7xl leading-[0.95] tracking-tight text-balance` (2 to 5 words at this size, at most three lines; uppercase only when it is 4 words or fewer) |
 | Section heading | `font-serif text-3xl md:text-5xl tracking-tight uppercase` |
 | Index number | `font-serif text-sm tabular-nums` (01, 02, 03 before each section title) |
 | Body | `text-base leading-relaxed text-muted-foreground max-w-prose` |

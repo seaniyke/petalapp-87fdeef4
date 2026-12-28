@@ -30,6 +30,11 @@ const VISUAL_DEFECT_PREFIX = /^(?:Visual|Craft) QA \(/i;
  * like any other visual finding instead of being filed as advice. */
 const FIRST_SCREEN_DEFECT = /: first screen: /i;
 
+/** A measured first-screen finding: always visual, whatever a reviewer model says. */
+export function isFirstScreenDefect(value: string): boolean {
+  return FIRST_SCREEN_DEFECT.test(value);
+}
+
 /** Screenshot findings that mean the page is empty or a stand-in — broken,
  * not merely unpolished. These block "ready" even though they come from the
  * screenshot reviewer. */

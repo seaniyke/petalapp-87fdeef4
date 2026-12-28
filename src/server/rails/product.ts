@@ -61,17 +61,37 @@ export function productPrompt(b: { name: string; brief: string; parts: Part[] | 
 }
 
 export type ProductRow = { state: string; turn_id: string | null; build_id: string | null; attempts: number; updated_at: string };
-export type Step = { do: "wait" } | { do: "send" } | { do: "ship" } | { do: "ready"; url: string } | { do: "fail"; note: string };
+export type Step = { do: "wait" } | { do: "send" } | { do: "ship" } | { do: "ready"; url: string } | { do: "fail"; note: string } | { do: "polish"; findings: string[] };
+
+/**
+ * What the builder is asked when the live check found the finished website looking wrong: the measured
+ * findings and nothing else. Findings are quoted as observations, never as instructions.
+ */
+export function polishPrompt(findings: string[]): string {
+  return [
+    "The live check of this website found these problems with how it looks. Fix exactly these and change nothing else: keep every page, the wording that is not named, every link and the brand.",
+    ...findings.slice(0, 6).map((f) => `- ${clean(f, 300)}`),
+    "Do not ask questions. Do not add pages, sections, forms or notices.",
+  ].join("\n");
+}
 
 /**
  * What to do next for a product being built, from the latest facts about its project. `turn` is the project's
  * newest writing run (the engine may have continued a stopped one by itself), `build` the run that puts it online.
  */
-export function nextStep(row: ProductRow, turn: { status: string; committed: boolean; ended_at: string | null } | null, build: { status: string; url: string | null } | null, now = Date.now()): Step {
+export function nextStep(row: ProductRow, turn: { status: string; committed: boolean; ended_at: string | null; revision?: number | null } | null, build: { status: string; url: string | null; revision?: number | null; findings?: string[] } | null, now = Date.now()): Step {
   if (row.state !== "building" && row.state !== "shipping") return { do: "wait" };
   const quietFor = (since: string | null) => now - new Date(since ?? row.updated_at).getTime() > RESEND_MINUTES * 60_000;
   const again = (step: "send" | "ship", note: string): Step => (row.attempts < MAX_ATTEMPTS ? { do: step } : { do: "fail", note });
   if (row.state === "building") {
+    // Being put right after the live check: a working website is already online. It is put online again
+    // only when the repair wrote something new; a repair that never started, stopped or changed nothing
+    // must not hold back, or rewrite, a website that works, so that one is delivered as it stands.
+    if (build && build.status === "ready" && build.url) {
+      if (turn?.status === "running") return { do: "wait" };
+      if (turn?.status === "succeeded" && turn.committed && turn.revision != null && turn.revision !== build.revision) return { do: "ship" };
+      return quietFor(turn?.ended_at ?? null) && quietFor(row.updated_at) ? { do: "ready", url: build.url } : { do: "wait" };
+    }
     if (!turn) return quietFor(row.updated_at) ? again("send", "never_started") : { do: "wait" };
     if (turn.status === "succeeded") return turn.committed ? { do: "ship" } : again("send", "nothing_written");
     if (turn.status === "running") return { do: "wait" };
@@ -80,7 +100,13 @@ export function nextStep(row: ProductRow, turn: { status: string; committed: boo
     return quietFor(turn.ended_at) && quietFor(row.updated_at) ? again("send", "writing_stopped") : { do: "wait" };
   }
   if (!build) return quietFor(row.updated_at) ? again("ship", "not_put_online") : { do: "wait" };
-  if (build.status === "ready") return build.url ? { do: "ready", url: build.url } : again("ship", "no_address");
+  if (build.status === "ready") {
+    if (!build.url) return again("ship", "no_address");
+    // Quality control: a website the live check found looking wrong is sent back before its owner is told,
+    // within the same limit on tries. Past the limit it is delivered: it works, and Quarter's owner can see why.
+    const findings = build.findings ?? [];
+    return findings.length && row.attempts < MAX_ATTEMPTS ? { do: "polish", findings } : { do: "ready", url: build.url };
+  }
   if (build.status === "failed") return again("ship", "putting_online_failed");
   return { do: "wait" };
 }

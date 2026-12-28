@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { advance } from "@/server/rails/product.server";
 import { launchFeeFor, LAUNCH_FEE_USD } from "@/server/rails/launch";
-import { MAX_ATTEMPTS, RESEND_MINUTES, bankAddress, nextStep, priceFor, productPrompt, publicProduct } from "@/server/rails/product";
+import { MAX_ATTEMPTS, RESEND_MINUTES, bankAddress, nextStep, polishPrompt, priceFor, productPrompt, publicProduct, type ProductRow } from "@/server/rails/product";
 
 const at = Date.parse("2026-12-22T10:00:00Z");
 const ago = (minutes: number) => new Date(at - minutes * 60_000).toISOString();
@@ -108,6 +108,11 @@ describe("atomic product readiness", () => {
     expect(writes).toHaveLength(1);
     expect(writes[0]).toMatchObject({ state: "ready", url: "https://product.example", credits: 65, price_usd: "999.99" });
   });
+  it("keeps the price fixed before a repair, however much work the repair added", async () => {
+    const { sb, writes } = fake("65");
+    await advance(sb, { ...shipping, credits: 30, price_usd: "199.99" }, "https://usequarter.com");
+    expect(writes[0]).toMatchObject({ state: "ready", credits: 30, price_usd: "199.99" });
+  });
   it("does not claim readiness after a failed or absent economics read", async () => {
     for (const [work, error] of [[null, null], [0, { message: "down" }], ["NaN", null]]) {
       const { sb, writes } = fake(work, error);
@@ -121,5 +126,30 @@ describe("atomic product readiness", () => {
     const { sb } = fake("65", null, false);
     await advance(sb, shipping, "https://usequarter.com");
     expect(emailProductReady).not.toHaveBeenCalled();
+  });
+});
+
+describe("a built website the live check found looking wrong is put right before its owner is told", () => {
+  const at = Date.parse("2026-12-28T06:00:00Z");
+  const ago = (min: number) => new Date(at - min * 60_000).toISOString();
+  const shipping = (over: Partial<ProductRow> = {}): ProductRow => ({ state: "shipping", turn_id: "t", build_id: "b", attempts: 0, updated_at: ago(1), ...over });
+  const finding = "/: first screen: the main headline wraps to 7 lines at 1280px wide (at most 3 reads well).";
+  const done = { status: "succeeded", committed: true, ended_at: ago(5), revision: 4 };
+  it("sends it back with the findings instead of calling it ready", () => {
+    expect(nextStep(shipping(), done, { status: "ready", url: "https://x.pages.dev", revision: 4, findings: [finding] }, at)).toEqual({ do: "polish", findings: [finding] });
+    expect(polishPrompt([finding])).toContain("wraps to 7 lines");
+  });
+  it("delivers a clean website, and one still imperfect after the limit on tries", () => {
+    expect(nextStep(shipping(), done, { status: "ready", url: "https://x.pages.dev", revision: 4, findings: [] }, at)).toEqual({ do: "ready", url: "https://x.pages.dev" });
+    expect(nextStep(shipping({ attempts: MAX_ATTEMPTS }), done, { status: "ready", url: "https://x.pages.dev", revision: 4, findings: [finding] }, at)).toEqual({ do: "ready", url: "https://x.pages.dev" });
+  });
+  it("puts the repair online only when it wrote something new, and never rewrites or withholds a working website", () => {
+    const row = shipping({ state: "building", attempts: 1 }), live = { status: "ready", url: "https://x.pages.dev", revision: 4, findings: [finding] };
+    expect(nextStep(row, done, live, at)).toEqual({ do: "wait" });
+    expect(nextStep(row, { ...done, status: "running" }, live, at)).toEqual({ do: "wait" });
+    expect(nextStep(row, { ...done, revision: 5 }, live, at)).toEqual({ do: "ship" });
+    const quiet = shipping({ state: "building", attempts: 1, updated_at: ago(RESEND_MINUTES + 1) });
+    expect(nextStep(quiet, { status: "failed", committed: false, ended_at: ago(RESEND_MINUTES + 1), revision: null }, live, at)).toEqual({ do: "ready", url: "https://x.pages.dev" });
+    expect(nextStep(quiet, { ...done, ended_at: ago(RESEND_MINUTES + 1) }, live, at)).toEqual({ do: "ready", url: "https://x.pages.dev" });
   });
 });

@@ -39,7 +39,7 @@ export function resolveDefaultPackage(): { pkg: DesignSystemPackage; accent: str
  * most specific ("wine bar") to most general ("shop").
  */
 const ACCENT_RULES: Array<{ accent: string; re: RegExp }> = [
-  { accent: "terracotta", re: /\b(bakery|baker|bread|pastr|patisserie|cafe|caf\u00e9|coffee|restaurant|bistro|diner|kitchen|catering|deli|pizzeria|brunch|butcher|grocer)\w*/i },
+  { accent: "terracotta", re: /\b(bakery|baker|bread|pastr|patisserie|cafe|caf\u00e9|coffee|restaurant|bistro|diner|kitchen|catering|delicatessen|pizzeria|brunch|butcher|grocer)\w*|\bdelis?\b/i },
   { accent: "emerald", re: /\b(sustainab|organic|garden|recycl|solar|environment|outdoor|hiking|wellness|yoga|fitness|nursery|landscap)\w*/i },
   { accent: "blue", re: /\b(clinic|hospital|health|medical|dental|doctor|patient|pharmac|bank|finance|insurance|legal|accounting|logistics|school|university|government|enterprise)\w*/i },
   { accent: "ruby", re: /\b(wine|whisky|whiskey|spirits|jewel|fashion|boutique|salon|beauty|luxur|couture|perfume)\w*/i },
@@ -132,7 +132,7 @@ const LOOK_FAMILIES: Array<{ id: string; re: RegExp; picks: LookPick[] }> = [
   },
   {
     id: "food",
-    re: /\b(bakery|baker|bread|pastr|patisserie|cafe|caf\u00e9|coffee|restaurant|bistro|diner|kitchen|catering|deli|pizzeria|brunch|butcher|grocer|food|snack|juice|ice cream|dessert)\w*/i,
+    re: /\b(bakery|baker|bread|pastr|patisserie|cafe|caf\u00e9|coffee|restaurant|bistro|diner|kitchen|catering|delicatessen|pizzeria|brunch|butcher|grocer|food|snack|juice|ice cream|dessert)\w*|\bdelis?\b/i,
     picks: [{ slug: "substrate", accent: "terracotta" }, { slug: "bloom", accent: "tangerine" }, { slug: "atelier", accent: "bronze" }],
   },
   {

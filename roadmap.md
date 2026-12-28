@@ -3,6 +3,10 @@
 - [x] First-screen check on the building service: headline lines and main button below the window. Run against Toluwase's live page (flags 7 lines and the hidden button), Monexa, Stripe, Wise, Mercury, Linear (no false findings).
 - [x] Design rules: first screen, button states, motion, finished footer; Quarter's website brief asks for them.
 - [x] Powered by Quarter is a slim bottom strip with room under the footer; tried on Toluwase's live page at 390 and 1280.
+- [x] Quarter-built websites: the check's findings were recorded but nothing acted on them (Toluwase's build was stored as passed with no findings). A website found looking wrong is now sent back for repair before its owner is told, within the existing three tries, then delivered. The launch price is fixed before a repair so a repair never raises it (my choice; owner to confirm).
+- [x] A reviewer model can no longer turn a measured first-screen finding into an outage or dismiss it (review finding, fixed).
+- [x] Same word-matching mistake fixed for "delivery" (read as a deli) and "space"/"bargain" in page layouts; the heavy Swiss look's headline size capped.
+- [ ] Not changed, owner to decide: Custard AI's builds and Petal's own chat record design findings but do not start a repair by themselves (a repair there spends the customer's credits). The "Powered by Custard AI" pill on Custard-built websites is still a floating box in the bottom-left corner.
 - [ ] Reaches new builds after the next publish and the owner's Deploy Petal Builder workflow. No test website was built with the new look, and no existing website was rebuilt.
 - [ ] Not measured on a phone-sized window yet: the building service checks the first screen at computer size only.
 
