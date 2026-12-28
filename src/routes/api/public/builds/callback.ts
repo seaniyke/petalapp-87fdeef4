@@ -618,33 +618,33 @@ export async function handleBuildCallback(request: Request): Promise<Response> {
 
     // Craft review, now that the preview is live. Advisory only: findings are
     // appended for the polish pass; they never change ready/failed.
-    if (payload.verification?.visual?.length && verification) {
+    // `craftChecked` records that this step ended and whether the review really ran, so a caller waiting
+    // for a design verdict (Quarter's delivery) never mistakes "not reviewed yet" or "review failed" for clean.
+    if (verification) {
       const craftStarted = Date.now();
-      const craft = await loadCraftContract(payload.projectId)
-        .then((contract) =>
-          scoreCraftQA({ shots: payload.verification!.visual!, contract, projectId: payload.projectId }),
-        )
-        .catch(() => [] as string[]);
+      const shots = payload.verification?.visual ?? [];
+      const craft: string[] | null = shots.length
+        ? await loadCraftContract(payload.projectId)
+            .then((contract) => scoreCraftQA({ shots, contract, projectId: payload.projectId }))
+            .catch(() => null)
+        : null;
       console.info(
-        `[builds/callback] craft QA post-ready notes=${craft.length} ms=${Date.now() - craftStarted} for ${payload.buildId}`,
+        `[builds/callback] craft QA post-ready notes=${craft?.length ?? "none"} ms=${Date.now() - craftStarted} for ${payload.buildId}`,
       );
-      if (craft.length) {
-        const defects = sanitizeVerificationDefects([...verification.defects, ...craft]);
-        await supabaseAdmin
-          .from("project_builds")
-          .update({
-            verification: {
-              ...verification,
-              defects,
-              ok: false,
-              evidence: buildEvidence({ ...verification, defects }),
-            } as never,
-          })
-          .eq("id", payload.buildId)
-          .then(({ error }) => {
-            if (error) console.warn("[builds/callback] craft QA save failed", error.message);
-          });
-      }
+      const defects = sanitizeVerificationDefects([...verification.defects, ...(craft ?? [])]);
+      await supabaseAdmin
+        .from("project_builds")
+        .update({
+          verification: {
+            ...verification,
+            craftChecked: craft !== null,
+            ...(craft?.length ? { defects, ok: false, evidence: buildEvidence({ ...verification, defects }) } : {}),
+          } as never,
+        })
+        .eq("id", payload.buildId)
+        .then(({ error }) => {
+          if (error) console.warn("[builds/callback] craft QA save failed", error.message);
+        });
     }
 
     // Acceptance (phase 6): shipping is necessary, not sufficient. When the

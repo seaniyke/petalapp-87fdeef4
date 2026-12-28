@@ -8,7 +8,7 @@
  */
 import { cleanParts } from "@/lib/quarter-plan";
 import { partitionVerificationDefects } from "@/lib/verification-report";
-import { DAILY_BUILDS, bankAddress, nextStep, polishPrompt, priceFor, productPrompt, publicProduct, type Step } from "./product";
+import { DAILY_BUILDS, NO_REVIEW, bankAddress, holdNote, leakedWording, nextStep, priceFor, productLook, productPrompt, publicProduct, type Step } from "./product";
 
 const BUILDER_EMAIL = "builds@usequarter.com";
 const COLS = "id, partner_id, project_id, turn_id, build_id, state, url, brief, credits, price_usd, attempts, note, told_at, created_at, updated_at, paid_at, trial_started_at";
@@ -38,13 +38,16 @@ async function fund(sb: any, userId: string): Promise<void> {
 const internal = (userId: string) => ({ "Content-Type": "application/json", "x-petal-internal-secret": process.env["BUILDER_SHARED_SECRET"] ?? "", "x-petal-internal-user": userId });
 
 /** Hands the writing to the build server, which keeps going after this request ends. True when it was accepted. */
-async function send(sb: any, row: { id: string; project_id: string; brief: string }, userId: string, origin: string): Promise<boolean> {
+async function send(sb: any, row: { id: string; partner_id: string; project_id: string; brief: string }, userId: string, origin: string): Promise<boolean> {
   const turnId = crypto.randomUUID();
+  // Quarter names the look itself; the founder's sentence is never searched for style words.
+  const { data: business } = await sb.from("rails_partners").select("parts").eq("id", row.partner_id).maybeSingle();
+  const designStyle = productLook(cleanParts(business?.parts));
   const { data: files } = await sb.from("project_files").select("path, content").eq("project_id", row.project_id).order("path");
   try {
     const res = await fetch(new URL("/api/generate", origin), {
       method: "POST", signal: AbortSignal.timeout(25_000), headers: { ...internal(userId), "x-kimble-durable-dispatch": "1" },
-      body: JSON.stringify({ projectId: row.project_id, turnId, messages: [{ role: "user", content: row.brief, ts: Date.now() }], currentFiles: files ?? [], autoPlan: false, planFirst: false }),
+      body: JSON.stringify({ projectId: row.project_id, turnId, messages: [{ role: "user", content: row.brief, ts: Date.now() }], currentFiles: files ?? [], autoPlan: false, planFirst: false, designStyle }),
     });
     void res.body?.cancel().catch(() => undefined);
     // 409: a run for this project is already going, which is what was wanted.
@@ -73,13 +76,21 @@ async function ship(sb: any, row: { id: string; project_id: string }, userId: st
 async function look(sb: any, row: any): Promise<Step> {
   const [{ data: turn }, { data: build }] = await Promise.all([
     sb.from("turns").select("status, committed_revision, ended_at").eq("project_id", row.project_id).order("started_at", { ascending: false }).limit(1).maybeSingle(),
-    row.build_id ? sb.from("project_builds").select("status, dist_path, project_revision, verification").eq("id", row.build_id).eq("project_id", row.project_id).maybeSingle() : Promise.resolve({ data: null }),
+    row.build_id ? sb.from("project_builds").select("status, dist_path, project_revision, verification, ready_at").eq("id", row.build_id).eq("project_id", row.project_id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
   const url = typeof build?.dist_path === "string" && /^https:\/\//.test(build.dist_path) ? build.dist_path : null;
   // Only what the live check proved about how the website looks is sent back; advice and noise are not.
-  const findings = partitionVerificationDefects((build?.verification as { defects?: unknown } | null)?.defects).visual;
+  const checked = build?.verification as { defects?: unknown; craftChecked?: unknown } | null;
+  const findings = partitionVerificationDefects(checked?.defects).visual;
+  // The design review is saved after the website goes online: until it says it ran, there is no verdict.
+  const reviewed = typeof checked?.craftChecked === "boolean";
+  if (checked?.craftChecked === false) findings.push(NO_REVIEW);
+  if (row.state === "shipping" && build?.status === "ready") {
+    const { data: files } = await sb.from("project_files").select("path, content").eq("project_id", row.project_id).like("path", "src/%");
+    findings.push(...leakedWording(files ?? []));
+  }
   const rev = (v: unknown) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
-  return nextStep(row, turn ? { status: String(turn.status), committed: turn.committed_revision != null, ended_at: turn.ended_at ?? null, revision: rev(turn.committed_revision) } : null, build ? { status: String(build.status), url, revision: rev(build.project_revision), findings } : null);
+  return nextStep(row, turn ? { status: String(turn.status), committed: turn.committed_revision != null, ended_at: turn.ended_at ?? null, revision: rev(turn.committed_revision) } : null, build ? { status: String(build.status), url, revision: rev(build.project_revision), findings, reviewed, ready_at: typeof build.ready_at === "string" ? build.ready_at : null } : null);
 }
 
 /** Moves one product on by at most one step. Safe to call from anywhere, as often as wanted. */
@@ -90,11 +101,11 @@ export async function advance(sb: any, row: any, origin: string): Promise<void> 
   // Every send after the first, and every second try at putting it online, counts towards the limit.
   const retry = step.do === "send" || (step.do === "ship" && row.build_id !== null);
   let pricing: { credits: number; price_usd: string } | null = null;
-  // The price is fixed by the work done before any repair of Quarter's own making: it is worked out when the
-  // first repair is sent and kept, so putting right what the live check found never moves a business up a step.
+  // The price is worked out once, when the website is delivered or held, and kept: a repair Quarter's owner
+  // asks for afterwards never moves a business up a step.
   const priced = typeof row.price_usd === "string" && row.price_usd && row.credits != null;
-  if (priced && (step.do === "ready" || step.do === "polish")) pricing = { credits: Number(row.credits), price_usd: row.price_usd };
-  else if (step.do === "ready" || step.do === "polish") {
+  if (priced && (step.do === "ready" || step.do === "hold")) pricing = { credits: Number(row.credits), price_usd: row.price_usd };
+  else if (step.do === "ready" || step.do === "hold") {
     // Aggregate every writing run in the database; an unread or absent bill must not become a zero-cost build.
     const { data: work, error } = await sb.rpc("quarter_product_work", { p_project: row.project_id });
     if (error || work === null || work === undefined) return;
@@ -102,7 +113,7 @@ export async function advance(sb: any, row: any, origin: string): Promise<void> 
     if (price === null) return;
     pricing = { credits, price_usd: price };
   }
-  const change = step.do === "ready" ? { state: "ready", url: step.url, ...pricing } : step.do === "polish" ? { state: "building", attempts: row.attempts + 1, ...pricing } : step.do === "fail" ? { state: "failed", note: step.note } : retry ? { attempts: row.attempts + 1 } : {};
+  const change = step.do === "ready" ? { state: "ready", url: step.url, ...pricing } : step.do === "hold" ? { state: "failed", url: step.url, note: holdNote(step.findings), ...pricing } : step.do === "fail" ? { state: "failed", note: step.note } : retry ? { attempts: row.attempts + 1 } : {};
   const { data: mine } = await sb.from("quarter_products").update({ ...change, updated_at: new Date().toISOString() }).eq("id", row.id).eq("updated_at", row.updated_at).select("id").maybeSingle();
   if (!mine) return;
   if (step.do === "ready") {
@@ -110,10 +121,9 @@ export async function advance(sb: any, row: any, origin: string): Promise<void> 
     if (await notice.emailProductReady(sb, row.partner_id, step.url)) await sb.from("quarter_products").update({ told_at: new Date().toISOString() }).eq("id", row.id);
     return;
   }
-  if (step.do === "fail") { await (await import("./owner-notice.server")).emailProductStuck(sb, row.partner_id, step.note); return; }
+  if (step.do === "fail" || step.do === "hold") { await (await import("./owner-notice.server")).emailProductStuck(sb, row.partner_id, step.do === "hold" ? "website held for your review" : step.note); return; }
   const userId = await builder(sb);
   if (!userId) return;
-  if (step.do === "polish") { await fund(sb, userId); await send(sb, { ...row, brief: polishPrompt(step.findings) }, userId, origin); return; }
   if (step.do === "send") { await fund(sb, userId); await send(sb, row, userId, origin); } else await ship(sb, row, userId, origin);
 }
 
