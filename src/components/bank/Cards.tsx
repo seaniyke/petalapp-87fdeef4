@@ -123,8 +123,8 @@ export function CardsTab({ holder }: { holder: string }) {
   }
   return (
     <div className="flex flex-col gap-5">
-      <div ref={rail} onScroll={(e) => { const el = e.currentTarget, w = el.firstElementChild instanceof HTMLElement ? el.firstElementChild.offsetWidth + 12 : 1; setAt(Math.round(el.scrollLeft / w)); }} className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
-        {data.cards.map((c, i) => <div key={c.id} className="w-[88%] shrink-0 snap-center first:ml-0"><Face card={c} holder={holder} active={i === at} /></div>)}
+      <div ref={rail} onScroll={(e) => { const el = e.currentTarget, w = el.firstElementChild instanceof HTMLElement ? el.firstElementChild.offsetWidth + 12 : 1; setAt(Math.round(el.scrollLeft / w)); }} aria-label="Your virtual cards" className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-[calc(6%_+_16px)] pb-1 [scrollbar-width:none]">
+        {data.cards.map((c, i) => <div key={c.id} className="w-full shrink-0 snap-center"><Face card={c} holder={holder} active={i === at} /></div>)}
       </div>
       {data.cards.length > 1 ? <div className="flex justify-center gap-1.5" aria-hidden="true">{data.cards.map((c, i) => <span key={c.id} className={cx("h-1.5 rounded-full transition-all duration-300", i === at ? "w-5 bg-foreground" : "w-1.5 bg-foreground/20")} />)}</div> : null}
       {card.status !== "pending" ? (

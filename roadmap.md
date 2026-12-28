@@ -1,3 +1,9 @@
+# Standalone card and John
+- [x] Centre virtual cards; practice-mode checks passed at 344 dark, 430 light and 1280 light.
+- [x] Expand John’s knowledge and correct misleading public-helper claims; all four linked businesses read back the new private guidance intact.
+- [x] Verify saved guidance is complete before counting it as sent; 19 tests passed, including preservation and retry. Independent review clean.
+- [ ] Live John conversation has not been exercised. Card/public-helper changes and automatic future guidance sync wait for publishing; current linked Johns already have the knowledge.
+
 # Quarter public pages and navigation
 - [x] Group desktop and phone menus into Products and Solutions, with keyboard access and shared footer links.
 - [x] Create three product and four solution pages in Quarter’s existing style, with interactive help on Launch and Build.

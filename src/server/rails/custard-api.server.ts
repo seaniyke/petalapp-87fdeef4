@@ -4,7 +4,7 @@
  * never logged or returned. A business Custard AI has not linked to Quarter has no co-founder; nothing is made up.
  */
 import { chiefUrl, cofounderName, helperActivity, openingRequest, readOpening, OPENING_RETRY_MINUTES, OPENING_WAIT_HOURS, type HelperActivity } from "./custard";
-import { GUIDANCE_VERSION, actionsBody, guidanceBody } from "./custard-guidance";
+import { GUIDANCE_VERSION, actionsBody, guidanceBody, knowledgeMatches } from "./custard-guidance";
 import { cleanParts, programGuide, programOf } from "@/lib/quarter-plan";
 
 const BASE = "https://custardai.dev/api/public/v1";
@@ -95,20 +95,31 @@ export async function syncBankAddress(sb: any, partnerId: string, before: string
  */
 export async function sendGuidance(sb: any, partnerId: string, workspace: string, sent: unknown): Promise<void> {
   if (!UUID.test(workspace) || (typeof sent === "number" && sent >= GUIDANCE_VERSION)) return;
+  let claimed = false, confirmed = false;
   try {
-    const { data: claimed } = await sb.from("rails_partners").update({ custard_guidance_version: GUIDANCE_VERSION }).eq("id", partnerId)
+    const { data: row } = await sb.from("rails_partners").update({ custard_guidance_version: GUIDANCE_VERSION }).eq("id", partnerId)
       .or(`custard_guidance_version.is.null,custard_guidance_version.lt.${GUIDANCE_VERSION}`).select("id").maybeSingle();
-    if (!claimed) return;
+    if (!row) return;
+    claimed = true;
     const [kn, ea] = await Promise.all([call("GET", `/partners/${workspace}/knowledge`), call("GET", `/partners/${workspace}/executive-actions`)]);
     const words = kn?.status === 200 ? guidanceBody(kn.data) : null, actions = ea?.status === 200 ? actionsBody(ea.data) : null;
     const [a, b] = await Promise.all([
       words ? call("PUT", `/partners/${workspace}/knowledge`, words) : null,
       actions ? call("PUT", `/partners/${workspace}/executive-actions`, actions) : null,
     ]);
-    if (a?.status === 200 && a.data?.ok === true && b?.status === 200 && b.data?.ok === true) return;
+    if (words && a?.status === 200 && a.data?.ok === true && b?.status === 200 && b.data?.ok === true) {
+      const saved = await call("GET", `/partners/${workspace}/knowledge`);
+      if (saved?.status === 200 && knowledgeMatches(saved.data, words)) { confirmed = true; return; }
+      console.error("custard guidance readback incomplete");
+    }
     console.error("custard guidance not sent", words ? a?.status ?? "unreached" : "unread", actions ? b?.status ?? "unreached" : "unread");
-    await sb.from("rails_partners").update({ custard_guidance_version: typeof sent === "number" ? sent : null }).eq("id", partnerId).eq("custard_guidance_version", GUIDANCE_VERSION);
   } catch (e) { console.error("custard guidance not sent", e instanceof Error ? e.name : "unknown"); }
+  finally {
+    if (claimed && !confirmed) {
+      try { await sb.from("rails_partners").update({ custard_guidance_version: typeof sent === "number" ? sent : null }).eq("id", partnerId).eq("custard_guidance_version", GUIDANCE_VERSION); }
+      catch { console.error("custard guidance retry claim not released"); }
+    }
+  }
 }
 
 export type CofounderSetup = { state: "linked" | "connecting" | "waiting" | "none" };
