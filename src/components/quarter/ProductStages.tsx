@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { ArrowUpRight, Bell, Check, CreditCard, Globe, Layers, Lock, MessageSquare, Send, ShieldCheck, Smartphone } from "lucide-react";
+import { ArrowUpRight, Check, Globe, Layers, Lock, MessageSquare } from "lucide-react";
 import { reducedMotion } from "./Home";
+import appHome from "@/assets/quarter-app-home-screen.png.asset.json";
+import appSend from "@/assets/quarter-app-send-screen.png.asset.json";
+import appBills from "@/assets/quarter-app-bills-screen.png.asset.json";
 
 const CYCLE_MS = 4800;
 
@@ -27,43 +30,28 @@ function useCycle(count: number) {
   return { ref, index, running, pick };
 }
 
-const BRANDS = [
-  { id: "kora", name: "Kora Finance", mark: "KF", domain: "app.korafinance.ng", tone: "indigo", customer: "Ada Okonkwo", balance: "₦482,500", kobo: ".00", card: "Kora Virtual", note: "Naira account · Verified", rows: [["Chidi Okafor", "Transfer in", "+ ₦185,000"], ["Airtime", "Bill payment", "− ₦5,000"], ["Card spend", "Online purchase", "− ₦32,400"]] },
-  { id: "sabi", name: "Sabi Wallet", mark: "SW", domain: "app.sabiwallet.ng", tone: "plum", customer: "Tunde Bakare", balance: "₦915,200", kobo: ".40", card: "Sabi Card", note: "Naira & crypto · Verified", rows: [["USDT to Naira", "Exchange", "+ ₦640,000"], ["Amaka Eze", "Transfer out", "− ₦45,000"], ["Electricity", "Bill payment", "− ₦18,000"]] },
-  { id: "tala", name: "Tala Pay", mark: "TP", domain: "app.talapay.ng", tone: "slate", customer: "Zainab Musa", balance: "₦1,240,000", kobo: ".00", card: "Tala Naira", note: "Naira & dollars · Full", rows: [["Northwind Studio", "Dollar payout", "+ ₦780,000"], ["Team transfer", "In app", "− ₦120,000"], ["Data bundle", "Bill payment", "− ₦10,000"]] },
+const APP_SCREENS = [
+  { name: "Your app", note: "Balances, everyday payments and activity in one place.", image: appHome, alt: "Actual Quarter standalone app home screen in practice mode" },
+  { name: "Send money", note: "Customers choose their bank and check the recipient before paying.", image: appSend, alt: "Actual Quarter standalone app transfer screen in practice mode" },
+  { name: "Everyday bills", note: "Airtime and other everyday payments inside the same app.", image: appBills, alt: "Actual Quarter standalone app airtime screen in practice mode" },
 ] as const;
 
-/** Interactive preview of the ready made financial app dressed in a business's own brand. */
+/** Photographs of the real standalone app with an example practice customer. */
 export function LaunchStage() {
-  const { ref, index, running, pick } = useCycle(BRANDS.length);
-  const b = BRANDS[index] ?? BRANDS[0];
-  return <div className="q-prod-stage" ref={ref}>
-    <div className="q-stage-nav" role="tablist" aria-label="Example business brands">
-      {BRANDS.map((item, i) => <button key={item.id} type="button" role="tab" aria-selected={i === index} className="q-stage-tab" onClick={() => pick(i)}>
-        <span className="q-stage-tab-top"><strong>{item.name}</strong><small>{item.domain}</small></span>
-        <span className="q-stage-tab-copy">{item.note}</span>
-        <i className="q-demo-bar" aria-hidden="true">{i === index && <b key={`${index}-${running}`} data-running={running} style={{ animationDuration: `${CYCLE_MS}ms` }}/>}</i>
-      </button>)}
-    </div>
-    <div className="q-launch-canvas" data-tone={b.tone} role="img" aria-label={`${b.name} financial app running on ${b.domain}`}>
-      <div className="q-launch-bar" aria-hidden="true"><Lock size={12} strokeWidth={2.4}/><span>{b.domain}</span></div>
-      <div className="q-launch-phone" key={b.id} aria-hidden="true">
-        <div className="q-launch-head">
-          <span className="q-launch-brand"><b>{b.mark}</b><span><strong>{b.name}</strong><small>{b.customer}</small></span></span>
-          <span className="q-launch-bell"><Bell size={15}/></span>
-        </div>
-        <div className="q-launch-hero">
-          <small>{b.note}</small>
-          <p>{b.balance}<span>{b.kobo}</span></p>
-          <div className="q-launch-acts"><span><Send size={13}/>Send</span><span><ArrowUpRight size={13}/>Add money</span><span><CreditCard size={13}/>{b.card}</span></div>
-        </div>
-        <div className="q-launch-feed">
-          <div className="q-launch-feed-head"><span>Recent activity</span><small>Live in your name</small></div>
-          {b.rows.map(([who, sub, amt], i) => <div className="q-launch-row" key={who} style={{ "--i": i } as CSSProperties}>
-            <i>{who.slice(0, 1)}</i><span><b>{who}</b><small>{sub}</small></span><em>{amt}</em>
-          </div>)}
-        </div>
+  const [index, setIndex] = useState(0);
+  const screen = APP_SCREENS[index] ?? APP_SCREENS[0];
+  return <div className="q-prod-stage">
+    <div>
+      <div className="q-stage-nav" role="tablist" aria-label="Standalone app screens">
+        {APP_SCREENS.map((item, i) => <button key={item.name} type="button" role="tab" aria-selected={i === index} aria-controls="launch-app-screen" className="q-stage-tab" onClick={() => setIndex(i)}>
+          <span className="q-stage-tab-top"><strong>{item.name}</strong></span>
+          <span className="q-stage-tab-copy">{item.note}</span>
+        </button>)}
       </div>
+      <p className="q-app-caption">Photographed from the real app in practice mode. Your own name, logo, colours and domain replace the example business shown.</p>
+    </div>
+    <div className="q-app-photo-stage" id="launch-app-screen" role="tabpanel" aria-label={screen.name}>
+      <img src={screen.image.url} alt={screen.alt} width={430} height={932} loading="lazy" className="q-app-photo" />
     </div>
   </div>;
 }
@@ -88,7 +76,7 @@ export function BuildStage() {
     </div>
     <div className="q-build-canvas" role="img" aria-label={`${item.appName} website at ${item.site} connected to its financial app`}>
       <div className="q-build-prompt" key={`p-${item.id}`} aria-hidden="true"><MessageSquare size={15}/><span>{item.prompt}</span></div>
-      <div className="q-build-duo" key={item.id} aria-hidden="true">
+      <div className="q-build-duo" key={item.id}>
         <div className="q-build-site">
           <div className="q-build-bar"><Globe size={12}/><span>{item.site}</span><em>Reviewed on phone & desktop</em></div>
           <div className="q-build-site-body">
@@ -98,15 +86,10 @@ export function BuildStage() {
             <div className="q-build-tags">{item.tags.map(t => <span key={t}><Check size={12} strokeWidth={3}/>{t}</span>)}</div>
           </div>
         </div>
-        <div className="q-build-app">
-          <div className="q-build-app-top"><Smartphone size={13}/><span>Connected financial app</span></div>
-          <div className="q-build-app-card">
-            <small>{item.appName} account</small>
-            <strong>{item.appBal}</strong>
-            <p>{item.appSub}</p>
-          </div>
-          <div className="q-build-app-foot"><ShieldCheck size={14}/><span>Accounts & payments stay in the app</span></div>
-        </div>
+        <figure className="q-build-app-photo">
+          <img src={appHome.url} alt="Actual standalone app home screen with an example practice customer" width={430} height={932} loading="lazy" />
+          <figcaption>The real financial app. Practice screen shown; your business has its own branding.</figcaption>
+        </figure>
       </div>
     </div>
   </div>;
