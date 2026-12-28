@@ -268,9 +268,9 @@ function Welcome({ site, slug, practice }: { site: Site; slug?: string; practice
   const round = "qb-press flex h-10 w-10 items-center justify-center rounded-lg bg-card text-foreground shadow-(--qb-shadow)";
 
   return (
-    <main className="qb min-h-dvh bg-background" style={brandStyle(site.color, site.on_color)}>
+    <main className="qb qb-page min-h-dvh bg-background" style={brandStyle(site.color, site.on_color)}>
       <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-        <header className="sticky top-0 z-20 -mx-5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 bg-background/80 px-5 pb-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-xl">
+        <header className="qb-bar z-20 -mx-5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 px-5 pb-2.5 pt-[max(0.75rem,env(safe-area-inset-top))]">
           <div className="flex min-w-0 items-center">
             {step !== "email" ? <button type="button" aria-label="Back" disabled={busy} onClick={() => { setProblem(null); setWrong(false); setStep(step === "bank_code" ? "details" : "email"); }} className={round}><ArrowLeft className="h-5 w-5" /></button>
               : site.logo ? <img src={site.logo} alt={site.name} className="h-8 w-auto max-w-[150px] object-contain object-left" />

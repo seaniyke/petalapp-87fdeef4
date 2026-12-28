@@ -523,7 +523,14 @@ button:not([role="switch"]), a[role="button"] {
   --destructive: oklch(0.58 0.22 27);
   --qb-good: oklch(0.6 0.17 150);
   --qb-warn: oklch(0.72 0.16 70);
-  --qb-shadow: 0 1px 2px oklch(0 0 0 / 0.04), 0 8px 24px -12px oklch(0 0 0 / 0.12);
+  --qb-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 5%, transparent), 0 1px 2px oklch(0 0 0 / 0.04), 0 18px 34px -24px oklch(0.2 0.03 262 / 0.4);
+  /* The coloured light a brand surface throws beneath itself, the wash behind the top of each screen, and the shine on glass. */
+  --qb-glow: color-mix(in oklab, var(--qb-brand) 48%, transparent);
+  /* The business's own hue, made pale: a business with no colour gets almost none. */
+  --qb-wash: oklch(from var(--qb-brand) 0.93 min(c * 0.5, 0.04) h);
+  --qb-shine: oklch(1 0 0 / 0.6);
+  /* The business's colour where it is text or an icon on the page: never too pale to read. */
+  --qb-ink: oklch(from var(--qb-brand) min(l, 0.52) c h);
   --font-sans: "Schibsted Grotesk", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif;
   --font-display: "Schibsted Grotesk", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, system-ui, sans-serif;
   /* Corners stay small: controls are rectangles, never pills. */
@@ -550,7 +557,11 @@ button:not([role="switch"]), a[role="button"] {
     --input: oklch(0.32 0.006 265);
     --destructive: oklch(0.7 0.19 25);
     --qb-good: oklch(0.74 0.17 150);
-    --qb-shadow: 0 1px 2px oklch(0 0 0 / 0.3), 0 12px 32px -14px oklch(0 0 0 / 0.6);
+    --qb-shadow: 0 0 0 1px oklch(1 0 0 / 0.07), 0 1px 2px oklch(0 0 0 / 0.3), 0 20px 36px -22px oklch(0 0 0 / 0.75);
+    --qb-glow: color-mix(in oklab, var(--qb-brand) 24%, transparent);
+    --qb-wash: oklch(from var(--qb-brand) 0.27 min(c * 0.7, 0.06) h / 0.5);
+    --qb-shine: oklch(1 0 0 / 0.09);
+    --qb-ink: oklch(from var(--qb-brand) max(l, 0.8) c h);
   }
 }
 .qb h1, .qb h2, .qb h3 { font-family: var(--font-display); letter-spacing: -0.035em; }
@@ -578,39 +589,80 @@ button:not([role="switch"]), a[role="button"] {
 @utility qb-glass { background-color: color-mix(in oklab, var(--card) 78%, transparent); backdrop-filter: saturate(180%) blur(22px); }
 @utility qb-card-face {
   background:
-    repeating-linear-gradient(92deg, oklch(1 0 0 / 0.035) 0 1px, oklch(0 0 0 / 0.03) 1px 3px),
+    radial-gradient(110% 90% at 100% 0%, color-mix(in oklab, var(--qb-brand) 72%, white), transparent 58%),
+    repeating-linear-gradient(92deg, oklch(1 0 0 / 0.03) 0 1px, oklch(0 0 0 / 0.025) 1px 3px),
     linear-gradient(118deg, color-mix(in oklab, var(--qb-brand) 90%, white), var(--qb-brand) 40%, color-mix(in oklab, var(--qb-brand) 80%, black) 70%, var(--qb-brand));
   color: var(--qb-on-brand);
 }
 @utility qb-card-ink {
   background:
-    repeating-linear-gradient(92deg, oklch(1 0 0 / 0.035) 0 1px, oklch(0 0 0 / 0.03) 1px 3px),
+    radial-gradient(110% 90% at 100% 0%, oklch(0.42 0.012 265), transparent 58%),
+    repeating-linear-gradient(92deg, oklch(1 0 0 / 0.03) 0 1px, oklch(0 0 0 / 0.025) 1px 3px),
     linear-gradient(118deg, oklch(0.3 0.006 265), oklch(0.2 0.006 265) 40%, oklch(0.13 0.006 265) 70%, oklch(0.22 0.006 265));
   color: #ffffff;
 }
 /* The bank's sign-in: its own card, floating above the form. Sized by the screen's height so the form always fits under it. */
-.qb-stage { position: relative; flex: 1 1 auto; min-height: 150px; display: grid; place-items: center; padding-block: 18px 22px; perspective: 900px; }
+.qb-stage { position: relative; isolation: isolate; flex: 1 1 auto; min-height: 150px; display: grid; place-items: center; padding-block: 18px 22px; perspective: 900px; }
+.qb-stage::before { content: ""; position: absolute; z-index: -1; inset: 6% -8% 0; background: radial-gradient(closest-side, color-mix(in oklab, var(--qb-brand) 30%, transparent), transparent 72%); filter: blur(26px); animation: qb-fade 1.4s ease both; pointer-events: none; }
 .qb-stage-card { grid-area: 1 / 1; width: min(72%, 290px, calc((100svh - 500px) * 1.586)); min-width: 190px; aspect-ratio: 1.586; border-radius: 16px; box-shadow: 0 1px 0 oklch(1 0 0 / .28) inset, 0 -1px 0 oklch(0 0 0 / .22) inset, 0 26px 44px -22px oklch(0 0 0 / .5), 0 6px 14px -8px oklch(0 0 0 / .3); }
-.qb-stage-back { transform: translate(7%, -9%) rotate(7deg); opacity: .92; animation: qb-stage-back 1.2s cubic-bezier(.16, 1, .3, 1) both; }
-.qb-stage-front { position: relative; display: flex; flex-direction: column; justify-content: space-between; padding: 7% 7.5%; overflow: hidden; transform: rotate(-5deg); animation: qb-stage-front 1.2s cubic-bezier(.16, 1, .3, 1) both; }
+.qb-stage-back { transform: translate(7%, -9%) rotate(7deg); opacity: .92; animation: qb-stage-back 1.2s cubic-bezier(.16, 1, .3, 1) both, qb-drift-back 8s ease-in-out 1.2s infinite alternate; }
+.qb-stage-front { position: relative; display: flex; flex-direction: column; justify-content: space-between; padding: 7% 7.5%; overflow: hidden; transform: rotate(-5deg); animation: qb-stage-front 1.2s cubic-bezier(.16, 1, .3, 1) both, qb-drift-front 8s ease-in-out 1.2s infinite alternate; }
 .qb-stage-front::after { content: ""; position: absolute; inset: 0; background: linear-gradient(112deg, transparent 32%, oklch(1 0 0 / .2) 47%, transparent 60%); background-size: 260% 100%; animation: qb-stage-sheen 1.6s ease-in-out both; pointer-events: none; }
 .qb-stage-chip { width: 15%; aspect-ratio: 1.3; border-radius: 5px; background: linear-gradient(135deg, oklch(.9 .07 90), oklch(.72 .1 80) 55%, oklch(.86 .08 90)); box-shadow: 0 0 0 1px oklch(0 0 0 / .14) inset; }
 /* On a big screen the sign-in sits in the middle of the page instead of being pinned to the bottom edge. */
 @media (min-width: 640px) { .qb-stage { flex: none; height: 300px; } }
 @keyframes qb-stage-front { from { transform: rotate(-5deg) translateY(0); } to { transform: rotate(-2.5deg) translateY(-7px); } }
 @keyframes qb-stage-back { from { transform: translate(7%, -9%) rotate(7deg); } to { transform: translate(8.5%, -12%) rotate(10deg); } }
+@keyframes qb-drift-front { from { transform: rotate(-2.5deg) translateY(-7px); } to { transform: rotate(-1.2deg) translateY(-14px); } }
+@keyframes qb-drift-back { from { transform: translate(8.5%, -12%) rotate(10deg); } to { transform: translate(9.5%, -14.5%) rotate(11.5deg); } }
 @keyframes qb-stage-sheen { 0%, 35% { background-position: 130% 0; } 75%, 100% { background-position: -40% 0; } }
 .qb-launch { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; pointer-events: none; background: var(--background); color: var(--foreground); animation: qb-launch-away .9s cubic-bezier(.16, 1, .3, 1) both; }
 .qb-launch-mark { display: flex; align-items: center; flex-direction: column; animation: qb-brand-in .7s cubic-bezier(.16, 1, .3, 1) both; }
-.qb-auth { position: relative; border-radius: 28px; padding: 24px 20px; margin-inline: -20px; background: color-mix(in oklab, var(--card) 92%, transparent); box-shadow: 0 -12px 40px -24px color-mix(in oklab, var(--foreground) 24%, transparent); animation: qb-auth-in .85s cubic-bezier(.22, 1.05, .36, 1) both; }
-.qb-action-sheet { border: 1px solid color-mix(in oklab, var(--border) 80%, transparent); box-shadow: 0 -20px 80px -24px color-mix(in oklab, var(--foreground) 22%, transparent); }
-.qb-dock { box-shadow: 0 16px 48px -14px color-mix(in oklab, var(--foreground) 24%, transparent), inset 0 1px 0 var(--border); }
+.qb-auth { position: relative; border-radius: 30px; padding: 26px 20px 22px; margin-inline: -12px; background: color-mix(in oklab, var(--card) 84%, transparent); backdrop-filter: blur(12px) saturate(1.7); box-shadow: 0 1px 0 var(--qb-shine) inset, 0 0 0 1px color-mix(in oklab, var(--foreground) 6%, transparent), 0 -18px 50px -30px color-mix(in oklab, var(--foreground) 30%, transparent), 0 24px 44px -30px oklch(0.2 0.03 262 / 0.45); animation: qb-auth-in .85s cubic-bezier(.22, 1.05, .36, 1) both; }
+.qb-action-sheet { border: 1px solid color-mix(in oklab, var(--foreground) 7%, transparent); border-bottom: 0; background: var(--background); box-shadow: 0 1px 0 var(--qb-shine) inset, 0 -24px 80px -24px oklch(0.15 0.03 262 / 0.45); }
+.qb-dock { border: 1px solid color-mix(in oklab, var(--foreground) 7%, transparent); border-radius: 24px; padding: 6px; background: color-mix(in oklab, var(--card) 80%, transparent); backdrop-filter: blur(12px) saturate(1.8); box-shadow: 0 1px 0 var(--qb-shine) inset, 0 22px 44px -18px oklch(0.2 0.03 262 / 0.45), 0 4px 10px -6px oklch(0 0 0 / 0.14); }
+.qb-dock-on { position: absolute; top: 6px; bottom: 6px; left: 6px; border-radius: 18px; background: color-mix(in oklab, var(--qb-ink) 11%, transparent); transition: transform .55s cubic-bezier(.22, 1.15, .36, 1); }
+.qb-dock button[aria-current="page"] { color: var(--qb-ink); }
 .qb-dock button[aria-current="page"] svg { animation: qb-pop .4s cubic-bezier(.22, 1, .36, 1) both; }
 .qb-card-physical { transform: perspective(900px) rotateX(var(--qb-tilt-x, 0deg)) rotateY(var(--qb-tilt-y, 0deg)) scale(var(--qb-card-scale, 1)); }
 .qb-card-physical::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(120deg, transparent 25%, color-mix(in oklab, var(--qb-on-brand) 14%, transparent) 48%, transparent 70%); }
 /* The card maker's frame is a light page; naming that keeps a dark screen from painting a white box behind it. */
 .qb-vault iframe { display: block; width: 100%; height: 24px; border: 0; background: transparent; color-scheme: light; }
 .qb-card-reveal { transform-origin: center top; animation: qb-reveal .6s cubic-bezier(.16, 1, .3, 1) both; }
+/* The screen behind every signed-in view: the business's colour washes down from the top edge. */
+.qb-page { overflow-x: clip; background-image: radial-gradient(95% 100% at 50% 0%, var(--qb-wash), transparent 74%); background-repeat: no-repeat; background-size: 100% 440px; }
+/* The top bar blurs what scrolls under it and fades out at its lower edge instead of ending in a line. */
+.qb-bar { position: sticky; top: 0; isolation: isolate; }
+.qb-bar::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(50% - 50vw) -16px; background: color-mix(in oklab, var(--background) 58%, transparent); backdrop-filter: blur(12px) saturate(1.6); mask-image: linear-gradient(to bottom, #000 62%, transparent); pointer-events: none; }
+/* The balance: one deep surface in the business's colour, lit from the top corner. */
+.qb-hero { position: relative; isolation: isolate; overflow: hidden; border-radius: 30px; padding: 24px 22px 22px; color: var(--qb-on-brand);
+  background:
+    radial-gradient(120% 95% at 100% 0%, color-mix(in oklab, var(--qb-brand) 66%, white), transparent 56%),
+    radial-gradient(95% 85% at 0% 100%, color-mix(in oklab, var(--qb-brand) 68%, black), transparent 62%),
+    linear-gradient(140deg, color-mix(in oklab, var(--qb-brand) 92%, white), var(--qb-brand) 46%, color-mix(in oklab, var(--qb-brand) 84%, black));
+  box-shadow: 0 1px 0 color-mix(in oklab, var(--qb-on-brand) 28%, transparent) inset, 0 0 0 1px color-mix(in oklab, var(--qb-on-brand) 8%, transparent) inset, 0 30px 46px -28px var(--qb-glow), 0 12px 20px -16px oklch(0 0 0 / 0.4); }
+.qb-hero::before { content: ""; position: absolute; z-index: -1; right: -24%; top: -64%; width: 76%; aspect-ratio: 1; border-radius: 50%; border: 1px solid color-mix(in oklab, var(--qb-on-brand) 15%, transparent); box-shadow: 0 0 0 36px color-mix(in oklab, var(--qb-on-brand) 3%, transparent), 0 0 0 37px color-mix(in oklab, var(--qb-on-brand) 9%, transparent), 0 0 0 82px color-mix(in oklab, var(--qb-on-brand) 2%, transparent), 0 0 0 83px color-mix(in oklab, var(--qb-on-brand) 6%, transparent); pointer-events: none; }
+.qb-hero::after { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(112deg, transparent 34%, color-mix(in oklab, var(--qb-on-brand) 15%, transparent) 48%, transparent 62%); background-size: 260% 100%; animation: qb-stage-sheen 1.9s .2s ease-in-out both; pointer-events: none; }
+.qb-kobo { font-size: .5em; font-weight: 700; letter-spacing: -0.02em; opacity: .7; }
+.qb-pod { border-radius: 16px; padding: 11px 11px 11px 14px; background: color-mix(in oklab, var(--qb-on-brand) 11%, transparent); box-shadow: 0 1px 0 color-mix(in oklab, var(--qb-on-brand) 13%, transparent) inset; }
+.qb-pod button { background: color-mix(in oklab, var(--qb-on-brand) 17%, transparent); color: inherit; }
+/* The two main actions, then bills as one card of four. Buttons keep their small corners; the card around them is soft. */
+.qb-act { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 56px; font-size: 16px; font-weight: 700; background: var(--card); color: var(--foreground); box-shadow: var(--qb-shadow); }
+.qb-act-ink { background: var(--foreground); color: var(--background); box-shadow: 0 1px 0 oklch(1 0 0 / 0.16) inset, 0 16px 26px -18px color-mix(in oklab, var(--foreground) 70%, transparent); }
+.qb-bills { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); overflow: hidden; border-radius: 22px; background: var(--card); box-shadow: var(--qb-shadow); }
+.qb-bills button { display: flex; flex-direction: column; align-items: center; gap: 9px; min-width: 0; padding: 16px 2px 14px; font-size: 12.5px; font-weight: 600; color: var(--foreground); transition: background-color .2s ease; }
+.qb-bills button:active { background: var(--muted); }
+.qb-bills button:active .qb-ico { transform: scale(.92); }
+/* An icon's own tile, tinted with the business's colour. */
+.qb-ico { display: flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 14px; background: color-mix(in oklab, var(--qb-ink) 10%, transparent); color: var(--qb-ink); transition: transform .25s cubic-bezier(.2, .8, .2, 1); }
+.qb-ico[data-tone="plain"] { background: var(--muted); color: var(--foreground); box-shadow: none; }
+.qb-ico[data-tone="good"] { background: color-mix(in oklab, var(--qb-good) 13%, transparent); color: var(--qb-good); }
+.qb-ico[data-size="lg"] { width: 64px; height: 64px; border-radius: 20px; box-shadow: 0 0 0 8px color-mix(in oklab, var(--qb-ink) 4%, transparent); }
+/* The main button: lit from above, with the business's colour beneath it. */
+.qb-btn-brand { background-image: linear-gradient(to bottom, color-mix(in oklab, var(--qb-on-brand) 13%, transparent), transparent 58%); box-shadow: 0 1px 0 color-mix(in oklab, var(--qb-on-brand) 24%, transparent) inset, 0 14px 24px -16px var(--qb-glow); }
+.qb-btn-brand:disabled { box-shadow: none; }
+.qb-level-bar { height: 8px; border-radius: 4px; background: var(--muted); transition: background-color .5s ease; }
+.qb-level-bar[data-on="true"] { background: linear-gradient(90deg, color-mix(in oklab, var(--qb-ink) 70%, white), var(--qb-ink)); box-shadow: 0 4px 10px -4px var(--qb-glow); }
 @keyframes qb-launch-away { 0%, 35% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 @keyframes qb-brand-in { from { opacity: 0; transform: scale(.88) translateY(12px); } to { opacity: 1; transform: none; } }
 @keyframes qb-auth-in { from { opacity: 0; transform: translateY(36px); } to { opacity: 1; transform: none; } }
@@ -618,6 +670,7 @@ button:not([role="switch"]), a[role="button"] {
 @media (prefers-reduced-motion: reduce) {
   .qb *, .qb *::before, .qb *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; }
   .qb-launch { display: none; }
+  .qb-stage-front, .qb-stage-back { animation-iteration-count: 1 !important; }
   .qb-card-physical { transform: scale(var(--qb-card-scale, 1)); }
 }
 

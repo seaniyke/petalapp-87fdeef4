@@ -78,7 +78,7 @@ export function useLoad<T>(action: string, input?: Record<string, unknown>) {
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
 export function Btn({ children, tone = "brand", busy, className, ...rest }: { children: ReactNode; tone?: "brand" | "soft" | "plain" | "danger"; busy?: boolean; className?: string } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "className">) {
-  const tones = { brand: "bg-primary text-primary-foreground", soft: "bg-muted text-foreground", plain: "text-foreground", danger: "bg-destructive/10 text-destructive" } as const;
+  const tones = { brand: "qb-btn-brand bg-primary text-primary-foreground", soft: "bg-muted text-foreground", plain: "text-foreground", danger: "bg-destructive/10 text-destructive" } as const;
   return (
     <button type="button" {...rest} disabled={rest.disabled || busy} className={cx("qb-press inline-flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-[16px] font-bold disabled:opacity-40", tones[tone], className)}>
       {busy ? <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : null}
@@ -184,11 +184,11 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   return (
     <Drawer.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }} shouldScaleBackground={false}>
       <Drawer.Portal>
-        <Drawer.Overlay className="fixed inset-0 z-50 bg-foreground/40 backdrop-blur-[4px]" />
+        <Drawer.Overlay className="fixed inset-0 z-50 bg-[oklch(0.12_0.02_262/0.5)] backdrop-blur-[6px]" />
         <Drawer.Content style={style} aria-describedby={undefined} className="qb qb-action-sheet fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[94dvh] w-full max-w-md flex-col rounded-t-[28px] bg-background outline-hidden">
           <div aria-hidden="true" className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-foreground/15" />
           <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-5 pb-2 pt-3">
-            <Drawer.Title className="truncate font-display text-[26px] font-extrabold tracking-[-0.04em] text-foreground">{title}</Drawer.Title>
+            <Drawer.Title className="truncate font-display text-[24px] font-extrabold tracking-[-0.04em] text-foreground">{title}</Drawer.Title>
             <button type="button" aria-label="Close" onClick={onClose} className="qb-press flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"><X className="h-4 w-4" strokeWidth={2.5} /></button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2">{children}</div>
@@ -260,10 +260,10 @@ export function Group({ title, children, action }: { title?: string; children: R
     </section>
   );
 }
-export function Row({ icon, title, sub, right, onClick, chevron }: { icon?: ReactNode; title: ReactNode; sub?: ReactNode; right?: ReactNode; onClick?: (() => void) | undefined; chevron?: boolean }) {
+export function Row({ icon, title, sub, right, onClick, chevron, tone = "plain" }: { icon?: ReactNode; title: ReactNode; sub?: ReactNode; right?: ReactNode; onClick?: (() => void) | undefined; chevron?: boolean; /** The colour of the icon's tile: quiet, the business's own, or money coming in. */ tone?: "plain" | "brand" | "good" }) {
   const inner = (
     <>
-      {icon ? <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">{icon}</span> : null}
+      {icon ? <span className="qb-ico" {...(tone === "brand" ? {} : { "data-tone": tone })}>{icon}</span> : null}
       <span className="min-w-0 flex-1 text-left">
         <span className="block truncate text-[15px] font-semibold text-foreground">{title}</span>
         {sub ? <span className="block truncate text-[13px] text-muted-foreground">{sub}</span> : null}
@@ -272,14 +272,14 @@ export function Row({ icon, title, sub, right, onClick, chevron }: { icon?: Reac
       {chevron ? <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" /> : null}
     </>
   );
-  return onClick ? <button type="button" onClick={onClick} className="flex w-full items-center gap-3 px-4 py-3.5 transition-colors active:bg-muted">{inner}</button> : <div className="flex items-center gap-3 px-4 py-3.5">{inner}</div>;
+  return onClick ? <button type="button" onClick={onClick} className="flex w-full items-center gap-3 rounded-none! px-4 py-3.5 transition-colors active:bg-muted">{inner}</button> : <div className="flex items-center gap-3 px-4 py-3.5">{inner}</div>;
 }
 export const Skeleton = ({ className }: { className?: string }) => <span aria-hidden="true" className={cx("qb-skeleton block rounded-xl", className)} />;
 export function Empty({ icon, title, body, children }: { icon: ReactNode; title: string; body: string; children?: ReactNode }) {
   return (
-    <div className="qb-rise flex flex-col items-center rounded-[22px] bg-card px-6 py-9 text-center shadow-(--qb-shadow)">
-      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-muted text-foreground">{icon}</span>
-      <h3 className="mt-4 text-[19px] font-bold text-foreground">{title}</h3>
+    <div className="qb-rise flex flex-col items-center rounded-[26px] bg-card px-6 pb-8 pt-10 text-center shadow-(--qb-shadow)">
+      <span className="qb-ico" data-size="lg">{icon}</span>
+      <h3 className="mt-6 text-[20px] font-bold text-foreground">{title}</h3>
       <p className="mt-1.5 max-w-xs text-[14px] leading-snug text-muted-foreground">{body}</p>
       {children ? <div className="mt-5 flex w-full flex-col gap-2.5">{children}</div> : null}
     </div>
@@ -299,7 +299,7 @@ export function Lines({ rows }: { rows: [string, ReactNode, boolean?][] }) {
   );
 }
 /** A number that counts up to its value when it first appears or changes. */
-export function CountUp({ value, format }: { value: number; format: (n: number) => string }) {
+export function CountUp({ value, format }: { value: number; format: (n: number) => ReactNode }) {
   const [shown, setShown] = useState(value);
   const from = useRef(value);
   useEffect(() => {

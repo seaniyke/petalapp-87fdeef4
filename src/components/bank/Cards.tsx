@@ -128,15 +128,13 @@ export function CardsTab({ holder }: { holder: string }) {
       </div>
       {data.cards.length > 1 ? <div className="flex justify-center gap-1.5" aria-hidden="true">{data.cards.map((c, i) => <span key={c.id} className={cx("h-1.5 rounded-full transition-all duration-300", i === at ? "w-5 bg-foreground" : "w-1.5 bg-foreground/20")} />)}</div> : null}
       {card.status !== "pending" ? (
-        <div className={cx("grid gap-2.5", card.linked ? "grid-cols-2" : "grid-cols-3")}>
+        <div className="qb-bills" style={{ "--n": card.linked ? 2 : 3 } as CSSProperties}>
           {([
             ...(card.linked ? [] : [{ label: "Add money", icon: <Wallet className="h-5 w-5" />, on: () => setPanel({ kind: "topup", card }), off: !canPay || (card.status !== "active" && !card.empty) }]),
             { label: "Details", icon: <Eye className="h-5 w-5" />, on: () => setPanel({ kind: "details", card }), off: !canPay || card.status !== "active" },
             { label: card.status === "active" ? "Freeze" : "Unfreeze", icon: <Snowflake className="h-5 w-5" />, on: () => { void freeze(card, card.status === "active"); }, off: busy || (card.status !== "active" && (!canPay || card.empty)) },
           ]).map((a) => (
-            <button key={a.label} type="button" disabled={a.off} onClick={a.on} className="qb-press flex flex-col items-center gap-2 rounded-[20px] bg-card py-3.5 text-[13px] font-semibold text-foreground shadow-(--qb-shadow) disabled:opacity-40">
-              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-muted">{a.icon}</span>{a.label}
-            </button>
+            <button key={a.label} type="button" disabled={a.off} onClick={a.on} className="disabled:opacity-40"><span className="qb-ico">{a.icon}</span>{a.label}</button>
           ))}
         </div>
       ) : <p className="rounded-2xl bg-card p-4 text-[14px] text-muted-foreground shadow-(--qb-shadow)">Your card is being made. This usually takes under a minute.</p>}

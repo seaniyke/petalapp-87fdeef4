@@ -211,7 +211,7 @@ function Bill({ kind, prefill, onClose }: { kind: BillKind; prefill: Prefill; on
           <p className="mb-1.5 text-[13px] font-medium text-muted-foreground">{meta.who}</p>
           <div role="radiogroup" aria-label={meta.who} className="grid grid-cols-2 gap-2">
             {options.map((o) => (
-              <button key={o.id} type="button" role="radio" aria-checked={who === o.id} onClick={() => setWho(o.id)} className={cx("qb-press flex h-[52px] items-center gap-2.5 rounded-2xl px-3.5 text-left text-[15px] font-semibold", who === o.id ? "bg-primary text-primary-foreground" : "bg-muted text-foreground")}>
+              <button key={o.id} type="button" role="radio" aria-checked={who === o.id} onClick={() => setWho(o.id)} className={cx("qb-press flex h-[52px] items-center gap-2.5 rounded-2xl px-3.5 text-left text-[15px] font-semibold", who === o.id ? "bg-primary text-primary-foreground" : "bg-card text-foreground shadow-(--qb-shadow)")}>
                 {o.logo ? <img src={o.logo} alt="" width={28} height={28} loading="lazy" className="h-7 w-7 shrink-0 rounded-full bg-white object-contain" /> : null}
                 <span className="min-w-0 truncate">{o.name}</span>
               </button>
@@ -236,7 +236,7 @@ function Bill({ kind, prefill, onClose }: { kind: BillKind; prefill: Prefill; on
               : (
                 <div role="radiogroup" aria-label="Plan" className="flex max-h-64 flex-col gap-2 overflow-y-auto">
                   {plans.map((p) => (
-                    <button key={p.code} type="button" role="radio" aria-checked={plan === p.code} onClick={() => setPlan(p.code)} className={cx("qb-press grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl px-4 py-3 text-left", plan === p.code ? "bg-primary text-primary-foreground" : "bg-muted text-foreground")}>
+                    <button key={p.code} type="button" role="radio" aria-checked={plan === p.code} onClick={() => setPlan(p.code)} className={cx("qb-press grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl px-4 py-3 text-left", plan === p.code ? "bg-primary text-primary-foreground" : "bg-card text-foreground shadow-(--qb-shadow)")}>
                       <span className="min-w-0 truncate text-[15px] font-medium">{p.name}</span>
                       <span className="shrink-0 text-[15px] font-bold tabular-nums">{naira(p.amount, 0)}</span>
                     </button>
@@ -248,7 +248,7 @@ function Bill({ kind, prefill, onClose }: { kind: BillKind; prefill: Prefill; on
       ) : (
         <>
           <Field label="Amount (₦)" required inputMode="numeric" placeholder="0" value={amount} onChange={(e) => setAmount(digits(e.target.value, 7))} className="text-[22px] font-bold tabular-nums" />
-          {kind === "airtime" ? <div className="grid grid-cols-4 gap-2">{["200", "500", "1000", "2000"].map((a) => <button key={a} type="button" onClick={() => setAmount(a)} className={cx("qb-press h-10 rounded-xl text-[14px] font-semibold tabular-nums", amount === a ? "bg-primary text-primary-foreground" : "bg-muted text-foreground")}>{naira(a, 0)}</button>)}</div> : null}
+          {kind === "airtime" ? <div className="grid grid-cols-4 gap-2">{["200", "500", "1000", "2000"].map((a) => <button key={a} type="button" onClick={() => setAmount(a)} className={cx("qb-press h-10 rounded-xl text-[14px] font-semibold tabular-nums", amount === a ? "bg-primary text-primary-foreground" : "bg-card text-foreground shadow-(--qb-shadow)")}>{naira(a, 0)}</button>)}</div> : null}
         </>
       )}
       <Btn type="submit" busy={busy} disabled={!ready}>Continue</Btn>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowUp, ArrowUpRight, AtSign, Bitcoin, CreditCard, DollarSign, House, KeyRound, Lightbulb, LogOut, MessageCircle, Mic, Plus, ShieldCheck, Smartphone, Tv, UserRound, Wifi, X, Zap } from "lucide-react";
+import { ArrowDownLeft, ArrowUp, ArrowUpRight, AtSign, Bitcoin, CreditCard, DollarSign, House, KeyRound, Lightbulb, LogOut, MessageCircle, Mic, Plus, ShieldCheck, Smartphone, Tv, UserRound, Wifi, X, Zap } from "lucide-react";
 import { startHostedUpgrade } from "@/lib/embed-session.functions";
 import { bankAct, bankSetUsername, bankSignOut, bankStartUpgrade, hostedAsk } from "@/lib/bank.functions";
 import { usernameOf, usernameTyped } from "@/lib/bank-sign-in";
@@ -18,7 +18,7 @@ import { BankProvider, Btn, CopyButton, CountUp, Field, Group, Row, Sheet, brand
 import { PRACTICE_TOPUP_NGN } from "@/lib/bank-practice";
 
 export type BankTab = "home" | "cards" | "crypto" | "dollars" | "me";
-const UNLOCKS: Record<string, string> = { bank_account: "Bank account", bill_payments: "Bills and airtime", bank_transfer: "Transfers", ngn_card: "Naira card", crypto: "Crypto", usd_account: "Dollar account", usd_card: "Dollar card" };
+const UNLOCKS: Record<string, string> = { bank_account: "Bank account", bill_payments: "Bills and airtime", bank_transfer: "Transfers", wallet_transfer: "Sending to other customers", ngn_card: "Naira card", crypto: "Crypto", usd_account: "Dollar account", usd_card: "Dollar card" };
 const NEEDS: Record<string, string> = { bvn_or_nin: "your BVN or NIN", id_document_and_selfie: "a photo of your ID and a short selfie", proof_of_address: "a recent utility bill or bank statement" };
 const UPGRADE_ERRORS: Record<string, string> = {
   expired: "This page has expired. Open it again.", not_allowed: "Upgrades aren't available from this page. Go back to the app to continue.", nothing_to_do: "There's nothing to upgrade right now.",
@@ -213,16 +213,16 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
 
   return (
     <BankProvider value={bank}>
-      <div className="qb min-h-dvh bg-background" style={style}>
-        <main className="mx-auto w-full max-w-md px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
-          <header className="sticky top-0 z-30 -mx-4 mb-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 bg-background/75 px-4 pb-3 pt-2 backdrop-blur-xl">
+      <div className="qb qb-page min-h-dvh bg-background" style={style}>
+        <main className="mx-auto w-full max-w-md px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))]">
+          <header className="qb-bar z-30 -mx-4 mb-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 pb-3 pt-[calc(max(1rem,env(safe-area-inset-top))+0.5rem)]">
             <div className="min-w-0">
               {wallet.partner.logo ? <img src={wallet.partner.logo} alt={wallet.partner.name ?? "Bank"} className="mb-1 h-5 w-auto max-w-[140px] object-contain object-left" />
                 : wallet.partner.name ? <p className="truncate text-[13px] font-semibold text-muted-foreground">{wallet.partner.name}</p> : null}
               <h1 key={current} className="qb-fade truncate text-[26px] font-extrabold leading-tight tracking-[-0.04em] text-foreground">{titles[current]}</h1>
             </div>
             {wallet.return_url ? <a href={wallet.return_url} className="qb-press shrink-0 rounded-xl bg-card px-4 py-2.5 text-[14px] font-bold text-foreground shadow-(--qb-shadow)">Back to app</a>
-              : focused ? null : <button type="button" aria-label="Account" onClick={() => go("me")} className="qb-press flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-[16px] font-bold text-primary-foreground">{(name || wallet.partner.name || "A").charAt(0).toUpperCase()}</button>}
+              : focused ? null : <button type="button" aria-label="Account" onClick={() => go("me")} className="qb-press qb-btn-brand flex h-11 w-11 shrink-0 items-center justify-center bg-primary text-[16px] font-bold text-primary-foreground">{(name || wallet.partner.name || "A").charAt(0).toUpperCase()}</button>}
           </header>
 
           <div key={current} className="flex flex-col gap-5">
@@ -237,10 +237,10 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
 
         {tabs.length >= 2 ? (
           <nav aria-label="Sections" className="fixed inset-x-0 bottom-0 z-40 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-            <div className="qb-glass qb-dock relative mx-auto grid w-full max-w-md rounded-2xl border border-border/60 p-1.5 shadow-(--qb-shadow)" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
-              <span aria-hidden="true" className="absolute inset-y-1.5 left-1.5 rounded-lg bg-primary/10 transition-transform duration-500 ease-[cubic-bezier(0.22,1.15,0.36,1)]" style={{ width: `calc((100% - 0.75rem) / ${tabs.length})`, transform: `translateX(${tabs.findIndex((t) => t.id === current) * 100}%)` }} />
+            <div className="qb-dock relative mx-auto grid w-full max-w-md" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+              <span aria-hidden="true" className="qb-dock-on" style={{ width: `calc((100% - 12px) / ${tabs.length})`, transform: `translateX(${tabs.findIndex((t) => t.id === current) * 100}%)` }} />
               {tabs.map((t) => (
-                <button key={t.id} type="button" aria-current={t.id === current ? "page" : undefined} onClick={() => go(t.id)} className={cx("qb-press relative z-10 flex h-14 flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-semibold transition-colors", t.id === current ? "text-primary" : "text-muted-foreground")}>
+                <button key={t.id} type="button" aria-current={t.id === current ? "page" : undefined} onClick={() => go(t.id)} className={cx("qb-press relative z-10 flex h-[54px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors", t.id === current ? "" : "text-muted-foreground")}>
                   <t.icon className="h-[22px] w-[22px]" strokeWidth={t.id === current ? 2.4 : 1.9} />{t.label}
                   {t.id === "me" && newReply ? <span className="absolute right-[calc(50%-1.1rem)] top-2 h-2.5 w-2.5 rounded-full bg-destructive ring-2 ring-background"><span className="sr-only">New reply</span></span> : null}
                 </button>
@@ -290,41 +290,44 @@ const ACTION = { upgrade: "Upgrade now", set_pin: "Set my PIN", send: "Send mone
 
 function Home({ wallet, onOpen, onAct }: { wallet: Wallet; onOpen: (p: Panel, fill?: Prefill) => void; onAct: (action: string) => void }) {
   const pay = wallet.payments, account = wallet.account;
-  const quick: { label: string; icon: ReactNode; on: () => void }[] = pay ? [
-    { label: "Send", icon: <ArrowUpRight className="h-5 w-5" />, on: () => onOpen({ kind: "send" }) },
-    { label: "Add money", icon: <Plus className="h-5 w-5" />, on: () => onOpen({ kind: "add" }) },
+  const bills: { label: string; icon: ReactNode; on: () => void }[] = [
     { label: "Airtime", icon: <Smartphone className="h-5 w-5" />, on: () => onOpen({ kind: "bill", bill: "airtime" }) },
     { label: "Data", icon: <Wifi className="h-5 w-5" />, on: () => onOpen({ kind: "bill", bill: "data" }) },
     { label: "TV", icon: <Tv className="h-5 w-5" />, on: () => onOpen({ kind: "bill", bill: "tv" }) },
     { label: "Electricity", icon: <Zap className="h-5 w-5" />, on: () => onOpen({ kind: "bill", bill: "power" }) },
-  ] : [];
+  ];
+  // The kobo sit small beside the naira, and a long balance is set smaller so it never runs off the card.
+  const figure = (n: number) => { const [whole = "", part] = naira(n).split("."); return <>{whole}{part ? <span className="qb-kobo">.{part}</span> : null}</>; };
+  const length = naira(account ? Number(account.balance) : 0).length;
   return (
     <>
       {account !== undefined ? (
-        <section aria-label="Balance" className="qb-card-face qb-rise relative overflow-hidden rounded-[28px] p-6 shadow-(--qb-shadow)">
-          <p className="text-[15px] font-semibold opacity-80">Available balance</p>
-          <p className="mt-2 text-[46px] font-extrabold leading-none tracking-[-0.055em]">
-            {account ? <CountUp value={Number(account.balance)} format={(n) => naira(n)} /> : wallet.has_bank ? "—" : naira(0)}
+        <section aria-label="Balance" className="qb-hero qb-rise">
+          <p className="text-[14px] font-semibold opacity-75">Available balance</p>
+          <p className={cx("mt-2.5 font-extrabold leading-none tracking-[-0.055em]", length > 16 ? "text-[30px]" : length > 13 ? "text-[36px]" : "text-[44px]")}>
+            {account ? <CountUp value={Number(account.balance)} format={figure} /> : wallet.has_bank ? "—" : figure(0)}
           </p>
           {account?.account_number ? (
-            <div className="mt-7 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
+            <div className="qb-pod mt-7 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
               <div className="min-w-0">
-                <p className="truncate text-[13px] font-medium opacity-75">{account.bank}{account.account_name ? ` · ${account.account_name}` : ""}</p>
-                <p className="mt-0.5 font-mono text-[17px] font-semibold tracking-[0.08em]">{account.account_number}</p>
+                <p className="truncate text-[12.5px] font-medium opacity-75">{account.bank}{account.account_name ? ` · ${account.account_name}` : ""}</p>
+                <p className="mt-0.5 text-[17px] font-bold tracking-[0.1em]">{account.account_number}</p>
               </div>
               <CopyNumber text={account.account_number} />
             </div>
-          ) : <p className="mt-5 text-[14px] opacity-90">{!wallet.has_bank ? "Your bank account opens once your BVN or NIN is confirmed." : "Your balance can't be shown right now. Reopen this page to try again."}</p>}
+          ) : <p className="mt-5 text-[14px] leading-snug opacity-90">{!wallet.has_bank ? "Your bank account opens once your BVN or NIN is confirmed." : "Your balance can't be shown right now. Reopen this page to try again."}</p>}
         </section>
       ) : null}
 
-      {quick.length ? (
-        <section aria-label="Move money" className="qb-rise grid grid-cols-3 gap-2.5" style={{ animationDelay: "60ms" }}>
-          {quick.map((q) => (
-            <button key={q.label} type="button" onClick={q.on} className="qb-press flex flex-col items-center gap-2 rounded-[22px] bg-card py-4 text-[13px] font-semibold text-foreground shadow-(--qb-shadow)">
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary">{q.icon}</span>{q.label}
-            </button>
-          ))}
+      {pay ? (
+        <section aria-label="Move money" className="qb-rise flex flex-col gap-3" style={{ animationDelay: "60ms" }}>
+          <div className="grid grid-cols-2 gap-3">
+            <button type="button" onClick={() => onOpen({ kind: "send" })} className="qb-press qb-act qb-act-ink"><ArrowUpRight className="h-5 w-5" strokeWidth={2.4} />Send</button>
+            <button type="button" onClick={() => onOpen({ kind: "add" })} className="qb-press qb-act"><Plus className="h-5 w-5" strokeWidth={2.4} />Add money</button>
+          </div>
+          <div className="qb-bills">
+            {bills.map((q) => <button key={q.label} type="button" onClick={q.on}><span className="qb-ico">{q.icon}</span>{q.label}</button>)}
+          </div>
         </section>
       ) : null}
 
@@ -346,7 +349,7 @@ function Home({ wallet, onOpen, onAct }: { wallet: Wallet; onOpen: (p: Panel, fi
             {wallet.activity === null ? <p className="p-4 text-[14px] text-muted-foreground">Your activity can't be shown right now.</p>
               : wallet.activity.length === 0 ? <p className="p-4 text-[14px] text-muted-foreground">Nothing yet. Money you receive or send will appear here.</p>
               : wallet.activity.map((a, i) => (
-                <Row key={i} icon={a.direction === "credit" ? <Plus className="h-5 w-5 text-[var(--qb-good)]" /> : <ArrowUpRight className="h-5 w-5" />} title={a.narration} sub={day(a.at)}
+                <Row key={i} tone={a.direction === "credit" ? "good" : "plain"} icon={a.direction === "credit" ? <ArrowDownLeft className="h-5 w-5" /> : <ArrowUpRight className="h-5 w-5" />} title={a.narration} sub={day(a.at)}
                   right={<span className={a.direction === "credit" ? "text-[var(--qb-good)]" : undefined}>{a.direction === "credit" ? "+" : "−"}{naira(a.amount)}</span>} />
               ))}
           </Group>
@@ -386,7 +389,7 @@ function UsernameRow({ username }: { username: string | null }) {
 }
 function CopyNumber({ text }: { text: string }) {
   const [done, setDone] = useState(false);
-  return <button type="button" onClick={() => { void navigator.clipboard.writeText(text).then(() => { setDone(true); window.setTimeout(() => setDone(false), 1800); }, () => undefined); }} className="qb-press shrink-0 rounded-xl bg-white/20 px-3.5 py-2 text-[13px] font-bold">{done ? "Copied" : "Copy"}</button>;
+  return <button type="button" onClick={() => { void navigator.clipboard.writeText(text).then(() => { setDone(true); window.setTimeout(() => setDone(false), 1800); }, () => undefined); }} className="qb-press shrink-0 px-3.5 py-2 text-[13px] font-bold">{done ? "Copied" : "Copy"}</button>;
 }
 
 function Me({ wallet, waiting, busy, problem, onUpgrade, onPin, onSignOut, help }: { wallet: Wallet; waiting: boolean; busy: boolean; problem: string | null; onUpgrade: () => void; onPin: () => void; onSignOut: (() => void) | null; help: { team: string; fresh: boolean; open: () => void } | null }) {
@@ -394,19 +397,19 @@ function Me({ wallet, waiting, busy, problem, onUpgrade, onPin, onSignOut, help 
   return (
     <>
       {level ? (
-        <section aria-label="Account level" className="qb-rise rounded-[24px] bg-card p-5 shadow-(--qb-shadow)">
+        <section aria-label="Account level" className="qb-rise rounded-[26px] bg-card p-5 shadow-(--qb-shadow)">
           <div className="flex items-center justify-between gap-3">
             <div><p className="text-[13px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">Account level</p><p className="mt-1 text-[22px] font-bold text-foreground">Level {level.level} · {level.name}</p></div>
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary"><ShieldCheck className="h-6 w-6" /></span>
+            <span className="qb-ico"><ShieldCheck className="h-[22px] w-[22px]" /></span>
           </div>
-          <div className="mt-4 grid grid-cols-3 gap-1.5" role="img" aria-label={`Level ${level.level} of 3`}>
-            {[1, 2, 3].map((n) => <span key={n} className={cx("h-1.5 rounded-full transition-colors duration-500", n <= level.level ? "bg-primary" : "bg-muted")} />)}
+          <div className="mt-5 grid grid-cols-3 gap-1.5" role="img" aria-label={`Level ${level.level} of 3`}>
+            {[1, 2, 3].map((n) => <span key={n} className="qb-level-bar" data-on={n <= level.level} />)}
           </div>
           <dl className="mt-5 grid grid-cols-2 gap-3">
             <div className="rounded-2xl bg-muted p-3.5"><dt className="text-[12px] font-medium text-muted-foreground">Each transfer</dt><dd className="mt-0.5 text-[17px] font-bold tabular-nums text-foreground">{level.limits.single_transfer === null ? "No limit" : naira(level.limits.single_transfer, 0)}</dd></div>
             <div className="rounded-2xl bg-muted p-3.5"><dt className="text-[12px] font-medium text-muted-foreground">Each day</dt><dd className="mt-0.5 text-[17px] font-bold tabular-nums text-foreground">{level.limits.daily_transfer === null ? "No limit" : naira(level.limits.daily_transfer, 0)}</dd></div>
           </dl>
-          {level.unlocks.length ? <p className="mt-4 text-[14px] leading-snug text-muted-foreground">Includes {level.unlocks.map((u) => UNLOCKS[u] ?? u).join(", ").toLowerCase()}.</p> : null}
+          {level.unlocks.length ? <p className="mt-4 text-[14px] leading-snug text-muted-foreground">Includes {level.unlocks.map((u) => UNLOCKS[u] ?? u.replace(/_/g, " ")).join(", ").toLowerCase()}.</p> : null}
           {level.next && up.state !== "top" ? (
             <div className="mt-5 border-t border-border pt-4">
               <p className="text-[15px] font-semibold text-foreground">Next: Level {level.next.level} · {level.next.name}</p>
@@ -428,7 +431,7 @@ function Me({ wallet, waiting, busy, problem, onUpgrade, onPin, onSignOut, help 
       {help ? (
         <div className="qb-rise" style={{ animationDelay: "60ms" }}>
           <Group title="Help">
-            <Row icon={<MessageCircle className="h-5 w-5" />} title={`Message ${help.team}`} sub={help.fresh ? "You have a new reply" : "A person answers here"} right={help.fresh ? <span className="h-2.5 w-2.5 rounded-full bg-destructive" aria-hidden="true" /> : undefined} chevron onClick={help.open} />
+            <Row tone="brand" icon={<MessageCircle className="h-5 w-5" />} title={`Message ${help.team}`} sub={help.fresh ? "You have a new reply" : "A person answers here"} right={help.fresh ? <span className="h-2.5 w-2.5 rounded-full bg-destructive" aria-hidden="true" /> : undefined} chevron onClick={help.open} />
           </Group>
         </div>
       ) : null}
