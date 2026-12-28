@@ -6,7 +6,8 @@ import { FILE_ACCEPT, fileRefusal, keepFiles } from "@/lib/quarter-files";
 import { keepIdea } from "@/lib/quarter-idea";
 import { heardText, speechListener, type Listener } from "@/lib/speech";
 import { useGuideBridge } from "@/lib/use-guide-bridge";
-import { Logo, QUARTER_LINKS } from "./brand";
+import { QUARTER_LINKS } from "./brand";
+import { MarketingHeader, MarketingFooter } from "./MarketingShell";
 import { CryptoStage, type CoinAsk } from "./Crypto";
 import { Desk } from "./Desk";
 import { Paths } from "./Paths";
@@ -247,7 +248,7 @@ function Hero() {
   </section>;
 }
 
-function Demo({ compact = false }: { compact?: boolean }) {
+export function Demo({ compact = false }: { compact?: boolean }) {
   const stage = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const [phase, setPhase] = useState(3);
@@ -315,7 +316,7 @@ function Demo({ compact = false }: { compact?: boolean }) {
 /** Custard AI's names for the four finishes. */
 const FINISH_OF: Record<string, (typeof FINISHES)[number]> = { titanium: "silver", carbon: "black", sand: "sand", emerald: "green" };
 type CardAsk = { seq: number; finish?: string; currency?: string };
-function Cards({ ask }: { ask: CardAsk | null }) {
+export function Cards({ ask }: { ask: CardAsk | null }) {
   const stage = useRef<HTMLDivElement>(null);
   const [kind, setKind] = useState<CardKind>("Naira");
   const [turn, setTurn] = useState(0);
@@ -366,7 +367,6 @@ function Cards({ ask }: { ask: CardAsk | null }) {
 
 export function QuarterHome() {
   const root = useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = useState(false);
   const navigate = useNavigate();
   const [cardAsk, setCardAsk] = useState<CardAsk | null>(null);
   const [coinAsk, setCoinAsk] = useState<CoinAsk | null>(null);
@@ -407,19 +407,9 @@ export function QuarterHome() {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => { window.removeEventListener("scroll", onScroll); if (frame) cancelAnimationFrame(frame); };
   }, []);
-  const close = () => setMenu(false);
   return <div className="q-site" ref={root}>
     <a className="q-skip" href="#main">Skip to content</a>
-    <header className="q-header">
-      <Link to="/quarter" className="q-plate q-plate-logo" aria-label="Quarter home"><Logo tone="white"/></Link>
-      <div className="q-plate q-plate-actions">
-        <nav className="q-nav" aria-label="Main"><a href="#paid">Get paid</a><a href="#cards">Cards</a><a href="#crypto">Crypto</a><a href="#wallets">Wallets</a><a href="#tour">The helper</a></nav>
-        <Link to="/dashboard" className="q-signin">Sign in</Link>
-        <Link to="/dashboard" className="q-button q-button-white q-header-launch">Start building</Link>
-        <button type="button" className="q-menu" aria-label={menu ? "Close menu" : "Open menu"} aria-expanded={menu} onClick={() => setMenu(!menu)}><i/><i/></button>
-      </div>
-      {menu && <nav className="q-drawer" aria-label="Menu"><a href="#paid" onClick={close}>Get paid</a><a href="#cards" onClick={close}>Cards</a><a href="#crypto" onClick={close}>Crypto</a><a href="#wallets" onClick={close}>Wallets</a><a href="#tour" onClick={close}>The helper</a><Link to="/dashboard" onClick={close}>Sign in</Link></nav>}
-    </header>
+    <MarketingHeader/>
     <main id="main">
       <Hero/>
 
@@ -473,10 +463,6 @@ export function QuarterHome() {
         <Reveal delay={90} className="q-last-row"><p className="q-lead">Use the ready made app, bring a new idea to life, or add financial services to what you already run. Tell Quarter where you want to begin.</p><Link to="/dashboard" className="q-button q-button-ink">Get started <ArrowUpRight size={20}/></Link></Reveal>
       </div></section>
     </main>
-    <footer className="q-footer q-dark"><div className="q-wrap">
-      <div className="q-footer-top"><Link to="/quarter" aria-label="Quarter home"><Logo tone="white"/></Link><Link to="/dashboard" className="q-text-link">Business dashboard <ArrowUpRight size={18}/></Link></div>
-      <div className="q-footer-bottom"><span>© 2026 HashIT App Limited</span><span className="q-footer-legal"><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link></span></div>
-      <p className="q-footer-note">Quarter is a financial technology company, not a bank. Quarter does not itself hold a banking or payments licence. Accounts, cards, payments and crypto offered through Quarter are provided by licensed, regulated financial institutions that Quarter works with.</p>
-    </div></footer>
+    <MarketingFooter/>
   </div>;
 }

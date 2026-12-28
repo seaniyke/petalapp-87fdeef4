@@ -1,3 +1,10 @@
+# Quarter public pages and navigation
+- [x] Group desktop and phone menus into Products and Solutions, with keyboard access and shared footer links.
+- [x] Create three product and four solution pages in Quarter’s existing style, with interactive help on Launch and Build.
+- [x] Add unique titles, descriptions, social metadata and canonical addresses; publish-ready sitemap and corrected robots reference.
+- [x] Browser checked all seven pages at 430 and 1280 pixels: no horizontal overflow, metadata, menus, FAQs, helper, card selection and Embed stage. Build clean.
+- [ ] Published search indexing waits for publishing and search engines crawling the new pages; indexing or rankings cannot be guaranteed.
+
 # Generated website design quality
 - [x] Coherent Quarter brief: photographs only, no financial mock screens or owner setup copy; selected look and layout reach the first pass.
 - [x] Remove unrelated seeded personality when a look/layout is chosen; correct sans-serif fallbacks.

@@ -3,7 +3,7 @@ import { QUARTER_DESCRIPTION, QUARTER_LINKS, QUARTER_SHARE_META, QUARTER_TITLE, 
 
 export const Route = createFileRoute("/quarter")({
   head: () => ({
-    links: QUARTER_LINKS,
+    links: [...QUARTER_LINKS, { rel: "canonical", href: "https://usequarter.com/" }],
     meta: [
       { title: QUARTER_TITLE }, { name: "description", content: QUARTER_DESCRIPTION },
       { property: "og:title", content: QUARTER_TITLE }, { property: "og:description", content: QUARTER_DESCRIPTION },

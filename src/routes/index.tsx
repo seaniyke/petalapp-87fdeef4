@@ -6,7 +6,7 @@ export const Route = createFileRoute("/")({
   // Quarter's own address opens on Quarter; every other address keeps the engine's page.
   loader: async () => { try { return await quarterFrontDoor(); } catch { return { quarter: false }; } },
   head: ({ loaderData }) => loaderData?.quarter ? {
-    links: QUARTER_LINKS,
+    links: [...QUARTER_LINKS, { rel: "canonical", href: "https://usequarter.com/" }],
     meta: [
       { title: QUARTER_TITLE }, { name: "description", content: QUARTER_DESCRIPTION },
       { property: "og:title", content: QUARTER_TITLE }, { property: "og:description", content: QUARTER_DESCRIPTION },

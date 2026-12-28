@@ -11,8 +11,11 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as BuildRouteImport } from './routes/build'
 import { Route as ConfirmEmailRouteImport } from './routes/confirm-email'
 import { Route as DashboardRouteImport } from './routes/dashboard'
+import { Route as EmbedServicesRouteImport } from './routes/embed-services'
+import { Route as LaunchRouteImport } from './routes/launch'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as QuarterRouteImport } from './routes/quarter'
 import { Route as QuarterUnsubscribeRouteImport } from './routes/quarter-unsubscribe'
@@ -74,6 +77,10 @@ import { Route as DashboardSettingsRouteImport } from './routes/dashboard.settin
 import { Route as EmailUnsubscribeRouteImport } from './routes/email/unsubscribe'
 import { Route as EmbedTokenRouteImport } from './routes/embed.$token'
 import { Route as PaySlugRouteImport } from './routes/pay.$slug'
+import { Route as SolutionsAccountsRouteImport } from './routes/solutions.accounts'
+import { Route as SolutionsCardsRouteImport } from './routes/solutions.cards'
+import { Route as SolutionsCryptoRouteImport } from './routes/solutions.crypto'
+import { Route as SolutionsPaymentsRouteImport } from './routes/solutions.payments'
 import { Route as ApiAdminAiProvidersRouteImport } from './routes/api/admin/ai-providers'
 import { Route as ApiAdminCreditsRouteImport } from './routes/api/admin/credits'
 import { Route as ApiAdminDigestsRouteImport } from './routes/api/admin/digests'
@@ -189,6 +196,11 @@ const AuthRoute = AuthRouteImport.update({
   path: '/auth',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BuildRoute = BuildRouteImport.update({
+  id: '/build',
+  path: '/build',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ConfirmEmailRoute = ConfirmEmailRouteImport.update({
   id: '/confirm-email',
   path: '/confirm-email',
@@ -197,6 +209,16 @@ const ConfirmEmailRoute = ConfirmEmailRouteImport.update({
 const DashboardRoute = DashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EmbedServicesRoute = EmbedServicesRouteImport.update({
+  id: '/embed-services',
+  path: '/embed-services',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LaunchRoute = LaunchRouteImport.update({
+  id: '/launch',
+  path: '/launch',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PrivacyRoute = PrivacyRouteImport.update({
@@ -502,6 +524,26 @@ const EmbedTokenRoute = EmbedTokenRouteImport.update({
 const PaySlugRoute = PaySlugRouteImport.update({
   id: '/pay/$slug',
   path: '/pay/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SolutionsAccountsRoute = SolutionsAccountsRouteImport.update({
+  id: '/solutions/accounts',
+  path: '/solutions/accounts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SolutionsCardsRoute = SolutionsCardsRouteImport.update({
+  id: '/solutions/cards',
+  path: '/solutions/cards',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SolutionsCryptoRoute = SolutionsCryptoRouteImport.update({
+  id: '/solutions/crypto',
+  path: '/solutions/crypto',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SolutionsPaymentsRoute = SolutionsPaymentsRouteImport.update({
+  id: '/solutions/payments',
+  path: '/solutions/payments',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAdminAiProvidersRoute = ApiAdminAiProvidersRouteImport.update({
@@ -1086,8 +1128,11 @@ const ApiPublicV1ProjectsIdRecordsCollectionRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/build': typeof BuildRoute
   '/confirm-email': typeof ConfirmEmailRoute
   '/dashboard': typeof DashboardRouteWithChildren
+  '/embed-services': typeof EmbedServicesRoute
+  '/launch': typeof LaunchRoute
   '/privacy': typeof PrivacyRoute
   '/quarter': typeof QuarterRoute
   '/quarter-unsubscribe': typeof QuarterUnsubscribeRoute
@@ -1146,6 +1191,10 @@ export interface FileRoutesByFullPath {
   '/email/unsubscribe': typeof EmailUnsubscribeRoute
   '/embed/$token': typeof EmbedTokenRoute
   '/pay/$slug': typeof PaySlugRoute
+  '/solutions/accounts': typeof SolutionsAccountsRoute
+  '/solutions/cards': typeof SolutionsCardsRoute
+  '/solutions/crypto': typeof SolutionsCryptoRoute
+  '/solutions/payments': typeof SolutionsPaymentsRoute
   '/admin/': typeof AdminIndexRoute
   '/bank/': typeof BankIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
@@ -1257,7 +1306,10 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/build': typeof BuildRoute
   '/confirm-email': typeof ConfirmEmailRoute
+  '/embed-services': typeof EmbedServicesRoute
+  '/launch': typeof LaunchRoute
   '/privacy': typeof PrivacyRoute
   '/quarter': typeof QuarterRoute
   '/quarter-unsubscribe': typeof QuarterUnsubscribeRoute
@@ -1316,6 +1368,10 @@ export interface FileRoutesByTo {
   '/email/unsubscribe': typeof EmailUnsubscribeRoute
   '/embed/$token': typeof EmbedTokenRoute
   '/pay/$slug': typeof PaySlugRoute
+  '/solutions/accounts': typeof SolutionsAccountsRoute
+  '/solutions/cards': typeof SolutionsCardsRoute
+  '/solutions/crypto': typeof SolutionsCryptoRoute
+  '/solutions/payments': typeof SolutionsPaymentsRoute
   '/admin': typeof AdminIndexRoute
   '/bank': typeof BankIndexRoute
   '/dashboard': typeof DashboardIndexRoute
@@ -1428,8 +1484,11 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/build': typeof BuildRoute
   '/confirm-email': typeof ConfirmEmailRoute
   '/dashboard': typeof DashboardRouteWithChildren
+  '/embed-services': typeof EmbedServicesRoute
+  '/launch': typeof LaunchRoute
   '/privacy': typeof PrivacyRoute
   '/quarter': typeof QuarterRoute
   '/quarter-unsubscribe': typeof QuarterUnsubscribeRoute
@@ -1488,6 +1547,10 @@ export interface FileRoutesById {
   '/email/unsubscribe': typeof EmailUnsubscribeRoute
   '/embed/$token': typeof EmbedTokenRoute
   '/pay/$slug': typeof PaySlugRoute
+  '/solutions/accounts': typeof SolutionsAccountsRoute
+  '/solutions/cards': typeof SolutionsCardsRoute
+  '/solutions/crypto': typeof SolutionsCryptoRoute
+  '/solutions/payments': typeof SolutionsPaymentsRoute
   '/admin/': typeof AdminIndexRoute
   '/bank/': typeof BankIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
@@ -1601,8 +1664,11 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
+    | '/build'
     | '/confirm-email'
     | '/dashboard'
+    | '/embed-services'
+    | '/launch'
     | '/privacy'
     | '/quarter'
     | '/quarter-unsubscribe'
@@ -1661,6 +1727,10 @@ export interface FileRouteTypes {
     | '/email/unsubscribe'
     | '/embed/$token'
     | '/pay/$slug'
+    | '/solutions/accounts'
+    | '/solutions/cards'
+    | '/solutions/crypto'
+    | '/solutions/payments'
     | '/admin/'
     | '/bank/'
     | '/dashboard/'
@@ -1772,7 +1842,10 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/auth'
+    | '/build'
     | '/confirm-email'
+    | '/embed-services'
+    | '/launch'
     | '/privacy'
     | '/quarter'
     | '/quarter-unsubscribe'
@@ -1831,6 +1904,10 @@ export interface FileRouteTypes {
     | '/email/unsubscribe'
     | '/embed/$token'
     | '/pay/$slug'
+    | '/solutions/accounts'
+    | '/solutions/cards'
+    | '/solutions/crypto'
+    | '/solutions/payments'
     | '/admin'
     | '/bank'
     | '/dashboard'
@@ -1942,8 +2019,11 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/auth'
+    | '/build'
     | '/confirm-email'
     | '/dashboard'
+    | '/embed-services'
+    | '/launch'
     | '/privacy'
     | '/quarter'
     | '/quarter-unsubscribe'
@@ -2002,6 +2082,10 @@ export interface FileRouteTypes {
     | '/email/unsubscribe'
     | '/embed/$token'
     | '/pay/$slug'
+    | '/solutions/accounts'
+    | '/solutions/cards'
+    | '/solutions/crypto'
+    | '/solutions/payments'
     | '/admin/'
     | '/bank/'
     | '/dashboard/'
@@ -2114,8 +2198,11 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthRoute: typeof AuthRoute
+  BuildRoute: typeof BuildRoute
   ConfirmEmailRoute: typeof ConfirmEmailRoute
   DashboardRoute: typeof DashboardRouteWithChildren
+  EmbedServicesRoute: typeof EmbedServicesRoute
+  LaunchRoute: typeof LaunchRoute
   PrivacyRoute: typeof PrivacyRoute
   QuarterRoute: typeof QuarterRoute
   QuarterUnsubscribeRoute: typeof QuarterUnsubscribeRoute
@@ -2157,6 +2244,10 @@ export interface RootRouteChildren {
   EmailUnsubscribeRoute: typeof EmailUnsubscribeRoute
   EmbedTokenRoute: typeof EmbedTokenRoute
   PaySlugRoute: typeof PaySlugRoute
+  SolutionsAccountsRoute: typeof SolutionsAccountsRoute
+  SolutionsCardsRoute: typeof SolutionsCardsRoute
+  SolutionsCryptoRoute: typeof SolutionsCryptoRoute
+  SolutionsPaymentsRoute: typeof SolutionsPaymentsRoute
   AdminIndexRoute: typeof AdminIndexRoute
   BankIndexRoute: typeof BankIndexRoute
   ApiAdminAiProvidersRoute: typeof ApiAdminAiProvidersRoute
@@ -2256,6 +2347,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/build': {
+      id: '/build'
+      path: '/build'
+      fullPath: '/build'
+      preLoaderRoute: typeof BuildRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/confirm-email': {
       id: '/confirm-email'
       path: '/confirm-email'
@@ -2268,6 +2366,20 @@ declare module '@tanstack/react-router' {
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof DashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/embed-services': {
+      id: '/embed-services'
+      path: '/embed-services'
+      fullPath: '/embed-services'
+      preLoaderRoute: typeof EmbedServicesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/launch': {
+      id: '/launch'
+      path: '/launch'
+      fullPath: '/launch'
+      preLoaderRoute: typeof LaunchRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/privacy': {
@@ -2695,6 +2807,34 @@ declare module '@tanstack/react-router' {
       path: '/pay/$slug'
       fullPath: '/pay/$slug'
       preLoaderRoute: typeof PaySlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/solutions/accounts': {
+      id: '/solutions/accounts'
+      path: '/solutions/accounts'
+      fullPath: '/solutions/accounts'
+      preLoaderRoute: typeof SolutionsAccountsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/solutions/cards': {
+      id: '/solutions/cards'
+      path: '/solutions/cards'
+      fullPath: '/solutions/cards'
+      preLoaderRoute: typeof SolutionsCardsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/solutions/crypto': {
+      id: '/solutions/crypto'
+      path: '/solutions/crypto'
+      fullPath: '/solutions/crypto'
+      preLoaderRoute: typeof SolutionsCryptoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/solutions/payments': {
+      id: '/solutions/payments'
+      path: '/solutions/payments'
+      fullPath: '/solutions/payments'
+      preLoaderRoute: typeof SolutionsPaymentsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/admin/ai-providers': {
@@ -3619,8 +3759,11 @@ const ApiPublicV1TurnsIdRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthRoute: AuthRoute,
+  BuildRoute: BuildRoute,
   ConfirmEmailRoute: ConfirmEmailRoute,
   DashboardRoute: DashboardRouteWithChildren,
+  EmbedServicesRoute: EmbedServicesRoute,
+  LaunchRoute: LaunchRoute,
   PrivacyRoute: PrivacyRoute,
   QuarterRoute: QuarterRoute,
   QuarterUnsubscribeRoute: QuarterUnsubscribeRoute,
@@ -3662,6 +3805,10 @@ const rootRouteChildren: RootRouteChildren = {
   EmailUnsubscribeRoute: EmailUnsubscribeRoute,
   EmbedTokenRoute: EmbedTokenRoute,
   PaySlugRoute: PaySlugRoute,
+  SolutionsAccountsRoute: SolutionsAccountsRoute,
+  SolutionsCardsRoute: SolutionsCardsRoute,
+  SolutionsCryptoRoute: SolutionsCryptoRoute,
+  SolutionsPaymentsRoute: SolutionsPaymentsRoute,
   AdminIndexRoute: AdminIndexRoute,
   BankIndexRoute: BankIndexRoute,
   ApiAdminAiProvidersRoute: ApiAdminAiProvidersRoute,

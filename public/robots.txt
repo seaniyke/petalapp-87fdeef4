@@ -11,4 +11,4 @@ Disallow: /api/admin/
 Disallow: /admin
 Disallow: /admin/
 
-Sitemap: https://kimble.cloud/sitemap.xml
+Sitemap: https://usequarter.com/sitemap.xml

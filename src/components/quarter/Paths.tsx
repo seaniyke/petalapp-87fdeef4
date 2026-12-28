@@ -33,31 +33,31 @@ function Art({ way }: { way: Way }) {
 }
 
 /** The three ways in as one switcher: three words, one stage. It moves on by itself until someone chooses. */
-export function Paths() {
+export function Paths({ initial = "launch", locked = false }: { initial?: Way; locked?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState(0);
+  const [at, setAt] = useState(() => Math.max(0, WAYS.findIndex(w => w.id === initial)));
   const [auto, setAuto] = useState(false);
   const [seen, setSeen] = useState(false);
   const way = WAYS[at] ?? WAYS[0];
   useEffect(() => {
-    setAuto(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    setAuto(!locked && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     const observer = new IntersectionObserver(([entry]) => setSeen(Boolean(entry?.isIntersecting)), { threshold: .35 });
     if (box.current) observer.observe(box.current);
     return () => observer.disconnect();
-  }, []);
+  }, [locked]);
   return <div className="q-ways" ref={box} data-playing={auto && seen}>
-    <div className="q-ways-tabs" role="tablist" aria-label="Ways to start">
+    {!locked && <div className="q-ways-tabs" role="tablist" aria-label="Ways to start">
       {WAYS.map((w, i) => <button key={w.id} type="button" role="tab" aria-selected={i === at} onClick={() => { setAuto(false); setAt(i); }}>
         {w.tab}<i aria-hidden="true" onAnimationEnd={() => setAt((i + 1) % WAYS.length)}/>
       </button>)}
-    </div>
+    </div>}
     <div className="q-way" role="tabpanel" aria-label={way.tab} key={way.id}>
       <div className="q-way-copy">
         <h3>{way.title}</h3>
         <p>{way.text}</p>
-        {way.id === "launch" && <Link to="/dashboard" className="q-text-link">Explore the app <ArrowUpRight size={18}/></Link>}
-        {way.id === "build" && <a href="#q-idea" className="q-text-link">Describe your idea <ArrowUpRight size={18}/></a>}
-        {way.id === "embed" && <Link to="/dashboard/install" className="q-text-link">Add financial services <ArrowUpRight size={18}/></Link>}
+        {way.id === "launch" && <Link to="/launch" className="q-text-link">Explore Launch <ArrowUpRight size={18}/></Link>}
+        {way.id === "build" && <Link to="/build" className="q-text-link">Explore Build <ArrowUpRight size={18}/></Link>}
+        {way.id === "embed" && <Link to={locked ? "/dashboard/install" : "/embed-services"} className="q-text-link">{locked ? "Add financial services" : "Explore Embed"} <ArrowUpRight size={18}/></Link>}
       </div>
       <Art way={way.id}/>
     </div>
