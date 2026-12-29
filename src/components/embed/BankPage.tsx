@@ -11,11 +11,14 @@ import { lovable } from "@/integrations/lovable/index";
 import type { HostedWallet as Wallet } from "@/server/rails/hosted.server";
 import { Btn, CodeCells, Field, GoogleLogo, Segmented, SupportButton, brandStyle, digits, type Practice } from "@/components/bank/kit";
 import { PRACTICE_CODE, emptyPractice, practiceAnswer, practiceWallet, readPractice, type PracticeSetup, type PracticeState } from "@/lib/bank-practice";
+import { inviteCode } from "@/lib/quarter-rewards";
 import { HostedWallet, type BankTab } from "./HostedWallet";
 
 export type BankData = { site: { id: string; live: boolean; name: string; color: string | null; on_color: string | null; logo: string | null; signup: boolean; agent: string | null } | null; wallet: Wallet | null;
   /** Set only while the business is still testing: its app then runs in practice mode, with no real customers or money. */
-  practice?: PracticeSetup | null };
+  practice?: PracticeSetup | null;
+  /** Whether this business rewards invites, so the sign-up asks for a friend's code. */
+  invites?: boolean };
 
 /** A business's own bank: the welcome screen (sign in or open an account), then the customer's account. `slug` is set on Quarter's own address only. */
 export function BankPage({ data, slug, returned, tab, onTab, only }: { data: BankData; slug?: string; returned: boolean; tab?: string | undefined; onTab?: (t: BankTab) => void; only?: BankTab | undefined }) {
@@ -32,7 +35,7 @@ export function BankPage({ data, slug, returned, tab, onTab, only }: { data: Ban
   // A business that is still testing has no customers and moves no money: its app is a practice version of itself.
   if (!data.wallet && !data.site.live && data.practice) return <PracticeBank site={data.site} setup={data.practice} tab={tab} {...(onTab ? { onTab } : {})} {...(only ? { only } : {})} />;
   return <>
-    {data.wallet ? <HostedWallet token={null} {...(slug ? { slug } : {})} wallet={data.wallet} returned={returned} tab={tab} {...(onTab ? { onTab } : {})} {...(only ? { only } : {})} /> : <Welcome site={data.site} {...(slug ? { slug } : {})} />}
+    {data.wallet ? <HostedWallet token={null} {...(slug ? { slug } : {})} wallet={data.wallet} returned={returned} tab={tab} {...(onTab ? { onTab } : {})} {...(only ? { only } : {})} /> : <Welcome site={data.site} {...(slug ? { slug } : {})} invites={data.invites === true} />}
     <Launch site={data.site} />
   </>;
 }
@@ -119,7 +122,7 @@ function PracticeBank({ site, setup, tab, onTab, only }: { site: Site; setup: Pr
   </>;
 }
 
-function Welcome({ site, slug, practice }: { site: Site; slug?: string; practice?: Practice }) {
+function Welcome({ site, slug, practice, invites = false }: { site: Site; slug?: string; practice?: Practice; invites?: boolean }) {
   const router = useRouter();
   const realRequest = useServerFn(bankRequestCode), realVerify = useServerFn(bankVerifyCode), realDetails = useServerFn(bankSignupDetails), realFinish = useServerFn(bankSignupFinish), googleIn = useServerFn(bankGoogle);
   // In practice mode the same four steps are answered in this browser.
@@ -138,6 +141,17 @@ function Welcome({ site, slug, practice }: { site: Site; slug?: string; practice
   const [last, setLast] = useState("");
   const [phone, setPhone] = useState("");
   const [username, setUsername] = useState("");
+  // A friend's invite code: taken from the link they shared and kept for this visit, so it survives a sign-in round trip.
+  const [invite, setInvite] = useState("");
+  useEffect(() => {
+    if (!invites || practice) return;
+    const store = `qb:ref:${site.id}`;
+    try {
+      const fromLink = inviteCode(new URLSearchParams(window.location.search).get("ref"));
+      if (fromLink) window.sessionStorage.setItem(store, fromLink);
+      setInvite(fromLink ?? window.sessionStorage.getItem(store) ?? "");
+    } catch { /* storage is off: the code can still be typed */ }
+  }, [invites, practice, site.id]);
   const [idType, setIdType] = useState<"BVN" | "NIN">("BVN");
   const [number, setNumber] = useState("");
   const [otp, setOtp] = useState("");
@@ -197,7 +211,7 @@ function Welcome({ site, slug, practice }: { site: Site; slug?: string; practice
     await entered();
   }, "We couldn't check the code. Try again."); };
   const identify = (e: FormEvent) => { e.preventDefault(); if (!signup) return; void run(async () => {
-    const r = await details({ data: { ...scope, signup, details: { first_name: first, last_name: last, phone, id_type: idType, number, ...(username ? { username } : {}) } } });
+    const r = await details({ data: { ...scope, signup, details: { first_name: first, last_name: last, phone, id_type: idType, number, ...(username ? { username } : {}), ...(inviteCode(invite) ? { referral_code: inviteCode(invite) } : {}) } } });
     if (r.ok) { setOtp(""); setStep("bank_code"); } else if ("restart" in r && r.restart) restart(r.message); else setProblem(r.message);
   }, "We couldn't check that. Check your connection and try again."); };
   const complete = (e: FormEvent) => { e.preventDefault(); if (!signup) return; void run(async () => {
@@ -318,6 +332,7 @@ function Welcome({ site, slug, practice }: { site: Site; slug?: string; practice
                 <Field label="Phone number" required inputMode="numeric" autoComplete="tel-national" maxLength={11} placeholder="08031234567" value={phone} onChange={(e) => setPhone(digits(e.target.value, 11))} />
                 <Field label="Username (optional)" lead="@" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={20} placeholder="yourname" value={username} onChange={(e) => setUsername(usernameTyped(e.target.value))}
                   hint={nameOk ? "Sign in with it next time instead of your email." : "Use 3 to 20 letters, numbers or underscores, starting with a letter."} />
+                {invites && !practice ? <Field label="Invite code (optional)" autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} maxLength={10} value={invite} onChange={(e) => setInvite(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10))} hint="From the friend who invited you." /> : null}
                 <Segmented label="Which number will you use?" value={idType} onChange={setIdType} options={[{ value: "BVN", label: "BVN" }, { value: "NIN", label: "NIN" }]} />
                 <Field label={`Your ${idType}`} required inputMode="numeric" autoComplete="off" maxLength={11} value={number} onChange={(e) => setNumber(digits(e.target.value, 11))} hint={idType === "BVN" ? "11 digits. Dial *565*0# on the phone linked to your bank to see it." : "The 11 digits on your NIN slip or ID card."} />
                 <Btn type="submit" busy={busy} disabled={first.trim().length < 2 || last.trim().length < 2 || phone.length !== 11 || number.length !== 11 || !nameOk} className="mt-1">Check my {idType}</Btn>

@@ -10,6 +10,8 @@ export const addressLiveKey = (partnerId: string, host: string) => `quarter-addr
 export const goLiveKey = (partnerId: string) => `quarter-go-live-${partnerId}`;
 /** A founder who already has a Custard AI account: Quarter's owner is told once per business, to pass it on. */
 export const custardAccountKey = (partnerId: string) => `quarter-custard-account-${partnerId}`;
+/** A rewards pool that ran low: one email per dip (a dip ends when money is added). */
+export const rewardsLowKey = (partnerId: string, dip: string) => `quarter-rewards-low-${partnerId}-${dip}`;
 export const cashOutKey = (payoutId: string) => `quarter-cashout-${payoutId}`;
 export const cashOutFailedKey = (payoutId: string) => `quarter-cashout-failed-${payoutId}`;
 /** Why a cash-out was not sent, in the owner's words, and what to do about it. Never the bank's own wording. */

@@ -36,6 +36,10 @@ const CONSOLE_ROUTES: readonly [string, readonly string[]][] = [
   ["GET", ["cards", "float"]], ["POST", ["cards", "float", "topups"]], ["GET", ["cards", "float", "topups", "*"]],
   // Payment links and Quarter Connect: links, sellers, payments, payouts and refunds, through the same routes a key uses.
   ...CONNECT_ROUTES,
+  // Rewards: the pool, its rules, adding to it and what customers earned. A customer's own move to their balance is never made from here.
+  ["GET", ["rewards"]], ["PUT", ["rewards", "program"]], ["GET", ["rewards", "activity"]],
+  ["POST", ["rewards", "fundings"]], ["GET", ["rewards", "fundings", "*"]], ["POST", ["rewards", "fundings", "*", "dismiss"]],
+  ["GET", ["customers", "*", "rewards"]],
 ];
 export function consoleRouteAllowed(method: string, seg: readonly string[]): boolean {
   return CONSOLE_ROUTES.some(([m, parts]) => m === method && parts.length === seg.length && parts.every((x, i) => x === "*" || x === seg[i]));
@@ -55,6 +59,8 @@ const TEST_ROUTES: readonly [string, readonly string[]][] = [
   ["GET", ["links"]], ["POST", ["links"]], ["GET", ["links", "*"]], ["PATCH", ["links", "*"]],
   ["GET", ["connect", "settings"]], ["PUT", ["connect", "settings"]], ["GET", ["connect", "balance"]],
   ["GET", ["connect", "accounts"]], ["GET", ["connect", "payments"]], ["GET", ["connect", "payouts"]],
+  // Reward rules can be set and looked at while testing; the pool takes money only once the business is live.
+  ["GET", ["rewards"]], ["PUT", ["rewards", "program"]], ["GET", ["rewards", "activity"]],
 ];
 export function testRouteAllowed(method: string, seg: readonly string[]): boolean {
   return TEST_ROUTES.some(([m, parts]) => m === method && parts.length === seg.length && parts.every((x, i) => x === "*" || x === seg[i]));

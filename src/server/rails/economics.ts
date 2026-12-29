@@ -47,6 +47,7 @@ export const OPERATIONS = [
   "wallet_withdrawal",
   "connect_payment",
   "connect_payout",
+  "reward_deposit",
 ] as const;
 export type Operation = (typeof OPERATIONS)[number];
 
@@ -164,6 +165,8 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   connect_payment: { percent: 1, min: "10", cap: "500", partner_pct: 0 },
   // Paying a seller or the business out costs what a bank transfer of that size costs, all Quarter's.
   connect_payout: { tiers: BANK_TRANSFER_TIERS.map((t) => ({ ...t, platform: t.fee })), partner_pct: 0 },
+  // Rewards (29 Dec 2026): 1% of every bank transfer a business sends into its rewards pool, all Quarter's. Moving earnings in is free.
+  reward_deposit: { percent: 1, partner_pct: 0 },
 };
 
 /** Operations a partner may add its own price to. Airtime, data and the exchange rate are never among them. */

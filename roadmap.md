@@ -1,3 +1,12 @@
+# Quarter Rewards: cashback and invites (29 Dec)
+- [x] Rewards pool per business: earnings moved in free, bank transfer with Quarter's 1% fee; never below zero.
+- [x] Cashback rules and invite rewards given by the database when a payment succeeds; taken back if the payment is undone.
+- [x] Customer app: Rewards card and screen, invite code and share, move to balance; practice mode plays the business's own rules.
+- [x] Business dashboard: Money → Rewards (pool, add to pool, rules, rewards given); low-pool email.
+- [x] Checked: database self-check of every rule (rolled back), server path with a pretend customer (earn, read, move to wallet), dashboard and practice app in a browser at 430 and 1280 pixels.
+- [ ] Not exercised: a real bank-transfer deposit, a move to a real bank account, the cashback line on a real payment's details, and the Rewards screen for a signed-in real customer. They need a live business and the published app.
+- [ ] Later: automatic share of earnings into the pool, streak bonuses, promo codes, reward alerts to a business's server, cashback on cards that spend from a bank account.
+
 # Venture-mode Build flow (29 Dec)
 - [x] Immediate venture intelligence and path synchronization.
 - [x] Private versioned approved briefs, signed notices and pre-build readback.

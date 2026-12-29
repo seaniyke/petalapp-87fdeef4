@@ -6999,6 +6999,7 @@ export type Database = {
           profile_declared_at: string | null
           provider_errors: NonNullable<Json>
           quidax_user_id: string | null
+          referral_code: string | null
           registration_number: string | null
           safehaven_account_id: string | null
           safehaven_account_number: string | null
@@ -7035,6 +7036,7 @@ export type Database = {
           profile_declared_at?: string | null
           provider_errors?: NonNullable<Json>
           quidax_user_id?: string | null
+          referral_code?: string | null
           registration_number?: string | null
           safehaven_account_id?: string | null
           safehaven_account_number?: string | null
@@ -7070,6 +7072,7 @@ export type Database = {
           profile_declared_at?: string | null
           provider_errors?: NonNullable<Json>
           quidax_user_id?: string | null
+          referral_code?: string | null
           registration_number?: string | null
           safehaven_account_id?: string | null
           safehaven_account_number?: string | null
@@ -7820,6 +7823,325 @@ export type Database = {
           },
         ]
       }
+      rails_referrals: {
+        Row: {
+          created_at: string
+          friend_id: string
+          id: string
+          partner_id: string
+          qualified_tx: string | null
+          referrer_id: string
+          rewarded_at: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          friend_id: string
+          id?: string
+          partner_id: string
+          qualified_tx?: string | null
+          referrer_id: string
+          rewarded_at?: string | null
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          friend_id?: string
+          id?: string
+          partner_id?: string
+          qualified_tx?: string | null
+          referrer_id?: string
+          rewarded_at?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_referrals_friend_id_fkey"
+            columns: ["friend_id"]
+            isOneToOne: true
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_referrals_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_referrals_referrer_id_fkey"
+            columns: ["referrer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_reward_entries: {
+        Row: {
+          amount: number
+          available_at: string
+          created_at: string
+          customer_id: string
+          details: NonNullable<Json>
+          id: string
+          kind: string
+          partner_id: string
+          redemption_id: string | null
+          referral_id: string | null
+          status: string
+          tx_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          available_at?: string
+          created_at?: string
+          customer_id: string
+          details?: NonNullable<Json>
+          id?: string
+          kind: string
+          partner_id: string
+          redemption_id?: string | null
+          referral_id?: string | null
+          status?: string
+          tx_id?: string | null
+        }
+        Update: {
+          amount?: number
+          available_at?: string
+          created_at?: string
+          customer_id?: string
+          details?: NonNullable<Json>
+          id?: string
+          kind?: string
+          partner_id?: string
+          redemption_id?: string | null
+          referral_id?: string | null
+          status?: string
+          tx_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_reward_entries_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_reward_entries_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_reward_entries_redemption_id_fkey"
+            columns: ["redemption_id"]
+            isOneToOne: false
+            referencedRelation: "rails_reward_redemptions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_reward_entries_referral_id_fkey"
+            columns: ["referral_id"]
+            isOneToOne: false
+            referencedRelation: "rails_referrals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_reward_entries_tx_id_fkey"
+            columns: ["tx_id"]
+            isOneToOne: false
+            referencedRelation: "rails_transactions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_reward_fundings: {
+        Row: {
+          account_name: string | null
+          account_number: string | null
+          amount: number
+          created_at: string
+          dismissed_at: string | null
+          expires_at: string | null
+          fee: number
+          id: string
+          idempotency_key: string
+          net: number
+          paid_amount: number | null
+          paid_at: string | null
+          partner_id: string
+          provider_account_id: string | null
+          review_reason: string | null
+          session_id: string | null
+          source: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_name?: string | null
+          account_number?: string | null
+          amount: number
+          created_at?: string
+          dismissed_at?: string | null
+          expires_at?: string | null
+          fee?: number
+          id?: string
+          idempotency_key: string
+          net: number
+          paid_amount?: number | null
+          paid_at?: string | null
+          partner_id: string
+          provider_account_id?: string | null
+          review_reason?: string | null
+          session_id?: string | null
+          source: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          account_name?: string | null
+          account_number?: string | null
+          amount?: number
+          created_at?: string
+          dismissed_at?: string | null
+          expires_at?: string | null
+          fee?: number
+          id?: string
+          idempotency_key?: string
+          net?: number
+          paid_amount?: number | null
+          paid_at?: string | null
+          partner_id?: string
+          provider_account_id?: string | null
+          review_reason?: string | null
+          session_id?: string | null
+          source?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_reward_fundings_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_reward_programs: {
+        Row: {
+          alerted_for: string | null
+          cashback: NonNullable<Json>
+          created_at: string
+          enabled: boolean
+          low_alert: number
+          min_redeem: number
+          partner_id: string
+          referral: NonNullable<Json>
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          alerted_for?: string | null
+          cashback?: NonNullable<Json>
+          created_at?: string
+          enabled?: boolean
+          low_alert?: number
+          min_redeem?: number
+          partner_id: string
+          referral?: NonNullable<Json>
+          updated_at?: string
+        }
+        Update: {
+          alerted_for?: string | null
+          cashback?: NonNullable<Json>
+          created_at?: string
+          enabled?: boolean
+          low_alert?: number
+          min_redeem?: number
+          partner_id?: string
+          referral?: NonNullable<Json>
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_reward_programs_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: true
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_reward_redemptions: {
+        Row: {
+          amount: number
+          checked_at: string | null
+          created_at: string
+          customer_id: string
+          destination: string
+          details: NonNullable<Json>
+          id: string
+          idempotency_key: string
+          partner_id: string
+          send: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          checked_at?: string | null
+          created_at?: string
+          customer_id: string
+          destination: string
+          details?: NonNullable<Json>
+          id?: string
+          idempotency_key: string
+          partner_id: string
+          send?: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          checked_at?: string | null
+          created_at?: string
+          customer_id?: string
+          destination?: string
+          details?: NonNullable<Json>
+          id?: string
+          idempotency_key?: string
+          partner_id?: string
+          send?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_reward_redemptions_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_reward_redemptions_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_sessions: {
         Row: {
           assistant_calls: number
@@ -7900,6 +8222,7 @@ export type Database = {
           otp_attempts: number
           partner_id: string
           phone: string | null
+          referral_code: string | null
           token_expires_at: string | null
           token_hash: string | null
           username: string | null
@@ -7923,6 +8246,7 @@ export type Database = {
           otp_attempts?: number
           partner_id: string
           phone?: string | null
+          referral_code?: string | null
           token_expires_at?: string | null
           token_hash?: string | null
           username?: string | null
@@ -7945,6 +8269,7 @@ export type Database = {
           otp_attempts?: number
           partner_id?: string
           phone?: string | null
+          referral_code?: string | null
           token_expires_at?: string | null
           token_hash?: string | null
           username?: string | null
@@ -10845,6 +11170,14 @@ export type Database = {
         }[]
       }
       rails_pooled_balance: { Args: { p_customer: string }; Returns: number }
+      rails_referral_attach: {
+        Args: { p_code: string; p_friend: string; p_partner: string }
+        Returns: Json
+      }
+      rails_referral_code: {
+        Args: { p_customer: string; p_partner: string }
+        Returns: string
+      }
       rails_release_unused_transfer_hold: {
         Args: { p_customer: string; p_key: string; p_partner: string }
         Returns: undefined
@@ -10884,6 +11217,105 @@ export type Database = {
         }
         Returns: Json
       }
+      rails_reward_award: {
+        Args: {
+          prog: Omit<
+            Database["public"]["Tables"]["rails_reward_programs"]["Row"],
+            Database["public"]["Tables"]["rails_reward_programs"]["ComputedFields"]
+          >
+          t: Omit<
+            Database["public"]["Tables"]["rails_transactions"]["Row"],
+            Database["public"]["Tables"]["rails_transactions"]["ComputedFields"]
+          >
+        }
+        Returns: undefined
+      }
+      rails_reward_balance: {
+        Args: { p_customer: string }
+        Returns: {
+          available: number
+          earned: number
+          moved: number
+          moving: number
+          waiting: number
+        }[]
+      }
+      rails_reward_close_redemption: {
+        Args: { p_details?: Json; p_id: string; p_status: string }
+        Returns: {
+          amount: number
+          checked_at: string | null
+          created_at: string
+          customer_id: string
+          destination: string
+          details: NonNullable<Json>
+          id: string
+          idempotency_key: string
+          partner_id: string
+          send: string
+          status: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "rails_reward_redemptions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      rails_reward_confirm_funding: {
+        Args: {
+          p_amount: number
+          p_funding: string
+          p_paid_at: string
+          p_session: string
+        }
+        Returns: {
+          account_name: string | null
+          account_number: string | null
+          amount: number
+          created_at: string
+          dismissed_at: string | null
+          expires_at: string | null
+          fee: number
+          id: string
+          idempotency_key: string
+          net: number
+          paid_amount: number | null
+          paid_at: string | null
+          partner_id: string
+          provider_account_id: string | null
+          review_reason: string | null
+          session_id: string | null
+          source: string
+          status: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "rails_reward_fundings"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      rails_reward_fund_from_earnings: {
+        Args: { p_amount: number; p_key: string; p_partner: string }
+        Returns: Json
+      }
+      rails_reward_pool: {
+        Args: { p_partner: string }
+        Returns: {
+          balance: number
+          funded: number
+          given: number
+        }[]
+      }
+      rails_reward_redeem: {
+        Args: { p_customer: string; p_key: string; p_partner: string }
+        Returns: Json
+      }
+      rails_reward_reverse_tx: { Args: { p_tx: string }; Returns: undefined }
+      rails_reward_stats: { Args: { p_partner: string }; Returns: Json }
       rails_signup_bump: {
         Args: { p_field: string; p_id: string; p_max: number }
         Returns: boolean

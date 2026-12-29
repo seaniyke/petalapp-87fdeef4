@@ -74,6 +74,7 @@ import { Route as DashboardInvoicesRouteImport } from './routes/dashboard.invoic
 import { Route as DashboardPayRouteImport } from './routes/dashboard.pay'
 import { Route as DashboardPaymentsRouteImport } from './routes/dashboard.payments'
 import { Route as DashboardPricesRouteImport } from './routes/dashboard.prices'
+import { Route as DashboardRewardsRouteImport } from './routes/dashboard.rewards'
 import { Route as DashboardSettingsRouteImport } from './routes/dashboard.settings'
 import { Route as EmailUnsubscribeRouteImport } from './routes/email/unsubscribe'
 import { Route as EmbedTokenRouteImport } from './routes/embed.$token'
@@ -512,6 +513,11 @@ const DashboardPaymentsRoute = DashboardPaymentsRouteImport.update({
 const DashboardPricesRoute = DashboardPricesRouteImport.update({
   id: '/prices',
   path: '/prices',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const DashboardRewardsRoute = DashboardRewardsRouteImport.update({
+  id: '/rewards',
+  path: '/rewards',
   getParentRoute: () => DashboardRoute,
 } as any)
 const DashboardSettingsRoute = DashboardSettingsRouteImport.update({
@@ -1207,6 +1213,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/pay': typeof DashboardPayRoute
   '/dashboard/payments': typeof DashboardPaymentsRoute
   '/dashboard/prices': typeof DashboardPricesRoute
+  '/dashboard/rewards': typeof DashboardRewardsRoute
   '/dashboard/settings': typeof DashboardSettingsRoute
   '/email/unsubscribe': typeof EmailUnsubscribeRoute
   '/embed/$token': typeof EmbedTokenRoute
@@ -1387,6 +1394,7 @@ export interface FileRoutesByTo {
   '/dashboard/pay': typeof DashboardPayRoute
   '/dashboard/payments': typeof DashboardPaymentsRoute
   '/dashboard/prices': typeof DashboardPricesRoute
+  '/dashboard/rewards': typeof DashboardRewardsRoute
   '/dashboard/settings': typeof DashboardSettingsRoute
   '/email/unsubscribe': typeof EmailUnsubscribeRoute
   '/embed/$token': typeof EmbedTokenRoute
@@ -1569,6 +1577,7 @@ export interface FileRoutesById {
   '/dashboard/pay': typeof DashboardPayRoute
   '/dashboard/payments': typeof DashboardPaymentsRoute
   '/dashboard/prices': typeof DashboardPricesRoute
+  '/dashboard/rewards': typeof DashboardRewardsRoute
   '/dashboard/settings': typeof DashboardSettingsRoute
   '/email/unsubscribe': typeof EmailUnsubscribeRoute
   '/embed/$token': typeof EmbedTokenRoute
@@ -1752,6 +1761,7 @@ export interface FileRouteTypes {
     | '/dashboard/pay'
     | '/dashboard/payments'
     | '/dashboard/prices'
+    | '/dashboard/rewards'
     | '/dashboard/settings'
     | '/email/unsubscribe'
     | '/embed/$token'
@@ -1932,6 +1942,7 @@ export interface FileRouteTypes {
     | '/dashboard/pay'
     | '/dashboard/payments'
     | '/dashboard/prices'
+    | '/dashboard/rewards'
     | '/dashboard/settings'
     | '/email/unsubscribe'
     | '/embed/$token'
@@ -2113,6 +2124,7 @@ export interface FileRouteTypes {
     | '/dashboard/pay'
     | '/dashboard/payments'
     | '/dashboard/prices'
+    | '/dashboard/rewards'
     | '/dashboard/settings'
     | '/email/unsubscribe'
     | '/embed/$token'
@@ -2826,6 +2838,13 @@ declare module '@tanstack/react-router' {
       path: '/prices'
       fullPath: '/dashboard/prices'
       preLoaderRoute: typeof DashboardPricesRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/rewards': {
+      id: '/dashboard/rewards'
+      path: '/rewards'
+      fullPath: '/dashboard/rewards'
+      preLoaderRoute: typeof DashboardRewardsRouteImport
       parentRoute: typeof DashboardRoute
     }
     '/dashboard/settings': {
@@ -3646,6 +3665,7 @@ interface DashboardRouteChildren {
   DashboardPayRoute: typeof DashboardPayRoute
   DashboardPaymentsRoute: typeof DashboardPaymentsRoute
   DashboardPricesRoute: typeof DashboardPricesRoute
+  DashboardRewardsRoute: typeof DashboardRewardsRoute
   DashboardSettingsRoute: typeof DashboardSettingsRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
 }
@@ -3667,6 +3687,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardPayRoute: DashboardPayRoute,
   DashboardPaymentsRoute: DashboardPaymentsRoute,
   DashboardPricesRoute: DashboardPricesRoute,
+  DashboardRewardsRoute: DashboardRewardsRoute,
   DashboardSettingsRoute: DashboardSettingsRoute,
   DashboardIndexRoute: DashboardIndexRoute,
 }

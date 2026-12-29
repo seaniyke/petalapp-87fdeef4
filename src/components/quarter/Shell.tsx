@@ -41,7 +41,7 @@ export function PageHead({ title, sub, children }: { title: string; sub?: string
   );
 }
 
-export type MoneyTab = "earnings" | "payments" | "connect" | "cashout" | "credit" | "invoices" | "cards";
+export type MoneyTab = "earnings" | "payments" | "connect" | "cashout" | "credit" | "invoices" | "cards" | "rewards";
 /** Everything about money sits behind one name: what was earned, each payment, cashing out, credits and Quarter's invoices. */
 export function MoneyTabs({ scope, on }: { scope: Scope; on: MoneyTab }) {
   const ref = useSlider<HTMLElement>(on);
@@ -54,6 +54,7 @@ export function MoneyTabs({ scope, on }: { scope: Scope; on: MoneyTab }) {
       <Link to="/dashboard/earnings" search={scope} {...mark("earnings")}>Earnings</Link>
       <Link to="/dashboard/payments" search={scope} {...mark("payments")}>Payments</Link>
       <Link to="/dashboard/connect" search={scope} {...mark("connect")}>Get paid</Link>
+      <Link to="/dashboard/rewards" search={scope} {...mark("rewards")}>Rewards</Link>
       <Link to="/dashboard/cashout" search={scope} {...mark("cashout")}>Cash out</Link>
       <Link to="/dashboard/credit" search={scope} {...mark("credit")}>Credits</Link>
       <Link to="/dashboard/invoices" search={scope} {...mark("invoices")}>Invoices</Link>

@@ -65,6 +65,10 @@ export async function handleBuildWatchdog(request: Request): Promise<Response> {
     .then(([m, c]) => m.sweepCreditTopups(c.supabaseAdmin))
     .catch(() => { console.error("[cron/build-watchdog] credit top-ups unavailable"); return null; });
 
+  // Rewards: deposits whose alert never arrived, moves to a bank account still waiting, and low-pool emails.
+  await import("@/server/rails/router.server").then((m) => m.sweepRewards())
+    .catch(() => { console.error("[cron/build-watchdog] rewards pass unavailable"); });
+
   // Quarter's emails for owners who are not looking: an own address that went live, and the monthly statement.
   const ownerNotices = await Promise.all([import("@/server/rails/owner-notice.server"), import("@/integrations/supabase/client.server")])
     .then(([m, c]) => m.sweepOwnerNotices(c.supabaseAdmin))

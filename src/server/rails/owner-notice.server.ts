@@ -5,11 +5,11 @@
  */
 import * as React from "react";
 import { kindName } from "@/lib/quarter-earnings";
-import { addressLiveSubject, cashOutFailedSubject, cashOutSubject, goLiveSubject, custardAccountSubject, QuarterCustardAccountEmail, productReadySubject, productStuckSubject, QuarterProductReadyEmail, QuarterProductStuckEmail, keyChangeSubject, QuarterAddressLiveEmail, QuarterCashOutEmail, QuarterCashOutFailedEmail, QuarterGoLiveEmail, QuarterKeyEmail, QuarterStatementEmail, statementSubject } from "@/lib/email-templates/quarter-account";
+import { rewardsLowSubject, QuarterRewardsLowEmail, addressLiveSubject, cashOutFailedSubject, cashOutSubject, goLiveSubject, custardAccountSubject, QuarterCustardAccountEmail, productReadySubject, productStuckSubject, QuarterProductReadyEmail, QuarterProductStuckEmail, keyChangeSubject, QuarterAddressLiveEmail, QuarterCashOutEmail, QuarterCashOutFailedEmail, QuarterGoLiveEmail, QuarterKeyEmail, QuarterStatementEmail, statementSubject } from "@/lib/email-templates/quarter-account";
 import { lagosDate, nairaText, receiptReference } from "./credit-alert";
 import { deliver, sent } from "./credit-email.server";
 import { statementLine } from "./earnings";
-import { addressLiveKey, custardAccountKey, cashOutFailedKey, cashOutFailure, cashOutKey, goLiveKey, keyChangeKey, statementDue, statementFigures, statementKey, statementMonth } from "./owner-notice";
+import { rewardsLowKey, addressLiveKey, custardAccountKey, cashOutFailedKey, cashOutFailure, cashOutKey, goLiveKey, keyChangeKey, statementDue, statementFigures, statementKey, statementMonth } from "./owner-notice";
 import { ownerAddress } from "./owner-email.server";
 import { PRICE_STEPS, productReadyKey, productStuckKey } from "./product";
 import { maskNumber } from "./partner-wallet";
@@ -132,6 +132,20 @@ export async function emailCashOutFailed(sb: any, row: any): Promise<boolean> {
       return await deliver(owner.to, partnerId, reference, cashOutFailedSubject(data), React.createElement(QuarterCashOutFailedEmail, data), "account");
     })(), false);
   } catch (e) { quiet("failed cash-out", e); return false; }
+}
+
+/** The rewards pool ran low: rewards are skipped when it cannot cover them, so the owner is told once per dip. */
+export async function emailRewardsLow(sb: any, partnerId: string, balance: number, dip: string): Promise<boolean> {
+  try {
+    return await within((async () => {
+      const reference = rewardsLowKey(partnerId, dip);
+      if (await sent(sb, reference)) return false;
+      const owner = await ownerAddress(sb, partnerId);
+      if (!owner) return false;
+      const data = { businessName: owner.name, balance: nairaText(Math.max(0, balance)), url: dashboard("/rewards") };
+      return await deliver(owner.to, partnerId, reference, rewardsLowSubject(data), React.createElement(QuarterRewardsLowEmail, data), "account");
+    })(), false);
+  } catch (e) { quiet("rewards pool", e); return false; }
 }
 
 /** A key was created or switched off. Only the first characters of the key are ever shown. */

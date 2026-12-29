@@ -9,6 +9,7 @@ import { call, deliver, maySignUp, openCustomerSession, secret, sixDigits, type 
 import { customerTrialRefusal } from "./trial.server";
 import { isPreview, mayOpenCustomer } from "./launch";
 import { hmacHex, randomToken, safeEqual, sha256Hex } from "./providers.server";
+import { inviteCode } from "@/lib/quarter-rewards";
 
 const codeHash = (key: string, partnerId: string, email: string, code: string) => hmacHex(key, `signup:${partnerId}:${email}:${code}`);
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -107,7 +108,7 @@ export async function signupIdentity(sb: any, site: Site, token: string, input: 
     if (r.status === 503 || r.status >= 500) return { ok: false, message: "The bank isn't answering right now. Please try again in a moment." };
     return { ok: false, message: `The bank couldn't find that ${b.data.id_type}. Check the 11 digits and try again.` };
   }
-  const { error } = await sb.from("rails_signups").update({ first_name: b.data.first_name, last_name: b.data.last_name, phone: intlPhone(b.data.phone), identity_type: b.data.id_type, identity_id: id, otp_attempts: 0, username }).eq("id", row.id);
+  const { error } = await sb.from("rails_signups").update({ first_name: b.data.first_name, last_name: b.data.last_name, phone: intlPhone(b.data.phone), identity_type: b.data.id_type, identity_id: id, otp_attempts: 0, username, referral_code: inviteCode(b.data.referral_code) }).eq("id", row.id);
   return error ? { ok: false, message: "We couldn't save that. Please try again." } : { ok: true };
 }
 
@@ -137,6 +138,9 @@ export async function signupFinish(sb: any, site: Site, token: string, input: un
   // Somebody may have taken the name in the last minute: the account still opens, and the name can be chosen again inside.
   const username = usernameOf(row.username);
   if (username) await sb.from("rails_customers").update({ username }).eq("id", customer.id).eq("partner_id", site.id).then(() => undefined, () => undefined);
+  // Who invited them is recorded once, here, and never changes; a wrong or own code is simply ignored.
+  const invitedBy = inviteCode(row.referral_code);
+  if (invitedBy) await sb.rpc("rails_referral_attach", { p_partner: site.id, p_friend: customer.id, p_code: invitedBy }).then(() => undefined, () => undefined);
   const session = await openCustomerSession(sb, site, String(customer.id));
   return session ? { ok: true, ...session } : { ok: false, message: "Your account is open. Sign in with your email to carry on.", restart: true };
 }

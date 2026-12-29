@@ -43,11 +43,17 @@ export const getBank = createServerFn({ method: "POST" })
     const token = await tokenOf(undefined);
     if (!(await customerSession(sb, token, site))) {
       // A business still testing shows a practice version of its app: the real levels and the parts it switched on, no customers and no money.
-      if (site.status !== "testing") return { site: publicSite(site), wallet: null };
-      const [{ publicLadder }, { levelRules }, { cleanParts, shows }] = await Promise.all([import("@/server/rails/levels"), import("@/server/rails/levels.server"), import("@/lib/quarter-plan")]);
+      if (site.status !== "testing") {
+        // Whether the sign-up asks for a friend's invite code: only when this business rewards invites.
+        const { data: program } = await sb.from("rails_reward_programs").select("enabled, referral").eq("partner_id", site.id).maybeSingle();
+        return { site: publicSite(site), wallet: null, invites: program?.enabled === true && (program.referral as { on?: unknown } | null)?.on === true };
+      }
+      const [{ publicLadder }, { levelRules }, { cleanParts, shows }, { cleanProgram, publicProgram }] = await Promise.all([import("@/server/rails/levels"), import("@/server/rails/levels.server"), import("@/lib/quarter-plan"), import("@/lib/quarter-rewards")]);
+      // The business's own reward rules, so its practice app earns the way its real one will.
+      const { data: rewards } = await sb.from("rails_reward_programs").select("enabled, cashback, referral, min_redeem, low_alert").eq("partner_id", site.id).maybeSingle();
       const parts = cleanParts(site.parts);
       const levels = publicLadder(await levelRules(sb)).filter((l) => l.level >= 1).map((l) => ({ level: l.level as number, name: l.name, unlocks: l.unlocks as string[], limits: l.limits, requires: l.requires as string[] }));
-      return { site: publicSite(site), wallet: null, practice: { levels, parts: { cards: shows(parts, "cards"), crypto: shows(parts, "crypto"), dollars: shows(parts, "dollars") } } };
+      return { site: publicSite(site), wallet: null, practice: { levels, parts: { cards: shows(parts, "cards"), crypto: shows(parts, "crypto"), dollars: shows(parts, "dollars") }, rewards: rewards ? publicProgram(cleanProgram(rewards)) : null } };
     }
     const { hostedPage } = await import("@/server/rails/hosted.server");
     const { forwardToPartner } = await import("@/server/rails/router.server");

@@ -145,7 +145,7 @@ const Name = z.string().trim().min(2, "at least two letters").max(60).regex(/^\p
 export const NgPhone = z.string().regex(/^0[7-9]\d{9}$/, "an 11-digit phone number like 08031234567");
 export const intlPhone = (local: string): string => `+234${local.slice(1)}`;
 const Eleven = z.string().regex(/^\d{11}$/, "11 digits");
-export const SignupDetails = z.object({ first_name: Name, last_name: Name, phone: NgPhone, id_type: z.enum(["BVN", "NIN"]), number: Eleven, username: z.string().trim().max(30).optional() });
+export const SignupDetails = z.object({ first_name: Name, last_name: Name, phone: NgPhone, id_type: z.enum(["BVN", "NIN"]), number: Eleven, username: z.string().trim().max(30).optional(), /** The invite code of the friend who sent them, when they came with one. */ referral_code: z.string().trim().max(12).optional() });
 export const SignupFinish = z.object({ number: Eleven, otp: z.string().regex(/^\d{4,10}$/, "the code from your bank") });
 
 /** The sender name on a business's emails to its customers: its own choice, else its name. Never an address or markup. */

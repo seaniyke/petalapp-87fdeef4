@@ -523,6 +523,29 @@ async function activityList(c: Ctx, input: unknown) {
   return hostedHistory(r.data, b.data.page, c.g.s.opened_by === "customer");
 }
 
+// ───── Rewards ─────
+/** What the customer earned, what is on, and their invite. Read for this session's own customer only. */
+async function rewardsHome(c: Ctx) {
+  if (c.g.customer.pooled) return { ok: false as const };
+  const view = await (await import("./rewards.server")).customerRewards(c.sb, c.g.partner.id, c.g.customer);
+  return view && (view.program.on || Number(view.balance.earned) > 0) ? { ok: true as const, ...view } : { ok: false as const };
+}
+/** Moves everything available into the customer's own balance. It can only ever go to them, so no PIN is asked. */
+async function rewardsMove(c: Ctx, input: unknown) {
+  const b = z.object({ key: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/) }).safeParse(input);
+  if (!b.success) return no("That didn't go through", "Nothing was moved. Please try again.");
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/rewards/redeem`, { idempotency_key: key(c, b.data.key) });
+  const move = r.data?.redemption;
+  if ((r.status === 200 || r.status === 201 || r.status === 202) && move) return { ok: true as const, status: move.status === "successful" ? "successful" : "pending", amount: String(move.amount ?? "0.00") };
+  const code = String(r.data?.error ?? "");
+  if (code === "in_progress") return { ok: true as const, status: "pending", amount: String(move?.amount ?? "0.00") };
+  if (code === "below_minimum") return no("Not enough rewards yet", `You can move your rewards once you have ₦${Number(r.data?.minimum ?? 0).toLocaleString("en-NG")}. Nothing was moved.`);
+  if (code === "wallet_limit") return no("Your balance is near its limit", "Verify your identity under Account to hold more, then move your rewards. They are safe until then.");
+  if (code === "customer_on_hold" || code === "customer_held") return no("Your account is on hold", "Your rewards are safe. Message the team for help.");
+  if (code === "approval_required") return no("Not open yet", "Rewards can be moved once this app is live. Nothing was moved.");
+  return no("That didn't go through", "Your rewards are still here. Please try again in a moment.");
+}
+
 /** What each action needs the page to be allowed to show. Money always needs `payments` and the PIN on top. */
 const ACTIONS: Record<string, { cap: string; run: (c: Ctx, input: unknown) => Promise<unknown> }> = {
   "bills.catalog": { cap: "payments", run: billCatalog }, "bills.plans": { cap: "payments", run: billPlans }, "bills.check": { cap: "payments", run: billCheck }, "bills.pay": { cap: "payments", run: billPay },
@@ -533,6 +556,7 @@ const ACTIONS: Record<string, { cap: string; run: (c: Ctx, input: unknown) => Pr
   "crypto.buy_quote": { cap: "crypto", run: buyQuote }, "crypto.buy": { cap: "crypto", run: buy },
   "crypto.sell_quote": { cap: "crypto", run: sellQuote }, "crypto.sell": { cap: "crypto", run: sell }, "crypto.sale": { cap: "crypto", run: saleNow }, "crypto.auto": { cap: "crypto", run: autoConvertNow }, "crypto.auto_set": { cap: "crypto", run: autoConvertSet }, "crypto.networks": { cap: "crypto", run: receiveNetworks }, "crypto.send_check": { cap: "crypto", run: sendCheck }, "crypto.send": { cap: "crypto", run: sendCrypto },
   "activity.list": { cap: "account", run: activityList },
+  "rewards.home": { cap: "account", run: rewardsHome }, "rewards.move": { cap: "account", run: rewardsMove },
   "support.home": { cap: "account", run: supportHome }, "support.send": { cap: "account", run: supportSend },
   "dollars.home": { cap: "usd", run: dollarsHome }, "dollars.apply": { cap: "usd", run: dollarsApply }, "dollars.quote": { cap: "usd", run: dollarsQuote }, "dollars.convert": { cap: "usd", run: dollarsConvert },
 };

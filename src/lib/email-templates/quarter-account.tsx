@@ -79,6 +79,20 @@ export function QuarterCashOutFailedEmail(d: CashOutFailed) {
   );
 }
 
+export type RewardsLow = { businessName: string; balance: string; url: string };
+export const rewardsLowSubject = (d: Pick<RewardsLow, "businessName">) => `${d.businessName}'s rewards pool is running low`;
+export function QuarterRewardsLowEmail(d: RewardsLow) {
+  return (
+    <QuarterEmail preview={`Your rewards pool holds ${d.balance}. Add to it so your customers keep earning.`} footnote={`${owns(d.businessName)} We send it once each time the pool runs low.`}>
+      <Figure label="Rewards pool" value={d.balance} unit="left" tone="warn" />
+      <Title>Your rewards pool is running low.</Title>
+      <Lead>{`Rewards are paid from your pool. When it cannot cover a reward, that reward is skipped. Your customers' payments still go through as normal.`}</Lead>
+      <Action href={d.url}>Add to your pool</Action>
+      <Note>You can move money in from your earnings for free, or send it by bank transfer.</Note>
+    </QuarterEmail>
+  );
+}
+
 export type KeyChange = { businessName: string; change: "created" | "off"; mode: "test" | "live"; prefix: string; date: string; url: string };
 export const keyChangeSubject = (d: Pick<KeyChange, "change" | "mode" | "businessName">) =>
   d.change === "created" ? `A new ${d.mode} key was created for ${d.businessName}` : `A ${d.mode} key was switched off for ${d.businessName}`;

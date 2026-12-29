@@ -5,6 +5,7 @@
  * texted. No address or account number that could receive real money is ever shown.
  */
 import { HISTORY_PAGE } from "./bank-history";
+import { cashbackFor, type Cashback, type PublicProgram, type RewardGroup } from "./quarter-rewards";
 
 export const PRACTICE_CODE = "123456";
 export const PRACTICE_START_NGN = 250_000;
@@ -19,11 +20,12 @@ const SEND_FEE: Record<string, number> = { usdt: 1, btc: 0.0001, eth: 0.001 };
 
 export type Rung = { level: number; name: string; unlocks: string[]; limits: { single_transfer: string | null; daily_transfer: string | null; max_balance: string | null; currency: string }; requires: string[] };
 /** What the server tells a testing business's page: the real levels and which parts the business switched on. */
-export type PracticeSetup = { levels: Rung[]; parts: { cards: boolean; crypto: boolean; dollars: boolean } };
+export type PracticeSetup = { levels: Rung[]; parts: { cards: boolean; crypto: boolean; dollars: boolean }; /** The business's own reward rules, so its practice app earns the way its real one will. */ rewards?: PublicProgram | null };
 
 type Line = { direction: "credit" | "debit"; amount: string; narration: string; at: string };
 type Card = { id: string; currency: string; brand: string | null; last4: string | null; name: string | null; expiry: string | null; status: string; channels: { atm: boolean; pos: boolean; web: boolean; mobile: boolean }; daily: string; monthly: string };
 type Message = { id: string; from: "customer" | "staff"; body: string; created_at: string };
+type Reward = { id: string; kind: string; title: string; amount: number; at: string; moved: boolean };
 export type PracticeAccount = {
   email: string; first: string; last: string; phone: string; username: string | null; signedIn: boolean;
   pin: string | null; firstPin: boolean; level: number; naira: number; activity: Line[];
@@ -32,6 +34,8 @@ export type PracticeAccount = {
   dollars: { state: "none" | "active"; balance: number };
   messages: Message[]; keys: string[];
   quotes: Record<string, { from: string; to: string; give: number; get: number }>;
+  /** Practice rewards; absent on accounts made before rewards existed. */
+  rewards?: Reward[];
 };
 export type PracticeState = { v: 1; pending: { email: string; details?: { first: string; last: string; phone: string; username: string | null } } | null; account: PracticeAccount | null };
 export const emptyPractice = (): PracticeState => ({ v: 1, pending: null, account: null });
@@ -145,6 +149,15 @@ export function practiceAnswer(s: PracticeState, fn: string, input: Record<strin
   const short = (need: number) => no("Not enough money", `This needs ${naira(need)} and your practice balance is ${naira(a.naira)}. Add practice money from your home screen. Nothing was moved.`);
   const coins = (c: string) => a.crypto.coins[c] ?? 0;
   const withCoin = (c: string, delta: number) => ({ ...a.crypto, coins: { ...a.crypto.coins, [c]: Math.max(0, Number((coins(c) + delta).toFixed(8))) } });
+  const prog = ctx.setup.rewards?.on ? ctx.setup.rewards : null, mine = a.rewards ?? [];
+  /** Practice cashback: the business's own rules on a pretend payment, as if the business earned 2% of it. */
+  const earn = (next: PracticeAccount, group: RewardGroup, amount: number): PracticeAccount => {
+    const rule = prog?.cashback?.rules.find((r) => r.group === group);
+    if (!prog || !rule) return next;
+    const rules = { on: true, rules: { [group]: { mode: rule.mode, value: rule.value } }, first_boost: prog.cashback?.first_boost ?? 1 } as Cashback;
+    const got = cashbackFor(rules, { group, amount: Math.round(amount * 100), earned: Math.round(amount * 2), first: !mine.some((r) => r.kind === "cashback"), usedThisMonth: 0, level: a.level, now: Date.parse(ctx.now) });
+    return got > 0 ? { ...next, rewards: [{ id: ctx.id(), kind: "cashback", title: `Cashback · ${rule.label}`, amount: got / 100, at: ctx.now, moved: false }, ...mine].slice(0, 60) } : next;
+  };
 
   switch (fn) {
     case "signout": return save({ ...a, signedIn: false }, { ok: true });
@@ -169,7 +182,7 @@ export function practiceAnswer(s: PracticeState, fn: string, input: Record<strin
       if (badPin) return out(badPin);
       if (seen) return out({ ok: true, status: "successful" });
       if (a.naira < total) return out(short(total));
-      return save(keyed({ ...a, naira: cents(a.naira - total), activity: [line("debit", total, `To ${name}`), ...a.activity] }), { ok: true, status: "successful" });
+      return save(keyed(earn({ ...a, naira: cents(a.naira - total), activity: [line("debit", total, `To ${name}`), ...a.activity] }, "transfers", amount)), { ok: true, status: "successful" });
     }
     case "bills.catalog": { const kind = text(input["kind"]); return out({ options: (CATALOG[kind] ?? []).map((name) => ({ id: `${kind}:${name}`, name, logo: null })) }); }
     case "bills.plans": return out({ plans: (PLANS[kindOf(text(input["category_id"]))] ?? []).map(([name, amount], i) => ({ code: `plan-${i}`, name, amount: String(amount) })) });
@@ -181,7 +194,7 @@ export function practiceAnswer(s: PracticeState, fn: string, input: Record<strin
       const paid = { ok: true, status: "successful", ...(kind === "power" ? { token: "1234 5678 9012 3456 7890" } : {}) };
       if (seen) return out(paid);
       if (a.naira < amount) return out(short(amount));
-      return save(keyed({ ...a, naira: cents(a.naira - amount), activity: [line("debit", amount, BILL_WORD[kind] ?? "Bill"), ...a.activity] }), paid);
+      return save(keyed(earn({ ...a, naira: cents(a.naira - amount), activity: [line("debit", amount, BILL_WORD[kind] ?? "Bill"), ...a.activity] }, kind === "airtime" ? "airtime" : kind === "data" ? "data" : "bills", amount)), paid);
     }
     // ── Cards ──
     case "cards.home": return out({ cards: a.cards.map((c) => ({ id: c.id, currency: c.currency, brand: c.brand, last4: c.last4, name: c.name, expiry: c.expiry, status: c.status, empty: false, balance: two(a.naira), linked: true })), naira_card_fee: two(PRACTICE_CARD_FEE_NGN), needs_profile: !a.cardProfile, has_bank: true, can_pay: true });
@@ -293,6 +306,21 @@ export function practiceAnswer(s: PracticeState, fn: string, input: Record<strin
       if (fn === "dollars.quote") return out({ ok: true, rate: two(PRACTICE_USD_RATE), ngn: two(ngn) });
       if (badPin) return out(badPin);
       return save(keyed({ ...a, naira: cents(a.naira + ngn), dollars: { state: "active", balance: cents(a.dollars.balance - amount) }, activity: [line("credit", ngn, "From dollars"), ...a.activity] }), { ok: true, status: "successful" });
+    }
+    // ── Rewards ──
+    case "rewards.home": case "rewards.move": {
+      if (!prog) return out({ ok: false });
+      const available = cents(mine.filter((r) => !r.moved).reduce((n, r) => n + r.amount, 0)), earned = cents(mine.reduce((n, r) => n + r.amount, 0));
+      const enough = available > 0 && available >= Number(prog.min_redeem);
+      if (fn === "rewards.move") {
+        if (!enough) return out(no("Not enough rewards yet", `You can move your rewards once you have ${naira(Number(prog.min_redeem))}. Nothing was moved.`));
+        return save({ ...a, naira: cents(a.naira + available), rewards: mine.map((r) => ({ ...r, moved: true })), activity: [line("credit", available, "Rewards"), ...a.activity] }, { ok: true, status: "successful", amount: two(available) });
+      }
+      return out({
+        ok: true, program: prog, balance: { available: two(available), waiting: "0.00", moving: "0.00", earned: two(earned), moved: two(earned - available) }, can_move: enough, moving: null,
+        entries: mine.slice(0, 30).map((r) => ({ id: r.id, kind: r.kind, amount: two(r.amount), state: r.moved ? "moved" : "available", title: r.title, at: r.at, available_at: null, reference: null })),
+        invite: prog.referral ? { code: "PRACTICE", invited: 0, joined: 0, friends: [] } : null,
+      });
     }
     // ── Help ──
     case "support.home": return out({ ok: true, state: a.messages.length ? "open" : null, messages: a.messages });

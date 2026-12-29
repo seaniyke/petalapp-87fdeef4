@@ -419,6 +419,10 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
   // Crypto payment requests: one address for one payment, matched to the business's own reference.
   if (seg[0] === "crypto" && seg[1] === "checkouts") return (await import("./crypto-ramp.server")).handleCryptoCheckouts(req, m, seg, p, rampDeps);
 
+  // Rewards: the business's pool and rules, and a customer's rewards, invite and move to their balance.
+  const rewards = await (await import("./rewards.server")).handleRewards(req, m, seg, p, rewardDeps);
+  if (rewards) return rewards;
+
   const wallet = await handlePartnerWallet(req, m, seg, p, walletDeps);
   if (wallet) return wallet;
 
@@ -1429,6 +1433,7 @@ export async function handleRailsWebhook(req: Request, provider: string): Promis
     return handleCollectionWebhook(req);
   }
   if (provider === "connect") return (await import("./connect.server")).handleConnectWebhook(req);
+  if (provider === "reward-fundings") return (await import("./rewards.server")).handleRewardFundingWebhook(req, await db());
   if (provider === "credit-topups") {
     const { handleTopupWebhook } = await import("./credit-topup.server");
     return handleTopupWebhook(req, await db());
@@ -1655,6 +1660,11 @@ function bankTransferDeps(p: Partner, sb: any): import("./bank-transfer.server")
 }
 const cryptoDeps: import("./crypto-orders.server").CryptoOrderDeps = { json, err, body: body as any, db, record, replay, hasFunds, transfer: transferOutcome, customerOf, level: async (p, c) => levelRefusal(await db(), p, c, "crypto", levelDeps) };
 const walletDeps = { json, err, body, db, resolveBank: resolveBankAccount, sendBank: sendBankOutcome };
+const rewardDeps: import("./rewards.server").RewardDeps = { json, err, body: body as any, db, customerOf, transfer: transferOutcome };
+/** Rewards in the background: deposits whose alert never came, moves to a bank account still waiting, and low-pool emails. */
+export async function sweepRewards() {
+  return (await import("./rewards.server")).sweepRewards(await db(), transferOutcome);
+}
 /** A business with the prices it is charged, for work that starts without a request from it (alerts and sweeps). */
 async function pricedPartner(id: string): Promise<Partner | null> {
   const sb = await db();

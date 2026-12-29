@@ -9,6 +9,7 @@ import type { HostedWallet as Wallet } from "@/server/rails/hosted.server";
 import type { HostedLine } from "@/server/rails/hosted";
 import { CryptoTab, DollarsTab } from "@/components/bank/Assets";
 import { CardsTab } from "@/components/bank/Cards";
+import { Rewards, useCashback } from "@/components/bank/Rewards";
 import { HelpSheet } from "@/components/bank/Help";
 import { BillSheet, PinSheet, SendSheet, type BillKind, type Prefill } from "@/components/bank/Pay";
 import { heardText, speechListener, type Listener } from "@/lib/speech";
@@ -285,7 +286,7 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
           </header>
 
           <div key={current} className="flex flex-col gap-5">
-            {current === "home" ? <Home wallet={wallet} onOpen={open} onAct={act} onRefresh={() => { void refresh(); }} refreshing={refreshing} /> : null}
+            {current === "home" ? <Home wallet={wallet} onOpen={open} onAct={act} onRefresh={() => { void refresh(); }} refreshing={refreshing} canLink={Boolean(wallet.signed_in) && !token && !practice} /> : null}
             {current === "cards" ? <div className="qb-rise"><CardsTab holder={name || "Card holder"} /></div> : null}
             {current === "crypto" ? <div className="qb-rise"><CryptoTab /></div> : null}
             {current === "dollars" ? <div className="qb-rise"><DollarsTab /></div> : null}
@@ -343,7 +344,7 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
 const TONE = { warn: "bg-[var(--qb-warn)]/15", good: "bg-[var(--qb-good)]/12", info: "bg-card" } as const;
 const ACTION = { upgrade: "Upgrade now", set_pin: "Set my PIN", send: "Send money", airtime: "Buy airtime" } as const;
 
-function Home({ wallet, onOpen, onAct, onRefresh, refreshing }: { wallet: Wallet; onOpen: (p: Panel, fill?: Prefill) => void; onAct: (action: string) => void; onRefresh: () => void; refreshing: boolean }) {
+function Home({ wallet, onOpen, onAct, onRefresh, refreshing, canLink }: { wallet: Wallet; onOpen: (p: Panel, fill?: Prefill) => void; onAct: (action: string) => void; onRefresh: () => void; refreshing: boolean; /** Whether this page's own address is safe to share as an invite link. */ canLink: boolean }) {
   const pay = wallet.payments, account = wallet.account;
   // Hiding the balance is remembered on this device, for opening the app where others can see the screen.
   const hideKey = `qb:hide:${wallet.partner.id}`;
@@ -396,6 +397,8 @@ function Home({ wallet, onOpen, onAct, onRefresh, refreshing }: { wallet: Wallet
         </section>
       ) : null}
 
+      <Rewards stamp={wallet.activity} business={wallet.partner.name ?? "this app"} canLink={canLink} onMoved={onRefresh} />
+
       {wallet.insights.length ? (
         <section aria-label="For you" className="qb-rise -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none]" style={{ animationDelay: "140ms" }}>
           {wallet.insights.map((i) => (
@@ -423,6 +426,7 @@ function Home({ wallet, onOpen, onAct, onRefresh, refreshing }: { wallet: Wallet
 /** Everything about one line of activity: what it was, when, its reference to quote, and a way to ask about it. */
 function Receipt({ line, business, color, onHelp }: { line: HostedLine; business: string | null; color: string | null; onHelp: ((note: string) => void) | null }) {
   const credit = line.direction === "credit", sign = credit ? "+" : "−", when = lagosMoment(line.at);
+  const cashback = useCashback(credit ? null : line.reference);
   // The receipt is a picture drawn here from what this screen already shows; nothing is uploaded anywhere.
   const [canShare, setCanShare] = useState(false);
   const [making, setMaking] = useState<"share" | "save" | null>(null);
@@ -458,6 +462,12 @@ function Receipt({ line, business, color, onHelp }: { line: HostedLine; business
             <dd className="break-words text-right text-[15px] font-semibold text-foreground">{v}</dd>
           </div>
         ))}
+        {cashback ? (
+          <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-4 px-4 py-3.5">
+            <dt className="text-[14px] text-muted-foreground">Cashback earned</dt>
+            <dd className="text-right text-[15px] font-semibold text-[var(--qb-good)]">+{naira(cashback)}</dd>
+          </div>
+        ) : null}
         {line.reference ? (
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3.5">
             <div className="min-w-0"><dt className="text-[14px] text-muted-foreground">Reference</dt><dd className="mt-0.5 break-all text-[14px] font-semibold tabular-nums text-foreground">{line.reference}</dd></div>
