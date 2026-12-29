@@ -168,16 +168,18 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
   const path = partner.path;
   // Only a business building something new describes it here; the other paths have their steps instead.
   const building = !live && path === "build";
-  const writing = building && (!product && (rewrite || (!approved && (!partner.brief || venture))));
+  // Until the saved product and brief have been read, no step is shown: guessing one flashes the wrong screen.
+  const settling = building && (built.isPending || briefs.isPending);
+  const writing = building && !settling && (!product && (rewrite || (!approved && (!partner.brief || venture))));
   const chosen = PARTS.filter((p) => shows(partner.parts, p)).map((p) => PART_WORDS[p].name);
   const connected = Boolean(partner.webhook_url) || partner.embed_origins.length > 0;
   const ready = product?.state === "ready" && product.url ? product : null;
   const paused = ready?.trial.state === "expired";
   // Building goes one step at a time: say it, save it, build it, try it.
   const title = live ? "What do you need?" : standalone ? nameOfProgram : path === "launch" ? "Launch your app." : path === "embed" ? "Add Quarter to your product."
-    : shaping ? "Shaping your product." : approved && !product ? "Your product brief" : writing ? "Describe your product." : ready ? "Your product is ready." : product ? "Building your product." : "Ready to build?";
+    : settling ? "Your product." : shaping ? "Shaping your product." : approved && !product ? "Your product brief" : writing ? "Describe your product." : ready ? "Your product is ready." : product ? "Building your product." : "Ready to build?";
   const intro = live ? "Ask about your customers, money or setup." : path === "launch" ? "Make it yours, try it, then go live." : path === "embed" ? "Keep your app. Connect only what you came for."
-    : shaping ? "Continue the conversation, then read and approve your brief." : approved && !product ? "Approved by you. Build when you’re ready." : writing ? "Start a conversation with your business intelligence." : ready ? "Try it, then go live when you're happy." : product ? "You can keep setting up while you wait." : "Check your idea, then build it.";
+    : settling ? "Finding where you left off." : shaping ? "Continue the conversation, then read and approve your brief." : approved && !product ? "Approved by you. Build when you’re ready." : writing ? "Start a conversation with your business intelligence." : ready ? "Try it, then go live when you're happy." : product ? "You can keep setting up while you wait." : "Check your idea, then build it.";
   const stage = golive?.status ?? "none", owes = golive?.invoice && golive.invoice.status === "open" ? golive.invoice : null;
   const mayLaunch = live && ready !== null && !ready.paid && launch?.available === true && !launch.paid;
   const goLabel = stage === "changes" ? "One more thing needed" : stage === "draft" ? "Finish going live" : "Go live";
@@ -233,10 +235,10 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
         <p className="qs-intro">{intro}</p>
         {building ? productCard : null}
         {!live && standalone ? <p className="qs-said" data-testid="program-guide"><span>How it works</span>{programGuide(partner.parts, partner.card_float)}</p> : null}
-        {building && partner.brief && !approved && !writing && !product ? (
+        {building && !settling && partner.brief && !approved && !writing && !product ? (
           <p className="qs-said" data-testid="kept-idea"><span>Your idea</span>{partner.brief} <button type="button" onClick={() => { setRewrite(true); setText(partner.brief ?? ""); }}>Change</button></p>
         ) : null}
-        {building && !product && !writing && kept.length > 0 ? (
+        {building && !settling && !product && !writing && kept.length > 0 ? (
           <div className="qs-files" data-testid="kept-files">
             <span>Your attachments</span>
             <ul>{kept.map((f) => <li key={`${f.name}-${f.size}`}>{f.name}</li>)}</ul>
@@ -246,7 +248,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
         {writing ? <>
           <IdeaComposer value={text} onChange={setText} onSubmit={() => { if (cofounder) void beginConversation(); else void saveIdea(); }} files={kept} onFiles={(files) => { setKept(files); void keepFiles(files); }} busy={busy} submitLabel={cofounder ? "Send your idea" : "Save idea"} minLength={cofounder ? 2 : 12} deviceNote />
           {rewrite && partner.brief ? <button type="button" className="qs-quiet" onClick={() => { setRewrite(false); setText(""); }}>Keep my idea</button> : null}
-          {cofounder ? <button type="button" className="qs-chief qs-soft" onClick={cofounder.open}><i aria-hidden="true"><Mic size={18} /></i><span><b>Talk to {cofounder.name}</b><small>{shaping ? "Brief not approved yet" : "Shape your product together"}</small></span><ArrowUpRight size={18} /></button> : <p className="qs-slots">Save your idea first. You can build it in the next step if your intelligence is unavailable.</p>}
+          {cofounder ? <button type="button" className="qs-chief qs-soft" onClick={cofounder.open}><i aria-hidden="true"><Mic size={18} /></i><span><b>Talk to {cofounder.name}</b><small>{shaping ? "Brief not approved yet" : "Shape your product together"}</small></span><ArrowUpRight size={18} /></button> : <p className="qs-slots">{venture ? "Your business intelligence is reconnecting. Save your idea and it will be waiting." : "Save your idea first. You can build it in the next step if your intelligence is unavailable."}</p>}
         </> : null}
         {approved && !product ? <div className="qs-brief" data-testid="approved-brief">
           <div className="qs-brief-head"><b>{approved.brief.product_name}</b><button type="button" className="qs-quiet" onClick={() => cofounder?.open()}>Change</button></div>
@@ -272,7 +274,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
             </div>
           )}
         </form> : null}
-        {building && (approved || (!venture && partner.brief)) && !writing && !product && built.isSuccess ? (
+        {building && (approved || (!venture && partner.brief)) && !writing && !settling && !product && built.isSuccess ? (
           <div data-testid="product-offer">
             <button type="button" className="qs-live qs-wide" disabled={busy} onClick={() => { void build(); }}>Build my website</button>
             <p className="qs-slots">Built around your financial services. Try it before you pay.</p>

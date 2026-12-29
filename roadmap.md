@@ -1,9 +1,10 @@
 # Venture-mode Build flow (29 Dec)
-- [ ] Immediate venture intelligence and path synchronization.
-- [ ] Private versioned approved briefs, signed notices and pre-build readback.
-- [ ] Shared landing/dashboard composer and clear approval/build states.
-- [ ] Tests, signed delivery, phone/desktop checks and independent review.
-- [ ] Real Custard AI conversation and real website build depend on the published services being available.
+- [x] Immediate venture intelligence and path synchronization.
+- [x] Private versioned approved briefs, signed notices and pre-build readback.
+- [x] Shared landing/dashboard composer and clear approval/build states; no step shown until the saved product and brief are read.
+- [x] Tests, signed delivery, phone/desktop checks and independent review (two high findings fixed).
+- [x] A test business went from a signed approval to a built website online; Quarter's quality check then held it for the owner's review, as designed.
+- [ ] A real approval tapped inside a conversation with the intelligence has not been exercised; it needs Custard AI's venture version and Quarter to be published.
 
 # Build flow cleanup (29 Dec, evening)
 - [x] No made-up idea saved at registration; the ready-made sentence already saved for earlier sign-ups is ignored on screen and refused as a build brief.
