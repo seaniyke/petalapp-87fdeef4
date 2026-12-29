@@ -10,6 +10,8 @@ import { computeFee, fromUnits, type FeeRule } from "./economics";
 import { explainRefusal, type Explained } from "./insights";
 import { withinDisputeWindow } from "./card-controls";
 import { z } from "zod";
+import { HISTORY_PAGE } from "@/lib/bank-history";
+import { hostedHistory } from "./hosted";
 
 type Reply = { status: number; data: any };
 type Ctx = { sb: any; g: Gate; baseUrl: string; returnUrl: string };
@@ -511,6 +513,16 @@ async function supportSend(c: Ctx, input: unknown) {
   return supportHome(c);
 }
 
+/** One page of the customer's own payments, newest first, in the same customer-safe shape as the home screen. */
+async function activityList(c: Ctx, input: unknown) {
+  const b = z.object({ page: z.number().int().min(0).max(1000).default(0) }).safeParse(input ?? {});
+  if (!b.success) return { lines: null };
+  if (!c.g.customer.safehaven_account_id) return { lines: [], more: false };
+  const r = await call(c.g.partner.id, c.baseUrl, "GET", `${me(c)}/statement?page=${b.data.page}&limit=${HISTORY_PAGE}`);
+  if (r.status !== 200 || !Array.isArray(r.data?.data)) return { lines: null };
+  return hostedHistory(r.data, b.data.page, c.g.s.opened_by === "customer");
+}
+
 /** What each action needs the page to be allowed to show. Money always needs `payments` and the PIN on top. */
 const ACTIONS: Record<string, { cap: string; run: (c: Ctx, input: unknown) => Promise<unknown> }> = {
   "bills.catalog": { cap: "payments", run: billCatalog }, "bills.plans": { cap: "payments", run: billPlans }, "bills.check": { cap: "payments", run: billCheck }, "bills.pay": { cap: "payments", run: billPay },
@@ -520,6 +532,7 @@ const ACTIONS: Record<string, { cap: string; run: (c: Ctx, input: unknown) => Pr
   "crypto.home": { cap: "crypto", run: cryptoHome }, "crypto.open": { cap: "crypto", run: cryptoOpen }, "crypto.address": { cap: "crypto", run: cryptoAddress }, "crypto.quote": { cap: "crypto", run: swapQuote }, "crypto.swap": { cap: "crypto", run: swap },
   "crypto.buy_quote": { cap: "crypto", run: buyQuote }, "crypto.buy": { cap: "crypto", run: buy },
   "crypto.sell_quote": { cap: "crypto", run: sellQuote }, "crypto.sell": { cap: "crypto", run: sell }, "crypto.sale": { cap: "crypto", run: saleNow }, "crypto.auto": { cap: "crypto", run: autoConvertNow }, "crypto.auto_set": { cap: "crypto", run: autoConvertSet }, "crypto.networks": { cap: "crypto", run: receiveNetworks }, "crypto.send_check": { cap: "crypto", run: sendCheck }, "crypto.send": { cap: "crypto", run: sendCrypto },
+  "activity.list": { cap: "account", run: activityList },
   "support.home": { cap: "account", run: supportHome }, "support.send": { cap: "account", run: supportSend },
   "dollars.home": { cap: "usd", run: dollarsHome }, "dollars.apply": { cap: "usd", run: dollarsApply }, "dollars.quote": { cap: "usd", run: dollarsQuote }, "dollars.convert": { cap: "usd", run: dollarsConvert },
 };

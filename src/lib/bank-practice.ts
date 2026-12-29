@@ -4,6 +4,8 @@
  * Nothing here reaches a bank, a card maker, an exchange or Quarter's own records, and nothing is ever emailed or
  * texted. No address or account number that could receive real money is ever shown.
  */
+import { HISTORY_PAGE } from "./bank-history";
+
 export const PRACTICE_CODE = "123456";
 export const PRACTICE_START_NGN = 250_000;
 export const PRACTICE_TOPUP_NGN = 50_000;
@@ -184,6 +186,7 @@ export function practiceAnswer(s: PracticeState, fn: string, input: Record<strin
     // ── Cards ──
     case "cards.home": return out({ cards: a.cards.map((c) => ({ id: c.id, currency: c.currency, brand: c.brand, last4: c.last4, name: c.name, expiry: c.expiry, status: c.status, empty: false, balance: two(a.naira), linked: true })), naira_card_fee: two(PRACTICE_CARD_FEE_NGN), needs_profile: !a.cardProfile, has_bank: true, can_pay: true });
     case "cards.activity": return out({ items: [] });
+    case "activity.list": { const p = Math.max(0, Math.floor(Number(input["page"]) || 0)); return out({ lines: a.activity.slice(p * HISTORY_PAGE, (p + 1) * HISTORY_PAGE), more: a.activity.length > (p + 1) * HISTORY_PAGE }); }
     case "cards.naira": {
       if (badPin) return out(badPin);
       if (seen || a.cards.some((c) => c.currency === "ngn")) return out({ ok: true });

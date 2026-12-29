@@ -5,6 +5,8 @@
  * A session's link (or the customer's own sign-in) is the only credential for LOOKING. Moving money is a separate
  * capability (`payments`) and always needs the customer's PIN on top; see bank.ts.
  */
+import { HISTORY_PAGE } from "@/lib/bank-history";
+
 export const HOSTED_CAPABILITIES = ["identity", "account", "cards", "support", "payments", "assistant", "crypto", "usd"] as const;
 export type HostedCapability = (typeof HOSTED_CAPABILITIES)[number];
 
@@ -86,6 +88,14 @@ export function hostedActivity(rows: unknown, max = 10, receipt = false): Hosted
       ...(reference ? { reference } : {}), ...(after ? { balance_after: after } : {}), ...(reversal ? { reversal: true as const } : {}),
     };
   });
+}
+/**
+ * One page of the customer's full history from the partner's own statement answer, in the same shape as recent
+ * activity. `more` comes from the bank's own count, never from how full the page looks (bills merge two rows into one).
+ */
+export function hostedHistory(body: any, page: number, receipt: boolean): { lines: HostedLine[]; more: boolean } {
+  const total = Number(body?.pagination?.total);
+  return { lines: hostedActivity(body?.data, HISTORY_PAGE, receipt), more: Number.isFinite(total) && (page + 1) * HISTORY_PAGE < total };
 }
 /** A card as the customer sees it: the masked number only. */
 export function hostedCards(rows: unknown) {

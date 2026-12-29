@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowDownLeft, ArrowUp, ArrowUpRight, AtSign, Bitcoin, CreditCard, DollarSign, House, KeyRound, Lightbulb, LogOut, MessageCircle, Mic, Plus, ShieldCheck, Smartphone, Tv, UserRound, Wifi, X, Zap } from "lucide-react";
+import { ArrowDownLeft, ArrowUp, ArrowUpRight, AtSign, Bitcoin, CreditCard, DollarSign, Download, Eye, EyeOff, House, KeyRound, Lightbulb, LogOut, MessageCircle, Mic, Plus, RefreshCw, Share2, ShieldCheck, Smartphone, Tv, UserRound, Wifi, X, Zap } from "lucide-react";
 import { startHostedUpgrade } from "@/lib/embed-session.functions";
 import { bankAct, bankSetUsername, bankSignOut, bankStartUpgrade, hostedAsk } from "@/lib/bank.functions";
 import { usernameOf, usernameTyped } from "@/lib/bank-sign-in";
@@ -15,8 +15,11 @@ import { heardText, speechListener, type Listener } from "@/lib/speech";
 import { toolNames, type GuideRequest } from "@/lib/guide-bridge";
 import { useGuideBridge, type First } from "@/lib/use-guide-bridge";
 import { useAssistant } from "@/lib/custard-widget";
-import { BankProvider, Btn, CopyButton, CountUp, Field, Group, Row, Sheet, SupportButton, brandStyle, cx, day, naira, useBank, type Practice, type TabAsk, type Tell } from "@/components/bank/kit";
+import { BankProvider, Btn, CopyButton, CountUp, Field, Group, Row, Sheet, SupportButton, brandStyle, cx, naira, useBank, type Practice, type TabAsk, type Tell } from "@/components/bank/kit";
 import { PRACTICE_TOPUP_NGN } from "@/lib/bank-practice";
+import { HistorySheet, LineRow } from "@/components/bank/History";
+import { lagosMoment, receiptFacts, receiptText } from "@/lib/bank-history";
+import { receiptImage } from "@/lib/receipt-image";
 
 export type BankTab = "home" | "cards" | "crypto" | "dollars" | "me";
 const UNLOCKS: Record<string, string> = { bank_account: "Bank account", bill_payments: "Bills and airtime", bank_transfer: "Transfers", wallet_transfer: "Sending to other customers", ngn_card: "Naira card", crypto: "Crypto", usd_account: "Dollar account", usd_card: "Dollar card" };
@@ -27,7 +30,10 @@ const UPGRADE_ERRORS: Record<string, string> = {
 };
 /** How long the page keeps looking for a result after the person comes back from a check. */
 const WAIT_MS = 90_000;
-type Panel = { kind: "send" | "pin" | "add" | "ask" | "help" } | { kind: "bill"; bill: BillKind } | { kind: "tx"; line: HostedLine } | null;
+/** `back` on a payment: it was opened from the full history, which comes back when it closes. */
+type Panel = { kind: "send" | "pin" | "add" | "ask" | "help" | "history" } | { kind: "bill"; bill: BillKind } | { kind: "tx"; line: HostedLine; back?: boolean } | null;
+/** How far the home screen must be pulled down before letting go refreshes it. */
+const PULL_GO = 64;
 
 /**
  * A customer's bank. `token` is the session link's secret; null when the customer signed in themselves on a
@@ -211,6 +217,40 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
     else if (action === "airtime") open({ kind: "bill", bill: "airtime" });
   };
   const name = wallet.first_name ?? "";
+  // Refresh: the page asks for the account again. Pulling the home screen down does the same as the button.
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshingNow = useRef(false);
+  const refresh = useCallback(async () => {
+    if (refreshingNow.current) return;
+    refreshingNow.current = true; setRefreshing(true);
+    const shown = new Promise((r) => window.setTimeout(r, 500));
+    try { if (!practice) await router.invalidate(); } catch { /* the page keeps what it had */ }
+    await shown;
+    refreshingNow.current = false; setRefreshing(false);
+  }, [router, practice]);
+  const [pull, setPull] = useState(0);
+  const mainRef = useRef<HTMLElement | null>(null);
+  const canPull = current === "home" && panel === null && !sample;
+  useEffect(() => {
+    const el = mainRef.current;
+    if (!el || !canPull) return;
+    let from: { x: number; y: number } | null = null, dist = 0;
+    const start = (e: TouchEvent) => { const t = e.touches[0]; from = t && e.touches.length === 1 && window.scrollY <= 0 ? { x: t.clientX, y: t.clientY } : null; dist = 0; };
+    const move = (e: TouchEvent) => {
+      const t = e.touches[0];
+      if (!from || !t) return;
+      const dy = t.clientY - from.y, dx = Math.abs(t.clientX - from.x);
+      // Scrolling up the page, or swiping the cards sideways, is not a pull.
+      if (dy <= 0 || window.scrollY > 0 || (dist === 0 && dx > dy)) { if (dist) setPull(0); from = null; dist = 0; return; }
+      dist = Math.min(96, dy * 0.45);
+      if (e.cancelable) e.preventDefault();
+      setPull(dist);
+    };
+    const end = () => { if (dist >= PULL_GO) void refresh(); from = null; dist = 0; setPull(0); };
+    el.addEventListener("touchstart", start, { passive: true }); el.addEventListener("touchmove", move, { passive: false });
+    el.addEventListener("touchend", end); el.addEventListener("touchcancel", end);
+    return () => { el.removeEventListener("touchstart", start); el.removeEventListener("touchmove", move); el.removeEventListener("touchend", end); el.removeEventListener("touchcancel", end); };
+  }, [canPull, refresh]);
   // Support is one button on every screen: the business's assistant when it is there, else the built-in helper,
   // else a message to the team. Help about one payment goes to the team with the payment already written out.
   const canSupport = assistant.ready || wallet.assistant || Boolean(wallet.help);
@@ -227,7 +267,10 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
   return (
     <BankProvider value={bank}>
       <div className="qb qb-page min-h-dvh bg-background" style={style}>
-        <main className="mx-auto w-full max-w-md px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))]">
+        <div aria-hidden={!refreshing} role="status" className="qb-pull" data-on={refreshing || pull >= PULL_GO ? "true" : undefined} data-busy={refreshing ? "true" : undefined} style={{ transform: `translate(-50%, ${refreshing ? 64 : pull}px)`, opacity: refreshing ? 1 : Math.min(1, pull / PULL_GO) }}>
+          <RefreshCw className="h-[18px] w-[18px]" strokeWidth={2.4} style={refreshing ? undefined : { transform: `rotate(${pull * 4}deg)` }} /><span className="sr-only">{refreshing ? "Refreshing" : ""}</span>
+        </div>
+        <main ref={mainRef} className="mx-auto w-full max-w-md px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))]">
           <header className="qb-bar z-30 -mx-4 mb-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 pb-3 pt-[calc(max(1rem,env(safe-area-inset-top))+0.5rem)]">
             <div className="min-w-0">
               {wallet.partner.logo ? <img src={wallet.partner.logo} alt={wallet.partner.name ?? "Bank"} className="mb-1 h-5 w-auto max-w-[140px] object-contain object-left" />
@@ -242,7 +285,7 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
           </header>
 
           <div key={current} className="flex flex-col gap-5">
-            {current === "home" ? <Home wallet={wallet} onOpen={open} onAct={act} /> : null}
+            {current === "home" ? <Home wallet={wallet} onOpen={open} onAct={act} onRefresh={() => { void refresh(); }} refreshing={refreshing} /> : null}
             {current === "cards" ? <div className="qb-rise"><CardsTab holder={name || "Card holder"} /></div> : null}
             {current === "crypto" ? <div className="qb-rise"><CryptoTab /></div> : null}
             {current === "dollars" ? <div className="qb-rise"><DollarsTab /></div> : null}
@@ -268,8 +311,9 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
         <SendSheet open={panel?.kind === "send"} onClose={() => setPanel(null)} prefill={prefill} seq={seq} />
         <BillSheet kind={panel?.kind === "bill" ? panel.bill : null} onClose={() => setPanel(null)} prefill={prefill} seq={seq} />
         <HelpSheet open={panel?.kind === "help"} onClose={() => setPanel(null)} team={wallet.partner.name ?? "the team"} draft={prefill.note} seq={seq} />
-        <Sheet open={txNow !== null} onClose={() => setPanel(null)} title="Payment details">
-          {txKept ? <Receipt line={txKept} onHelp={canSupport ? support : null} /> : null}
+        {wallet.activity !== undefined ? <HistorySheet open={panel?.kind === "history"} onClose={() => setPanel(null)} onPick={(line) => open({ kind: "tx", line, back: true })} stamp={wallet.activity} /> : null}
+        <Sheet open={txNow !== null} onClose={() => setPanel(panel?.kind === "tx" && panel.back ? { kind: "history" } : null)} title="Payment details">
+          {txKept ? <Receipt line={txKept} business={wallet.partner.name} color={wallet.partner.color} onHelp={canSupport ? support : null} /> : null}
         </Sheet>
         <PinSheet open={panel?.kind === "pin"} onClose={() => setPanel(null)} firstPin={firstPin} hint={pay?.email_hint ?? null} />
         <Sheet open={panel?.kind === "add"} onClose={() => setPanel(null)} title="Add money">
@@ -299,8 +343,13 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
 const TONE = { warn: "bg-[var(--qb-warn)]/15", good: "bg-[var(--qb-good)]/12", info: "bg-card" } as const;
 const ACTION = { upgrade: "Upgrade now", set_pin: "Set my PIN", send: "Send money", airtime: "Buy airtime" } as const;
 
-function Home({ wallet, onOpen, onAct }: { wallet: Wallet; onOpen: (p: Panel, fill?: Prefill) => void; onAct: (action: string) => void }) {
+function Home({ wallet, onOpen, onAct, onRefresh, refreshing }: { wallet: Wallet; onOpen: (p: Panel, fill?: Prefill) => void; onAct: (action: string) => void; onRefresh: () => void; refreshing: boolean }) {
   const pay = wallet.payments, account = wallet.account;
+  // Hiding the balance is remembered on this device, for opening the app where others can see the screen.
+  const hideKey = `qb:hide:${wallet.partner.id}`;
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => { try { setHidden(window.localStorage.getItem(hideKey) === "1"); } catch { /* storage is off */ } }, [hideKey]);
+  const toggle = () => setHidden((was) => { try { if (was) window.localStorage.removeItem(hideKey); else window.localStorage.setItem(hideKey, "1"); } catch { /* storage is off */ } return !was; });
   const bills: { label: string; icon: ReactNode; on: () => void }[] = [
     { label: "Airtime", icon: <Smartphone className="h-5 w-5" />, on: () => onOpen({ kind: "bill", bill: "airtime" }) },
     { label: "Data", icon: <Wifi className="h-5 w-5" />, on: () => onOpen({ kind: "bill", bill: "data" }) },
@@ -314,9 +363,14 @@ function Home({ wallet, onOpen, onAct }: { wallet: Wallet; onOpen: (p: Panel, fi
     <>
       {account !== undefined ? (
         <section aria-label="Balance" className="qb-hero qb-rise">
-          <p className="text-[14px] font-semibold opacity-75">Available balance</p>
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+            <p className="inline-flex items-center gap-1 text-[14px] font-semibold"><span className="opacity-75">Available balance</span>
+              <button type="button" aria-label={hidden ? "Show balance" : "Hide balance"} aria-pressed={hidden} onClick={toggle} className="qb-press -my-2 flex h-9 w-9 items-center justify-center rounded-lg opacity-80">{hidden ? <EyeOff className="h-[18px] w-[18px]" /> : <Eye className="h-[18px] w-[18px]" />}</button>
+            </p>
+            <button type="button" aria-label="Refresh" disabled={refreshing} onClick={onRefresh} className="qb-press qb-hero-btn -my-2" data-busy={refreshing ? "true" : undefined}><RefreshCw className="h-[17px] w-[17px]" strokeWidth={2.3} /></button>
+          </div>
           <p className={cx("mt-2.5 font-extrabold leading-none tracking-[-0.055em]", length > 16 ? "text-[30px]" : length > 13 ? "text-[36px]" : "text-[44px]")}>
-            {account ? <CountUp value={Number(account.balance)} format={figure} /> : wallet.has_bank ? "—" : figure(0)}
+            {hidden ? <span aria-label="Balance hidden">₦ ••••••</span> : account ? <CountUp value={Number(account.balance)} format={figure} /> : wallet.has_bank ? "—" : figure(0)}
           </p>
           {account?.account_number ? (
             <div className="qb-pod mt-7 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
@@ -356,26 +410,37 @@ function Home({ wallet, onOpen, onAct }: { wallet: Wallet; onOpen: (p: Panel, fi
 
       {wallet.activity !== undefined ? (
         <div className="qb-rise" style={{ animationDelay: "180ms" }}>
-          <Group title="Recent activity">
+          <Group title="Recent activity" action={wallet.activity?.length ? <button type="button" onClick={() => onOpen({ kind: "history" })} className="qb-press rounded-lg px-2 py-1 text-[14px] font-bold text-foreground">See all</button> : undefined}>
             {wallet.activity === null ? <p className="p-4 text-[14px] text-muted-foreground">Your activity can't be shown right now.</p>
               : wallet.activity.length === 0 ? <p className="p-4 text-[14px] text-muted-foreground">Nothing yet. Money you receive or send will appear here.</p>
-              : wallet.activity.map((a, i) => (
-                <Row key={i} tone={a.direction === "credit" ? "good" : "plain"} icon={a.direction === "credit" ? <ArrowDownLeft className="h-5 w-5" /> : <ArrowUpRight className="h-5 w-5" />} title={a.narration} sub={day(a.at)} onClick={() => onOpen({ kind: "tx", line: a })}
-                  right={<span className={a.direction === "credit" ? "text-[var(--qb-good)]" : undefined}>{a.direction === "credit" ? "+" : "−"}{naira(a.amount)}</span>} />
-              ))}
+              : wallet.activity.map((a, i) => <LineRow key={i} line={a} onPick={(line) => onOpen({ kind: "tx", line })} />)}
           </Group>
         </div>
       ) : null}
     </>
   );
 }
-const moment = (iso: string | null) => {
-  const t = iso ? Date.parse(iso) : NaN;
-  return Number.isFinite(t) ? new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }) : "";
-};
 /** Everything about one line of activity: what it was, when, its reference to quote, and a way to ask about it. */
-function Receipt({ line, onHelp }: { line: HostedLine; onHelp: ((note: string) => void) | null }) {
-  const credit = line.direction === "credit", sign = credit ? "+" : "−", when = moment(line.at);
+function Receipt({ line, business, color, onHelp }: { line: HostedLine; business: string | null; color: string | null; onHelp: ((note: string) => void) | null }) {
+  const credit = line.direction === "credit", sign = credit ? "+" : "−", when = lagosMoment(line.at);
+  // The receipt is a picture drawn here from what this screen already shows; nothing is uploaded anywhere.
+  const [canShare, setCanShare] = useState(false);
+  const [making, setMaking] = useState<"share" | "save" | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { setCanShare(typeof navigator.share === "function"); }, []);
+  const send = async (how: "share" | "save") => {
+    if (making) return;
+    setMaking(how); setFailed(false);
+    const facts = receiptFacts(line, business), words = receiptText(facts);
+    try {
+      const blob = await receiptImage(facts, color);
+      const file = new File([blob], `receipt-${(line.reference ?? String(Date.now())).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40) || "payment"}.png`, { type: "image/png" });
+      if (how === "share" && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: `${facts.business} receipt` });
+      else if (how === "share") await navigator.share({ title: `${facts.business} receipt`, text: words });
+      else { const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 4000); }
+    } catch (e) { if (!(e instanceof DOMException && e.name === "AbortError")) setFailed(true); } // closing the share sheet is not a failure
+    setMaking(null);
+  };
   const type = line.type ?? (credit ? "Money in" : "Money out");
   const facts: [string, string][] = [["Description", line.narration], ...(when ? [["Date and time", when] as [string, string]] : []), ["Type", type], ...(line.balance_after ? [["Balance after", naira(line.balance_after)] as [string, string]] : [])];
   const note = `I need help with this payment: ${sign}${naira(line.amount)}, ${line.narration}${when ? `, ${when}` : ""}${line.reference ? `, reference ${line.reference}` : ""}.`;
@@ -400,6 +465,11 @@ function Receipt({ line, onHelp }: { line: HostedLine; onHelp: ((note: string) =
           </div>
         ) : null}
       </dl>
+      <div className={cx("grid gap-3", canShare ? "grid-cols-2" : "grid-cols-1")}>
+        {canShare ? <Btn busy={making === "share"} disabled={making !== null} onClick={() => { void send("share"); }}><Share2 className="h-[18px] w-[18px]" />Share receipt</Btn> : null}
+        <Btn tone={canShare ? "soft" : "brand"} busy={making === "save"} disabled={making !== null} onClick={() => { void send("save"); }}><Download className="h-[18px] w-[18px]" />{canShare ? "Download" : "Download receipt"}</Btn>
+      </div>
+      {failed ? <p role="alert" className="text-center text-[14px] text-muted-foreground">The receipt couldn't be made on this device. Copy the reference instead.</p> : null}
       {onHelp ? <Btn tone="soft" onClick={() => onHelp(note)}><Mic className="h-[18px] w-[18px]" />Get support with this payment</Btn> : null}
     </div>
   );

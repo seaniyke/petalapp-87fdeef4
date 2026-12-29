@@ -101,4 +101,15 @@ describe("practice mode for a testing business's app", () => {
     const s = opened();
     expect(readPractice(JSON.stringify(s)).account?.email).toBe("ada@example.com");
   });
+
+  it("pages the practice history thirty at a time, newest first", () => {
+    let s = opened();
+    for (let i = 0; i < 34; i += 1) s = run(s, "topup").state;
+    const first = run(s, "activity.list", { page: 0 }).result as { lines: unknown[]; more: boolean };
+    expect(first.lines).toHaveLength(30);
+    expect(first.more).toBe(true);
+    const second = run(s, "activity.list", { page: 1 }).result as { lines: { narration: string }[]; more: boolean };
+    expect(second.lines).toHaveLength(5);
+    expect(second.more).toBe(false);
+  });
 });

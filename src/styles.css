@@ -659,6 +659,13 @@ label:focus-within > .qb-float { color: var(--qb-ink); }
   box-shadow: 0 1px 0 color-mix(in oklab, var(--qb-on-brand) 28%, transparent) inset, 0 0 0 1px color-mix(in oklab, var(--qb-on-brand) 8%, transparent) inset, 0 30px 46px -28px var(--qb-glow), 0 12px 20px -16px oklch(0 0 0 / 0.4); }
 .qb-hero::before { content: ""; position: absolute; z-index: -1; right: -24%; top: -64%; width: 76%; aspect-ratio: 1; border-radius: 50%; border: 1px solid color-mix(in oklab, var(--qb-on-brand) 15%, transparent); box-shadow: 0 0 0 36px color-mix(in oklab, var(--qb-on-brand) 3%, transparent), 0 0 0 37px color-mix(in oklab, var(--qb-on-brand) 9%, transparent), 0 0 0 82px color-mix(in oklab, var(--qb-on-brand) 2%, transparent), 0 0 0 83px color-mix(in oklab, var(--qb-on-brand) 6%, transparent); pointer-events: none; }
 .qb-hero::after { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(112deg, transparent 34%, color-mix(in oklab, var(--qb-on-brand) 15%, transparent) 48%, transparent 62%); background-size: 260% 100%; animation: qb-stage-sheen 1.9s .2s ease-in-out both; pointer-events: none; }
+/* Refresh: a quiet round button on the balance, and the mark that follows a pull down the home screen. */
+.qb-hero-btn { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 10px; color: inherit; background: color-mix(in oklab, var(--qb-on-brand) 14%, transparent); }
+.qb-hero-btn[data-busy] svg, .qb-pull[data-busy] svg { animation: qb-turn .8s linear infinite; }
+.qb-pull { position: fixed; z-index: 45; left: 50%; top: calc(env(safe-area-inset-top) - 44px); display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: var(--card); color: var(--muted-foreground); box-shadow: var(--qb-shadow); pointer-events: none; transition: color .2s; }
+.qb-pull[data-on] { color: var(--foreground); }
+.qb-pull[data-busy] { transition: transform .25s cubic-bezier(.2,.8,.2,1), opacity .2s; }
+@keyframes qb-turn { to { transform: rotate(360deg); } }
 .qb-kobo { font-size: .5em; font-weight: 700; letter-spacing: -0.02em; opacity: .7; }
 .qb-pod { border-radius: 16px; padding: 11px 11px 11px 14px; background: color-mix(in oklab, var(--qb-on-brand) 11%, transparent); box-shadow: 0 1px 0 color-mix(in oklab, var(--qb-on-brand) 13%, transparent) inset; }
 .qb-pod button { background: color-mix(in oklab, var(--qb-on-brand) 17%, transparent); color: inherit; }

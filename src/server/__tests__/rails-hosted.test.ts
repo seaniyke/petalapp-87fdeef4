@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_ACCOUNT_SESSION_MINUTES, brandColor, embedOrigin, frameAncestors, hostedAccount, hostedActivity, hostedCards, onColor, sessionMinutes,
+  MAX_ACCOUNT_SESSION_MINUTES, brandColor, embedOrigin, frameAncestors, hostedAccount, hostedActivity, hostedCards, hostedHistory, onColor, sessionMinutes,
   showsWallet, supportAgent, upgradeState,
 } from "../rails/hosted";
 import { SessionInput } from "../rails/verification";
@@ -70,6 +70,19 @@ describe("what the customer is shown", () => {
     expect(hostedActivity([{ direction: "debit", amount: "1.00", narration: "x", reference: null, balance_after: null }], 10, true)[0]).toEqual({ direction: "debit", amount: "1.00", narration: "x", at: null, type: "Money out" });
     expect(out[1]!.narration).toBe("Money out");
     expect(hostedActivity(undefined)).toEqual([]);
+  });
+  it("pages the full history by the bank's own count, with references only for a signed-in customer", () => {
+    const rows = Array.from({ length: 29 }, (_, i) => ({ id: `t${i}`, reference: `REF${i}`, direction: "debit", amount: "100.00", narration: "To Ada", channel: "NIP", at: "2026-12-16T10:00:00Z" }));
+    const first = hostedHistory({ data: rows, pagination: { total: 75 } }, 0, true);
+    expect(first.lines).toHaveLength(29);
+    expect(first.more).toBe(true);
+    expect(first.lines[0]).toMatchObject({ reference: "REF0" });
+    expect(hostedHistory({ data: rows, pagination: { total: 75 } }, 1, true).more).toBe(true);
+    expect(hostedHistory({ data: rows, pagination: { total: 75 } }, 2, true).more).toBe(false);
+    expect(hostedHistory({ data: rows }, 0, true).more).toBe(false);
+    const shared = hostedHistory({ data: rows, pagination: { total: 29 } }, 0, false);
+    expect(JSON.stringify(shared)).not.toMatch(/REF|t0|NIP/);
+    expect(hostedHistory({ data: null }, 0, true)).toEqual({ lines: [], more: false });
   });
   it("shows a card by its masked number only", () => {
     expect(hostedCards([{ id: "c1", brand: "verve", masked_pan: "5061 **** **** 1234", currency: "NGN", status: "active", expiry_month: 4, expiry_year: 2029, sudo_card_id: "x", customer_id: "u" }]))
