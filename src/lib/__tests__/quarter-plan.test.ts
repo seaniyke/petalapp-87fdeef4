@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanParts, planFromBrief, plansItself, shows } from "@/lib/quarter-plan";
+import { PATH_WORDS, cleanParts, maySwitchPath, planFromBrief, plansItself, shows, startPathOf } from "@/lib/quarter-plan";
 import { customerCapabilities, slugFromName } from "@/server/rails/bank";
 
 describe("what a business's customers see", () => {
@@ -37,5 +37,27 @@ describe("what a business's customers see", () => {
     expect(slugFromName("Monex Pay & Co.")).toBe("monex-pay-co");
     expect(slugFromName("!!")).toBeNull();
     expect(slugFromName("Bank")).toBeNull();
+  });
+});
+
+describe("the path a business is on", () => {
+  const none = { saved: null, brief: null, parts: null, connected: false };
+  it("keeps the path the business chose, whatever else it has", () => {
+    expect(startPathOf({ saved: "launch", brief: "Add wallets to my app", parts: ["cards"], connected: true })).toBe("launch");
+    expect(startPathOf({ ...none, saved: "embed" })).toBe("embed");
+  });
+  it("works it out for a business that never chose", () => {
+    expect(startPathOf(none)).toBe("launch");
+    expect(startPathOf({ ...none, brief: PATH_WORDS.launch.idea })).toBe("launch");
+    expect(startPathOf({ ...none, brief: "A savings club for market traders" })).toBe("build");
+    expect(startPathOf({ ...none, brief: "Add payments to my app" })).toBe("embed");
+    expect(startPathOf({ ...none, parts: ["cards"] })).toBe("embed");
+    expect(startPathOf({ ...none, connected: true })).toBe("embed");
+    expect(startPathOf({ ...none, saved: "anything" })).toBe("launch");
+  });
+  it("may be switched only while the business is testing", () => {
+    expect(maySwitchPath("testing")).toBe(true);
+    expect(maySwitchPath("active")).toBe(false);
+    expect(maySwitchPath("suspended")).toBe(false);
   });
 });

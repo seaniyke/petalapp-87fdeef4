@@ -630,7 +630,7 @@ export const quarterSendCampaign = createServerFn({ method: "POST" })
 /** The first screen: what the owner is building, the added parts customers see, and the customer helper switch. */
 export const quarterStudioSave = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => Partner.extend({ brief: z.string().max(600).optional(), parts: z.array(z.enum(["cards", "crypto", "dollars"])).max(3).optional(), helper: z.boolean().optional() }).parse(d))
+  .inputValidator((d) => Partner.extend({ brief: z.string().max(600).optional(), parts: z.array(z.enum(["cards", "crypto", "dollars"])).max(3).optional(), helper: z.boolean().optional(), path: z.enum(["launch", "build", "embed"]).optional() }).parse(d))
   .handler(async ({ data, context }) => {
     const { sb, partner, refusal } = await manage(context.userId, data.partner);
     if (!partner) return refusal ?? NOT_YOURS;

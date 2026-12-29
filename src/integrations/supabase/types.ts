@@ -7568,6 +7568,7 @@ export type Database = {
           site_host: string | null
           site_host_status: string | null
           site_slug: string | null
+          start_path: string | null
           status: string
           support_agent_id: string | null
           updated_at: string
@@ -7626,6 +7627,7 @@ export type Database = {
           site_host?: string | null
           site_host_status?: string | null
           site_slug?: string | null
+          start_path?: string | null
           status?: string
           support_agent_id?: string | null
           updated_at?: string
@@ -7683,6 +7685,7 @@ export type Database = {
           site_host?: string | null
           site_host_status?: string | null
           site_slug?: string | null
+          start_path?: string | null
           status?: string
           support_agent_id?: string | null
           updated_at?: string

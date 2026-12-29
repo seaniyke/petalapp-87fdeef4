@@ -148,7 +148,7 @@ describe("what the page tells a customer", () => {
 });
 
 describe("what the dashboard tells a business", () => {
-  const base = { levels: { 0: 0, 1: 0, 2: 0, 3: 0 }, week: [], lastWeek: [], pendingChecks: 0, exchangeFeeBps: 50, exchangeFeeCapBps: 500, hasSite: true, hasPayoutAccount: true, availableNgn: "0" };
+  const base = { live: true, crypto: true, levels: { 0: 0, 1: 0, 2: 0, 3: 0 }, week: [], lastWeek: [], pendingChecks: 0, exchangeFeeBps: 50, exchangeFeeCapBps: 500, hasSite: true, hasPayoutAccount: true, availableNgn: "0" };
   it("is silent when there is nothing to say", () => { expect(partnerInsights(base)).toEqual([]); });
   it("compares this week with the last and names the best product", () => {
     const out = partnerInsights({ ...base, week: [{ kind: "bank_transfer", currency: "ngn", partner_share: "3000", count: 100 }, { kind: "vas_airtime", currency: "ngn", partner_share: "1000", count: 50 }], lastWeek: [{ kind: "bank_transfer", currency: "ngn", partner_share: "2000", count: 60 }] });
@@ -159,6 +159,11 @@ describe("what the dashboard tells a business", () => {
     expect(out.map((i) => i.id)).toEqual(["level1", "exchange-fee"]);
     expect(out[0]!.title).toBe("38 of your 43 customers are still on level 1");
     expect(out[1]!.body).toContain("up to 5%");
+  });
+  it("says nothing to a business still in test mode, and never mentions crypto to one without it", () => {
+    const facts = { ...base, exchangeFeeBps: 0, hasSite: false, levels: { 0: 1, 1: 38, 2: 4, 3: 0 } };
+    expect(partnerInsights({ ...facts, live: false })).toEqual([]);
+    expect(partnerInsights({ ...facts, crypto: false }).map((i) => i.id)).toEqual(["level1", "site"]);
   });
 });
 

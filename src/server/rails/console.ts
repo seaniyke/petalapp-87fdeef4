@@ -5,7 +5,7 @@
  * read-and-cash-out routes listed here; the few owner-only changes (page settings, keys, payout account) are
  * validated here. Nothing in the dashboard sends a customer's money.
  */
-import { BRIEF_MAX, PARTS, PROGRAMS, cleanParts } from "@/lib/quarter-plan";
+import { BRIEF_MAX, PARTS, PROGRAMS, START_PATHS, cleanParts, startPathOf } from "@/lib/quarter-plan";
 import { z } from "zod";
 import { brandColor, brandLogo, embedOrigin, onColor, supportAgent } from "./hosted";
 import { MARKUP_LIMITS, MARKUP_OPS, cleanMarkups, type FeeRule, type FeeSchedule, type MarkupOp } from "./economics";
@@ -63,6 +63,7 @@ export const SignUpInput = z.object({
   name: z.string().trim().min(2).max(120).regex(/^[\p{L}\p{N} .,&'()-]+$/u, "letters, numbers and simple punctuation only"),
   marketing: z.boolean().default(false),
   program: z.enum(PROGRAMS).optional(),
+  path: z.enum(START_PATHS).optional(),
   brief: z.string().trim().min(2).max(BRIEF_MAX).optional(),
 });
 export const ApproveInput = z.object({ revenue_share_pct: z.number().min(0).max(100) });
@@ -188,7 +189,10 @@ export type PriceRow = ReturnType<typeof priceList>[number];
 
 export function publicConsolePartner(p: any) {
   const color = brandColor(p?.brand_color);
+  const brief = typeof p?.brief === "string" && p.brief.trim() ? p.brief.trim() : null;
   return {
+    // The way this business chose to start, which decides the steps its dashboard shows.
+    path: startPathOf({ saved: p?.start_path, brief, parts: cleanParts(p?.parts), connected: (typeof p?.webhook_url === "string" && p.webhook_url.length > 0) || (Array.isArray(p?.embed_origins) && p.embed_origins.length > 0) }),
     id: String(p.id), name: String(p.name ?? ""), status: String(p.status ?? "active"), revenue_share_pct: Number(p.revenue_share_pct ?? 0),
     brand_color: color, on_color: color ? onColor(color) : null, logo_url: brandLogo(p?.logo_url), support_agent_id: supportAgent(p?.support_agent_id),
     embed_origins: (Array.isArray(p?.embed_origins) ? p.embed_origins : []).map(embedOrigin).filter((o: string | null): o is string => Boolean(o)),
@@ -208,7 +212,7 @@ export function publicConsolePartner(p: any) {
     auto_convert: p?.auto_convert === true,
     // The business's own email sender: the address is shown, the key never is.
     email_from: typeof p?.email_from === "string" && p.email_from ? p.email_from : null, has_email_key: typeof p?.email_key === "string" && p.email_key.length > 0,    // The studio: what the owner said they are building, the added parts customers see (null: everything) and when they asked to go live.
-    brief: typeof p?.brief === "string" && p.brief.trim() ? p.brief.trim() : null, parts: cleanParts(p?.parts),
+    brief, parts: cleanParts(p?.parts),
     asked_live_at: typeof p?.go_live_requested_at === "string" ? p.go_live_requested_at : null,
     // Its cards spend from a company float it funds, rather than from each customer's own bank account.
     card_float: p?.card_funding === "float",
@@ -317,4 +321,5 @@ export const StudioInput = z.object({
   brief: z.string().trim().min(2).max(BRIEF_MAX).optional(),
   parts: z.array(z.enum(PARTS)).max(PARTS.length).optional(),
   helper: z.boolean().optional(),
+  path: z.enum(START_PATHS).optional(),
 });

@@ -1642,7 +1642,13 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
 /* Once a business is live the card is only its assistant: one calm column, no preview beside it. */
 @media (min-width: 900px) { .qs[data-live="true"] { grid-template-columns: minmax(0, 1fr); } .qs[data-live="true"] .qs-desk { max-width: 720px; } }
 .qs-wide { display: flex; width: 100%; margin-top: 14px; }
-.qs-links { display: flex; flex-wrap: wrap; gap: 0 22px; }
+.qs-path { margin-top: 20px; padding-top: 12px; border-top: 1px solid oklch(1 0 0 / .09); }
+.qs-path summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; list-style: none; cursor: pointer; font-size: 13px; color: oklch(1 0 0 / .5); }
+.qs-path summary::-webkit-details-marker { display: none; }
+.qs-path summary b { font-weight: 600; color: oklch(1 0 0 / .78); text-decoration: underline; text-underline-offset: 4px; }
+.qs-path summary:focus-visible { outline: 2px solid var(--q-white); outline-offset: 2px; border-radius: 8px; }
+.qs-chief:disabled { opacity: .5; cursor: default; }
+.qs-chief small { overflow-wrap: anywhere; }
 .qs-sky { position: absolute; inset: 0; z-index: -1; background: radial-gradient(50% 35% at 90% 0%, oklch(.58 .1 50 / .16), transparent 75%); }
 .qs-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .qs-label { font-size: 12px; font-weight: 650; letter-spacing: .14em; text-transform: uppercase; color: oklch(1 0 0 / .48); }

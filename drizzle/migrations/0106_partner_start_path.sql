@@ -1,0 +1,3 @@
+ALTER TABLE public.rails_partners ADD COLUMN start_path text CHECK (start_path IN ('launch', 'build', 'embed'));
+COMMENT ON COLUMN public.rails_partners.start_path IS 'The product path the business chose (launch, build or embed). Null: worked out from what it already has.';
+UPDATE public.rails_partners p SET start_path = 'build' WHERE EXISTS (SELECT 1 FROM public.quarter_products q WHERE q.partner_id = p.id);

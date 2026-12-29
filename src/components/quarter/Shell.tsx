@@ -18,6 +18,9 @@ export function useSlider<T extends HTMLElement>(key: string) {
       box.style.setProperty("--y", `${on?.offsetTop ?? 0}px`);
     };
     place();
+    // A row too long for a phone scrolls sideways: the chosen one is brought into view.
+    const row = box.querySelector<HTMLElement>("[data-on='true']");
+    if (row && box.scrollWidth > box.clientWidth) box.scrollLeft = Math.max(0, row.offsetLeft - (box.clientWidth - row.offsetWidth) / 2);
     const watch = new ResizeObserver(place);
     watch.observe(box);
     return () => watch.disconnect();
@@ -58,19 +61,27 @@ export function MoneyTabs({ scope, on }: { scope: Scope; on: MoneyTab }) {
   );
 }
 
-export const SETUP_TABS = ["brand", "prices", "team", "account"] as const;
+export const SETUP_TABS = ["brand", "services", "prices", "team", "account"] as const;
 export type SetupTab = (typeof SETUP_TABS)[number];
 export const isSetupTab = (v: unknown): v is SetupTab => typeof v === "string" && (SETUP_TABS as readonly string[]).includes(v);
-/** Everything a business sets up sits behind one name: its look, prices, people, adding the bank to its product, and its own account. */
+/**
+ * Everything a business sets up sits behind one name: its look, what customers get, prices, people, where the
+ * product lives and its own account. A business adding Quarter to its own product meets Connect first.
+ */
 export function SetupTabs({ scope, on }: { scope: Scope; on: SetupTab | "connect" }) {
   const ref = useSlider<HTMLElement>(on);
+  const embed = useQuarterConsole().data?.partner?.path === "embed";
   const mark = (id: SetupTab | "connect") => ({ "data-on": on === id, ...(on === id ? { "aria-current": "page" as const } : {}) });
+  const brand = <Link key="brand" to="/dashboard/settings" search={scope} {...mark("brand")}>Brand</Link>;
+  const connect = <Link key="connect" to="/dashboard/install" search={scope} {...mark("connect")}>{embed ? "Connect" : "Domain"}</Link>;
+  const middle = [
+    <Link key="services" to="/dashboard/settings" search={{ ...scope, tab: "services" }} {...mark("services")}>Services</Link>,
+    <Link key="prices" to="/dashboard/settings" search={{ ...scope, tab: "prices" }} {...mark("prices")}>Prices</Link>,
+    <Link key="team" to="/dashboard/settings" search={{ ...scope, tab: "team" }} {...mark("team")}>Team</Link>,
+  ];
   return (
     <nav aria-label="Set up" className="qd-seg" ref={ref}>
-      <Link to="/dashboard/settings" search={scope} {...mark("brand")}>Brand</Link>
-      <Link to="/dashboard/settings" search={{ ...scope, tab: "prices" }} {...mark("prices")}>Prices</Link>
-      <Link to="/dashboard/settings" search={{ ...scope, tab: "team" }} {...mark("team")}>Team</Link>
-      <Link to="/dashboard/install" search={scope} {...mark("connect")}>Connect</Link>
+      {embed ? [connect, ...middle, brand] : [brand, ...middle, connect]}
       <Link to="/dashboard/settings" search={{ ...scope, tab: "account" }} {...mark("account")}>Account</Link>
     </nav>
   );

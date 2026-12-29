@@ -743,6 +743,13 @@
       "when": 1798560495258,
       "tag": "0105_custard_direct_credit_replay_by_cost",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1798561493369,
+      "tag": "0106_partner_start_path",
+      "breakpoints": true
     }
   ]
 }

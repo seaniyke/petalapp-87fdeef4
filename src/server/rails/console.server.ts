@@ -3,7 +3,7 @@
  * is then read through the partner's own routes (`asPartner` → `handleRailsAsPartner`), so the dashboard and the
  * API share one copy of every rule. Only page settings, keys, the payout account and the owner link are written here.
  */
-import { cleanParts, planFromBrief, plansItself, programParts, type Part } from "@/lib/quarter-plan";
+import { cleanParts, maySwitchPath, planFromBrief, plansItself, programParts, shows, type Part } from "@/lib/quarter-plan";
 import { AddBusinessInput, ApproveInput, BankAddressInput, BankSettingsInput, bankPatch, ConsoleSettingsInput, MAX_ACTIVE_KEYS, SignUpInput, StudioInput, claimableEmail, consoleRouteAllowed, inviteEmail, OwnerBvn, OwnerBvnCode, payoutNameMatches, personNameMatches, pickPartner, siteHostStep, publicConsolePartner, publicKey, publicLookup, settingsPatch, verifiedOwnerName, type ConsoleAccess } from "./console";
 import { siteHost, siteSlug, slugFromName } from "./bank";
 import { launchFeeWords, launchPaid } from "./launch";
@@ -12,7 +12,7 @@ import { partnerFeeCapBps, partnerFeeCapUsdt } from "./economics";
 import { partnerInsights } from "./insights";
 import type { ConsoleRole } from "@/lib/quarter-team";
 
-const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, customer_alerts_enabled, auto_convert, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in, brief, parts, go_live_requested_at, launch_paid_at, custard_workspace_id, custard_link_state, card_funding";
+const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, customer_alerts_enabled, auto_convert, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in, brief, parts, go_live_requested_at, launch_paid_at, custard_workspace_id, custard_link_state, card_funding, start_path";
 export type Fail = { ok: false; code: string; message: string };
 const fail = (code: string, message: string): Fail => ({ ok: false, code, message });
 
@@ -181,7 +181,7 @@ export async function saveBank(sb: any, partner: { id: string; status: string; s
 }
 
 /** What this business should know this week, from its own numbers. */
-export async function insightsFor(sb: any, partner: { id: string; exchange_fee_pct: number; exchange_fee_usdt?: number; site_slug: string | null; site_host: string | null }, wallet: any) {
+export async function insightsFor(sb: any, partner: { id: string; status: string; parts: Part[] | null; exchange_fee_pct: number; exchange_fee_usdt?: number; site_slug: string | null; site_host: string | null }, wallet: any) {
   try {
     const count = (level: number) => sb.from("rails_customers").select("id", { count: "exact", head: true }).eq("partner_id", partner.id).eq("kyc_level", level).neq("account_type", "business").then((r: any) => r.count ?? 0);
     const { platformSchedule } = await import("./pricing.server");
@@ -192,6 +192,7 @@ export async function insightsFor(sb: any, partner: { id: string; exchange_fee_p
     const rows = (Array.isArray(weeks.data) ? weeks.data : []).map((r: any) => ({ week: Number(r.week), kind: String(r.kind), currency: String(r.currency), partner_share: String(r.partner_share ?? "0"), count: Number(r.tx_count ?? 0) }));
     const ngn = (Array.isArray(wallet?.cash) ? wallet.cash : []).find((c: any) => c?.currency === "ngn");
     return partnerInsights({
+      live: partner.status === "active", crypto: shows(partner.parts, "crypto"),
       levels: { 0: l0, 1: l1, 2: l2, 3: l3 }, week: rows.filter((r: any) => r.week === 0), lastWeek: rows.filter((r: any) => r.week === 1), pendingChecks: pending.count ?? 0,
       exchangeFeeBps: Math.round(partner.exchange_fee_pct * 100) || ((partner.exchange_fee_usdt ?? 0) > 0 ? 1 : 0), exchangeFeeCapBps: partnerFeeCapBps(schedule), hasSite: Boolean(partner.site_slug || partner.site_host),
       hasPayoutAccount: Boolean(wallet?.settlement_account), availableNgn: /^\d+(\.\d+)?$/.test(String(ngn?.available ?? "")) ? String(ngn.available) : "0",
@@ -431,7 +432,7 @@ export async function signUp(sb: any, userId: string, input: unknown) {
   const { data, error } = await sb.from("rails_partners").insert({
     name: parsed.data.name, status: "testing", revenue_share_pct: 0, fee_schedule: {}, owner_user_id: userId,
     parts: parsed.data.program ? programParts(parsed.data.program) : parsed.data.brief ? cleanParts(planFromBrief(parsed.data.brief).parts) : null,
-    brief: parsed.data.brief ?? null,
+    brief: parsed.data.brief ?? null, start_path: parsed.data.path ?? null,
     marketing_opt_in: Boolean(marketingEmail), marketing_email: marketingEmail, marketing_opted_at: marketingEmail ? new Date().toISOString() : null,
   }).select(PARTNER).single();
   if (error || !data) return fail("not_saved", "Your business could not be registered. Try again.");
@@ -462,6 +463,10 @@ export async function saveStudio(sb: any, partner: { id: string; name: string; s
   }
   if (d.parts !== undefined) patch["parts"] = cleanParts(d.parts);
   if (d.helper !== undefined) patch["assistant_enabled"] = d.helper;
+  if (d.path !== undefined) {
+    if (!maySwitchPath(partner.status)) return fail("path_locked", "Your product is live, so it stays as it is. You can still add or remove services in Set up.");
+    patch["start_path"] = d.path;
+  }
   // Short names to try for a bank that has none: the business's own name first, then the name with a few letters added.
   const tries: (string | null)[] = partner.site_slug ? [null] : [slugFromName(partner.name), ...[0, 1, 2].map(() => slugFromName(`${partner.name.slice(0, 22)} ${Math.random().toString(16).slice(2, 6)}`))].filter((x): x is string => x !== null);
   if (tries.length === 0) tries.push(null);

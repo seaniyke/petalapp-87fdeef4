@@ -90,3 +90,31 @@ export function planFromBrief(text: string): { kind: "new" | "existing"; parts: 
 export function plansItself(b: { status: string; brief: string | null; parts: Part[] | null }): boolean {
   return b.status === "testing" && !b.brief && b.parts === null;
 }
+
+/**
+ * The way a business chose to start. It decides which steps its dashboard shows, never what it may do: the
+ * services its customers get are still the saved parts.
+ */
+export const START_PATHS = ["launch", "build", "embed"] as const;
+export type StartPath = (typeof START_PATHS)[number];
+export const isStartPath = (v: unknown): v is StartPath => typeof v === "string" && (START_PATHS as readonly string[]).includes(v);
+export const PATH_WORDS: Record<StartPath, { name: string; short: string; does: string; idea: string }> = {
+  launch: { name: "Launch a financial app", short: "Launch", does: "A ready-made app under your name with accounts, transfers, bills, and more.", idea: "Launch a ready-made financial app with accounts, transfers, bills, cards, and customer support under my brand." },
+  build: { name: "Build a new product", short: "Build", does: "Start with a website and financial setup shaped around your idea.", idea: "Build a new financial product with a website and financial services shaped around my idea." },
+  embed: { name: "Add to my existing app", short: "Embed", does: "Connect accounts, cards, payments, or crypto to a product you already run.", idea: "Add financial services such as accounts, cards, payments, or crypto to my existing app." },
+};
+/**
+ * The path a business is on: the one it chose, else worked out from what it already has. A business with one
+ * service, a connected product or words about its own product is adding Quarter to it; one that described an
+ * idea is building; anything else launched the ready-made app.
+ */
+export function startPathOf(b: { saved: unknown; brief: string | null; parts: Part[] | null; connected: boolean }): StartPath {
+  if (isStartPath(b.saved)) return b.saved;
+  const program = programOf(b.parts);
+  if (program === "cards" || program === "wallet" || b.connected) return "embed";
+  const brief = b.brief?.trim() ?? "";
+  if (!brief || brief === PROGRAM_WORDS.bank.idea || brief === PATH_WORDS.launch.idea) return "launch";
+  return planFromBrief(brief).kind === "existing" ? "embed" : "build";
+}
+/** A path is switched freely while a business is testing; a live product keeps the one it launched on. */
+export const maySwitchPath = (status: string): boolean => status === "testing";

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { quarterStudioSave } from "@/lib/quarter-console.functions";
-import { PARTS, PART_WORDS, PROGRAM_WORDS, programOf, shows, type Part } from "@/lib/quarter-plan";
+import { PARTS, PART_WORDS, programOf, shows, type Part } from "@/lib/quarter-plan";
 import { toast } from "@/lib/notify";
 import { Toggle } from "./console-ui";
 import { useDeskTalk } from "./desk-guide";
@@ -25,7 +25,7 @@ export function Features({ partner, scope }: { partner: Business; scope: { partn
   const talks = helped && helped.conversations_month > 0 ? `${helped.conversations_month} ${helped.conversations_month === 1 ? "conversation" : "conversations"} in 30 days` : "Answers your customers' questions";
   return (
     <section aria-labelledby="features-h" className={panel} data-testid="features">
-        <h2 id="features-h" className={heading}>{programOf(partner.parts) ? PROGRAM_WORDS[programOf(partner.parts)!].name : "What customers get"}</h2>
+        <h2 id="features-h" className={heading}>What customers get</h2>
       <p className={hint}>Only your chosen services are shown. Identity and payment security stay included.</p>
       {!programOf(partner.parts) || programOf(partner.parts) === "bank" ? <p className="mt-3 text-sm text-muted-foreground"><span className="font-medium text-foreground">Included by default:</span> Sign in, identity checks, accounts, transfers, bills and payment links.</p> : null}
       <div className="mt-3 divide-y divide-border border-t border-border">

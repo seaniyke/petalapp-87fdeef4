@@ -20,8 +20,8 @@ function hello() {
 }
 
 /**
- * The first screen: how the business is doing at a glance, anything worth knowing, and the studio where its
- * owner says what to build. A business still setting up meets the studio first.
+ * The first screen. A business still setting up sees only the steps of the path it chose; its money and
+ * numbers appear once it is live, with anything worth knowing and its assistant.
  */
 function HomePage() {
   const c = useQuarterConsole();
@@ -48,7 +48,7 @@ function HomePage() {
           <Link to="/dashboard/agreement" search={c.scope}>Review and sign</Link>
         </section>
       ) : null}
-      <div className="qd-bento">
+      {live ? <div className="qd-bento">
         <section aria-labelledby="cash-h" className="qd-wallet">
           <div className="qd-wallet-top">
             <h2 id="cash-h">Ready to cash out</h2>
@@ -79,7 +79,7 @@ function HomePage() {
           <span className="qd-tile-top">{owes ? "Credits owed" : "Credits"}<ArrowUpRight size={18} aria-hidden="true" /></span>
           <span className="qd-tile-num">{credit ? showCredits(owes ? credit.credits_owed : credit.credits) : "—"}</span>
         </Link>
-      </div>
+      </div> : null}
       <Notes notes={(c.data?.insights ?? []) as Note[]} partnerId={partner.id} scope={c.scope} />
       {live ? studio : null}
       {c.data?.role === "owner" ? <TellQuarter scope={c.scope} /> : null}

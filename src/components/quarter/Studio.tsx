@@ -2,15 +2,15 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowUp, ArrowUpRight, ChevronDown, ChevronUp, Landmark, LayoutGrid, Mic } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Check, ChevronDown, ChevronUp, Landmark, LayoutGrid, Mic } from "lucide-react";
 import { quarterBuildProduct, quarterInvoiceOpen, quarterProduct, quarterStudioSave } from "@/lib/quarter-console.functions";
 import { clearFiles, readFiles } from "@/lib/quarter-files";
 import { clearIdea, readIdea } from "@/lib/quarter-idea";
-import { BRIEF_MAX, PARTS, PART_WORDS, PROGRAM_WORDS, planFromBrief, programGuide, programOf, serviceAddress, shows, type Part } from "@/lib/quarter-plan";
+import { BRIEF_MAX, PARTS, PART_WORDS, PATH_WORDS, PROGRAM_WORDS, START_PATHS, programGuide, programOf, serviceAddress, shows, type Part, type StartPath } from "@/lib/quarter-plan";
 import { toast } from "@/lib/notify";
 import { useDeskTalk, useProposal, type Proposal } from "./desk-guide";
 
-type Business = { id: string; name: string; status: string; site_slug: string | null; brief: string | null; parts: Part[] | null; assistant_enabled: boolean; asked_live_at: string | null; launch_paid_at: string | null; cofounder_connecting?: boolean; card_float?: boolean };
+type Business = { id: string; name: string; status: string; site_slug: string | null; brief: string | null; parts: Part[] | null; assistant_enabled: boolean; asked_live_at: string | null; launch_paid_at: string | null; card_float?: boolean; path: StartPath; logo_url: string | null; brand_color: string | null; webhook_url: string | null; embed_origins: string[] };
 /** What going live costs and how far a preview bank may still go, as the server worked it out. */
 type Launch = { fee_usd: string | null; available: boolean; paid: boolean; paid_at: string | null; customers: number; slots_left: number | null };
 /** Where the go-live application stands, and the invoice that follows approval of a built product. */
@@ -18,9 +18,10 @@ export type GoLiveFacts = { documents_missing?: number; agreement: { number: str
 const FOLD_KEY = "quarter-talk-small";
 
 /**
- * A business still setting up says what it is building here, with its own bank beside it to try. Once it is
- * live there is nothing left to set up: the same card is only its assistant and a way into its bank. What
- * customers get is switched in Set up, and a price is shown only when the owner taps to launch.
+ * A business still setting up sees the steps of the path it chose (launch the ready-made app, build a new
+ * product, or add Quarter to a product it has), with its own bank beside it to try, and may switch path while
+ * it is testing. Once it is live there is nothing left to set up: the same card is only its assistant and a way
+ * into its bank. What customers get is switched in Set up, and a price is shown only when the owner taps to launch.
  */
 export function Studio({ partner, scope, launch, golive }: { partner: Business; scope: { partner?: string }; launch: Launch | null; golive: GoLiveFacts | null }) {
   const queryClient = useQueryClient();
@@ -49,7 +50,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
   const [kept, setKept] = useState<File[]>([]);
   useEffect(() => { let here = true; void readFiles().then((f) => { if (here) setKept(f); }); return () => { here = false; }; }, []);
 
-  async function save(change: { brief?: string; parts?: Part[]; helper?: boolean }): Promise<boolean> {
+  async function save(change: { brief?: string; parts?: Part[]; helper?: boolean; path?: StartPath }): Promise<boolean> {
     setBusy(true);
     try {
       const r = await saveFn({ data: { ...scope, ...change } });
@@ -142,8 +143,14 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
     );
   }
 
-  const existing = partner.brief ? planFromBrief(partner.brief).kind === "existing" : false;
-  const writing = !live && (!partner.brief || rewrite);
+  const path = partner.path;
+  // Only a business building something new describes it here; the other paths have their steps instead.
+  const building = !live && path === "build";
+  const writing = building && (!partner.brief || rewrite);
+  const chosen = PARTS.filter((p) => shows(partner.parts, p)).map((p) => PART_WORDS[p].name);
+  const connected = Boolean(partner.webhook_url) || partner.embed_origins.length > 0;
+  const title = live ? "What do you need?" : standalone ? nameOfProgram : path === "launch" ? "Launch your app." : path === "embed" ? "Add Quarter to your product." : partner.brief ? "Shape your product." : "Start with an idea.";
+  const intro = live ? "Ask about your customers, money or setup." : path === "launch" ? "Make it yours, try it, then go live." : path === "embed" ? "Keep your app. Connect only what you came for." : partner.brief ? "Tell Quarter what to change." : "Describe it. Try your financial app here.";
   const ready = product?.state === "ready" && product.url ? product : null;
   const paused = ready?.trial.state === "expired";
   const stage = golive?.status ?? "none", owes = golive?.invoice && golive.invoice.status === "open" ? golive.invoice : null;
@@ -159,20 +166,20 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
         </div>
       </div>
       <div className="qs-desk">
-        <h2>{live ? "What do you need?" : standalone ? nameOfProgram : partner.brief ? "Shape your product." : "Start with an idea."}</h2>
-        <p className="qs-intro">{live ? "Ask about your customers, money or setup." : standalone ? "Keep your app. Connect only what you came for." : partner.brief ? "Tell Quarter what to change." : "Describe it. Try your financial app here."}</p>
-        {!live && standalone ? <div className="qs-said" data-testid="program-guide"><span>Your next step</span>{programGuide(partner.parts, partner.card_float)} <Link to="/dashboard/install" search={scope} className="qs-next">Connect {program === "cards" ? "cards" : "your wallet"} <ArrowUpRight size={17}/></Link></div> : null}
-        {!live && partner.brief ? (
+        <h2>{title}</h2>
+        <p className="qs-intro">{intro}</p>
+        {!live && standalone ? <p className="qs-said" data-testid="program-guide"><span>How it works</span>{programGuide(partner.parts, partner.card_float)}</p> : null}
+        {building && partner.brief ? (
           <p className="qs-said" data-testid="kept-idea"><span>Your idea</span>{partner.brief} <button type="button" onClick={() => { setRewrite(true); setText(partner.brief ?? ""); document.getElementById("qs-say")?.focus(); }}>Change</button></p>
         ) : null}
-        {!live && kept.length > 0 ? (
+        {building && kept.length > 0 ? (
           <div className="qs-files" data-testid="kept-files">
             <span>Your attachments</span>
             <ul>{kept.map((f) => <li key={`${f.name}-${f.size}`}>{f.name}</li>)}</ul>
             <button type="button" onClick={() => { setKept([]); void clearFiles(); }}>Remove</button>
           </div>
         ) : null}
-        <form className="qs-box" onSubmit={(e) => { void send(e); }}>
+        {live || building ? <form className="qs-box" onSubmit={(e) => { void send(e); }}>
           <label className="sr-only" htmlFor="qs-say">{writing ? "Describe what you want to build" : live ? "Ask Quarter" : "Say what you want done"}</label>
           <textarea id="qs-say" rows={2} value={text} maxLength={BRIEF_MAX} autoComplete="off" enterKeyHint="send" placeholder={writing ? "Describe what you want to build" : live ? "Ask Quarter anything" : "What should Quarter change?"}
             onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
@@ -181,7 +188,37 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
             <button type="button" className="qs-round" onClick={talk} aria-label="Start talking"><Mic size={19} aria-hidden="true" /></button>
             <button type="submit" className="qs-round qs-go" disabled={busy || text.trim().length < 2} aria-label={writing ? "Save what I am building" : "Send"}><ArrowUp size={20} strokeWidth={2.5} aria-hidden="true" /></button>
           </div>
-        </form>
+        </form> : null}
+        {!live && path === "launch" ? (
+          <div data-testid="path-steps">
+            <Link to="/dashboard/settings" search={scope} className="qs-chief">
+              <i aria-hidden="true">{partner.logo_url || partner.brand_color ? <Check size={18} strokeWidth={2.6} /> : 1}</i>
+              <span><b>Make it yours</b><small>Your logo and colour</small></span>
+              <ArrowUpRight size={18} aria-hidden="true" />
+            </Link>
+            {partner.site_slug ? (
+              <Link to="/bank/$slug" params={{ slug: partner.site_slug }} search={{}} target="_blank" rel="noreferrer" className="qs-chief">
+                <i aria-hidden="true">2</i>
+                <span><b>Try your app</b><small>As a customer, with practice money</small></span>
+                <ArrowUpRight size={18} aria-hidden="true" />
+              </Link>
+            ) : null}
+          </div>
+        ) : null}
+        {!live && path === "embed" ? (
+          <div data-testid="path-steps">
+            <Link to="/dashboard/settings" search={{ ...scope, tab: "services" as const }} className="qs-chief">
+              <i aria-hidden="true">1</i>
+              <span><b>Choose your services</b><small>{chosen.length > 0 ? chosen.join(", ") : "Accounts, transfers, bills and payment links"}</small></span>
+              <ArrowUpRight size={18} aria-hidden="true" />
+            </Link>
+            <Link to="/dashboard/install" search={scope} className="qs-chief">
+              <i aria-hidden="true">{connected ? <Check size={18} strokeWidth={2.6} /> : 2}</i>
+              <span><b>Connect it to your product</b><small>{connected ? "Connected" : "One prompt to paste"}</small></span>
+              <ArrowUpRight size={18} aria-hidden="true" />
+            </Link>
+          </div>
+        ) : null}
 
         {cofounder ? (
           <button type="button" className="qs-chief" onClick={cofounder.open} data-testid="open-cofounder">
@@ -189,8 +226,6 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
             <span><b>Talk to {cofounder.name}</b><small>Business intelligence</small></span>
             <ArrowUpRight size={18} aria-hidden="true" />
           </button>
-        ) : partner.cofounder_connecting ? (
-          <p className="qs-said" data-testid="cofounder-connecting"><span>Business intelligence</span>We're connecting your Custard AI account.</p>
         ) : null}
         {cofounder ? (
           <button type="button" className="qs-chief" onClick={cofounder.workspace} data-testid="open-workspace">
@@ -250,7 +285,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
           <p className="qs-asked" role="status" data-testid="product-building">
             {product.state === "delayed" ? "Taking longer than usual. We'll email you when it's ready." : "Building now. We'll email you when it's ready."}
           </p>
-        ) : !live && partner.brief && !existing && !standalone && built.isSuccess ? (
+        ) : building && partner.brief && built.isSuccess ? (
           <div className="qs-launch" data-testid="product-offer">
             <p><b>Your own website</b><small>Built around your financial services. Try it before you pay.</small></p>
             <button type="button" className="qs-live" disabled={busy} onClick={() => { void build(); }}>Build it</button>
@@ -259,10 +294,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
 
         {live ? null : (
           <div className="qs-go-live">
-            <div className="qs-links">
-              {existing || standalone ? <Link to="/dashboard/install" search={scope} className="qs-next">Add Quarter to your product <ArrowUpRight size={17} aria-hidden="true" /></Link> : null}
-              <Link to="/dashboard/settings" search={scope} className="qs-next">Choose what customers get <ArrowUpRight size={17} aria-hidden="true" /></Link>
-            </div>
+            {path === "embed" ? null : <Link to="/dashboard/settings" search={{ ...scope, tab: "services" as const }} className="qs-next">Choose what customers get <ArrowUpRight size={17} aria-hidden="true" /></Link>}
             {stage === "submitted" && (golive?.documents_missing ?? 0) > 0 ? (
               <div className="qs-approved" data-testid="golive-state">
                 <p className="qs-asked" role="status">In review. We need your company documents.</p>
@@ -284,6 +316,19 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
           </div>
         )}
         {launch?.slots_left !== null && launch !== null ? <p className="qs-slots">{launch.customers} of {launch.customers + launch.slots_left} preview accounts used.</p> : null}
+        {/* The other two ways to start stay one tap away while the business is still testing. */}
+        {live ? null : (
+          <details className="qs-path" data-testid="switch-path">
+            <summary><span>You chose {PATH_WORDS[path].short}</span><b>Switch</b></summary>
+            {START_PATHS.filter((p) => p !== path).map((p) => (
+              <button key={p} type="button" className="qs-chief" disabled={busy} onClick={(e) => { const box = e.currentTarget.closest("details"); void save({ path: p }).then((ok) => { if (ok && box) box.open = false; }); }}>
+                <i aria-hidden="true">{PATH_WORDS[p].short.slice(0, 1)}</i>
+                <span><b>{PATH_WORDS[p].name}</b><small>{PATH_WORDS[p].does}</small></span>
+                <ArrowUpRight size={18} aria-hidden="true" />
+              </button>
+            ))}
+          </details>
+        )}
       </div>
 
       {live ? null : (

@@ -51,6 +51,8 @@ function ConnectPage() {
   const program = programOf(partner.parts);
   const standalone = program === "cards" || program === "wallet";
   const live = partner.status === "active";
+  // Only a business adding Quarter to its own product leads with the prompt and its developer parts.
+  const embed = partner.path === "embed";
   const prompt = bank ? quarterPrompt({ name: partner.name, bank, color: partner.brand_color, parts: partner.parts, live, float: partner.card_float, api: f.api_base }) : null;
   const productUrl = f.product_url ?? bank;
 
@@ -59,7 +61,7 @@ function ConnectPage() {
       <PageHead title="Set up" />
       <SetupTabs scope={c.scope} on="connect" />
       <div className="space-y-5">
-      {f.connection.showPrompt ? (prompt ? <PromptCard prompt={prompt} /> : null) : <section className={`${panel} qd-hero`} aria-label="Your connected product">
+      {f.connection.showPrompt ? (embed && prompt ? <PromptCard prompt={prompt} /> : null) : <section className={`${panel} qd-hero`} aria-label="Your connected product">
         <p className="text-sm text-muted-foreground">{live ? "Live with Quarter" : "Built with Petal"}</p>
         <h2 className="mt-2 font-display text-2xl font-bold tracking-[-0.03em] text-foreground sm:text-3xl">{live ? "Your product is connected." : "Your product is ready to try."}</h2>
         <p className="mt-2 text-sm text-muted-foreground">{live ? "Manage your services and domain here." : "Try your product, then finish going live from Home."}</p>
@@ -70,17 +72,17 @@ function ConnectPage() {
         <p className="mt-2 text-sm text-muted-foreground">{programGuide(partner.parts, partner.card_float)}</p>
         <p className="mt-3 text-sm text-muted-foreground">{live ? "Your services connect to the app you already have." : "Prepare your connection in test mode, then apply from Home. Sign your agreement after approval. Only a built product or an own domain name needs a launch invoice."}</p>
       </section> : null}
-      <SetupSteps onOpen={(id) => { setPart(id); window.requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start" })); }} steps={[
+      {embed ? <SetupSteps onOpen={(id) => { setPart(id); window.requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start" })); }} steps={[
         { id: "developers", name: "Keys", state: keys.data ? (() => { const made: KeyRow[] = keys.data.keys ?? []; const n = made.filter((k) => !k.revoked).length; return n === 0 ? "None yet" : n === 1 ? "1 key" : `${n} keys`; })() : "" },
         { id: "alerts", name: "Alerts", state: partner.webhook_url ? "Connected" : "Not set" },
         { id: "websites", name: "Websites", state: partner.embed_origins.length === 0 ? "Not needed" : partner.embed_origins.length === 1 ? "1 added" : `${partner.embed_origins.length} added` },
-      ]} />
+      ]} /> : null}
       <BankAddress key={partner.id} partner={partner} scope={c.scope} facts={f} launch={c.data?.launch ?? null} free={c.data?.role === "admin"} />
 
       <section aria-labelledby="more-h" className={panel}>
         <h2 id="more-h" className={heading}>More, if you need it</h2>
         <div className="mt-4 divide-y divide-border border-y border-border">
-          {!f.connection.showPrompt && prompt ? <More title="Connect another product" hint="Only if you need it."><CopyButton text={prompt} label="Copy the prompt" done="Prompt copied" className={quietBtn} /></More> : null}
+          {(!f.connection.showPrompt || !embed) && prompt ? <More title={embed ? "Connect another product" : "Add it to a product you already have"} hint="Only if you need it."><CopyButton text={prompt} label="Copy the prompt" done="Prompt copied" className={quietBtn} /></More> : null}
           <More id="phone-app" title="Put it in the app stores" hint="Your web product works without it." open={part === "phone-app"}>
             <StoreGuide name={partner.name} scope={c.scope} />
           </More>

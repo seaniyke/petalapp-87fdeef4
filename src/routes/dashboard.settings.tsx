@@ -15,8 +15,8 @@ import { shows, type Part } from "@/lib/quarter-plan";
 import { field, heading, hint, label, panel, primaryBtn, quietBtn, useQuarterConsole } from "@/components/quarter/use-console";
 
 const TITLE = "Set up | Quarter";
-const DESCRIPTION = "Your brand, your prices, your team and your own account on Quarter.";
-const HASH_TAB: Record<string, SetupTab> = { "fee-h": "prices", "features-h": "brand", "bank-h": "brand", "mail-h": "brand", "own-mail-h": "account", "team-h": "team", "pass-h": "account" };
+const DESCRIPTION = "Your brand, your services, your prices, your team and your own account on Quarter.";
+const HASH_TAB: Record<string, SetupTab> = { "fee-h": "prices", "features-h": "services", "bank-h": "brand", "mail-h": "brand", "own-mail-h": "account", "team-h": "team", "pass-h": "account" };
 
 export const Route = createFileRoute("/dashboard/settings")({
   head: () => ({
@@ -48,7 +48,7 @@ function SettingsPage() {
       <PageHead title="Set up" />
       <SetupTabs scope={c.scope} on={tab} />
       {/* The look and the prices are one form with one save, so it stays in place while the other tabs show. */}
-      {tab === "brand" ? <div className="mb-5"><Features partner={partner} scope={c.scope} /></div> : null}
+      {tab === "services" ? <Features partner={partner} scope={c.scope} /> : null}
       <div hidden={!form}><BankSettings key={partner.id} partner={partner} scope={c.scope} prices={c.data?.prices ?? []} show={tab === "prices" ? "prices" : "brand"} /></div>
       {tab === "team" ? <Team key={`t-${partner.id}`} scope={c.scope} /> : null}
       {tab === "account" ? (
@@ -276,8 +276,8 @@ function BankSettings({ partner, scope, prices, show }: { partner: B; scope: { p
           </label>
         </div>
         <div className="mt-5 border-t border-border">
-          <More title="Use your own support chat" hint="For a business with its own Custard AI helper.">
-            <label className={label}>Custard AI agent ID
+          <More title="Use your own support chat" hint="For a business that already has its own helper.">
+            <label className={label}>Helper ID
               <input value={agent} maxLength={200} onChange={(e) => setAgent(e.target.value)} className={`${field} mt-1.5`} />
             </label>
           </More>

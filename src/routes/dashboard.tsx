@@ -12,7 +12,7 @@ import { AuthFrame, QuarterSignIn } from "@/components/quarter/SignIn";
 import { Copilot } from "@/components/quarter/Ask";
 import { Cofounder } from "@/components/quarter/Cofounder";
 import { QUARTER_AGENT, toolNames, type Tell } from "@/lib/guide-bridge";
-import { PARTS, planFromBrief, programFromBrief, programOf, shows, type Program } from "@/lib/quarter-plan";
+import { PARTS, PATH_WORDS, START_PATHS, planFromBrief, programFromBrief, programOf, shows, type Program, type StartPath } from "@/lib/quarter-plan";
 import { clearIdea, readIdea } from "@/lib/quarter-idea";
 import { isStaff, pathAllowed, roleMay } from "@/lib/quarter-team";
 import { useGuideBridge, type First } from "@/lib/use-guide-bridge";
@@ -281,7 +281,8 @@ function DashboardLayout() {
   if (!partner && !access.admin) return <RegisterBusiness email={user?.email ?? ""} onSignOut={() => { void signOut(); }} />;
   const menu: Item[] = !tenant ? [OWNER]
     : staff ? [INBOX, CUSTOMERS, ...(roleMay(role, "payments") ? [PAYMENTS] : [])]
-    : [HOME, INBOX, CUSTOMERS, MONEY, SETUP];
+    // A business adding Quarter to its own product opens Set up on Connect.
+    : [HOME, INBOX, CUSTOMERS, MONEY, tenant.path === "embed" ? { ...SETUP, to: "/dashboard/install" } : SETUP];
   const waiting = c.data.inbox_waiting ?? 0;
   const at = menu.find((m) => m.under.includes(here))?.to ?? (OWNER.under.includes(here) ? OWNER.to : "");
   const askName = cofounder ? `Ask ${cofounder.name}` : "Ask Quarter";
@@ -356,12 +357,6 @@ function Menu({ label, at, dock = false, children }: { label: string; at: string
   return <nav aria-label={label} className={dock ? "qd-dock" : undefined} ref={ref}>{children}</nav>;
 }
 
-type StartPath = "launch" | "build" | "embed";
-const START_PATHS: readonly { id: StartPath; name: string; does: string; idea: string }[] = [
-  { id: "launch", name: "Launch a financial app", does: "A ready-made app under your name with accounts, transfers, bills, and more.", idea: "Launch a ready-made financial app with accounts, transfers, bills, cards, and customer support under my brand." },
-  { id: "build", name: "Build a new product", does: "Start with a website and financial setup shaped around your idea.", idea: "Build a new financial product with a website and financial services shaped around my idea." },
-  { id: "embed", name: "Add to my existing app", does: "Connect accounts, cards, payments, or crypto to a product you already run.", idea: "Add financial services such as accounts, cards, payments, or crypto to my existing app." },
-];
 
 function RegisterBusiness({ email, onSignOut }: { email: string; onSignOut: () => void }) {
   const queryClient = useQueryClient();
@@ -385,10 +380,10 @@ function RegisterBusiness({ email, onSignOut }: { email: string; onSignOut: () =
     e.preventDefault();
     setBusy(true); setError(null);
     try {
-      const chosen = START_PATHS.find((item) => item.id === path) ?? START_PATHS[0]!;
-      const keepIdea = !picked && idea.trim().length > 1;
-      const program: Program = keepIdea ? programFromBrief(idea) : "bank";
-      const r = await register({ data: { name, marketing, program, brief: keepIdea ? idea : chosen.idea } });
+      // What they typed on the front page is kept as their idea whichever way they start.
+      const typed = idea.trim().length > 1;
+      const program: Program = typed && !picked ? programFromBrief(idea) : "bank";
+      const r = await register({ data: { name, marketing, program, path, brief: typed ? idea : PATH_WORDS[path].idea } });
       if (r.ok) { clearIdea(); await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }
       else setError(r.message);
     } catch { setError("Your business could not be registered. Try again."); }
@@ -404,10 +399,11 @@ function RegisterBusiness({ email, onSignOut }: { email: string; onSignOut: () =
       <form onSubmit={(e) => { void submit(e); }} className="q-auth-fields">
         <fieldset className="q-programs">
           <legend>How do you want to start?</legend>
-          {START_PATHS.map((item) => <label key={item.id} className="q-program" data-on={path === item.id}>
-            <input type="radio" name="start-path" value={item.id} checked={path === item.id} onChange={() => { setPath(item.id); setPicked(true); }} />
-            <span><strong>{item.name}</strong><small>{item.does}</small></span>
+          {START_PATHS.map((id) => <label key={id} className="q-program" data-on={path === id}>
+            <input type="radio" name="start-path" value={id} checked={path === id} onChange={() => { setPath(id); setPicked(true); }} />
+            <span><strong>{PATH_WORDS[id].name}</strong><small>{PATH_WORDS[id].does}</small></span>
           </label>)}
+          <p className="q-auth-hint">You can switch any time before you go live.</p>
         </fieldset>
         <label>Business or project name
           <input required minLength={2} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />

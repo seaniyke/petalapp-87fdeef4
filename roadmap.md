@@ -1,3 +1,10 @@
+# Partner dashboard: one flow per product (29 Dec)
+- [x] Save each business's chosen path (Launch, Build, Embed); work it out for existing businesses; switch allowed only while testing.
+- [x] Home shows only the chosen path's steps in test mode; balance and tiles appear once live; no "connecting" box and no provider name.
+- [x] Set up: Services is its own tab, Embed opens on Connect, Launch and Build see Domain without developer parts on top.
+- [x] Notes only for live businesses, crypto note only with crypto on, current screen names.
+- [x] Browser check as a new test business: registration, the three flows, switching, Services tab and Embed opening on Connect, at 430 and 1280 pixels. A live business and an already connected one were not opened in a browser.
+
 # One credit: Custard AI spends from Quarter
 - [x] Quarter side: signed balance, spend and refund requests; spend refused when credit is short, once per reference; reserve cover not charged again after a business switches. Tests and a cancelled trial passed.
 - [ ] Custard AI side (other project): stop automatic top-ups and the local balance for Quarter-linked businesses and charge Quarter directly. Waits on the owner pasting the message into Custard AI.

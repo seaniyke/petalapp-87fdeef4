@@ -107,6 +107,10 @@ export function explainRefusal(status: number, data: any, c: Ctx): Explained {
 }
 
 export type PartnerFacts = {
+  /** Working with real customers and money. A business still testing has its steps on Home instead. */
+  live: boolean;
+  /** Whether its customers get crypto at all. */
+  crypto: boolean;
   levels: Record<number, number>;
   week: { kind: string; currency: string; partner_share: string; count: number }[];
   lastWeek: { kind: string; currency: string; partner_share: string; count: number }[];
@@ -122,6 +126,7 @@ const KIND: Record<string, string> = { bank_transfer: "transfers", vas_airtime: 
 /** What a business should know about its own numbers this week, with the one thing to do about each. */
 export function partnerInsights(f: PartnerFacts): { id: string; title: string; body: string }[] {
   const out: { id: string; title: string; body: string }[] = [];
+  if (!f.live) return out;
   const sum = (rows: PartnerFacts["week"]) => rows.filter((r) => r.currency === "ngn").reduce((a, r) => a + toUnits(r.partner_share), 0n);
   const now = sum(f.week), before = sum(f.lastWeek);
   if (now > 0n || before > 0n) {
@@ -133,8 +138,8 @@ export function partnerInsights(f: PartnerFacts): { id: string; title: string; b
   if (one > 0) out.push({ id: "level1", title: `${one} of your ${total} customers are still on level 1`, body: "They can't get cards or crypto yet, and they send less each day. Open each one their account page from Customers and they can upgrade in about two minutes." });
   if (f.pendingChecks > 0) out.push({ id: "checks", title: `${f.pendingChecks} identity check${f.pendingChecks === 1 ? " was" : "s were"} started and not finished`, body: "These customers began an upgrade and stopped. A reminder from you usually brings them back." });
   const swaps = f.week.find((r) => r.kind === "conversion");
-  if (f.exchangeFeeBps === 0 && f.exchangeFeeCapBps > 0) out.push({ id: "exchange-fee", title: "You aren't charging an exchange fee on crypto", body: `Quarter takes no fee on swaps, so anything you add is yours: up to ${f.exchangeFeeCapBps / 100}%.${swaps ? ` Your customers made ${swaps.count} swap${swaps.count === 1 ? "" : "s"} this week.` : ""} Set it in Settings.` });
-  if (!f.hasSite) out.push({ id: "site", title: "Give your customers their own banking address", body: "Pick a name in Settings and your customers can sign in, send money and buy airtime on a page with your name and colour, with no app to build." });
-  if (toUnits(f.availableNgn) > 0n && !f.hasPayoutAccount) out.push({ id: "payout", title: `${naira(f.availableNgn)} is waiting for a bank account`, body: "Add the account your earnings should be paid into, on the Earnings page." });
+  if (f.crypto && f.exchangeFeeBps === 0 && f.exchangeFeeCapBps > 0) out.push({ id: "exchange-fee", title: "You aren't charging an exchange fee on crypto", body: `Quarter takes no fee on swaps, so anything you add is yours: up to ${f.exchangeFeeCapBps / 100}%.${swaps ? ` Your customers made ${swaps.count} swap${swaps.count === 1 ? "" : "s"} this week.` : ""} Set it in Set up, under Prices.` });
+  if (!f.hasSite) out.push({ id: "site", title: "Give your customers their own banking address", body: "Pick a name in Set up and your customers can sign in, send money and buy airtime on a page with your name and colour, with no app to build." });
+  if (toUnits(f.availableNgn) > 0n && !f.hasPayoutAccount) out.push({ id: "payout", title: `${naira(f.availableNgn)} is waiting for a bank account`, body: "Add the account your earnings should be paid into, in Money, under Cash out." });
   return out.slice(0, 5);
 }
