@@ -1,3 +1,9 @@
+# Build flow cleanup (29 Dec, evening)
+- [x] No made-up idea saved at registration; the ready-made sentence already saved for earlier sign-ups is ignored on screen and refused as a build brief.
+- [x] Build is two steps with one white button each (Save idea, then Build my website); Services and Go live are quiet rows; Switch sits in the top bar beside "Test mode · 0/10 accounts"; phone preview is one row on a phone.
+- [x] Browser check as a test business starting from Josh pay's state at 430, 344 and 1280 pixels: both steps, Change, switching to Launch and Embed and back, bottom bar clearance, no sideways scroll.
+- [ ] Not exercised: tapping Build my website (it starts a real build), and the building and ready screens.
+
 # Partner dashboard: one flow per product (29 Dec)
 - [x] Save each business's chosen path (Launch, Build, Embed); work it out for existing businesses; switch allowed only while testing.
 - [x] Home shows only the chosen path's steps in test mode; balance and tiles appear once live; no "connecting" box and no provider name.

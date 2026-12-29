@@ -103,6 +103,11 @@ export const PATH_WORDS: Record<StartPath, { name: string; short: string; does: 
   build: { name: "Build a new product", short: "Build", does: "Start with a website and financial setup shaped around your idea.", idea: "Build a new financial product with a website and financial services shaped around my idea." },
   embed: { name: "Add to my existing app", short: "Embed", does: "Connect accounts, cards, payments, or crypto to a product you already run.", idea: "Add financial services such as accounts, cards, payments, or crypto to my existing app." },
 };
+/** What a business said it is building, in its own words. A path's stock sentence is not an idea. */
+export function ownWords(brief: unknown): string | null {
+  const said = typeof brief === "string" ? brief.trim() : "";
+  return !said || START_PATHS.some((p) => PATH_WORDS[p].idea === said) ? null : said;
+}
 /**
  * The path a business is on: the one it chose, else worked out from what it already has. A business with one
  * service, a connected product or words about its own product is adding Quarter to it; one that described an

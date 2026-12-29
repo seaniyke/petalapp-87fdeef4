@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PATH_WORDS, cleanParts, maySwitchPath, planFromBrief, plansItself, shows, startPathOf } from "@/lib/quarter-plan";
+import { PATH_WORDS, cleanParts, maySwitchPath, ownWords, planFromBrief, plansItself, shows, startPathOf } from "@/lib/quarter-plan";
 import { customerCapabilities, slugFromName } from "@/server/rails/bank";
 
 describe("what a business's customers see", () => {
@@ -54,6 +54,15 @@ describe("the path a business is on", () => {
     expect(startPathOf({ ...none, parts: ["cards"] })).toBe("embed");
     expect(startPathOf({ ...none, connected: true })).toBe("embed");
     expect(startPathOf({ ...none, saved: "anything" })).toBe("launch");
+  });
+  it("never takes a path's stock sentence for the business's own idea", () => {
+    expect(ownWords(PATH_WORDS.build.idea)).toBeNull();
+    expect(ownWords(` ${PATH_WORDS.launch.idea} `)).toBeNull();
+    expect(ownWords(null)).toBeNull();
+    expect(ownWords(" A savings club for market traders ")).toBe("A savings club for market traders");
+    // The stock sentence still places a business that never saved a path.
+    expect(startPathOf({ ...none, brief: PATH_WORDS.build.idea })).toBe("build");
+    expect(startPathOf({ ...none, brief: PATH_WORDS.embed.idea })).toBe("embed");
   });
   it("may be switched only while the business is testing", () => {
     expect(maySwitchPath("testing")).toBe(true);

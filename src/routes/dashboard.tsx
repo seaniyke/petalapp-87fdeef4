@@ -380,10 +380,10 @@ function RegisterBusiness({ email, onSignOut }: { email: string; onSignOut: () =
     e.preventDefault();
     setBusy(true); setError(null);
     try {
-      // What they typed on the front page is kept as their idea whichever way they start.
+      // What they typed on the front page is kept as their idea whichever way they start; nothing is made up for them.
       const typed = idea.trim().length > 1;
       const program: Program = typed && !picked ? programFromBrief(idea) : "bank";
-      const r = await register({ data: { name, marketing, program, path, brief: typed ? idea : PATH_WORDS[path].idea } });
+      const r = await register({ data: { name, marketing, program, path, ...(typed ? { brief: idea } : {}) } });
       if (r.ok) { clearIdea(); await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }
       else setError(r.message);
     } catch { setError("Your business could not be registered. Try again."); }
