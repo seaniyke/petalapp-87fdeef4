@@ -1,3 +1,10 @@
+# Venture-mode Build flow (29 Dec)
+- [ ] Immediate venture intelligence and path synchronization.
+- [ ] Private versioned approved briefs, signed notices and pre-build readback.
+- [ ] Shared landing/dashboard composer and clear approval/build states.
+- [ ] Tests, signed delivery, phone/desktop checks and independent review.
+- [ ] Real Custard AI conversation and real website build depend on the published services being available.
+
 # Build flow cleanup (29 Dec, evening)
 - [x] No made-up idea saved at registration; the ready-made sentence already saved for earlier sign-ups is ignored on screen and refused as a build brief.
 - [x] Build is two steps with one white button each (Save idea, then Build my website); Services and Go live are quiet rows; Switch sits in the top bar beside "Test mode · 0/10 accounts"; phone preview is one row on a phone.

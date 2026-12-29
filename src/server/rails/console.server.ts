@@ -12,7 +12,7 @@ import { partnerFeeCapBps, partnerFeeCapUsdt } from "./economics";
 import { partnerInsights } from "./insights";
 import type { ConsoleRole } from "@/lib/quarter-team";
 
-const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, customer_alerts_enabled, auto_convert, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in, brief, parts, go_live_requested_at, launch_paid_at, custard_workspace_id, custard_link_state, card_funding, start_path";
+const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, customer_alerts_enabled, auto_convert, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in, brief, parts, go_live_requested_at, launch_paid_at, custard_workspace_id, custard_link_state, card_funding, start_path, custard_mode";
 export type Fail = { ok: false; code: string; message: string };
 const fail = (code: string, message: string): Fail => ({ ok: false, code, message });
 
@@ -459,7 +459,7 @@ export async function saveStudio(sb: any, partner: { id: string; name: string; s
   const patch: Record<string, unknown> = {};
   if (d.brief !== undefined) {
     patch["brief"] = d.brief;
-    if (d.parts === undefined && plansItself(partner)) patch["parts"] = planFromBrief(d.brief).parts;
+    // The owner selects services explicitly; an idea never changes them.
   }
   if (d.parts !== undefined) patch["parts"] = cleanParts(d.parts);
   if (d.helper !== undefined) patch["assistant_enabled"] = d.helper;
@@ -473,7 +473,13 @@ export async function saveStudio(sb: any, partner: { id: string; name: string; s
   if (Object.keys(patch).length === 0 && tries[0] === null) return { ok: true as const, partner: null };
   for (const slug of tries) {
     const { data, error } = await sb.from("rails_partners").update({ ...patch, ...(slug ? { site_slug: slug } : {}), updated_at: new Date().toISOString() }).eq("id", partner.id).select(PARTNER).maybeSingle();
-    if (data) return { ok: true as const, partner: publicConsolePartner(data) };
+    if (data) {
+      if (d.path !== undefined || d.brief !== undefined) {
+        const { openBusiness } = await import("./custard-api.server");
+        await openBusiness(sb, partner.id, true);
+      }
+      return { ok: true as const, partner: publicConsolePartner(data) };
+    }
     // The short name is taken by another business: try the next one.
     if (!(slug && String(error?.code) === "23505")) break;
   }

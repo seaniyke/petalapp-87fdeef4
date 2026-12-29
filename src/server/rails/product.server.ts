@@ -150,7 +150,12 @@ export async function startProduct(sb: any, partnerId: string, origin: string): 
   if (!durableAgentEnabled() || !process.env["BUILDER_SHARED_SECRET"]) return no("not_here", "Building runs on Quarter's live site. Open your dashboard at usequarter.com and start it there.");
   const { data: p } = await sb.from("rails_partners").select("id, name, status, brief, parts, site_slug, site_host, site_host_status").eq("id", partnerId).maybeSingle();
   if (!p || (p.status !== "testing" && p.status !== "active")) return no("unavailable", "This business cannot build just now.");
-  const brief = ownWords(p.brief) ?? "";
+  const { readProductBrief } = await import("./custard-api.server");
+  const { buildBrief } = await import("@/lib/quarter-venture");
+  let facts;
+  try { facts = await readProductBrief(sb, partnerId); } catch { return no("brief_unavailable", "Your approved brief could not be checked. Try again."); }
+  if (facts.venture && !facts.approved) return no("approval_needed", "Read and approve your product brief with your business intelligence first.");
+  const brief = facts.approved ? buildBrief(facts.approved) : ownWords(p.brief) ?? "";
   if (brief.length < 12) return no("say_more", "Say what you are building first, in a sentence or two.");
   const bank = bankAddress(p, process.env["QUARTER_DASHBOARD_ORIGIN"] || "https://usequarter.com");
   if (!bank) return no("no_bank", "Your financial services are still being set up. Try again in a moment.");

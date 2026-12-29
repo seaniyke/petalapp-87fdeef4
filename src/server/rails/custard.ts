@@ -152,20 +152,20 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * the business has no name, no owner email Quarter has confirmed, or has not yet said what it is building: the
  * account is opened on Quarter's word, and the co-founder should know the business before the first hello.
  */
-export function openingRequest(b: { id: string; name: unknown; brief: unknown; email: unknown; emailConfirmed: boolean; ownerName?: unknown }): Record<string, unknown> | null {
+export function openingRequest(b: { id: string; name: unknown; brief: unknown; email: unknown; emailConfirmed: boolean; ownerName?: unknown; mode?: "venture" | "default" }): Record<string, unknown> | null {
   const name = typeof b.name === "string" ? b.name.trim().slice(0, 120) : "";
   const brief = typeof b.brief === "string" ? b.brief.trim().slice(0, 2000) : "";
   const email = typeof b.email === "string" ? b.email.trim().toLowerCase() : "";
-  if (!UUID_RE.test(b.id) || name.length < 2 || brief.length < 2 || !b.emailConfirmed || !/^[^\s@]{1,64}@[^\s@]{1,180}\.[^\s@]{2,}$/.test(email)) return null;
+  if (!UUID_RE.test(b.id) || name.length < 2 || (!b.mode && brief.length < 2) || !b.emailConfirmed || !/^[^\s@]{1,64}@[^\s@]{1,180}\.[^\s@]{2,}$/.test(email)) return null;
   const ownerName = typeof b.ownerName === "string" ? b.ownerName.replace(/[^\p{L}\p{N} .'-]/gu, "").trim().slice(0, 80) : "";
   return {
-    name, owner: { email, ...(ownerName ? { name: ownerName } : {}) }, external_id: b.id, brief,
+    name, owner: { email, ...(ownerName ? { name: ownerName } : {}) }, external_id: b.id, ...(brief ? { brief } : {}), ...(b.mode ? { mode: b.mode } : {}),
     country: "NG", timezone: "Africa/Lagos", language: "en", websites: ["usequarter.com"], reserve: true,
   };
 }
 
 export type Opening =
-  | { kind: "opened"; workspace: string; staff: string | null }
+  | { kind: "opened"; workspace: string; staff: string | null; mode?: "venture" | "default" }
   /** The owner already has their own Custard AI account: Custard AI links it with their agreement, nothing is created. */
   | { kind: "has_account" }
   /** Not opened this time (not switched on yet, busy, or an answer Quarter cannot trust): ask again later. */
@@ -184,5 +184,5 @@ export function readOpening(status: number | null, data: unknown, partnerId: str
   const workspace = typeof p["workspace_id"] === "string" && UUID_RE.test(p["workspace_id"]) ? p["workspace_id"].toLowerCase() : null;
   if (!workspace || p["external_id"] !== partnerId) return { kind: "later", code: "unreadable" };
   const staff = (Array.isArray(d["staff"]) ? d["staff"] : []).find((s) => isRecord(s) && s["role"] === "receptionist" && typeof s["id"] === "string" && UUID_RE.test(s["id"]));
-  return { kind: "opened", workspace, staff: isRecord(staff) ? String(staff["id"]).toLowerCase() : null };
+  return { kind: "opened", workspace, staff: isRecord(staff) ? String(staff["id"]).toLowerCase() : null, ...(p["mode"] === "venture" || p["mode"] === "default" ? { mode: p["mode"] } : {}) };
 }

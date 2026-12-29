@@ -101,13 +101,13 @@ function DashboardLayout() {
   const setupFn = useServerFn(quarterCofounderSetup);
   const setupAsked = useRef<string | null>(null);
   const greet = useRef<string | null>(null);
-  const wantsCofounder = business && !linked && (business.brief || business.path !== "build") && business.has_owner ? business.id : null;
+  const wantsCofounder = business && (!linked || (business.path === "build" && !business.venture)) && business.has_owner ? `${business.id}:${business.path}` : null;
   useEffect(() => {
     if (!wantsCofounder || setupAsked.current === wantsCofounder) return;
     setupAsked.current = wantsCofounder;
     void setupFn({ data: c.scope }).then((r) => {
       // The visit that gave this business its co-founder is the one he opens on, by himself and once.
-      if (r.state === "linked") greet.current = wantsCofounder;
+      if (r.state === "linked") greet.current = business?.id ?? null;
       if (r.state === "linked" || r.state === "connecting") void queryClient.invalidateQueries({ queryKey: ["quarter-console"] });
     }).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -286,6 +286,7 @@ function DashboardLayout() {
     : [HOME, INBOX, CUSTOMERS, MONEY, tenant.path === "embed" ? { ...SETUP, to: "/dashboard/install" } : SETUP];
   const waiting = c.data.inbox_waiting ?? 0;
   const at = menu.find((m) => m.under.includes(here))?.to ?? (OWNER.under.includes(here) ? OWNER.to : "");
+  const hideIdeaMic = business?.path === "build" && business.status === "testing";
   const askName = cofounder ? `Ask ${cofounder.name}` : "Ask Quarter";
   const name = access.admin ? (
     <label>
@@ -322,7 +323,7 @@ function DashboardLayout() {
         <div className="qd-rail-who"><Link to="/" aria-label="Quarter home" className="qd-mark">Qtr</Link><div className="qd-name">{name}</div></div>
         <Menu label="Dashboard" at={at}>{links(access.admin && tenant ? [...menu, OWNER] : menu)}</Menu>
         <div className="qd-rail-foot">
-          {tenant && !staff ? <button type="button" className="qd-rail-btn qd-rail-ask" onClick={() => helper.current?.chat()}><Mic size={18} aria-hidden="true" /><span>{askName}</span></button> : null}
+          {tenant && !staff && !hideIdeaMic ? <button type="button" className="qd-rail-btn qd-rail-ask" onClick={() => helper.current?.chat()}><Mic size={18} aria-hidden="true" /><span>{askName}</span></button> : null}
           <button type="button" className="qd-rail-btn" onClick={() => { void signOut(); }}><LogOut size={18} aria-hidden="true" /><span>Sign out</span></button>
           <p className="qd-rail-mail">{user?.email ?? ""}</p>
         </div>
@@ -332,7 +333,7 @@ function DashboardLayout() {
           <Link to="/" aria-label="Quarter home" className="qd-mark">Qtr</Link>
           <div className="qd-name">{name}</div>
           <div className="qd-top-acts">
-            {tenant && !staff ? <button type="button" className="qd-icon" aria-label={askName} onClick={() => helper.current?.chat()}><Mic size={20} aria-hidden="true" /></button> : null}
+            {tenant && !staff && !hideIdeaMic ? <button type="button" className="qd-icon" aria-label={askName} onClick={() => helper.current?.chat()}><Mic size={20} aria-hidden="true" /></button> : null}
             {access.admin && tenant ? <Link to="/dashboard/businesses" className="qd-icon" aria-label="Businesses"><Building2 size={20} aria-hidden="true" /></Link> : null}
             <button type="button" className="qd-icon" aria-label="Sign out" onClick={() => { void signOut(); }}><LogOut size={20} aria-hidden="true" /></button>
           </div>

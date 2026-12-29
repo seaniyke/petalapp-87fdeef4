@@ -1343,3 +1343,15 @@ export const quarterOwnerProductReview = createServerFn({ method: "POST" })
     const { reviewProduct } = await import("@/server/rails/product.server");
     return reviewProduct(supabaseAdmin, context.userId, data.partner, data.action, await dashboardOrigin());
   });
+
+/** Owner-only view of this business's approved venture brief. */
+export const quarterProductBrief = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return { ok: false as const, message: "This business is not available." };
+    const { readProductBrief } = await import("@/server/rails/custard-api.server");
+    try { return { ok: true as const, ...await readProductBrief(sb, partner.id) }; }
+    catch { return { ok: false as const, message: "Your brief could not be checked. Try again." }; }
+  });

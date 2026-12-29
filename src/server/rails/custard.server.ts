@@ -53,6 +53,11 @@ export async function handleCustardNotice(request: Request, sb: any): Promise<Re
   if (!(await verifyCustardSignature(request.headers.get("x-custard-signature"), body, secret, Math.floor(Date.now() / 1000)))) return json({ error: "invalid_signature" }, 401);
   let raw: unknown;
   try { raw = JSON.parse(body); } catch { return json({ error: "invalid_body" }, 400); }
+  if (typeof raw === "object" && raw !== null && "event" in raw && raw.event === "custard.venture.brief_approved") {
+    const { acceptVentureNotice } = await import("./venture.server");
+    const out = await acceptVentureNotice(sb, raw);
+    return json(out.body, out.status);
+  }
   const notice = readNotice(raw, await sha256Hex(body));
   if (!notice) return json({ error: "invalid_body" }, 400);
 

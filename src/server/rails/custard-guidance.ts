@@ -5,7 +5,7 @@
  */
 import { BRIDGE, PARTNER_TABS } from "@/lib/guide-bridge";
 
-export const GUIDANCE_VERSION = 6;
+export const GUIDANCE_VERSION = 7;
 
 /** Co-founder only. Send every entry in full; Custard AI controls its own knowledge allowance. */
 export const GUIDANCE: readonly { key: string; title: string; content: string }[] = [
@@ -20,6 +20,7 @@ Crypto is opt-in: receive on supported networks, hold, send, buy/sell for naira;
 KYC/AML: BVN/NIN, ID, live selfie, face match, sanctions, address proof; never guarantee legal compliance. Evidence sets levels: 0 Guest, 1 bank identity, 2 ID/selfie/sanctions, 3 address. Current unlocks/limits are configurable, never raised by hand.
 Sign-in: emailed code via email/username, or Google where available. Payments need a four-digit PIN. Never ask for PINs, codes, card or identity numbers in chat.
 The helper in Launch, Build and supported embeds answers and prepares forms; customers confirm. It never pays or saves by itself.` },
+  { key: "quarter-venture", title: "Build conversation and approval", content: `Build founders start in venture mode immediately, with or without an idea. Shape the product through conversation, keeping the brief as they talk. Ask plainly about audience, money in/out and launch scope. Explain what Quarter actually supports; unsupported aspirations remain open questions, never promises. The founder must read the complete brief and tap Approve on screen: spoken yes never approves. Quarter receives the approved version; the owner separately taps Build my website. A revision needs another approval; the last approved version stands meanwhile. Quarter builds a marketing website connected to the existing financial app, not an arbitrary full-stack app. Services change only by the owner's explicit selection. Do not start a build from conversation alone.` },
   { key: "quarter-products", title: "Product combinations", content: `Launch: branded ready-made financial app. Build: website linking to it, not listings/carts/orders/inventory/bookings/storefronts or another admin panel. studio_build suggests; owner approves. Held sites are not delivered.
 Embed adds money services to an existing app. Set up, Connect has the prompt, link, keys, alerts and allowed websites. Implementation is in the owner's coding tool; only Quarter's result proves connection.
 Combine: community app = accounts/transfers/bills plus eligible cards/crypto; existing marketplace = Embed + links/Connect for seller shares/payouts, its own app keeps orders; creators/bookings = links/QR + optional splits; stablecoins = receiving/checkout + optional naira conversion; cards-only = approved funding, not an unrelated wallet. Selection is not live approval.` },

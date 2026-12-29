@@ -7532,6 +7532,7 @@ export type Database = {
           custard_guidance_version: number | null
           custard_link_checked_at: string | null
           custard_link_state: string | null
+          custard_mode: string | null
           custard_workspace_id: string | null
           customer_alerts_enabled: boolean
           email_from: string | null
@@ -7591,6 +7592,7 @@ export type Database = {
           custard_guidance_version?: number | null
           custard_link_checked_at?: string | null
           custard_link_state?: string | null
+          custard_mode?: string | null
           custard_workspace_id?: string | null
           customer_alerts_enabled?: boolean
           email_from?: string | null
@@ -7649,6 +7651,7 @@ export type Database = {
           custard_guidance_version?: number | null
           custard_link_checked_at?: string | null
           custard_link_state?: string | null
+          custard_mode?: string | null
           custard_workspace_id?: string | null
           customer_alerts_enabled?: boolean
           email_from?: string | null
@@ -7773,6 +7776,45 @@ export type Database = {
             foreignKeyName: "rails_pay_links_partner_id_fkey"
             columns: ["partner_id"]
             isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_product_briefs: {
+        Row: {
+          approved_at: string
+          brief: NonNullable<Json>
+          brief_id: string
+          created_at: string
+          partner_id: string
+          schema: string
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at: string
+          brief: NonNullable<Json>
+          brief_id: string
+          created_at?: string
+          partner_id: string
+          schema: string
+          version: number
+        }
+        Update: {
+          approved_at?: string
+          brief?: NonNullable<Json>
+          brief_id?: string
+          created_at?: string
+          partner_id?: string
+          schema?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_product_briefs_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: true
             referencedRelation: "rails_partners"
             referencedColumns: ["id"]
           },
@@ -10396,6 +10438,18 @@ export type Database = {
           p_version: string
         }
         Returns: Json
+      }
+      quarter_store_product_brief: {
+        Args: {
+          p_approved_at: string
+          p_brief: Json
+          p_brief_id: string
+          p_partner: string
+          p_schema: string
+          p_version: number
+          p_workspace: string
+        }
+        Returns: boolean
       }
       rails_admin_statement: {
         Args: { p_from?: string; p_to?: string }

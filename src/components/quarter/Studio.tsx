@@ -3,14 +3,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowUp, ArrowUpRight, Check, ChevronDown, ChevronUp, Landmark, LayoutGrid, Mic, Rocket, SlidersHorizontal, Smartphone } from "lucide-react";
-import { quarterBuildProduct, quarterInvoiceOpen, quarterProduct, quarterStudioSave } from "@/lib/quarter-console.functions";
-import { clearFiles, readFiles } from "@/lib/quarter-files";
+import { quarterProductBrief, quarterBuildProduct, quarterInvoiceOpen, quarterProduct, quarterStudioSave } from "@/lib/quarter-console.functions";
+import { clearFiles, keepFiles, readFiles } from "@/lib/quarter-files";
 import { clearIdea, readIdea } from "@/lib/quarter-idea";
 import { BRIEF_MAX, PARTS, PART_WORDS, PATH_WORDS, PROGRAM_WORDS, START_PATHS, programGuide, programOf, serviceAddress, shows, type Part, type StartPath } from "@/lib/quarter-plan";
 import { toast } from "@/lib/notify";
+import { IdeaComposer } from "./IdeaComposer";
 import { useDeskTalk, useProposal, type Proposal } from "./desk-guide";
 
-type Business = { id: string; name: string; status: string; site_slug: string | null; brief: string | null; parts: Part[] | null; assistant_enabled: boolean; asked_live_at: string | null; launch_paid_at: string | null; card_float?: boolean; path: StartPath; logo_url: string | null; brand_color: string | null; webhook_url: string | null; embed_origins: string[] };
+type Business = { id: string; name: string; status: string; site_slug: string | null; brief: string | null; parts: Part[] | null; assistant_enabled: boolean; asked_live_at: string | null; launch_paid_at: string | null; card_float?: boolean; path: StartPath; logo_url: string | null; brand_color: string | null; venture?: boolean; webhook_url: string | null; embed_origins: string[] };
 /** What going live costs and how far a preview bank may still go, as the server worked it out. */
 type Launch = { fee_usd: string | null; available: boolean; paid: boolean; paid_at: string | null; customers: number; slots_left: number | null };
 /** Where the go-live application stands, and the invoice that follows approval of a built product. */
@@ -83,8 +84,13 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
     if (said.length < 2 || busy) return;
     // The first words, or a change of mind, are kept as what this business is building; nothing is built until the
     // owner says so. The services stay as they are: they are chosen in Set up, never guessed from the words here.
-    if (!live) { if (said.length >= 12 && await save({ brief: said, parts: PARTS.filter((p) => shows(partner.parts, p)) })) { setText(""); setRewrite(false); } return; }
+    if (!live) { await saveIdea(); return; }
     if (ask(said)) setText(""); else toast.error("One moment. The last answer is still on its way.");
+  }
+  async function saveIdea() {
+    const said = text.trim();
+    if (said.length < 12 || busy) return;
+    if (await save({ brief: said, parts: PARTS.filter((p) => shows(partner.parts, p)) })) { setText(""); setRewrite(false); }
   }
   // Launching opens the product's invoice and goes straight to its bank transfer; the product is launched when it is paid.
   async function pay() {
@@ -104,6 +110,21 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
     refetchInterval: (q) => (q.state.data?.product?.state === "building" ? 20_000 : false),
   });
   const product = built.data?.product ?? null;
+  const briefFn = useServerFn(quarterProductBrief);
+  const briefs = useQuery({ queryKey: ["quarter-venture", partner.id], queryFn: () => briefFn({ data: scope }), enabled: partner.path === "build" && !live, refetchInterval: 15_000 });
+  const ventureFacts = briefs.data?.ok ? briefs.data : null;
+  const approved = ventureFacts?.approved ?? null;
+  const venture = partner.venture || ventureFacts?.venture === true;
+  const shaping = venture && !approved && Boolean(partner.brief || ventureFacts?.status === "drafting");
+  async function beginConversation() {
+    const said = text.trim();
+    if (said.length < 2 || busy) return;
+    if (await save({ brief: said, parts: PARTS.filter((p) => shows(partner.parts, p)) })) {
+      setText(""); setRewrite(false);
+      await queryClient.invalidateQueries({ queryKey: ["quarter-venture", partner.id] });
+      if (cofounder) cofounder.open();
+    }
+  }
   useEffect(() => {
     if (built.isSuccess) void queryClient.invalidateQueries({ queryKey: ["quarter-console"] });
   }, [built.isSuccess, product?.state, queryClient]);
@@ -147,16 +168,16 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
   const path = partner.path;
   // Only a business building something new describes it here; the other paths have their steps instead.
   const building = !live && path === "build";
-  const writing = building && (!partner.brief || rewrite);
+  const writing = building && (!product && (rewrite || (!approved && (!partner.brief || venture))));
   const chosen = PARTS.filter((p) => shows(partner.parts, p)).map((p) => PART_WORDS[p].name);
   const connected = Boolean(partner.webhook_url) || partner.embed_origins.length > 0;
   const ready = product?.state === "ready" && product.url ? product : null;
   const paused = ready?.trial.state === "expired";
   // Building goes one step at a time: say it, save it, build it, try it.
   const title = live ? "What do you need?" : standalone ? nameOfProgram : path === "launch" ? "Launch your app." : path === "embed" ? "Add Quarter to your product."
-    : writing ? "Describe your product." : ready ? "Your product is ready." : product ? "Building your product." : "Ready to build?";
+    : shaping ? "Shaping your product." : approved && !product ? "Your product brief" : writing ? "Describe your product." : ready ? "Your product is ready." : product ? "Building your product." : "Ready to build?";
   const intro = live ? "Ask about your customers, money or setup." : path === "launch" ? "Make it yours, try it, then go live." : path === "embed" ? "Keep your app. Connect only what you came for."
-    : writing ? "Say what you want to build, in a sentence or two." : ready ? "Try it, then go live when you're happy." : product ? "You can keep setting up while you wait." : "Check your idea, then build it.";
+    : shaping ? "Continue the conversation, then read and approve your brief." : approved && !product ? "Approved by you. Build when you’re ready." : writing ? "Start a conversation with your business intelligence." : ready ? "Try it, then go live when you're happy." : product ? "You can keep setting up while you wait." : "Check your idea, then build it.";
   const stage = golive?.status ?? "none", owes = golive?.invoice && golive.invoice.status === "open" ? golive.invoice : null;
   const mayLaunch = live && ready !== null && !ready.paid && launch?.available === true && !launch.paid;
   const goLabel = stage === "changes" ? "One more thing needed" : stage === "draft" ? "Finish going live" : "Go live";
@@ -212,17 +233,30 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
         <p className="qs-intro">{intro}</p>
         {building ? productCard : null}
         {!live && standalone ? <p className="qs-said" data-testid="program-guide"><span>How it works</span>{programGuide(partner.parts, partner.card_float)}</p> : null}
-        {building && partner.brief && !writing && !product ? (
+        {building && partner.brief && !approved && !writing && !product ? (
           <p className="qs-said" data-testid="kept-idea"><span>Your idea</span>{partner.brief} <button type="button" onClick={() => { setRewrite(true); setText(partner.brief ?? ""); }}>Change</button></p>
         ) : null}
-        {building && !product && kept.length > 0 ? (
+        {building && !product && !writing && kept.length > 0 ? (
           <div className="qs-files" data-testid="kept-files">
             <span>Your attachments</span>
             <ul>{kept.map((f) => <li key={`${f.name}-${f.size}`}>{f.name}</li>)}</ul>
             <button type="button" onClick={() => { setKept([]); void clearFiles(); }}>Remove</button>
           </div>
         ) : null}
-        {live || writing ? <form className="qs-box" onSubmit={(e) => { void send(e); }}>
+        {writing ? <>
+          <IdeaComposer value={text} onChange={setText} onSubmit={() => { if (cofounder) void beginConversation(); else void saveIdea(); }} files={kept} onFiles={(files) => { setKept(files); void keepFiles(files); }} busy={busy} submitLabel={cofounder ? "Send your idea" : "Save idea"} minLength={cofounder ? 2 : 12} deviceNote />
+          {rewrite && partner.brief ? <button type="button" className="qs-quiet" onClick={() => { setRewrite(false); setText(""); }}>Keep my idea</button> : null}
+          {cofounder ? <button type="button" className="qs-chief qs-soft" onClick={cofounder.open}><i aria-hidden="true"><Mic size={18} /></i><span><b>Talk to {cofounder.name}</b><small>{shaping ? "Brief not approved yet" : "Shape your product together"}</small></span><ArrowUpRight size={18} /></button> : <p className="qs-slots">Save your idea first. You can build it in the next step if your intelligence is unavailable.</p>}
+        </> : null}
+        {approved && !product ? <div className="qs-brief" data-testid="approved-brief">
+          <div className="qs-brief-head"><b>{approved.brief.product_name}</b><button type="button" className="qs-quiet" onClick={() => cofounder?.open()}>Change</button></div>
+          <p>{approved.brief.summary}</p>
+          <dl><dt>For</dt><dd>{approved.brief.audience}</dd><dt>Features</dt><dd>{approved.brief.features.map((f) => f.name).join(", ")}</dd><dt>Money in</dt><dd>{approved.brief.money_in}</dd><dt>Money out</dt><dd>{approved.brief.money_out}</dd><dt>Launch scope</dt><dd>{approved.brief.launch_scope}</dd></dl>
+          {approved.brief.open_questions.length ? <details><summary>Open questions</summary><ul>{approved.brief.open_questions.map((q) => <li key={q}>{q}</li>)}</ul></details> : null}
+          {ventureFacts?.revising ? <p role="status">A new version is being shaped. This approved version still stands.</p> : null}
+          <p className="qs-slots">Version {approved.version}. Approval describes your idea; Quarter builds only its supported website and financial services.</p>
+        </div> : null}
+        {live ? <form className="qs-box" onSubmit={(e) => { void send(e); }}>
           <label className="sr-only" htmlFor="qs-say">{writing ? "Describe what you want to build" : "Ask Quarter"}</label>
           <textarea id="qs-say" rows={writing ? 3 : 2} value={text} maxLength={BRIEF_MAX} autoComplete="off" enterKeyHint={writing ? "done" : "send"} placeholder={writing ? "A savings app for market traders, with cards and bill payments" : "Ask Quarter anything"}
             onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
@@ -238,7 +272,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
             </div>
           )}
         </form> : null}
-        {building && partner.brief && !writing && !product && built.isSuccess ? (
+        {building && (approved || (!venture && partner.brief)) && !writing && !product && built.isSuccess ? (
           <div data-testid="product-offer">
             <button type="button" className="qs-live qs-wide" disabled={busy} onClick={() => { void build(); }}>Build my website</button>
             <p className="qs-slots">Built around your financial services. Try it before you pay.</p>
@@ -280,7 +314,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
           </div>
         ) : null}
 
-        {suggested?.change === "build_product" && !product ? (
+        {suggested?.change === "build_product" && !product && !building ? (
           <div className="qs-suggest" role="group" aria-label="A suggestion from your business intelligence" data-testid="suggestion">
             <p><small>{cofounder?.name ?? "Your business intelligence"} suggests</small><b>Build your product now</b></p>
             <div>

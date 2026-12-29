@@ -2435,3 +2435,18 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
 .q-build-app-photo { margin: 0; min-width: 0; align-self: start; }
 .q-build-app-photo img { display: block; width: 100%; max-width: 360px; height: auto; margin-inline: auto; border-radius: 14px; }
 .q-build-app-photo figcaption { margin-top: 12px; font-size: 12px; line-height: 1.5; color: var(--q-soft); }
+
+/* The first conversation uses the exact landing composer, at the studio's width. */
+.qs .q-console { width: 100%; margin: 20px 0; text-align: left; }
+.qs .q-console textarea { min-height: 92px; }
+.qs .q-console .q-console-menu { max-width: 100%; }
+.qs .q-console .q-console-go:disabled { opacity: .4; cursor: default; }
+.qs-brief { margin: 22px 0; border: 1px solid oklch(1 0 0 / .13); border-radius: 16px; padding: 20px; background: oklch(1 0 0 / .04); }
+.qs-brief-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.qs-brief-head b { min-width: 0; overflow-wrap: anywhere; font-size: 20px; }
+.qs-brief p { color: oklch(1 0 0 / .76); line-height: 1.55; }
+.qs-brief dl { display: grid; grid-template-columns: 95px minmax(0,1fr); gap: 12px; font-size: 14px; line-height: 1.5; }
+.qs-brief dt { color: oklch(1 0 0 / .5); }
+.qs-brief dd { margin: 0; overflow-wrap: anywhere; }
+.qs-brief details { font-size: 14px; }
+.qs-brief summary { cursor: pointer; }

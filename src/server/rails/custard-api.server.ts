@@ -129,11 +129,14 @@ export type CofounderSetup = { state: "linked" | "connecting" | "waiting" | "non
  * owner has said what they are building, only for an email the sign-in service confirmed, and at most once per
  * wait per business however many screens ask. Opening costs nothing; nothing here ever fails the owner's page.
  */
-export async function openBusiness(sb: any, partnerId: string): Promise<CofounderSetup> {
+export async function openBusiness(sb: any, partnerId: string, refresh = false): Promise<CofounderSetup> {
   try {
-    const { data: p } = await sb.from("rails_partners").select("id, name, status, brief, start_path, webhook_url, embed_origins, parts, card_funding, owner_user_id, custard_workspace_id, support_agent_id, custard_link_state, custard_guidance_version").eq("id", partnerId).maybeSingle();
+    const { data: p } = await sb.from("rails_partners").select("id, name, status, brief, start_path, webhook_url, embed_origins, parts, card_funding, owner_user_id, custard_workspace_id, support_agent_id, custard_link_state, custard_guidance_version, custard_mode").eq("id", partnerId).maybeSingle();
     if (!p) return { state: "none" };
-    if (typeof p.custard_workspace_id === "string" && p.custard_workspace_id) { await sendGuidance(sb, p.id, p.custard_workspace_id, p.custard_guidance_version); return { state: "linked" }; }
+    const { ensurePartnerPath } = await import("./venture.server");
+    const path = await ensurePartnerPath(sb, p);
+    const mode = path === "build" ? "venture" : "default";
+    if (p.custard_workspace_id && (p.custard_mode === mode || (mode === "default" && p.custard_mode !== "venture")) && !refresh) { await sendGuidance(sb, p.id, p.custard_workspace_id, p.custard_guidance_version); return { state: "linked" }; }
     const held: CofounderSetup = { state: p.custard_link_state === "owner_has_account" ? "connecting" : "waiting" };
     if (!p.owner_user_id || (p.status !== "testing" && p.status !== "active")) return { state: "none" };
     const { data: account } = await sb.auth.admin.getUserById(p.owner_user_id);
@@ -141,11 +144,19 @@ export async function openBusiness(sb: any, partnerId: string): Promise<Cofounde
     const parts = cleanParts(p.parts);
     // The owner's own words when there are any. Launch and Embed need none, so their path's description stands in;
     // a business building something new waits until it has said what.
-    const path = startPathOf({ saved: p.start_path, brief: typeof p.brief === "string" ? p.brief : null, parts, connected: (typeof p.webhook_url === "string" && p.webhook_url.length > 0) || (Array.isArray(p.embed_origins) && p.embed_origins.length > 0) });
     const lead = ownWords(p.brief) ?? (path === "build" ? null : PATH_WORDS[path].idea);
     const brief = lead ? `${lead.slice(0, 600)}\nSelected program: ${programOf(parts) ?? "custom"}. ${programGuide(parts, p.card_funding === "float")} Only use the services selected in Quarter. No new website is required to connect an existing app. Business approval, identity checks and payment security remain required.` : null;
-    const body = openingRequest({ id: p.id, name: p.name, brief, email: user?.email, emailConfirmed: Boolean(user?.email_confirmed_at), ownerName: meta["full_name"] ?? meta["name"] });
+    const body = openingRequest({ id: p.id, name: p.name, brief, email: user?.email, emailConfirmed: Boolean(user?.email_confirmed_at), ownerName: meta["full_name"] ?? meta["name"], ...(path === "build" || p.custard_workspace_id ? { mode } : {}) });
     if (!body) return { state: "none" };
+    if (p.custard_workspace_id) {
+      const r = await call("POST", "/partners", body);
+      const answer = readOpening(r?.status ?? null, r?.data, p.id);
+      if (answer.kind !== "opened" || answer.workspace !== p.custard_workspace_id || (answer.mode !== mode && !(mode === "default" && !answer.mode))) return { state: "waiting" };
+      const { error } = await sb.from("rails_partners").update({ custard_mode: mode }).eq("id", p.id).eq("custard_workspace_id", answer.workspace);
+      if (error) return { state: "waiting" };
+      listed = null; await sendGuidance(sb, p.id, answer.workspace, p.custard_guidance_version);
+      return { state: "linked" };
+    }
     // One asker at a time: the row is claimed before Custard AI is called, so two open screens send one request.
     const wait = p.custard_link_state === "owner_has_account" ? OPENING_WAIT_HOURS * 60 : OPENING_RETRY_MINUTES;
     const now = Date.now(), before = new Date(now - wait * 60_000).toISOString();
@@ -162,11 +173,34 @@ export async function openBusiness(sb: any, partnerId: string): Promise<Cofounde
     }
     if (answer.kind === "later") { console.error("custard business not opened", answer.code); return held; }
     const { data: saved, error } = await sb.from("rails_partners").update({
-      custard_workspace_id: answer.workspace, custard_link_state: null, updated_at: new Date().toISOString(),
+      custard_workspace_id: answer.workspace, custard_mode: answer.mode ?? null, custard_link_state: null, updated_at: new Date().toISOString(),
       ...(answer.staff && !p.support_agent_id ? { support_agent_id: answer.staff } : {}),
     }).eq("id", p.id).is("custard_workspace_id", null).select("id").maybeSingle();
     if (error) { console.error("custard business not saved", String(error.code ?? "unknown")); return held; }
     if (saved) { listed = null; await sendGuidance(sb, p.id, answer.workspace, null); }
     return { state: "linked" };
   } catch (e) { console.error("custard business not opened", e instanceof Error ? e.name : "unknown"); return { state: "none" }; }
+}
+
+/** Reads only the approved brief from this partner's already-bound workspace. */
+export async function readProductBrief(sb: any, partnerId: string) {
+  const { storedBrief, storeBrief, ensurePartnerPath } = await import("./venture.server");
+  const { ApprovedBrief } = await import("@/lib/quarter-venture");
+  const { data: p, error } = await sb.from("rails_partners").select("id,custard_workspace_id,start_path,custard_mode,brief,parts,webhook_url,embed_origins").eq("id", partnerId).maybeSingle();
+  if (error) throw new Error("Business could not be read");
+  if (!p || await ensurePartnerPath(sb, p) !== "build") return { approved: null, status: "not_started" as const, revising: false, available: false, venture: false };
+  let approved = await storedBrief(sb, partnerId);
+  const venture = p.custard_mode === "venture";
+  if (!p.custard_workspace_id) return { approved, status: approved ? "approved" as const : "not_started" as const, revising: false, available: false, venture };
+  const r = await call("GET", `/partners/${p.custard_workspace_id}/brief`, undefined, 3000);
+  const d = r?.data;
+  const valid = r?.status === 200 && d && ["not_started", "drafting", "approved"].includes(d.status) && typeof d.revising === "boolean" && ["default", "venture"].includes(d.mode);
+  if (!valid) return { approved, status: approved ? "approved" as const : "not_started" as const, revising: false, available: false, venture };
+  if (d.status === "approved") {
+    const parsed = ApprovedBrief.safeParse(d);
+    if (!parsed.success) throw new Error("Approved brief is invalid");
+    if (!await storeBrief(sb, partnerId, p.custard_workspace_id, parsed.data)) throw new Error("Brief workspace changed");
+    approved = await storedBrief(sb, partnerId);
+  } else if (d.brief !== null) throw new Error("Unapproved brief refused");
+  return { approved, status: approved ? "approved" as const : d.status as "drafting" | "not_started", revising: d.revising, available: true, venture };
 }

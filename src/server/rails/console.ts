@@ -199,6 +199,7 @@ export function publicConsolePartner(p: any) {
     embed_origins: (Array.isArray(p?.embed_origins) ? p.embed_origins : []).map(embedOrigin).filter((o: string | null): o is string => Boolean(o)),
     webhook_url: typeof p?.webhook_url === "string" ? p.webhook_url : null, level_enforcement: String(p?.level_enforcement ?? "off"),
     // Whether Custard AI has linked this business, which is what gives it a co-founder of its own.
+    venture: p?.custard_mode === "venture",
     cofounder: typeof p?.custard_workspace_id === "string" && p.custard_workspace_id.length > 0,
     // The owner already has their own Custard AI account, which Custard AI is linking to this business.
     cofounder_connecting: !p?.custard_workspace_id && p?.custard_link_state === "owner_has_account",
