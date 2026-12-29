@@ -6,6 +6,7 @@ import { startHostedUpgrade } from "@/lib/embed-session.functions";
 import { bankAct, bankSetUsername, bankSignOut, bankStartUpgrade, hostedAsk } from "@/lib/bank.functions";
 import { usernameOf, usernameTyped } from "@/lib/bank-sign-in";
 import type { HostedWallet as Wallet } from "@/server/rails/hosted.server";
+import type { HostedLine } from "@/server/rails/hosted";
 import { CryptoTab, DollarsTab } from "@/components/bank/Assets";
 import { CardsTab } from "@/components/bank/Cards";
 import { HelpSheet } from "@/components/bank/Help";
@@ -14,7 +15,7 @@ import { heardText, speechListener, type Listener } from "@/lib/speech";
 import { toolNames, type GuideRequest } from "@/lib/guide-bridge";
 import { useGuideBridge, type First } from "@/lib/use-guide-bridge";
 import { useAssistant } from "@/lib/custard-widget";
-import { BankProvider, Btn, CopyButton, CountUp, Field, Group, Row, Sheet, brandStyle, cx, day, naira, useBank, type Practice, type TabAsk, type Tell } from "@/components/bank/kit";
+import { BankProvider, Btn, CopyButton, CountUp, Field, Group, Row, Sheet, SupportButton, brandStyle, cx, day, naira, useBank, type Practice, type TabAsk, type Tell } from "@/components/bank/kit";
 import { PRACTICE_TOPUP_NGN } from "@/lib/bank-practice";
 
 export type BankTab = "home" | "cards" | "crypto" | "dollars" | "me";
@@ -26,7 +27,7 @@ const UPGRADE_ERRORS: Record<string, string> = {
 };
 /** How long the page keeps looking for a result after the person comes back from a check. */
 const WAIT_MS = 90_000;
-type Panel = { kind: "send" | "pin" | "add" | "ask" | "help" } | { kind: "bill"; bill: BillKind } | null;
+type Panel = { kind: "send" | "pin" | "add" | "ask" | "help" } | { kind: "bill"; bill: BillKind } | { kind: "tx"; line: HostedLine } | null;
 
 /**
  * A customer's bank. `token` is the session link's secret; null when the customer signed in themselves on a
@@ -67,7 +68,7 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
     return () => { window.clearInterval(tick); window.clearTimeout(stop); };
   }, [waiting, router]);
 
-  // The business's own assistant on Custard AI. Its floating button stays hidden: "Talk to us" opens it.
+  // The business's own assistant on Custard AI. Its floating button stays hidden: Support opens it.
   const agent = wallet.support?.agent ?? null;
   const assistant = useAssistant(agent);
 
@@ -92,7 +93,8 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
   const style = brandStyle(wallet.partner.color, wallet.partner.on_color);
   const scope = useMemo(() => ({ ...(token ? { token } : {}), ...(slug ? { slug } : {}) }), [token, slug]);
   const [seq, setSeq] = useState(0);
-  const open = (p: Panel, fill: Prefill = {}) => { setPrefill(fill); setSeq((n) => n + 1); setPanel(p); };
+  const [txKept, setTxKept] = useState<HostedLine | null>(null);
+  const open = (p: Panel, fill: Prefill = {}) => { setPrefill(fill); setSeq((n) => n + 1); if (p?.kind === "tx") setTxKept(p.line); setPanel(p); };
   const panelKey = panel === null ? null : panel.kind === "bill" ? `bill:${panel.bill}` : panel.kind;
   /** The form a guide asked for. News from any other form is not about its request. */
   const asked = useRef<string | null>(null);
@@ -209,6 +211,17 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
     else if (action === "airtime") open({ kind: "bill", bill: "airtime" });
   };
   const name = wallet.first_name ?? "";
+  // Support is one button on every screen: the business's assistant when it is there, else the built-in helper,
+  // else a message to the team. Help about one payment goes to the team with the payment already written out.
+  const canSupport = assistant.ready || wallet.assistant || Boolean(wallet.help);
+  const toTeam = (note?: string) => { setHelpSeen(true); open({ kind: "help" }, note ? { note } : {}); };
+  const support = (note?: string) => {
+    if (note && wallet.help) { toTeam(note); return; }
+    if (assistant.open()) return;
+    if (wallet.assistant) open({ kind: "ask" }); else if (wallet.help) toTeam();
+  };
+  // The last payment looked at stays drawn while its sheet slides away.
+  const txNow = panel?.kind === "tx" ? panel.line : null;
   const titles: Record<BankTab, string> = { home: name ? `Hello, ${name}` : "Your account", cards: "Cards", crypto: only === "crypto" ? "Your wallet" : "Crypto", dollars: "Dollars", me: "Account" };
 
   return (
@@ -221,8 +234,11 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
                 : wallet.partner.name ? <p className="truncate text-[13px] font-semibold text-muted-foreground">{wallet.partner.name}</p> : null}
               <h1 key={current} className="qb-fade truncate text-[26px] font-extrabold leading-tight tracking-[-0.04em] text-foreground">{titles[current]}</h1>
             </div>
+            <div className="flex shrink-0 items-center gap-2">
+            {canSupport ? <SupportButton onClick={() => support()} fresh={newReply && !assistant.ready && !wallet.assistant} /> : null}
             {wallet.return_url ? <a href={wallet.return_url} className="qb-press shrink-0 rounded-xl bg-card px-4 py-2.5 text-[14px] font-bold text-foreground shadow-(--qb-shadow)">Back to app</a>
               : focused ? null : <button type="button" aria-label="Account" onClick={() => go("me")} className="qb-press qb-btn-brand flex h-11 w-11 shrink-0 items-center justify-center bg-primary text-[16px] font-bold text-primary-foreground">{(name || wallet.partner.name || "A").charAt(0).toUpperCase()}</button>}
+            </div>
           </header>
 
           <div key={current} className="flex flex-col gap-5">
@@ -249,17 +265,12 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
           </nav>
         ) : null}
 
-        {(wallet.assistant || assistant.ready) && panel === null ? (
-          <div className="pointer-events-none fixed inset-x-0 bottom-[calc(5.9rem+env(safe-area-inset-bottom))] z-40 px-4">
-            <div className="mx-auto flex w-full max-w-md justify-end">
-              <button type="button" onClick={() => { if (!assistant.open() && wallet.assistant) open({ kind: "ask" }); }} className="qb-press qb-pop pointer-events-auto inline-flex h-12 items-center gap-2 rounded-xl bg-foreground px-4 text-[15px] font-bold text-background shadow-(--qb-shadow)"><Mic className="h-[18px] w-[18px]" />Talk to us</button>
-            </div>
-          </div>
-        ) : null}
-
         <SendSheet open={panel?.kind === "send"} onClose={() => setPanel(null)} prefill={prefill} seq={seq} />
         <BillSheet kind={panel?.kind === "bill" ? panel.bill : null} onClose={() => setPanel(null)} prefill={prefill} seq={seq} />
         <HelpSheet open={panel?.kind === "help"} onClose={() => setPanel(null)} team={wallet.partner.name ?? "the team"} draft={prefill.note} seq={seq} />
+        <Sheet open={txNow !== null} onClose={() => setPanel(null)} title="Payment details">
+          {txKept ? <Receipt line={txKept} onHelp={canSupport ? support : null} /> : null}
+        </Sheet>
         <PinSheet open={panel?.kind === "pin"} onClose={() => setPanel(null)} firstPin={firstPin} hint={pay?.email_hint ?? null} />
         <Sheet open={panel?.kind === "add"} onClose={() => setPanel(null)} title="Add money">
           {practice ? (
@@ -349,13 +360,48 @@ function Home({ wallet, onOpen, onAct }: { wallet: Wallet; onOpen: (p: Panel, fi
             {wallet.activity === null ? <p className="p-4 text-[14px] text-muted-foreground">Your activity can't be shown right now.</p>
               : wallet.activity.length === 0 ? <p className="p-4 text-[14px] text-muted-foreground">Nothing yet. Money you receive or send will appear here.</p>
               : wallet.activity.map((a, i) => (
-                <Row key={i} tone={a.direction === "credit" ? "good" : "plain"} icon={a.direction === "credit" ? <ArrowDownLeft className="h-5 w-5" /> : <ArrowUpRight className="h-5 w-5" />} title={a.narration} sub={day(a.at)}
+                <Row key={i} tone={a.direction === "credit" ? "good" : "plain"} icon={a.direction === "credit" ? <ArrowDownLeft className="h-5 w-5" /> : <ArrowUpRight className="h-5 w-5" />} title={a.narration} sub={day(a.at)} onClick={() => onOpen({ kind: "tx", line: a })}
                   right={<span className={a.direction === "credit" ? "text-[var(--qb-good)]" : undefined}>{a.direction === "credit" ? "+" : "−"}{naira(a.amount)}</span>} />
               ))}
           </Group>
         </div>
       ) : null}
     </>
+  );
+}
+const moment = (iso: string | null) => {
+  const t = iso ? Date.parse(iso) : NaN;
+  return Number.isFinite(t) ? new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }) : "";
+};
+/** Everything about one line of activity: what it was, when, its reference to quote, and a way to ask about it. */
+function Receipt({ line, onHelp }: { line: HostedLine; onHelp: ((note: string) => void) | null }) {
+  const credit = line.direction === "credit", sign = credit ? "+" : "−", when = moment(line.at);
+  const type = line.type ?? (credit ? "Money in" : "Money out");
+  const facts: [string, string][] = [["Description", line.narration], ...(when ? [["Date and time", when] as [string, string]] : []), ["Type", type], ...(line.balance_after ? [["Balance after", naira(line.balance_after)] as [string, string]] : [])];
+  const note = `I need help with this payment: ${sign}${naira(line.amount)}, ${line.narration}${when ? `, ${when}` : ""}${line.reference ? `, reference ${line.reference}` : ""}.`;
+  return (
+    <div className="flex flex-col gap-5 pb-2">
+      <div className="qb-rise flex flex-col items-center gap-3 pt-2 text-center">
+        <span className="qb-ico" {...(credit ? { "data-tone": "good" } : { "data-tone": "plain" })}>{credit ? <ArrowDownLeft className="h-5 w-5" /> : <ArrowUpRight className="h-5 w-5" />}</span>
+        <p className={cx("text-[38px] font-extrabold leading-none tracking-[-0.05em] tabular-nums", credit ? "text-[var(--qb-good)]" : "text-foreground")}>{sign}{naira(line.amount)}</p>
+        <p className="inline-flex items-center gap-2 text-[14px] font-semibold text-muted-foreground"><span aria-hidden="true" className={cx("h-2 w-2 rounded-full", line.reversal ? "bg-[var(--qb-warn)]" : "bg-[var(--qb-good)]")} />{line.reversal ? "Reversed" : credit ? "Received" : "Completed"}</p>
+      </div>
+      <dl className="qb-rise overflow-hidden rounded-[22px] bg-card shadow-(--qb-shadow) [&>*+*]:border-t [&>*+*]:border-border/70" style={{ animationDelay: "60ms" }}>
+        {facts.map(([k, v]) => (
+          <div key={k} className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-4 px-4 py-3.5">
+            <dt className="text-[14px] text-muted-foreground">{k}</dt>
+            <dd className="break-words text-right text-[15px] font-semibold text-foreground">{v}</dd>
+          </div>
+        ))}
+        {line.reference ? (
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3.5">
+            <div className="min-w-0"><dt className="text-[14px] text-muted-foreground">Reference</dt><dd className="mt-0.5 break-all text-[14px] font-semibold tabular-nums text-foreground">{line.reference}</dd></div>
+            <CopyButton text={line.reference} />
+          </div>
+        ) : null}
+      </dl>
+      {onHelp ? <Btn tone="soft" onClick={() => onHelp(note)}><Mic className="h-[18px] w-[18px]" />Get support with this payment</Btn> : null}
+    </div>
   );
 }
 /** The customer's own username: chosen once here, then usable to sign in instead of their email. */
@@ -500,7 +546,7 @@ function Assistant({ token, canPay, onClose, onAction }: { token: string | null;
   const placeholder = canPay ? "Send 5,000 to 0123456789 at GTBank" : "How much can I send today?";
   // Sits above the tab bar and leaves the screen behind it in view.
   return (
-    <div className="q-co q-co-dock qb-co" role="dialog" aria-label="Talk to us">
+    <div className="q-co q-co-dock qb-co" role="dialog" aria-label="Support">
       <div className="q-co-card">
         <button type="button" className="q-co-close" onClick={onClose} aria-label="Close"><X size={17} /></button>
         <div className="q-co-thread" aria-live="polite">

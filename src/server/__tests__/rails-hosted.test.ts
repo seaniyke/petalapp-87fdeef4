@@ -57,11 +57,17 @@ describe("what the customer is shown", () => {
     expect(hostedAccount(null)).toBeNull();
     expect(hostedAccount({ available_balance: "abc" })).toBeNull();
   });
-  it("shows ten lines of activity without references, channels or running balances", () => {
+  it("shows ten lines of activity, with reference and balance after only for a signed-in customer, never an id or a channel", () => {
     const rows = Array.from({ length: 14 }, (_, i) => ({ id: `t${i}`, reference: "REF", direction: i % 2 ? "debit" : "credit", amount: "100.00", narration: "", balance_after: "9.00", channel: "NIP", at: "2026-12-16T10:00:00Z" }));
     const out = hostedActivity(rows);
     expect(out).toHaveLength(10);
-    expect(out[0]).toEqual({ direction: "credit", amount: "100.00", narration: "Money in", at: "2026-12-16T10:00:00Z" });
+    expect(out[0]).toEqual({ direction: "credit", amount: "100.00", narration: "Money in", at: "2026-12-16T10:00:00Z", type: "Money in" });
+    expect(hostedActivity(rows, 10, true)[0]).toEqual({ direction: "credit", amount: "100.00", narration: "Money in", at: "2026-12-16T10:00:00Z", type: "Money in", reference: "REF", balance_after: "9.00" });
+    expect(JSON.stringify(hostedActivity(rows, 10, true))).not.toMatch(/t0|NIP|channel|"id"/);
+    expect(JSON.stringify(out)).not.toMatch(/t0|NIP|channel|"id"/);
+    expect(hostedActivity([{ direction: "debit", amount: "500.00", narration: "Airtime-08031234567", category: "airtime", at: null }])[0]).toMatchObject({ type: "Airtime" });
+    expect(hostedActivity([{ direction: "credit", amount: "500.00", narration: "Returned", is_reversal: true }])[0]).toMatchObject({ type: "Reversal", reversal: true });
+    expect(hostedActivity([{ direction: "debit", amount: "1.00", narration: "x", reference: null, balance_after: null }], 10, true)[0]).toEqual({ direction: "debit", amount: "1.00", narration: "x", at: null, type: "Money out" });
     expect(out[1]!.narration).toBe("Money out");
     expect(hostedActivity(undefined)).toEqual([]);
   });

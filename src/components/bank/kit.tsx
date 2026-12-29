@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Drawer } from "vaul";
-import { Check, ChevronDown, ChevronRight, Copy, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Copy, Mic, X } from "lucide-react";
 import { bankAct } from "@/lib/bank.functions";
 import type { Explained } from "@/server/rails/insights";
 import type { Tell } from "@/lib/guide-bridge";
@@ -83,6 +83,16 @@ export function Btn({ children, tone = "brand", busy, className, ...rest }: { ch
     <button type="button" {...rest} disabled={rest.disabled || busy} data-busy={busy ? "true" : undefined} className={cx("qb-press inline-flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-[16px] font-bold disabled:opacity-40", tones[tone], className)}>
       {busy ? <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : null}
       {children}
+    </button>
+  );
+}
+
+/** The one way to reach help, the same on every screen: a microphone and the word Support. */
+export function SupportButton({ onClick, fresh }: { onClick: () => void; /** A reply is waiting to be read. */ fresh?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} className="qb-press relative inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg bg-foreground px-3.5 text-[14px] font-bold text-background">
+      <Mic className="h-[17px] w-[17px]" strokeWidth={2.2} />Support
+      {fresh ? <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-destructive ring-2 ring-background"><span className="sr-only">New reply</span></span> : null}
     </button>
   );
 }

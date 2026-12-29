@@ -3,13 +3,13 @@ import { useAssistant } from "@/lib/custard-widget";
 import { useGuideBridge } from "@/lib/use-guide-bridge";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowLeft, LockKeyhole, Mic } from "lucide-react";
+import { ArrowLeft, LockKeyhole } from "lucide-react";
 import { bankGoogle, bankRequestCode, bankSignupDetails, bankSignupFinish, bankVerifyCode } from "@/lib/bank.functions";
 import { signInId, usernameOf, usernameTyped } from "@/lib/bank-sign-in";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 import type { HostedWallet as Wallet } from "@/server/rails/hosted.server";
-import { Btn, CodeCells, Field, GoogleLogo, Segmented, brandStyle, digits, type Practice } from "@/components/bank/kit";
+import { Btn, CodeCells, Field, GoogleLogo, Segmented, SupportButton, brandStyle, digits, type Practice } from "@/components/bank/kit";
 import { PRACTICE_CODE, emptyPractice, practiceAnswer, practiceWallet, readPractice, type PracticeSetup, type PracticeState } from "@/lib/bank-practice";
 import { HostedWallet, type BankTab } from "./HostedWallet";
 
@@ -273,7 +273,7 @@ function Welcome({ site, slug, practice }: { site: Site; slug?: string; practice
               : null}
           </div>
           {opening ? <div className="flex gap-1.5" role="img" aria-label={`Step ${step === "details" ? 2 : 3} of 3`}>{[0, 1, 2].map((i) => <span key={i} className={`h-1.5 rounded-full transition-all duration-500 ${i <= (step === "details" ? 1 : 2) ? "w-6 bg-primary" : "w-1.5 bg-foreground/15"}`} />)}</div> : <span />}
-          <div className="flex justify-end">{assistant.ready ? <button type="button" aria-label="Talk to us" onClick={() => { assistant.open(); }} className={round}><Mic className="h-[18px] w-[18px]" /></button> : null}</div>
+          <div className="flex justify-end">{assistant.ready ? <SupportButton onClick={() => { assistant.open(); }} /> : null}</div>
         </header>
 
         <section key={step} className={step === "email" ? "flex flex-1 flex-col sm:my-auto sm:flex-none" : "flex flex-1 flex-col"}>

@@ -70,12 +70,22 @@ export function hostedAccount(b: any) {
   if (!b || available === null) return null;
   return { account_number: str(b.account_number, 20), account_name: str(b.account_name), bank: str(b.bank) ?? "Safe Haven MFB", balance: available, currency: "ngn" as const };
 }
-/** One line of activity: no ids, references, channels or running balances. */
-export function hostedActivity(rows: unknown, max = 10) {
-  return (Array.isArray(rows) ? rows : []).slice(0, max).map((e: any) => ({
-    direction: e?.direction === "credit" ? ("credit" as const) : ("debit" as const),
-    amount: money(e?.amount) ?? "0.00", narration: str(e?.narration, 80) ?? (e?.direction === "credit" ? "Money in" : "Money out"), at: str(e?.at, 40),
-  }));
+/** One line of activity as the customer sees it; the optional parts are what its own receipt shows. */
+export type HostedLine = { direction: "credit" | "debit"; amount: string; narration: string; at: string | null; type?: string; reference?: string; balance_after?: string; reversal?: true };
+const LINE_TYPES: Record<string, string> = { airtime: "Airtime", data: "Data", "cable tv": "Cable TV", electricity: "Electricity", vas: "Bill payment" };
+/**
+ * Recent activity, never with an id or a channel. `receipt` adds each line's payment reference and the balance after
+ * it: only for a customer who signed in themselves, never on a link a business opened, whose secret is its only lock.
+ */
+export function hostedActivity(rows: unknown, max = 10, receipt = false): HostedLine[] {
+  return (Array.isArray(rows) ? rows : []).slice(0, max).map((e: any) => {
+    const credit = e?.direction === "credit", words = str(e?.narration, 200), reference = receipt ? str(e?.reference, 80) : null, after = receipt ? money(e?.balance_after) : null, reversal = e?.is_reversal === true;
+    const type = reversal ? "Reversal" : words === "Service fee" ? "Service fee" : LINE_TYPES[String(e?.category ?? "").toLowerCase()] ?? (credit ? "Money in" : "Money out");
+    return {
+      direction: credit ? ("credit" as const) : ("debit" as const), amount: money(e?.amount) ?? "0.00", narration: words ?? (credit ? "Money in" : "Money out"), at: str(e?.at, 40), type,
+      ...(reference ? { reference } : {}), ...(after ? { balance_after: after } : {}), ...(reversal ? { reversal: true as const } : {}),
+    };
+  });
 }
 /** A card as the customer sees it: the masked number only. */
 export function hostedCards(rows: unknown) {

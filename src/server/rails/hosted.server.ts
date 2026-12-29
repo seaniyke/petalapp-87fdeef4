@@ -83,7 +83,7 @@ export async function hostedPage(token: string, sb: any, forward: Forward): Prom
       const id = encodeURIComponent(c.safehaven_account_id);
       const [bal, st] = await Promise.all([safeHaven("GET", `/accounts/${id}`), safeHaven("GET", `/accounts/${id}/statement?page=0&limit=10`)]);
       if (bal.ok && bal.data?.data) wallet.account = hostedAccount(publicBalance(bal.data.data));
-      if (st.ok && Array.isArray(st.data?.data)) wallet.activity = hostedActivity(publicStatement(st.data.data, await (await import("./banking.server")).billsForStatement(sb, s.partner_id, s.customer_id, st.data.data)));
+      if (st.ok && Array.isArray(st.data?.data)) wallet.activity = hostedActivity(publicStatement(st.data.data, await (await import("./banking.server")).billsForStatement(sb, s.partner_id, s.customer_id, st.data.data)), 10, s.opened_by === "customer");
     }
   }
   let cardRows: any[] = [];
