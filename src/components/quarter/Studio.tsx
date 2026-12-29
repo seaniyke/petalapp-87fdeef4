@@ -204,32 +204,16 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
   return (
     <section aria-label={live ? "Your assistant" : "Your studio"} className="qs" data-live={live} data-testid="talk-card">
       <div className="qs-sky" aria-hidden="true" />
-      <div className="qs-top">
+      {live ? <div className="qs-top">
         <span className="qs-label">{live ? "Assistant" : "Studio"}</span>
         <div className="qs-top-actions">
-          {/* The other two ways to start stay one tap away while the business is still testing. */}
-          {live ? null : (
-            <details className="qs-path" data-testid="switch-path">
-              <summary aria-label={`You chose ${PATH_WORDS[path].short}. Switch`}>{PATH_WORDS[path].short}<ChevronDown size={15} aria-hidden="true" /></summary>
-              <div className="qs-path-menu">
-                <p>Switch to</p>
-                {START_PATHS.filter((p) => p !== path).map((p) => (
-                  <button key={p} type="button" className="qs-chief" disabled={busy} onClick={(e) => { const box = e.currentTarget.closest("details"); void save({ path: p }).then((ok) => { if (ok && box) box.open = false; }); }}>
-                    <i aria-hidden="true">{PATH_WORDS[p].short.slice(0, 1)}</i>
-                    <span><b>{PATH_WORDS[p].name}</b><small>{PATH_WORDS[p].does}</small></span>
-                    <ArrowUpRight size={18} aria-hidden="true" />
-                  </button>
-                ))}
-              </div>
-            </details>
-          )}
           <p className="qs-pill" data-live={live} data-testid="mode">
             <i aria-hidden="true" />
             <span>{live ? "Live" : "Test mode"}{slots ? <> · <span aria-label={`${slots.used} of ${slots.of} accounts used`}>{slots.used}/{slots.of}<em> accounts</em></span></> : null}</span>
           </p>
           <button type="button" className="qs-fold" onClick={() => fold(true)} aria-expanded aria-label={live ? "Make your assistant smaller" : "Make your studio smaller"}><ChevronUp size={19} aria-hidden="true" /></button>
         </div>
-      </div>
+      </div> : null}
       <div className="qs-desk">
         <h2>{title}</h2>
         <p className="qs-intro">{intro}</p>
@@ -248,7 +232,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
         {writing ? <>
           <IdeaComposer value={text} onChange={setText} onSubmit={() => { if (cofounder) void beginConversation(); else void saveIdea(); }} files={kept} onFiles={(files) => { setKept(files); void keepFiles(files); }} busy={busy} submitLabel={cofounder ? "Send your idea" : "Save idea"} minLength={cofounder ? 2 : 12} deviceNote />
           {rewrite && partner.brief ? <button type="button" className="qs-quiet" onClick={() => { setRewrite(false); setText(""); }}>Keep my idea</button> : null}
-          {cofounder ? <button type="button" className="qs-chief qs-soft" onClick={cofounder.open}><i aria-hidden="true"><Mic size={18} /></i><span><b>Talk to {cofounder.name}</b><small>{shaping ? "Brief not approved yet" : "Shape your product together"}</small></span><ArrowUpRight size={18} /></button> : <p className="qs-slots">{venture ? "Your business intelligence is reconnecting. Save your idea and it will be waiting." : "Save your idea first. You can build it in the next step if your intelligence is unavailable."}</p>}
+          {cofounder ? <button type="button" className="qs-chief qs-soft" onClick={cofounder.open}><i aria-hidden="true"><Mic size={18} /></i><span><b>Talk to {cofounder.name}</b><small>{shaping ? "Brief not approved yet" : "Shape your product together"}</small></span><ArrowUpRight size={18} /></button> : null}
         </> : null}
         {approved && !product ? <div className="qs-brief" data-testid="approved-brief">
           <div className="qs-brief-head"><b>{approved.brief.product_name}</b><button type="button" className="qs-quiet" onClick={() => cofounder?.open()}>Change</button></div>
@@ -440,6 +424,22 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
           </div>
         </aside>
       )}
+      {/* The other two ways to start stay within reach, below everything else, while the business is still testing. */}
+      {live ? null : <div className="qs-other">
+            <details className="qs-path" data-testid="switch-path">
+              <summary>Started with {PATH_WORDS[path].short}. Switch<ChevronDown size={15} aria-hidden="true" /></summary>
+              <div className="qs-path-menu">
+                <p>Switch to</p>
+                {START_PATHS.filter((p) => p !== path).map((p) => (
+                  <button key={p} type="button" className="qs-chief" disabled={busy} onClick={(e) => { const box = e.currentTarget.closest("details"); void save({ path: p }).then((ok) => { if (ok && box) box.open = false; }); }}>
+                    <i aria-hidden="true">{PATH_WORDS[p].short.slice(0, 1)}</i>
+                    <span><b>{PATH_WORDS[p].name}</b><small>{PATH_WORDS[p].does}</small></span>
+                    <ArrowUpRight size={18} aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            </details>
+                </div>}
     </section>
   );
 }

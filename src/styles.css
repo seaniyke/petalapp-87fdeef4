@@ -1646,6 +1646,10 @@ a.qd-tile:hover .qd-tile-top svg { transform: translate(2px, -2px); opacity: 1; 
 .qs-top-actions { margin-left: auto; }
 .qs-path summary { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 8px 0 10px; border: 1px solid oklch(1 0 0 / .14); border-radius: 9px; list-style: none; cursor: pointer; font-size: 12.5px; font-weight: 600; color: oklch(1 0 0 / .75); transition: background .2s, color .2s; }
 .qs-path summary::-webkit-details-marker { display: none; }
+.qs-other { grid-column: 1 / -1; position: relative; display: flex; justify-content: center; }
+.qs-other .qs-path { width: 100%; text-align: center; }
+.qs-other .qs-path summary { border-color: transparent; font-weight: 500; color: oklch(1 0 0 / .55); }
+.qs-other .qs-path-menu { position: static; width: 100%; margin-top: 8px; text-align: left; }
 .qs-path summary:hover,.qs-path[open] summary { background: oklch(1 0 0 / .1); color: var(--q-white); }
 .qs-path summary:focus-visible { outline: 2px solid var(--q-white); outline-offset: 2px; }
 .qs-path-menu { position: absolute; z-index: 6; top: calc(100% + 8px); right: 0; width: min(340px, 100%); padding: 12px; border: 1px solid oklch(1 0 0 / .16); border-radius: 20px; background: oklch(.2 .012 262); box-shadow: 0 24px 50px -20px oklch(0 0 0 / .8); animation: qs-in .3s var(--q-ease) both; }
