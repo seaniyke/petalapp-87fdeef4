@@ -1,3 +1,8 @@
+# One credit: Custard AI spends from Quarter
+- [x] Quarter side: signed balance, spend and refund requests; spend refused when credit is short, once per reference; reserve cover not charged again after a business switches. Tests and a cancelled trial passed.
+- [ ] Custard AI side (other project): stop automatic top-ups and the local balance for Quarter-linked businesses and charge Quarter directly. Waits on the owner pasting the message into Custard AI.
+- [ ] Publish Quarter so the live address answers the new requests.
+
 # Real app pictures on product pages
 - [x] Replace Launch’s invented app and Build’s generic app card with photographs of the actual app using practice data.
 - [x] Check image loading and layout on phone and desktop: all three screenshots load and switch at 430 and 1280 pixels, without overflow.

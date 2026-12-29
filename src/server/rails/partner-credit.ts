@@ -60,7 +60,7 @@ export function creditLine(r: any) {
   const paid = kind === "topup" ? Number(r?.details?.ngn) : NaN;
   return {
     id: String(r?.id), added: n >= 0, amount: creditsFromUsd(n),
-    label: kind === "adjustment" ? (n >= 0 ? "Added by Quarter" : "Taken by Quarter") : LINE[kind] ?? "Other",
+    label: kind === "adjustment" ? (n >= 0 ? "Added by Quarter" : "Taken by Quarter") : kind === "support" && n > 0 ? "Assistant, returned" : LINE[kind] ?? "Other",
     naira: Number.isFinite(paid) && paid > 0 ? paid.toFixed(2) : null,
     at: typeof r?.created_at === "string" ? r.created_at : null,
   };

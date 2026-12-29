@@ -155,6 +155,7 @@ import { Route as LovableEmailAuthWebhookRouteImport } from './routes/lovable/em
 import { Route as LovableEmailQueueProcessRouteImport } from './routes/lovable/email/queue/process'
 import { Route as LovableEmailTransactionalPreviewRouteImport } from './routes/lovable/email/transactional/preview'
 import { Route as LovableEmailTransactionalSendRouteImport } from './routes/lovable/email/transactional/send'
+import { Route as ApiPublicCustardCreditActionRouteImport } from './routes/api/public/custard/credit.$action'
 import { Route as ApiPublicRailsV1SplatRouteImport } from './routes/api/public/rails/v1/$'
 import { Route as ApiPublicRailsWebhooksProviderRouteImport } from './routes/api/public/rails/webhooks/$provider'
 import { Route as ApiPublicSharedOauthGoogleCallbackRouteImport } from './routes/api/public/shared-oauth/google/callback'
@@ -948,6 +949,12 @@ const LovableEmailTransactionalSendRoute =
     path: '/lovable/email/transactional/send',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicCustardCreditActionRoute =
+  ApiPublicCustardCreditActionRouteImport.update({
+    id: '/api/public/custard/credit/$action',
+    path: '/api/public/custard/credit/$action',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicRailsV1SplatRoute = ApiPublicRailsV1SplatRouteImport.update({
   id: '/api/public/rails/v1/$',
   path: '/api/public/rails/v1/$',
@@ -1284,6 +1291,7 @@ export interface FileRoutesByFullPath {
   '/lovable/email/queue/process': typeof LovableEmailQueueProcessRoute
   '/lovable/email/transactional/preview': typeof LovableEmailTransactionalPreviewRoute
   '/lovable/email/transactional/send': typeof LovableEmailTransactionalSendRoute
+  '/api/public/custard/credit/$action': typeof ApiPublicCustardCreditActionRoute
   '/api/public/rails/v1/$': typeof ApiPublicRailsV1SplatRoute
   '/api/public/rails/webhooks/$provider': typeof ApiPublicRailsWebhooksProviderRoute
   '/api/public/shared-oauth/google/callback': typeof ApiPublicSharedOauthGoogleCallbackRoute
@@ -1463,6 +1471,7 @@ export interface FileRoutesByTo {
   '/lovable/email/queue/process': typeof LovableEmailQueueProcessRoute
   '/lovable/email/transactional/preview': typeof LovableEmailTransactionalPreviewRoute
   '/lovable/email/transactional/send': typeof LovableEmailTransactionalSendRoute
+  '/api/public/custard/credit/$action': typeof ApiPublicCustardCreditActionRoute
   '/api/public/rails/v1/$': typeof ApiPublicRailsV1SplatRoute
   '/api/public/rails/webhooks/$provider': typeof ApiPublicRailsWebhooksProviderRoute
   '/api/public/shared-oauth/google/callback': typeof ApiPublicSharedOauthGoogleCallbackRoute
@@ -1644,6 +1653,7 @@ export interface FileRoutesById {
   '/lovable/email/queue/process': typeof LovableEmailQueueProcessRoute
   '/lovable/email/transactional/preview': typeof LovableEmailTransactionalPreviewRoute
   '/lovable/email/transactional/send': typeof LovableEmailTransactionalSendRoute
+  '/api/public/custard/credit/$action': typeof ApiPublicCustardCreditActionRoute
   '/api/public/rails/v1/$': typeof ApiPublicRailsV1SplatRoute
   '/api/public/rails/webhooks/$provider': typeof ApiPublicRailsWebhooksProviderRoute
   '/api/public/shared-oauth/google/callback': typeof ApiPublicSharedOauthGoogleCallbackRoute
@@ -1826,6 +1836,7 @@ export interface FileRouteTypes {
     | '/lovable/email/queue/process'
     | '/lovable/email/transactional/preview'
     | '/lovable/email/transactional/send'
+    | '/api/public/custard/credit/$action'
     | '/api/public/rails/v1/$'
     | '/api/public/rails/webhooks/$provider'
     | '/api/public/shared-oauth/google/callback'
@@ -2005,6 +2016,7 @@ export interface FileRouteTypes {
     | '/lovable/email/queue/process'
     | '/lovable/email/transactional/preview'
     | '/lovable/email/transactional/send'
+    | '/api/public/custard/credit/$action'
     | '/api/public/rails/v1/$'
     | '/api/public/rails/webhooks/$provider'
     | '/api/public/shared-oauth/google/callback'
@@ -2185,6 +2197,7 @@ export interface FileRouteTypes {
     | '/lovable/email/queue/process'
     | '/lovable/email/transactional/preview'
     | '/lovable/email/transactional/send'
+    | '/api/public/custard/credit/$action'
     | '/api/public/rails/v1/$'
     | '/api/public/rails/webhooks/$provider'
     | '/api/public/shared-oauth/google/callback'
@@ -2346,6 +2359,7 @@ export interface RootRouteChildren {
   LovableEmailQueueProcessRoute: typeof LovableEmailQueueProcessRoute
   LovableEmailTransactionalPreviewRoute: typeof LovableEmailTransactionalPreviewRoute
   LovableEmailTransactionalSendRoute: typeof LovableEmailTransactionalSendRoute
+  ApiPublicCustardCreditActionRoute: typeof ApiPublicCustardCreditActionRoute
   ApiPublicRailsV1SplatRoute: typeof ApiPublicRailsV1SplatRoute
   ApiPublicRailsWebhooksProviderRoute: typeof ApiPublicRailsWebhooksProviderRoute
   ApiPublicSharedOauthGoogleCallbackRoute: typeof ApiPublicSharedOauthGoogleCallbackRoute
@@ -3381,6 +3395,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LovableEmailTransactionalSendRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/custard/credit/$action': {
+      id: '/api/public/custard/credit/$action'
+      path: '/api/public/custard/credit/$action'
+      fullPath: '/api/public/custard/credit/$action'
+      preLoaderRoute: typeof ApiPublicCustardCreditActionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/rails/v1/$': {
       id: '/api/public/rails/v1/$'
       path: '/api/public/rails/v1/$'
@@ -3924,6 +3945,7 @@ const rootRouteChildren: RootRouteChildren = {
   LovableEmailQueueProcessRoute: LovableEmailQueueProcessRoute,
   LovableEmailTransactionalPreviewRoute: LovableEmailTransactionalPreviewRoute,
   LovableEmailTransactionalSendRoute: LovableEmailTransactionalSendRoute,
+  ApiPublicCustardCreditActionRoute: ApiPublicCustardCreditActionRoute,
   ApiPublicRailsV1SplatRoute: ApiPublicRailsV1SplatRoute,
   ApiPublicRailsWebhooksProviderRoute: ApiPublicRailsWebhooksProviderRoute,
   ApiPublicSharedOauthGoogleCallbackRoute:

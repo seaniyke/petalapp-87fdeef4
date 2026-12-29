@@ -7528,6 +7528,7 @@ export type Database = {
           connect_hold_hours: number | null
           connect_manual_release: boolean
           created_at: string
+          custard_direct_at: string | null
           custard_guidance_version: number | null
           custard_link_checked_at: string | null
           custard_link_state: string | null
@@ -7585,6 +7586,7 @@ export type Database = {
           connect_hold_hours?: number | null
           connect_manual_release?: boolean
           created_at?: string
+          custard_direct_at?: string | null
           custard_guidance_version?: number | null
           custard_link_checked_at?: string | null
           custard_link_state?: string | null
@@ -7641,6 +7643,7 @@ export type Database = {
           connect_hold_hours?: number | null
           connect_manual_release?: boolean
           created_at?: string
+          custard_direct_at?: string | null
           custard_guidance_version?: number | null
           custard_link_checked_at?: string | null
           custard_link_state?: string | null
@@ -10717,6 +10720,20 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      rails_custard_refund: {
+        Args: { p_cents: number; p_partner: string; p_ref: string }
+        Returns: Json
+      }
+      rails_custard_spend: {
+        Args: {
+          p_charge: number
+          p_cost_cents: number
+          p_details: Json
+          p_partner: string
+          p_ref: string
+        }
+        Returns: Json
       }
       rails_enqueue_tx_event: { Args: { p_tx: string }; Returns: boolean }
       rails_partner_credit_balance: {

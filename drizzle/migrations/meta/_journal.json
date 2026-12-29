@@ -729,6 +729,20 @@
       "when": 1798374773340,
       "tag": "0103_quarter_application_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1798560439774,
+      "tag": "0104_custard_direct_credit",
+      "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1798560495258,
+      "tag": "0105_custard_direct_credit_replay_by_cost",
+      "breakpoints": true
     }
   ]
 }

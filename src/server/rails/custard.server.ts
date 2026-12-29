@@ -9,10 +9,11 @@ const COVERED = "custard.reserve.covered";
 
 /**
  * Takes what the reserve covered for a business from that business's credit: the covered cost plus the markup in
- * the `support_resolution` fee rule, once per notice, after the month's free notices. False only when it could
+ * the `support_resolution` fee rule, once per notice, after the month's free notices; nothing once the business
+ * spends straight from its Quarter credit (custard-credit.server.ts). False only when it could
  * not be worked out or written, so the notice is asked for again.
  */
-async function chargeCovered(sb: any, partnerId: string, notice: CustardNotice): Promise<boolean> {
+async function chargeCovered(sb: any, partnerId: string, notice: CustardNotice, directAt: unknown): Promise<boolean> {
   try {
     const { platformSchedule } = await import("./pricing.server");
     const rule = ruleFor("support_resolution", await platformSchedule(sb));
@@ -21,6 +22,8 @@ async function chargeCovered(sb: any, partnerId: string, notice: CustardNotice):
     // The month is the one the notice first arrived in, so a notice sent again is judged the same way.
     const { data: kept, error: readError } = await sb.from("quarter_custard_notices").select("received_at").eq("dedupe_key", notice.dedupe_key).maybeSingle();
     if (readError || !kept?.received_at) return false;
+    // A business that spends straight from its Quarter credit already paid for its use: cover after that is never charged again.
+    if (typeof directAt === "string" && Date.parse(kept.received_at) >= Date.parse(directAt)) { console.error("custard cover not charged: business spends from its own credit"); return true; }
     const at = new Date(kept.received_at), from = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1)), to = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1));
     const free = Math.max(0, Math.floor(Number(rule.free_per_month ?? 0)));
     let first: string[] = [];
@@ -54,9 +57,10 @@ export async function handleCustardNotice(request: Request, sb: any): Promise<Re
   if (!notice) return json({ error: "invalid_body" }, 400);
 
   let partnerId: string | null = null;
+  let directAt: string | null = null;
   if (notice.workspace_id) {
-    const { data } = await sb.from("rails_partners").select("id").eq("custard_workspace_id", notice.workspace_id).maybeSingle();
-    partnerId = data?.id ?? null;
+    const { data } = await sb.from("rails_partners").select("id, custard_direct_at").eq("custard_workspace_id", notice.workspace_id).maybeSingle();
+    partnerId = data?.id ?? null; directAt = data?.custard_direct_at ?? null;
   }
   // A finished conversation names the customer helper it was with, which names the business.
   if (!partnerId && notice.agent_id) {
@@ -70,7 +74,7 @@ export async function handleCustardNotice(request: Request, sb: any): Promise<Re
   // A failed save is answered as a failure so Custard AI sends the notice again.
   if (error) { console.error("custard notice not saved", error.code ?? "unknown"); return json({ error: "not_saved" }, 500); }
   // A charge that could not be written is answered as a failure too: the same notice sent again charges once.
-  if (notice.event === COVERED && partnerId && !(await chargeCovered(sb, partnerId, notice))) { console.error("custard cover not charged"); return json({ error: "not_charged" }, 500); }
+  if (notice.event === COVERED && partnerId && !(await chargeCovered(sb, partnerId, notice, directAt))) { console.error("custard cover not charged"); return json({ error: "not_charged" }, 500); }
   return json({ ok: true }, 200);
 }
 export { CUSTARD_NOTICE_PATH };
