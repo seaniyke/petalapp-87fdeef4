@@ -1,10 +1,11 @@
-import { createFileRoute, useRouterState } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
+import { Check } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type FormEvent } from "react";
 import { quarterCreateKey, quarterInstall, quarterKeys, quarterRevokeKey, quarterSaveSettings } from "@/lib/quarter-console.functions";
 import { toast } from "@/lib/notify";
-import { PROGRAM_WORDS, programGuide, programOf, serviceAddress, serviceCapabilities } from "@/lib/quarter-plan";
+import { PROGRAM_WORDS, connectionOf, programGuide, programOf, serviceAddress, serviceCapabilities } from "@/lib/quarter-plan";
 import { StoreGuide } from "@/components/quarter/StoreGuide";
 import { BankAddress } from "@/components/quarter/BankAddress";
 import { Code, CopyButton, More } from "@/components/quarter/console-ui";
@@ -41,6 +42,7 @@ function ConnectPage() {
   }, [ready, hash]);
   const loadKeys = useServerFn(quarterKeys);
   const keys = useQuery({ queryKey: ["quarter-keys", c.scope.partner ?? null], queryFn: () => loadKeys({ data: c.scope }), enabled: Boolean(partner) });
+  const open = (id: string) => { setPart(id); window.requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start" })); };
   if (!partner) return null;
   if (facts.isPending) return <p role="status" className="text-sm text-muted-foreground">Loading…</p>;
   if (facts.isError || !facts.data) return <p role="alert" className="text-sm text-destructive">This page could not be loaded. Refresh to try again.</p>;
@@ -72,20 +74,27 @@ function ConnectPage() {
         <p className="mt-2 text-sm text-muted-foreground">{programGuide(partner.parts, partner.card_float)}</p>
         <p className="mt-3 text-sm text-muted-foreground">{live ? "Your services connect to the app you already have." : "Prepare your connection in test mode, then apply from Home. Sign your agreement after approval. Only a built product or an own domain name needs a launch invoice."}</p>
       </section> : null}
-      {embed ? <SetupSteps onOpen={(id) => { setPart(id); window.requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start" })); }} steps={[
-        { id: "developers", name: "Keys", state: keys.data ? (() => { const made: KeyRow[] = keys.data.keys ?? []; const n = made.filter((k) => !k.revoked).length; return n === 0 ? "None yet" : n === 1 ? "1 key" : `${n} keys`; })() : "" },
-        { id: "alerts", name: "Alerts", state: partner.webhook_url ? "Connected" : "Not set" },
-        { id: "websites", name: "Websites", state: partner.embed_origins.length === 0 ? "Not needed" : partner.embed_origins.length === 1 ? "1 added" : `${partner.embed_origins.length} added` },
-      ]} /> : null}
-      <BankAddress key={partner.id} partner={partner} scope={c.scope} facts={f} launch={c.data?.launch ?? null} free={c.data?.role === "admin"} />
+      {embed ? <Checklist onOpen={open} scope={c.scope} live={live} asked={(c.data?.golive?.status ?? "none") !== "none"} rows={(() => {
+        const made: KeyRow[] = keys.data?.keys ?? [];
+        const state = connectionOf({ keys: made, webhook_url: null, embed_origins: [] });
+        return [
+          { id: "developers", name: "Make a test key", note: state === "none" ? "For your developer" : "Done", done: state !== "none" },
+          { id: null, name: "Make your first call", note: state === "connected" ? "Your product reached Quarter" : "Ticks itself when your product calls Quarter", done: state === "connected" },
+          { id: "alerts", name: "Alerts to your server", note: partner.webhook_url ? "Set" : "Optional", done: Boolean(partner.webhook_url) },
+        ];
+      })()} /> : <BankAddress key={partner.id} partner={partner} scope={c.scope} facts={f} launch={c.data?.launch ?? null} free={c.data?.role === "admin"} />}
 
       <section aria-labelledby="more-h" className={panel}>
         <h2 id="more-h" className={heading}>More, if you need it</h2>
         <div className="mt-4 divide-y divide-border border-y border-border">
           {(!f.connection.showPrompt || !embed) && prompt ? <More title={embed ? "Connect another product" : "Add it to a product you already have"} hint="Only if you need it."><CopyButton text={prompt} label="Copy the prompt" done="Prompt copied" className={quietBtn} /></More> : null}
-          <More id="phone-app" title="Put it in the app stores" hint="Your web product works without it." open={part === "phone-app"}>
+          {/* A business with its own product already has its own app; these belong to Quarter's ready-made one. */}
+          {embed && part !== "phone-app" ? null : <More id="phone-app" title="Put it in the app stores" hint="Your web product works without it." open={part === "phone-app"}>
             <StoreGuide name={partner.name} scope={c.scope} />
-          </More>
+          </More>}
+          {embed ? <More id="web-address" title="A web address for your customer pages" hint="Only if customers open them outside your product." open={part === "address" || part === "web-address"}>
+            <div className="qd-nested"><BankAddress key={partner.id} partner={partner} scope={c.scope} facts={f} launch={c.data?.launch ?? null} free={c.data?.role === "admin"} /></div>
+          </More> : null}
           {bank ? (
             <>
               <More title="A button for your website">
@@ -119,17 +128,24 @@ function ConnectPage() {
   );
 }
 
-/** Keys, alerts and allowed websites, each one tap away with where it stands. */
-function SetupSteps({ steps, onOpen }: { steps: { id: string; name: string; state: string }[]; onOpen: (id: string) => void }) {
+/** Where the connection stands, one row each, ticked only by what really happened; then the way to go live. */
+function Checklist({ rows, onOpen, scope, live, asked }: { rows: { id: string | null; name: string; note: string; done: boolean }[]; onOpen: (id: string) => void; scope: Scope; live: boolean; asked: boolean }) {
+  const connected = rows[1]?.done === true;
   return (
-    <nav aria-label="Your connection" className="grid grid-cols-3 gap-2">
-      {steps.map((s) => (
-        <button key={s.id} type="button" onClick={() => onOpen(s.id)} className="min-w-0 rounded-md border border-border bg-card px-3 py-3 text-left transition-colors hover:bg-muted">
-          <span className="block truncate text-sm font-semibold text-foreground">{s.name}</span>
-          <span className="mt-0.5 block truncate text-sm text-muted-foreground">{s.state || "\u00a0"}</span>
-        </button>
-      ))}
-    </nav>
+    <section aria-labelledby="link-h" className={panel} data-testid="connect-checklist">
+      <h2 id="link-h" className={heading}>Your connection</h2>
+      <ol className="mt-3 divide-y divide-border">
+        {rows.map((r, i) => {
+          const inner = <>
+            <span className="qd-step" data-done={r.done} aria-hidden="true">{r.done ? <Check size={16} strokeWidth={2.6} /> : i + 1}</span>
+            <span className="min-w-0"><span className="block font-semibold text-foreground">{r.name}</span><span className="block text-sm text-muted-foreground">{r.note}</span></span>
+          </>;
+          const id = r.id;
+          return <li key={r.name} data-done={r.done}>{id ? <button type="button" className="qd-step-row" onClick={() => onOpen(id)}>{inner}</button> : <div className="qd-step-row">{inner}</div>}</li>;
+        })}
+      </ol>
+      {connected && !live && !asked ? <Link to="/dashboard/go-live" search={scope} className={`${primaryBtn} mt-4`} data-testid="connect-golive">Apply to go live</Link> : null}
+    </section>
   );
 }
 

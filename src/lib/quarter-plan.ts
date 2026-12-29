@@ -123,3 +123,19 @@ export function startPathOf(b: { saved: unknown; brief: string | null; parts: Pa
 }
 /** A path is switched freely while a business is testing; a live product keeps the one it launched on. */
 export const maySwitchPath = (status: string): boolean => status === "testing";
+
+/**
+ * How far a business adding Quarter to its own product has got: nothing yet, a working key made, or connected
+ * (a key was used, or its server or website is set). Only what really happened counts.
+ */
+export type Connection = "none" | "key" | "connected";
+export function connectionOf(b: { keys: { revoked: boolean; last_used_at: string | null }[]; webhook_url: string | null; embed_origins: string[] }): Connection {
+  if (b.keys.some((k) => k.last_used_at) || b.webhook_url || b.embed_origins.length > 0) return "connected";
+  return b.keys.some((k) => !k.revoked) ? "key" : "none";
+}
+/** What a business's customers get, in one short line. */
+export function servicesLine(parts: Part[] | null): string {
+  const on = PARTS.filter((p) => shows(parts, p)).map((p) => PART_WORDS[p].name.toLowerCase());
+  if (on.length === PARTS.length) return "Everything is on";
+  return on.length === 0 ? "Accounts, transfers and bills" : `Accounts, transfers, bills, ${on.join(", ")}`;
+}

@@ -70,3 +70,25 @@ describe("the path a business is on", () => {
     expect(maySwitchPath("suspended")).toBe(false);
   });
 });
+
+describe("connection progress for a business adding Quarter to its product", () => {
+  const key = (over: Partial<{ revoked: boolean; last_used_at: string | null }> = {}) => ({ revoked: false, last_used_at: null, ...over });
+  it("ticks nothing before a working key exists", async () => {
+    const { connectionOf } = await import("@/lib/quarter-plan");
+    expect(connectionOf({ keys: [], webhook_url: null, embed_origins: [] })).toBe("none");
+    expect(connectionOf({ keys: [key({ revoked: true })], webhook_url: null, embed_origins: [] })).toBe("none");
+  });
+  it("says a key was made, and connected only once it was used or a server or website is set", async () => {
+    const { connectionOf } = await import("@/lib/quarter-plan");
+    expect(connectionOf({ keys: [key()], webhook_url: null, embed_origins: [] })).toBe("key");
+    expect(connectionOf({ keys: [key({ last_used_at: "2026-12-29T10:00:00Z" })], webhook_url: null, embed_origins: [] })).toBe("connected");
+    expect(connectionOf({ keys: [], webhook_url: "https://api.example.com/q", embed_origins: [] })).toBe("connected");
+    expect(connectionOf({ keys: [], webhook_url: null, embed_origins: ["https://app.example.com"] })).toBe("connected");
+  });
+  it("names the services in one line", async () => {
+    const { servicesLine } = await import("@/lib/quarter-plan");
+    expect(servicesLine(null)).toBe("Everything is on");
+    expect(servicesLine([])).toBe("Accounts, transfers and bills");
+    expect(servicesLine(["cards"])).toBe("Accounts, transfers, bills, cards");
+  });
+});
