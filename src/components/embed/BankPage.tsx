@@ -3,7 +3,7 @@ import { useAssistant } from "@/lib/custard-widget";
 import { useGuideBridge } from "@/lib/use-guide-bridge";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowLeft, LockKeyhole, Mic, Wifi } from "lucide-react";
+import { ArrowLeft, LockKeyhole, Mic } from "lucide-react";
 import { bankGoogle, bankRequestCode, bankSignupDetails, bankSignupFinish, bankVerifyCode } from "@/lib/bank.functions";
 import { signInId, usernameOf, usernameTyped } from "@/lib/bank-sign-in";
 import { supabase } from "@/integrations/supabase/client";
@@ -53,6 +53,7 @@ type Step = "email" | "code" | "details" | "bank_code";
 type Site = NonNullable<BankData["site"]>;
 
 /** A Google sign-in in flight, kept across the trip to Google and back. `had`: the browser was already signed in to Quarter before it began. */
+const RESEND_SECONDS = 30;
 const GOOGLE_FLAG = "qb:google";
 const GOOGLE_WAIT_MS = 10 * 60_000;
 function takeGoogleFlag(siteId: string): { had: boolean } | null {
@@ -66,24 +67,11 @@ function takeGoogleFlag(siteId: string): { had: boolean } | null {
 }
 const lastKey = (siteId: string) => `qb:last:${siteId}`;
 
-/** The bank's own card, in its colour: what a new customer is about to hold. Decoration only. */
-function Stage({ site }: { site: Site }) {
-  return (
-    <div aria-hidden="true" className="qb-stage">
-      <div className="qb-stage-card qb-stage-back qb-card-ink" />
-      <div className="qb-stage-card qb-stage-front qb-card-face">
-        <div className="flex items-start justify-between gap-3">
-          <span className="min-w-0 truncate text-[17px] font-bold tracking-[-0.02em]">{site.name}</span>
-          <Wifi className="h-5 w-5 shrink-0 rotate-90 opacity-80" strokeWidth={2.2} />
-        </div>
-        <span className="qb-stage-chip" />
-        <div className="flex items-end justify-between gap-3">
-          <span className="text-[15px] font-semibold tracking-[0.18em] opacity-90">•••• •••• ••••</span>
-          <span className="text-[11px] font-bold uppercase tracking-[0.14em] opacity-75">Debit</span>
-        </div>
-      </div>
-    </div>
-  );
+/** The business's own mark: its logo, or its first letter on its colour. It opens the sign-in. */
+function Mark({ site }: { site: Site }) {
+  return site.logo
+    ? <img src={site.logo} alt={site.name} className="qb-mark-logo h-12 w-auto max-w-[190px] self-start object-contain object-left" />
+    : <span aria-hidden="true" className="qb-mark">{site.name.trim().slice(0, 1).toUpperCase()}</span>;
 }
 
 /**
@@ -157,6 +145,14 @@ function Welcome({ site, slug, practice }: { site: Site; slug?: string; practice
   const [wrong, setWrong] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const id = signInId(who);
+  // Which way the screen last moved, so a step slides in from the side it came from; and the pause before another code can be asked for.
+  const [back, setBack] = useState(false);
+  const [wait, setWait] = useState(0);
+  useEffect(() => {
+    if (wait <= 0) return;
+    const t = window.setTimeout(() => setWait((n) => Math.max(0, n - 1)), 1000);
+    return () => window.clearTimeout(t);
+  }, [wait]);
 
   // The business's own assistant can open sign-up with the details a person gave it; identity is still checked here.
   const assistant = useAssistant(practice ? null : site.agent);
@@ -190,7 +186,7 @@ function Welcome({ site, slug, practice }: { site: Site; slug?: string; practice
   }
   const ask = (e?: FormEvent) => { e?.preventDefault(); if (!id) return; void run(async () => {
     const r = await request({ data: { ...scope, id: who.trim() } });
-    if (r.ok) { setStep("code"); setCode(""); }
+    if (r.ok) { setBack(false); setStep("code"); setCode(""); setWait(RESEND_SECONDS); }
     else setProblem("shape" in r && r.shape ? "Enter your email address or your username." : "This isn't available right now. Please try again in a moment.");
   }, "Check what you typed and your connection, then try again."); };
   const enter = (typed: string) => { void run(async () => {
@@ -268,12 +264,12 @@ function Welcome({ site, slug, practice }: { site: Site; slug?: string; practice
   const round = "qb-press flex h-10 w-10 items-center justify-center rounded-lg bg-card text-foreground shadow-(--qb-shadow)";
 
   return (
-    <main className="qb qb-page min-h-dvh bg-background" style={brandStyle(site.color, site.on_color)}>
-      <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-        <header className="qb-bar z-20 -mx-5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 px-5 pb-2.5 pt-[max(0.75rem,env(safe-area-inset-top))]">
+    <main className="qb qb-page relative min-h-dvh bg-background" style={brandStyle(site.color, site.on_color)}>
+      <div aria-hidden="true" className="qb-aura" />
+      <div className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        <header className="relative z-20 -mx-5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 px-5 pb-2.5 pt-[max(0.75rem,env(safe-area-inset-top))]">
           <div className="flex min-w-0 items-center">
-            {step !== "email" ? <button type="button" aria-label="Back" disabled={busy} onClick={() => { setProblem(null); setWrong(false); setStep(step === "bank_code" ? "details" : "email"); }} className={round}><ArrowLeft className="h-5 w-5" /></button>
-              : site.logo ? <img src={site.logo} alt={site.name} className="h-8 w-auto max-w-[150px] object-contain object-left" />
+            {step !== "email" ? <button type="button" aria-label="Back" disabled={busy} onClick={() => { setProblem(null); setWrong(false); setBack(true); setStep(step === "bank_code" ? "details" : "email"); }} className={round}><ArrowLeft className="h-5 w-5" /></button>
               : null}
           </div>
           {opening ? <div className="flex gap-1.5" role="img" aria-label={`Step ${step === "details" ? 2 : 3} of 3`}>{[0, 1, 2].map((i) => <span key={i} className={`h-1.5 rounded-full transition-all duration-500 ${i <= (step === "details" ? 1 : 2) ? "w-6 bg-primary" : "w-1.5 bg-foreground/15"}`} />)}</div> : <span />}
@@ -281,25 +277,26 @@ function Welcome({ site, slug, practice }: { site: Site; slug?: string; practice
         </header>
 
         <section key={step} className={step === "email" ? "flex flex-1 flex-col sm:my-auto sm:flex-none" : "flex flex-1 flex-col"}>
-          {step === "email" ? <Stage site={site} /> : null}
-          <div className={step === "email" ? "qb-auth mt-auto" : "qb-rise mt-5"}>
-            <h1 className="text-[30px] font-bold leading-[1.08] tracking-[-0.04em] text-foreground">{heading[step]}</h1>
-            <p className="mt-2 text-[16px] leading-snug text-muted-foreground">{note[step] ?? sub[step]}</p>
+          <div className={step === "email" ? "qb-stagger flex flex-1 flex-col pt-[clamp(1.25rem,8svh,4.5rem)] sm:flex-none sm:pt-0" : "qb-step mt-5"} data-back={back ? "true" : undefined}>
+            {step === "email" ? <Mark site={site} /> : null}
+            {step === "email" && practice ? <span className="qb-chip mt-6 self-start">Practice mode</span> : null}
+            <h1 className={step === "email" ? `${practice ? "mt-3" : "mt-7"} text-balance text-[32px] font-bold leading-[1.06] tracking-[-0.035em] text-foreground` : "text-[28px] font-bold leading-[1.1] tracking-[-0.03em] text-foreground"}>{heading[step]}</h1>
+            <p className="mt-2.5 text-[16px] leading-snug text-muted-foreground">{note[step] ?? sub[step]}</p>
 
             {step === "email" ? (
-              <div className="mt-6 flex flex-col gap-3">
-                {slug && !practice ? (
-                  <>
-                    <button type="button" disabled={busy} onClick={google} className="qb-press inline-flex h-[54px] w-full items-center justify-center gap-3 rounded-2xl border border-border bg-card px-5 text-[16px] font-semibold text-foreground shadow-(--qb-shadow) disabled:opacity-50">
-                      <GoogleLogo /> Continue with Google
-                    </button>
-                    <div aria-hidden="true" className="flex items-center gap-3 py-0.5 text-[13px] font-medium text-muted-foreground"><span className="h-px flex-1 bg-border" />or<span className="h-px flex-1 bg-border" /></div>
-                  </>
-                ) : null}
+              <div className="mt-7 flex flex-col gap-3">
                 <form onSubmit={ask} className="flex flex-col gap-3">
                   <Field label="Email or username" type="text" inputMode="email" required autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={200} value={who} onChange={(e) => setWho(e.target.value)} />
                   <Btn type="submit" busy={busy} disabled={!id}>Continue</Btn>
                 </form>
+                {slug && !practice ? (
+                  <>
+                    <div aria-hidden="true" className="flex items-center gap-3 py-1 text-[13px] font-medium text-muted-foreground"><span className="h-px flex-1 bg-border" />or<span className="h-px flex-1 bg-border" /></div>
+                    <button type="button" disabled={busy} onClick={google} className="qb-press inline-flex h-[54px] w-full items-center justify-center gap-3 rounded-2xl border border-border bg-card px-5 text-[16px] font-semibold text-foreground disabled:opacity-50">
+                      <GoogleLogo /> Continue with Google
+                    </button>
+                  </>
+                ) : null}
               </div>
             ) : null}
 
@@ -307,7 +304,7 @@ function Welcome({ site, slug, practice }: { site: Site; slug?: string; practice
               <form onSubmit={(e) => { e.preventDefault(); if (code.length === 6) enter(code); }} className="mt-6 flex flex-col gap-3">
                 <CodeCells label="6-digit code" autoFocus wrong={wrong} value={code} onChange={(v) => { setCode(v); setWrong(false); if (v.length === 6) enter(v); }} />
                 <Btn type="submit" busy={busy} disabled={code.length !== 6} className="mt-1">Continue</Btn>
-                <Btn tone="plain" className="h-10" disabled={busy} onClick={() => ask()}>Send a new code</Btn>
+                <Btn tone="plain" className="h-10" disabled={busy || wait > 0} onClick={() => ask()}>{wait > 0 ? `Send a new code in ${wait}s` : "Send a new code"}</Btn>
                 <p className="text-center text-[13px] leading-snug text-muted-foreground">{id?.kind === "username" ? "No code? Check the username, or go back and use your email." : practice ? `In practice mode the code is ${PRACTICE_CODE}.` : site.signup ? "No code? Look in your spam folder." : "No code? Check the address is the one on your account."}</p>
               </form>
             ) : null}
@@ -336,7 +333,7 @@ function Welcome({ site, slug, practice }: { site: Site; slug?: string; practice
             ) : null}
 
             {problem ? <p role="alert" className="qb-rise mt-4 rounded-2xl bg-destructive/8 p-4 text-[14px] font-medium text-foreground">{problem}</p> : null}
-            {step === "email" ? <p className="mt-5 flex items-center justify-center gap-1.5 text-center text-[13px] text-muted-foreground"><LockKeyhole aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />Only you can move money. Every payment needs your PIN.</p> : null}
+            {step === "email" ? <p className="mt-auto flex items-center justify-center gap-1.5 pt-8 text-center text-[13px] text-muted-foreground sm:mt-8 sm:pt-0"><LockKeyhole aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />Only you can move money. Every payment needs your PIN.</p> : null}
           </div>
         </section>
       </div>

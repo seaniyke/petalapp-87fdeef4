@@ -80,7 +80,7 @@ const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).jo
 export function Btn({ children, tone = "brand", busy, className, ...rest }: { children: ReactNode; tone?: "brand" | "soft" | "plain" | "danger"; busy?: boolean; className?: string } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "className">) {
   const tones = { brand: "qb-btn-brand bg-primary text-primary-foreground", soft: "bg-muted text-foreground", plain: "text-foreground", danger: "bg-destructive/10 text-destructive" } as const;
   return (
-    <button type="button" {...rest} disabled={rest.disabled || busy} className={cx("qb-press inline-flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-[16px] font-bold disabled:opacity-40", tones[tone], className)}>
+    <button type="button" {...rest} disabled={rest.disabled || busy} data-busy={busy ? "true" : undefined} className={cx("qb-press inline-flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-[16px] font-bold disabled:opacity-40", tones[tone], className)}>
       {busy ? <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : null}
       {children}
     </button>
@@ -93,13 +93,15 @@ const fieldLabel = "block text-[12px] font-semibold text-muted-foreground";
 const fieldInput = "block h-7 w-full min-w-0 bg-transparent p-0 text-[17px] font-medium text-foreground outline-hidden placeholder:font-normal placeholder:text-muted-foreground/55";
 export function Field({ label, hint, className, lead, ...rest }: { label: string; hint?: string | undefined; className?: string; lead?: string } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "className">) {
   const id = useId();
+  // With nothing else to show in the box, the label rests in the middle and lifts as soon as it is tapped or filled.
+  const float = !rest.placeholder && !lead;
   return (
     <div>
       <label htmlFor={id} className={fieldBox}>
-        <span className={fieldLabel}>{label}</span>
+        <span className={cx(fieldLabel, float && "qb-float")}>{label}</span>
         <span className="flex items-center">
           {lead ? <span aria-hidden="true" className="pr-0.5 text-[17px] font-medium text-muted-foreground">{lead}</span> : null}
-          <input id={id} {...rest} className={cx(fieldInput, className)} />
+          <input id={id} {...rest} {...(float ? { placeholder: " " } : {})} className={cx(fieldInput, className)} />
         </span>
       </label>
       {hint ? <p className="mt-1.5 px-1 text-[13px] leading-snug text-muted-foreground">{hint}</p> : null}
