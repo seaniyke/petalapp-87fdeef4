@@ -96,11 +96,12 @@ function DashboardLayout() {
   const cofounderFn = useServerFn(quarterCofounder);
   const who = useQuery({ queryKey: ["quarter-cofounder", business?.id ?? null], queryFn: () => cofounderFn({ data: c.scope }), enabled: linked, staleTime: 120_000 });
   const cofounder = linked && who.data?.linked ? who.data : null;
-  // A business that has said what it is building, and has no co-founder yet, is given its own in the background.
+  // A business with no co-founder yet is given its own in the background: at once on Launch and Embed, whose
+  // product needs no describing, and on Build once the owner has said what they are building.
   const setupFn = useServerFn(quarterCofounderSetup);
   const setupAsked = useRef<string | null>(null);
   const greet = useRef<string | null>(null);
-  const wantsCofounder = business && !linked && business.brief && business.has_owner ? business.id : null;
+  const wantsCofounder = business && !linked && (business.brief || business.path !== "build") && business.has_owner ? business.id : null;
   useEffect(() => {
     if (!wantsCofounder || setupAsked.current === wantsCofounder) return;
     setupAsked.current = wantsCofounder;

@@ -5,7 +5,7 @@
  */
 import { chiefUrl, cofounderName, helperActivity, openingRequest, readOpening, OPENING_RETRY_MINUTES, OPENING_WAIT_HOURS, type HelperActivity } from "./custard";
 import { GUIDANCE_VERSION, actionsBody, guidanceBody, knowledgeMatches } from "./custard-guidance";
-import { cleanParts, programGuide, programOf } from "@/lib/quarter-plan";
+import { PATH_WORDS, cleanParts, ownWords, programGuide, programOf, startPathOf } from "@/lib/quarter-plan";
 
 const BASE = "https://custardai.dev/api/public/v1";
 // Redirects are never followed: "manual", not "error", which the live server refuses outright and so reached nothing.
@@ -131,7 +131,7 @@ export type CofounderSetup = { state: "linked" | "connecting" | "waiting" | "non
  */
 export async function openBusiness(sb: any, partnerId: string): Promise<CofounderSetup> {
   try {
-    const { data: p } = await sb.from("rails_partners").select("id, name, status, brief, parts, card_funding, owner_user_id, custard_workspace_id, support_agent_id, custard_link_state, custard_guidance_version").eq("id", partnerId).maybeSingle();
+    const { data: p } = await sb.from("rails_partners").select("id, name, status, brief, start_path, webhook_url, embed_origins, parts, card_funding, owner_user_id, custard_workspace_id, support_agent_id, custard_link_state, custard_guidance_version").eq("id", partnerId).maybeSingle();
     if (!p) return { state: "none" };
     if (typeof p.custard_workspace_id === "string" && p.custard_workspace_id) { await sendGuidance(sb, p.id, p.custard_workspace_id, p.custard_guidance_version); return { state: "linked" }; }
     const held: CofounderSetup = { state: p.custard_link_state === "owner_has_account" ? "connecting" : "waiting" };
@@ -139,7 +139,11 @@ export async function openBusiness(sb: any, partnerId: string): Promise<Cofounde
     const { data: account } = await sb.auth.admin.getUserById(p.owner_user_id);
     const user = account?.user, meta = (user?.user_metadata ?? {}) as Record<string, unknown>;
     const parts = cleanParts(p.parts);
-    const brief = typeof p.brief === "string" && p.brief.trim() ? `${p.brief.slice(0, 600)}\nSelected program: ${programOf(parts) ?? "custom"}. ${programGuide(parts, p.card_funding === "float")} Only use the services selected in Quarter. No new website is required to connect an existing app. Business approval, identity checks and payment security remain required.` : null;
+    // The owner's own words when there are any. Launch and Embed need none, so their path's description stands in;
+    // a business building something new waits until it has said what.
+    const path = startPathOf({ saved: p.start_path, brief: typeof p.brief === "string" ? p.brief : null, parts, connected: (typeof p.webhook_url === "string" && p.webhook_url.length > 0) || (Array.isArray(p.embed_origins) && p.embed_origins.length > 0) });
+    const lead = ownWords(p.brief) ?? (path === "build" ? null : PATH_WORDS[path].idea);
+    const brief = lead ? `${lead.slice(0, 600)}\nSelected program: ${programOf(parts) ?? "custom"}. ${programGuide(parts, p.card_funding === "float")} Only use the services selected in Quarter. No new website is required to connect an existing app. Business approval, identity checks and payment security remain required.` : null;
     const body = openingRequest({ id: p.id, name: p.name, brief, email: user?.email, emailConfirmed: Boolean(user?.email_confirmed_at), ownerName: meta["full_name"] ?? meta["name"] });
     if (!body) return { state: "none" };
     // One asker at a time: the row is claimed before Custard AI is called, so two open screens send one request.
