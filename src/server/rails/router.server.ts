@@ -110,6 +110,8 @@ async function keyGate(req: Request, m: string, seg: string[], key: NonNullable<
   const { data, error } = await sb.rpc("rails_key_reserve_spend", { p_key: key.id, p_ref: spend.ref, p_amount: spend.amount, p_cap: key.daily_limit_ngn, p_since: lagosDayStart(Date.now()) });
   if (error || !data) return err(503, "key_limit_unavailable");
   if (data.result === "over") return err(403, "key_daily_limit", "This key has reached its daily limit.");
+  // The same reference with another amount is not a repeat, and must never ride on the amount already counted.
+  if (data.result === "mismatch") return err(409, "idempotency_conflict", "This reference was already used for a different amount.");
   if (data.result === "replayed") return null;
   if (data.result !== "reserved") return err(422, "invalid_request");
   return { release: async () => { try { await sb.from("rails_key_spends").delete().eq("key_id", key.id).eq("ref", spend.ref); } catch { /* the amount stays counted, which only narrows the key */ } } };

@@ -182,6 +182,14 @@ describe("the request door enforces a key's own limits", () => {
     expect(state.rpc).toHaveBeenCalledWith("rails_key_reserve_spend", expect.objectContaining({ p_key: "key-1", p_ref: "request-0001", p_amount: "4000.00", p_cap: "5000.00" }));
     expect(state.deleted).toEqual([{ table: "rails_key_spends", key_id: "key-1", ref: "request-0001" }]);
   });
+  it("refuses a reused reference with a different amount instead of letting it past uncounted", async () => {
+    state.key["daily_limit_ngn"] = "5000.00";
+    state.rpc.mockImplementation(async (name: string) => name === "rails_key_reserve_spend" ? { data: { result: "mismatch" }, error: null } : { data: null, error: null });
+    const r = await call("POST", "transfers/wallet", { ...transfer, amount: "900000.00" });
+    expect(r.status).toBe(409);
+    expect(await code(r)).toBe("idempotency_conflict");
+    expect(state.deleted).toEqual([]);
+  });
   it("refuses a limited key a request the limit cannot count", async () => {
     state.key["daily_limit_ngn"] = "5000.00";
     const r = await call("POST", "transfers/crypto", { customer_id: transfer.customer_id, currency: "usdt", amount: "10", address: "x", idempotency_key: "request-0003" });
