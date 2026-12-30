@@ -7667,6 +7667,7 @@ export type Database = {
           start_path: string | null
           status: string
           support_agent_id: string | null
+          thrift: boolean
           updated_at: string
           webhook_secret: string | null
           webhook_url: string | null
@@ -7728,6 +7729,7 @@ export type Database = {
           start_path?: string | null
           status?: string
           support_agent_id?: string | null
+          thrift?: boolean
           updated_at?: string
           webhook_secret?: string | null
           webhook_url?: string | null
@@ -7788,6 +7790,7 @@ export type Database = {
           start_path?: string | null
           status?: string
           support_agent_id?: string | null
+          thrift?: boolean
           updated_at?: string
           webhook_secret?: string | null
           webhook_url?: string | null
@@ -8667,6 +8670,194 @@ export type Database = {
             columns: ["partner_id"]
             isOneToOne: false
             referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_thrift_groups: {
+        Row: {
+          amount: number
+          code: string
+          created_at: string
+          created_by: string
+          frequency: string
+          id: string
+          name: string
+          partner_id: string
+          slots: number
+          started_at: string | null
+          starts_on: string | null
+          status: string
+          turn_order: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          code: string
+          created_at?: string
+          created_by: string
+          frequency: string
+          id?: string
+          name: string
+          partner_id: string
+          slots: number
+          started_at?: string | null
+          starts_on?: string | null
+          status?: string
+          turn_order?: string
+        }
+        Update: {
+          amount?: number
+          code?: string
+          created_at?: string
+          created_by?: string
+          frequency?: string
+          id?: string
+          name?: string
+          partner_id?: string
+          slots?: number
+          started_at?: string | null
+          starts_on?: string | null
+          status?: string
+          turn_order?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_thrift_groups_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_thrift_groups_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_thrift_join_tries: {
+        Row: {
+          at: string
+          customer_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          at?: string
+          customer_id: string
+        }
+        Update: {
+          at?: string
+          customer_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_thrift_join_tries_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_thrift_members: {
+        Row: {
+          customer_id: string
+          group_id: string
+          joined_at: string
+          partner_id: string
+          position: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          customer_id: string
+          group_id: string
+          joined_at?: string
+          partner_id: string
+          position?: number | null
+        }
+        Update: {
+          customer_id?: string
+          group_id?: string
+          joined_at?: string
+          partner_id?: string
+          position?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_thrift_members_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_thrift_members_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "rails_thrift_groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_thrift_members_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_thrift_payments: {
+        Row: {
+          attempt: number
+          created_at: string
+          group_id: string
+          idempotency_key: string
+          partner_id: string
+          payer: string
+          round: number
+        }
+        ComputedFields: never
+        Insert: {
+          attempt: number
+          created_at?: string
+          group_id: string
+          idempotency_key: string
+          partner_id: string
+          payer: string
+          round: number
+        }
+        Update: {
+          attempt?: number
+          created_at?: string
+          group_id?: string
+          idempotency_key?: string
+          partner_id?: string
+          payer?: string
+          round?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_thrift_payments_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "rails_thrift_groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_thrift_payments_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_thrift_payments_payer_fkey"
+            columns: ["payer"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
             referencedColumns: ["id"]
           },
         ]
@@ -11622,6 +11813,71 @@ export type Database = {
           p_sender: string
           p_staff?: string
           p_staff_name?: string
+        }
+        Returns: Json
+      }
+      rails_thrift_claim_payment: {
+        Args: {
+          p_customer: string
+          p_group: string
+          p_partner: string
+          p_round: number
+          p_today: string
+        }
+        Returns: Json
+      }
+      rails_thrift_create: {
+        Args: {
+          p_amount: number
+          p_customer: string
+          p_frequency: string
+          p_name: string
+          p_order: string
+          p_partner: string
+          p_slots: number
+        }
+        Returns: Json
+      }
+      rails_thrift_due: {
+        Args: { p_frequency: string; p_round: number; p_start: string }
+        Returns: string
+      }
+      rails_thrift_join: {
+        Args: { p_code: string; p_customer: string; p_partner: string }
+        Returns: Json
+      }
+      rails_thrift_leave: {
+        Args: {
+          p_customer: string
+          p_group: string
+          p_member: string
+          p_partner: string
+        }
+        Returns: Json
+      }
+      rails_thrift_may: {
+        Args: { p_customer: string; p_partner: string }
+        Returns: string
+      }
+      rails_thrift_mine: {
+        Args: { p_customer: string; p_partner: string; p_today: string }
+        Returns: Json
+      }
+      rails_thrift_start: {
+        Args: {
+          p_customer: string
+          p_group: string
+          p_partner: string
+          p_today: string
+        }
+        Returns: Json
+      }
+      rails_thrift_view: {
+        Args: {
+          p_customer: string
+          p_group: string
+          p_partner: string
+          p_today: string
         }
         Returns: Json
       }

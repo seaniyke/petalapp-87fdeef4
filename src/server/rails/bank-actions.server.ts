@@ -10,6 +10,7 @@ import { computeFee, fromUnits, type FeeRule } from "./economics";
 import { explainRefusal, type Explained } from "./insights";
 import { withinDisputeWindow } from "./card-controls";
 import { z } from "zod";
+import { ThriftCreateInput, ThriftJoinInput } from "@/lib/quarter-thrift";
 import { HISTORY_PAGE } from "@/lib/bank-history";
 import { hostedHistory } from "./hosted";
 
@@ -562,6 +563,70 @@ async function rewardsPromo(c: Ctx, input: unknown) {
   return no("That code didn't work", "Check it and try again.");
 }
 
+// ───── Thrift groups ─────
+const THRIFT_WORDS: Record<string, [string, string]> = {
+  thrift_off: ["Thrift isn't offered here", "Nothing was changed."],
+  verify_first: ["Open your bank account first", "Thrift groups are for people with a confirmed account. Finish that under Account, then come back."],
+  customer_on_hold: ["Your account is on hold", "Message the team for help. Nothing was changed."],
+  customer_held: ["Your account is on hold", "Message the team for help. Nothing was changed."],
+  too_many_groups: ["That's the most groups you can be in", "Finish or close one before joining another."],
+  too_many: ["Too many tries", "Wait an hour, then try again."],
+  no_such_group: ["That code didn't match a group", "Check it with the person who invited you. Groups that have started take no new members."],
+  group_full: ["This group is full", "Ask the person who made it for a place in their next one."],
+  already_started: ["This group has started", "A group that has started runs until everyone has had their turn."],
+  not_allowed: ["Only the person who made the group can do that", "Nothing was changed."],
+  needs_members: ["A group needs at least 2 people", "Share the code, then start once someone has joined."],
+  not_running: ["This group isn't running", "Nothing was moved."],
+  no_such_round: ["That round isn't in this group", "Nothing was moved."],
+  not_due: ["That round isn't due yet", "You can pay it from its day. Nothing was moved."],
+  own_turn: ["This is your turn", "The others pay you this round. Nothing was moved."],
+  approval_required: ["Not open yet", "Thrift groups open once this app is live."],
+  invalid: ["Check the details", "Use whole naira from ₦100, and 2 to 30 people."],
+};
+const thriftNo = (r: Reply, fallback: [string, string]): Failed => { const w = THRIFT_WORDS[String(r.data?.error ?? "")] ?? fallback; return no(w[0], w[1]); };
+const GroupRef = z.object({ group: z.string().uuid() });
+/** The customer's groups. Not shown at all when the business does not offer thrift. */
+async function thriftHome(c: Ctx) {
+  if (c.g.customer.pooled) return { ok: false as const };
+  const r = await call(c.g.partner.id, c.baseUrl, "GET", `${me(c)}/thrift`);
+  return r.status === 200 && Array.isArray(r.data?.groups) ? { ok: true as const, groups: r.data.groups } : { ok: false as const };
+}
+async function thriftCreate(c: Ctx, input: unknown) {
+  const b = ThriftCreateInput.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/thrift`, b.data);
+  return r.status === 201 && r.data?.id ? { ok: true as const, id: String(r.data.id) } : thriftNo(r, ["The group wasn't made", "Nothing was changed. Please try again in a moment."]);
+}
+async function thriftJoin(c: Ctx, input: unknown) {
+  const b = ThriftJoinInput.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/thrift/join`, b.data);
+  return r.status === 200 && r.data?.id ? { ok: true as const, id: String(r.data.id) } : thriftNo(r, ["You weren't added", "Nothing was changed. Please try again in a moment."]);
+}
+async function thriftStart(c: Ctx, input: unknown) {
+  const b = GroupRef.safeParse(input);
+  if (!b.success) return no("That group isn't here", "Nothing was changed.");
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/thrift/${b.data.group}/start`, {});
+  return r.status === 200 && r.data?.ok ? { ok: true as const } : thriftNo(r, ["The group didn't start", "Nothing was changed. Please try again in a moment."]);
+}
+async function thriftLeave(c: Ctx, input: unknown) {
+  const b = GroupRef.extend({ member: z.string().uuid().optional() }).safeParse(input);
+  if (!b.success) return no("That group isn't here", "Nothing was changed.");
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/thrift/${b.data.group}/leave`, b.data.member ? { member: b.data.member } : {});
+  return r.status === 200 && r.data?.ok ? { ok: true as const, closed: Boolean(r.data.closed) } : thriftNo(r, ["That didn't go through", "Nothing was changed. Please try again in a moment."]);
+}
+/** Pays one round to the member whose turn it is. The PIN is asked first, and the payment is an ordinary in-app transfer. */
+async function thriftPay(c: Ctx, input: unknown) {
+  const b = GroupRef.extend({ round: z.number().int().min(1).max(30), pin: z.string() }).safeParse(input);
+  if (!b.success) return no("That didn't go through", "Nothing was moved. Please try again.");
+  const stop = await withPin(c, b.data.pin);
+  if (stop) return stop;
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/thrift/${b.data.group}/pay`, { round: b.data.round });
+  if ((r.status === 200 || r.status === 201 || r.status === 202) && (r.data?.status === "paid" || r.data?.status === "processing")) return { ok: true as const, status: String(r.data.status) };
+  const known = THRIFT_WORDS[String(r.data?.error ?? "")];
+  return known ? no(known[0], known[1]) : sorry(c, r);
+}
+
 /** What each action needs the page to be allowed to show. Money always needs `payments` and the PIN on top. */
 const ACTIONS: Record<string, { cap: string; run: (c: Ctx, input: unknown) => Promise<unknown> }> = {
   "bills.catalog": { cap: "payments", run: billCatalog }, "bills.plans": { cap: "payments", run: billPlans }, "bills.check": { cap: "payments", run: billCheck }, "bills.pay": { cap: "payments", run: billPay },
@@ -572,6 +637,7 @@ const ACTIONS: Record<string, { cap: string; run: (c: Ctx, input: unknown) => Pr
   "crypto.buy_quote": { cap: "crypto", run: buyQuote }, "crypto.buy": { cap: "crypto", run: buy },
   "crypto.sell_quote": { cap: "crypto", run: sellQuote }, "crypto.sell": { cap: "crypto", run: sell }, "crypto.sale": { cap: "crypto", run: saleNow }, "crypto.auto": { cap: "crypto", run: autoConvertNow }, "crypto.auto_set": { cap: "crypto", run: autoConvertSet }, "crypto.networks": { cap: "crypto", run: receiveNetworks }, "crypto.send_check": { cap: "crypto", run: sendCheck }, "crypto.send": { cap: "crypto", run: sendCrypto },
   "activity.list": { cap: "account", run: activityList },
+  "thrift.home": { cap: "account", run: thriftHome }, "thrift.create": { cap: "account", run: thriftCreate }, "thrift.join": { cap: "account", run: thriftJoin }, "thrift.start": { cap: "account", run: thriftStart }, "thrift.leave": { cap: "account", run: thriftLeave }, "thrift.pay": { cap: "account", run: thriftPay },
   "rewards.home": { cap: "account", run: rewardsHome }, "rewards.move": { cap: "account", run: rewardsMove }, "rewards.promo": { cap: "account", run: rewardsPromo },
   "support.home": { cap: "account", run: supportHome }, "support.send": { cap: "account", run: supportSend },
   "dollars.home": { cap: "usd", run: dollarsHome }, "dollars.apply": { cap: "usd", run: dollarsApply }, "dollars.quote": { cap: "usd", run: dollarsQuote }, "dollars.convert": { cap: "usd", run: dollarsConvert },

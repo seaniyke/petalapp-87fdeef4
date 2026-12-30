@@ -7,6 +7,7 @@
 import { airtimeAmountAllowed, AIRTIME_MIN_MESSAGE } from "./airtime";
 import { HISTORY_PAGE } from "./bank-history";
 import { LIST_PAGE } from "./paging";
+import { practiceThrift, type PracticeThrift } from "./quarter-thrift";
 import { cashbackFor, type Cashback, type PublicProgram, type RewardGroup } from "./quarter-rewards";
 
 export const PRACTICE_CODE = "123456";
@@ -22,7 +23,7 @@ const SEND_FEE: Record<string, number> = { usdt: 1, btc: 0.0001, eth: 0.001 };
 
 export type Rung = { level: number; name: string; unlocks: string[]; limits: { single_transfer: string | null; daily_transfer: string | null; max_balance: string | null; currency: string }; requires: string[] };
 /** What the server tells a testing business's page: the real levels and which parts the business switched on. */
-export type PracticeSetup = { levels: Rung[]; parts: { cards: boolean; crypto: boolean; dollars: boolean }; /** The business's own reward rules, so its practice app earns the way its real one will. */ rewards?: PublicProgram | null };
+export type PracticeSetup = { levels: Rung[]; parts: { cards: boolean; crypto: boolean; dollars: boolean }; /** The business's own reward rules, so its practice app earns the way its real one will. */ rewards?: PublicProgram | null; /** Whether the business offers thrift groups. */ thrift?: boolean };
 
 type Line = { direction: "credit" | "debit"; amount: string; narration: string; at: string };
 type Card = { id: string; currency: string; brand: string | null; last4: string | null; name: string | null; expiry: string | null; status: string; channels: { atm: boolean; pos: boolean; web: boolean; mobile: boolean }; daily: string; monthly: string };
@@ -38,6 +39,8 @@ export type PracticeAccount = {
   quotes: Record<string, { from: string; to: string; give: number; get: number }>;
   /** Practice rewards; absent on accounts made before rewards existed. */
   rewards?: Reward[];
+  /** Practice thrift groups; absent on accounts made before thrift existed. */
+  thrift?: PracticeThrift[];
 };
 export type PracticeState = { v: 1; pending: { email: string; details?: { first: string; last: string; phone: string; username: string | null } } | null; account: PracticeAccount | null };
 export const emptyPractice = (): PracticeState => ({ v: 1, pending: null, account: null });
@@ -160,6 +163,18 @@ export function practiceAnswer(s: PracticeState, fn: string, input: Record<strin
     const got = cashbackFor(rules, { group, amount: Math.round(amount * 100), earned: Math.round(amount * 2), first: !mine.some((r) => r.kind === "cashback"), usedThisMonth: 0, level: a.level, now: Date.parse(ctx.now) });
     return got > 0 ? { ...next, rewards: [{ id: ctx.id(), kind: "cashback", title: `Cashback · ${rule.label}`, amount: got / 100, at: ctx.now, moved: false }, ...mine].slice(0, 60) } : next;
   };
+
+  // ── Thrift groups: the business's own customers' screens, with made-up members ──
+  if (fn.startsWith("thrift.")) {
+    if (!ctx.setup.thrift) return out({ ok: false });
+    if (fn === "thrift.pay" && badPin) return out(badPin);
+    const mine = a.thrift ?? [];
+    const r = practiceThrift(mine, fn, input, { today: ctx.now.slice(0, 10), id: ctx.id, me: `${a.first} ${a.last.slice(0, 1)}.`.trim(), balance: a.naira });
+    const moved = r.debit ? { naira: cents(a.naira - r.debit.amount), activity: [line("debit", r.debit.amount, r.debit.note), ...a.activity] } : r.credit ? { naira: cents(a.naira + r.credit.amount), activity: [line("credit", r.credit.amount, r.credit.note), ...a.activity] } : {};
+    // Reading changes nothing, so nothing is saved: a save would look like account activity and be read again.
+    if (r.groups === mine && !r.debit && !r.credit) return out(r.result);
+    return save({ ...a, ...moved, thrift: r.groups }, r.result);
+  }
 
   switch (fn) {
     case "signout": return save({ ...a, signedIn: false }, { ok: true });

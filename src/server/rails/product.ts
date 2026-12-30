@@ -73,7 +73,7 @@ export function productLook(parts: Part[] | null): { look: "vivid" | "obsidian";
  * Each thing is said once: how the page is laid out and moves comes from the look's own guidance, and nothing
  * here is written for the business's owner, so none of it can be copied onto the website by mistake.
  */
-export function productPrompt(b: { name: string; brief: string; parts: Part[] | null; bank: string }): string {
+export function productPrompt(b: { name: string; brief: string; parts: Part[] | null; bank: string; thrift?: boolean }): string {
   const on = PARTS.filter((p) => shows(b.parts, p)), off = PARTS.filter((p) => !shows(b.parts, p));
   const address = serviceAddress(b.bank, b.parts);
   return [
@@ -87,6 +87,7 @@ export function productPrompt(b: { name: string; brief: string; parts: Part[] | 
     "Pictures: every picture is a photograph of real people and places that fit this business, and the first screen has one. Wherever the design guidance offers a photograph or a product screen, use the photograph. The website shows no balance, rate, card number, transaction or app screen, real or invented. A small detail placed over a photograph carries words only, such as the name of a service.",
     `Buttons: every "Open an account", "Sign in", "Get started" or similar button is a plain link to ${address}, where customers open and use their accounts. The website has no form that takes sign-in details or a payment, and no calculator.`,
     on.length ? `Customers can use these today, and the website may describe them: ${on.map((p) => PART_WORDS[p].name.toLowerCase()).join(", ")}.` : "",
+    b.thrift ? "Customers save together in thrift groups after they sign in: everyone in a group pays the same amount on a schedule and each person takes a turn receiving it, and each payment goes straight to the person whose turn it is. The website may present this as its main service. Never say money is held, locked or pooled, and never call it a loan, an investment or interest." : "",
     off.length ? `Not offered, and never mentioned: ${off.map((p) => PART_WORDS[p].name.toLowerCase()).join(", ")}.` : "",
     "Payment links, QR codes and sharing a payment between sellers are described only when the founder's own words ask for them. A dollar card and a multicurrency wallet are never offered. The customer assistant prepares steps for the customer to approve; never say it acts by itself.",
     "",

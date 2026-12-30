@@ -6,6 +6,7 @@
  *
  * Nothing is charged to the business while it is built; the go-live price is fixed when the product is ready.
  */
+import { wantsThrift } from "@/lib/quarter-thrift";
 import { cleanParts, ownWords } from "@/lib/quarter-plan";
 import { partitionVerificationDefects } from "@/lib/verification-report";
 import { AUTO_FIXES, DAILY_BUILDS, MAX_ATTEMPTS, fixableFindings, fixesItself, NO_REVIEW, bankAddress, holdNote, leakedWording, nextStep, priceFor, pricingFor, productLook, productPrompt, publicProduct, isHeld, polishPrompt, type Step } from "./product";
@@ -200,7 +201,10 @@ export async function startProduct(sb: any, partnerId: string, origin: string): 
   await fund(sb, userId);
   const { data: project, error: failed } = await sb.from("projects").insert({ owner_id: userId, title: String(p.name).slice(0, 120), slug: "", external_user_id: `quarter:${p.id}` }).select("id").single();
   if (failed || !project) return no("unavailable", "Building could not start just now. Try again in a moment.");
-  const prompt = productPrompt({ name: String(p.name), brief, parts: cleanParts(p.parts), bank });
+  // A founder who describes a thrift product gets thrift groups in the app their website opens.
+  const thrift = wantsThrift(`${String(p.name)} ${brief}`);
+  if (thrift) await sb.from("rails_partners").update({ thrift: true }).eq("id", p.id);
+  const prompt = productPrompt({ name: String(p.name), brief, parts: cleanParts(p.parts), bank, thrift });
   const { data: row, error: taken } = await sb.from("quarter_products").insert({ partner_id: p.id, project_id: project.id, brief: prompt }).select(COLS).single();
   if (taken || !row) {
     // Someone else started it a moment ago: theirs stands and this project is not needed.

@@ -10,6 +10,7 @@ import type { HostedLine } from "@/server/rails/hosted";
 import { CryptoTab, DollarsTab } from "@/components/bank/Assets";
 import { CardsTab } from "@/components/bank/Cards";
 import { Rewards, useCashback } from "@/components/bank/Rewards";
+import { Thrift } from "@/components/bank/Thrift";
 import { HelpSheet } from "@/components/bank/Help";
 import { BillSheet, PinSheet, SendSheet, type BillKind, type Prefill } from "@/components/bank/Pay";
 import { heardText, speechListener, type Listener } from "@/lib/speech";
@@ -396,6 +397,8 @@ function Home({ wallet, onOpen, onAct, onRefresh, refreshing, canLink }: { walle
           </div>
         </section>
       ) : null}
+
+      <Thrift stamp={wallet.activity} onMoved={onRefresh} />
 
       <Rewards stamp={wallet.activity} business={wallet.partner.name ?? "this app"} canLink={canLink} onMoved={onRefresh} />
 
