@@ -13,7 +13,7 @@ import { AuthFrame, QuarterSignIn } from "@/components/quarter/SignIn";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Copilot } from "@/components/quarter/Ask";
 import { Cofounder } from "@/components/quarter/Cofounder";
-import { QUARTER_SUPPORT_AGENT, tabsOpenFor, toolNames, type PartnerTab, type Tell } from "@/lib/guide-bridge";
+import { GUIDE_GO_TAB, QUARTER_SUPPORT_AGENT, landsOn, tabsOpenFor, toolNames, type PartnerTab, type Tell } from "@/lib/guide-bridge";
 import { PARTS, START_PATHS, dashboardMenusFor, planFromBrief, programFromBrief, programOf, shows, type Program, type StartPath } from "@/lib/quarter-plan";
 import { clearIdea, readIdea } from "@/lib/quarter-idea";
 import { SETUP_PLACE, SETUP_START, cleanSetup, setupUntouched } from "@/lib/saved-progress";
@@ -233,12 +233,10 @@ function DashboardLayout() {
         else await navigate({ to: place.to, search: c.scope, ...(place.hash ? { hash: place.hash } : {}) });
         return window.location.pathname.replace(/\/$/, "") === place.to ? { stage: "shown", figures: { screen } } : { stage: "rejected", reason: "unavailable" };
       };
-      if (req.tool === "quarter_partner_action") {
-        const tab = String(p["tab"]) as PartnerTab;
-        // Only what this owner's own menu shows: a business still shaping its product has Home alone.
-        if (!reach.includes(tab)) return { stage: "rejected", reason: "unavailable", figures: { note: "That screen is not open for this business yet. Home has the next step." } };
-        return show(ASSISTANT_TAB[tab], tab);
-      }
+      // Only what this owner's own menu shows, however it was asked (a tab, a step, a report or a change): a
+      // business still shaping its product has Home alone.
+      if (!reach.includes(landsOn(req.tool, p))) return { stage: "rejected", reason: "unavailable", figures: { note: "That screen is not open for this business yet. Home has the next step." } };
+      if (req.tool === "quarter_partner_action") { const tab = String(p["tab"]) as PartnerTab; return show(ASSISTANT_TAB[tab], tab); }
       if (req.tool === "partner_step") return show(ASSISTANT_STEP[String(p["step"])], String(p["step"]));
       if (req.tool === "partner_report") return reportFor(p);
       if (req.tool === "studio_part") {
@@ -402,7 +400,7 @@ function DashboardLayout() {
       </div>
       {showDock ? <Menu label="Dashboard" at={at} dock>{links(menu)}</Menu> : null}
       {tenant && !staff ? <Copilot surface="dashboard" ideas={GUIDE_IDEAS} hint="Say what you want to do and I'll take you there." placeholder="What do you want to do?" miniLabel={askName} assistant={speakTo} control={helper} quiet
-        onGo={(go) => { const to = GUIDE_TO[go], part = GUIDE_PART[go]; if (to) void navigate({ to, search: c.scope, ...(part ? { hash: part } : {}) }); }} /> : null}
+        onGo={(go) => { const to = GUIDE_TO[go], part = GUIDE_PART[go], tab = GUIDE_GO_TAB[go]; if (to && tab && reach.includes(tab)) void navigate({ to, search: c.scope, ...(part ? { hash: part } : {}) }); }} /> : null}
       {/* One conversation at a time: inside the first screen while it has a place there, beside the page otherwise. */}
       {tenant && cofounder ? slot
         ? createPortal(<Cofounder key={`${tenant.id}:here`} business={tenant.id} scope={c.scope} name={cofounder.name} shown wide={false} onWide={setWide} onClose={closeCofounder} frame={chief} inline />, slot)

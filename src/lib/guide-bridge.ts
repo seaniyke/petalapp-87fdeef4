@@ -70,6 +70,26 @@ export function tabsOpenFor(menus: "full" | "embed_setup" | "home_only", path: "
   if (menus === "embed_setup") return ["overview", "services", "integration", "go_live"];
   return path === "launch" ? ["overview", "services", "go_live"] : ["overview"];
 }
+/**
+ * The screen a dashboard request ends on, whichever way it was asked: opening a tab, a named step, a report or a
+ * prepared change. One answer for all of them, so the stage rule above holds for every request and not only tabs.
+ */
+export function landsOn(tool: string, p: Record<string, string | number>): PartnerTab {
+  const word = (k: string) => String(p[k] ?? "");
+  if (tool === "quarter_partner_action") return (PARTNER_TABS as readonly string[]).includes(word("tab")) ? (word("tab") as PartnerTab) : "overview";
+  if (tool === "partner_step") return word("step") === "view_payout" ? "payouts" : "integration";
+  if (tool === "partner_report") {
+    const r = word("report");
+    return r === "earnings" ? "earnings" : r === "payments" ? (p["query"] ? "customers" : "payments") : r === "customer" ? "customers" : r === "credit" ? "credit" : r === "rewards" ? "rewards" : "settings";
+  }
+  if (tool === "partner_change") {
+    const c = word("change");
+    return c === "update_fee" ? "prices" : c === "update_brand_color" ? "settings" : "payouts";
+  }
+  return "overview";
+}
+/** The same for Quarter's own typed guide in the dashboard (`DASH_GO`). */
+export const GUIDE_GO_TAB: Record<string, PartnerTab> = { earnings: "payouts", getpaid: "get_paid", customers: "customers", install: "integration", settings: "settings", keys: "integration" };
 /** The parts of the front page, and the public pages, Quarter's receptionist may bring into view. */
 export const LANDING_TARGETS = ["hero", "ways", "paid", "cards", "crypto", "tour", "prompt", "launch", "build", "embed", "dashboard", "signup"] as const;
 

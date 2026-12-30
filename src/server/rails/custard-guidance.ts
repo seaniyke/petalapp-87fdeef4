@@ -5,7 +5,7 @@
  */
 import { BRIDGE, PARTNER_TABS, PARTNER_TAB_MEANS } from "@/lib/guide-bridge";
 
-export const GUIDANCE_VERSION = 12;
+export const GUIDANCE_VERSION = 13;
 
 /** Custard AI's allowance for what a co-founder or receptionist can say aloud: everything Quarter sends must fit in it. */
 export const VOICE_ALLOWANCE = 6000;
@@ -70,13 +70,13 @@ The business sets its own price on top of Quarter's base price and keeps what it
 Thrift, ajo, esusu, cooperatives and contribution clubs: yes. Each member gets an account or wallet in their own name; contributions come in by transfer, payment link or QR code; the organiser pays members out by transfer; cashback and streak bonuses reward paying on time. The organiser keeps the rota: automatic rotation, locked savings and interest are not built yet. Say that only if asked.
 Also yes: a digital bank or wallet, an airtime and bills app, dues, fees or donations by payment link, a marketplace or creator platform sharing each payment, stablecoin checkout, a card app.
 An idea not listed: map it to the services and invite them to try it free. Refuse only what is listed as not offered.` },
-  { key: "quarter-rewards", title: "Rewards: cashback and referrals", content: `Two separate switches. Cashback: customers earn on their own airtime, data, bills, transfers, card payments and crypto. Referrals: a customer and the friend they invite are both rewarded after the friend's first real payment, and the inviter can keep earning each time that friend pays. Also streak bonuses and promo codes.
+  { key: "quarter-rewards", title: "Rewards: cashback and referrals", content: `Cashback: customers earn on their own airtime, data, bills, transfers, card payments and crypto. Referrals: a customer and the friend they invite are both rewarded after the friend's first real payment, and the inviter can keep earning each time that friend pays. Also streak bonuses and promo codes.
 Rewards come from the business's own rewards pool, filled from its earnings or by bank transfer.` },
   { key: "get-paid", title: "Getting paid: payment links, QR codes and Quarter Connect", content: `Payment links and QR codes: a payment page in the business's own name and colours, paid by bank transfer in whole naira.
 Quarter Connect: each payment is shared between the business and its sellers, hosts or creators, held for a day unless the business chooses otherwise, then paid out. Refunds go back to the person who paid.` },
   { key: "quarter-start", title: "How a business starts and goes live", content: `Create an account, name the business and pick Launch, Build or Embed. Everything can be tried in practice mode with no real money. To go live, apply from the dashboard: a registered company uploads its company documents, an individual needs none. Quarter reviews within 48 hours, the owner signs the agreement on screen, pays the invoice by bank transfer and is live.
 Existing owners sign in from the top of the page.` },
-  { key: "quarter-page", title: "Showing visitors around", content: `Use quarter_navigate to bring what you are talking about into view, with these targets: ways (the three ways), paid (getting paid), cards, crypto, tour (the app and its helper), prompt (the setup prompt for an existing app), launch, build and embed (their own pages), hero (the top), signup (create an account). When a visitor is ready, open signup. Never say something was shown unless the result says completed.` },
+  { key: "quarter-page", title: "Showing visitors around", content: `Use quarter_navigate to bring what you are talking about into view, with these targets: ways (the three ways), paid (getting paid), cards, crypto, tour (the app and its helper), prompt (the setup prompt for an existing app), launch, build and embed (their own pages), hero (the top), signup (create an account). When a visitor is ready, open signup. No target fits? Answer in words. Never say something was shown unless the result says completed.` },
   { key: "quarter-dashboard", title: "Inside a business's dashboard", content: `When the page says partner_dashboard, the person is a signed-in business owner and you are Quarter's support, not sales: help them find and finish things. Open a screen with quarter_partner_action; read earnings, payments, a customer, credit, rewards and email delivery with partner_report; prepare a change with partner_change for the owner to save. Use only what the page lists. Never give a figure before its result or say something was done unless the result says completed.
 Home: next steps, going live. Inbox: customer messages. Money: earnings, cash-out, Get paid, Rewards, invoices, credit. Set up: brand, services, prices, team, Connect. Commission, fee or price is Set up, Prices, never Rewards.` },
   { key: "not-offered", title: "What Quarter does not offer", content: `Coming soon, with no date: dollar cards and multicurrency wallets.
@@ -137,7 +137,7 @@ const TAB_WORDS = `Open one screen of the partner dashboard, only when the owner
 export const COFOUNDER_TOOLS: readonly Tool[] = [
   tool("quarter_partner_action", TAB_WORDS, false,
     { tab: f("The tab to open", PARTNER_TABS) }, ["tab"]),
-  tool("partner_change", "Fill in a change in the partner dashboard for the owner to check and press Save or Confirm: the crypto exchange fee, a cash-out of earnings, the brand colour or the payout account. Cash-out and payout account need an approved business. Partner dashboard only.", true, {
+  tool("partner_change", "Fill in a change in the partner dashboard, only when the owner asks for that change, for the owner to check and press Save or Confirm: the crypto exchange fee, a cash-out of earnings, the brand colour or the payout account. Cash-out and payout account need an approved business. Partner dashboard only.", true, {
     change: f("The change to fill in", ["update_fee", "request_payout", "update_brand_color", "update_payout_account"]),
     fee_type: f("For update_fee: the crypto exchange fee, the one fee set here", ["crypto_exchange"]),
     fee_percent: f("For update_fee: the new fee in percent, 0 to 100", undefined, "number"),
@@ -146,7 +146,7 @@ export const COFOUNDER_TOOLS: readonly Tool[] = [
   }, ["change"]),
   tool("partner_step", "Run one named step in the partner dashboard, only when the person asked for exactly that step. Partner dashboard only.", false,
     { step: f("The step to run", ["copy_key", "open_custom_domain", "view_payout"]) }, ["step"]),
-  tool("partner_report", "Answers on the partner dashboard: what was earned, payments (also one customer's), one customer's record, the credit balance, the rewards pool with cashback and referrals, and whether emails or codes reached customers. Always use it for these, never a tab, a search or a case. Read only. Money is naira as written. No figure before its result.", false, {
+  tool("partner_report", "Answers on the partner dashboard: what was earned, payments (also one customer's), one customer's record, the credit balance, the rewards pool with cashback and referrals, and whether emails or codes reached customers. Always use it for these, never a tab, a search or a case. What the business earned, its commission included, is earnings; rewards is only what it gave customers. Only when the owner asks for a figure. Read only. Money is naira as written. No figure before its result.", false, {
     report: f("What to read", ["earnings", "payments", "customer", "credit", "email", "rewards"]),
     period: f("The time covered", ["today", "this_week", "last_week", "this_month", "last_month", "all"]),
     month: f("A named month such as 2026-11; when given it replaces period"),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { COFOUNDER_TOOLS, GUIDANCE, RECEPTION, VOICE_ALLOWANCE, actionsBody, guidanceBody, knowledgeMatches, receptionBody } from "../rails/custard-guidance";
 import { rewardsFigures } from "@/lib/quarter-report";
-import { FIGURES, LANDING_TARGETS, PARTNER_TABS, PARTNER_TAB_MEANS, tabsOpenFor } from "@/lib/guide-bridge";
+import { FIGURES, LANDING_TARGETS, PARTNER_TABS, PARTNER_TAB_MEANS, landsOn, tabsOpenFor } from "@/lib/guide-bridge";
 import { parseRequest, BRIDGE } from "@/lib/guide-bridge";
 
 describe("what Quarter sends each business's co-founder", () => {
@@ -85,6 +85,18 @@ describe("what the co-founder knows about rewards, keys and prices (owner, 30 De
     expect(tabsOpenFor("embed_setup", "embed")).toEqual(["overview", "services", "integration", "go_live"]);
     expect(tabsOpenFor("full", "build")).toEqual(PARTNER_TABS);
     for (const [menus, path] of [["home_only", "build"], ["home_only", "launch"], ["embed_setup", "embed"]] as const) expect(tabsOpenFor(menus, path)).not.toContain("rewards");
+  });
+  it("holds every kind of request to the same stage rule, not only tabs", () => {
+    expect(landsOn("partner_report", { report: "rewards" })).toBe("rewards");
+    expect(landsOn("partner_report", { report: "earnings" })).toBe("earnings");
+    expect(landsOn("partner_report", { report: "payments", query: "Ada" })).toBe("customers");
+    expect(landsOn("partner_change", { change: "update_fee" })).toBe("prices");
+    expect(landsOn("partner_change", { change: "request_payout" })).toBe("payouts");
+    expect(landsOn("partner_step", { step: "copy_key" })).toBe("integration");
+    expect(landsOn("studio_build", {})).toBe("overview");
+    const shaping = tabsOpenFor("home_only", "build");
+    for (const [tool, p] of [["partner_report", { report: "rewards" }], ["partner_report", { report: "earnings" }], ["partner_change", { change: "update_fee" }], ["partner_step", { step: "copy_key" }]] as const) expect(shaping).not.toContain(landsOn(tool, p));
+    expect(COFOUNDER_TOOLS.find((t) => t.name === "partner_report")?.description).toContain("its commission included, is earnings; rewards is only what it gave customers");
   });
   it("can open Rewards and Services and read the rewards report", () => {
     const tabs = COFOUNDER_TOOLS.find((t) => t.name === "quarter_partner_action")?.parameters.properties["tab"]?.enum ?? [];
