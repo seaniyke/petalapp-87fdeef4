@@ -8,6 +8,7 @@ import { airtimeAmountAllowed, AIRTIME_MIN_MESSAGE } from "./airtime";
 import { HISTORY_PAGE } from "./bank-history";
 import { LIST_PAGE } from "./paging";
 import { practiceThrift, type Lead, type PracticeThrift } from "./quarter-thrift";
+import { practiceRemit, type PracticeRemit } from "./quarter-remit";
 import { cashbackFor, type Cashback, type PublicProgram, type RewardGroup } from "./quarter-rewards";
 
 export const PRACTICE_CODE = "123456";
@@ -41,6 +42,8 @@ export type PracticeAccount = {
   rewards?: Reward[];
   /** Practice thrift groups; absent on accounts made before thrift existed. */
   thrift?: PracticeThrift[];
+  /** Practice requests for money from abroad. */
+  remit?: PracticeRemit[];
 };
 export type PracticeState = { v: 1; pending: { email: string; details?: { first: string; last: string; phone: string; username: string | null } } | null; account: PracticeAccount | null };
 export const emptyPractice = (): PracticeState => ({ v: 1, pending: null, account: null });
@@ -174,6 +177,16 @@ export function practiceAnswer(s: PracticeState, fn: string, input: Record<strin
     // Reading changes nothing, so nothing is saved: a save would look like account activity and be read again.
     if (r.groups === mine && !r.debit && !r.credit) return out(r.result);
     return save({ ...a, ...moved, thrift: r.groups }, r.result);
+  }
+
+  // ── Money from abroad: the same screens, with no real link or address ──
+  if (fn.startsWith("remit.")) {
+    if (ctx.setup.lead !== "remittance") return out({ ok: false });
+    const mine = a.remit ?? [];
+    const r = practiceRemit(mine, fn, input, { now: ctx.now, id: ctx.id });
+    if (r.list === mine && !r.credit) return out(r.result);
+    const moved = r.credit ? { naira: cents(a.naira + r.credit.amount), activity: [line("credit", r.credit.amount, r.credit.note), ...a.activity] } : {};
+    return save({ ...a, ...moved, remit: r.list }, r.result);
   }
 
   switch (fn) {

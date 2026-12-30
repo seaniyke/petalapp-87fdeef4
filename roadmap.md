@@ -1,3 +1,13 @@
+# Remittance: money from abroad (30 Dec, 23:55 UTC)
+- [x] Customer app of a remittance product opens on money from abroad: make a link (optional dollar amount, who, what for), share it, watch it arrive and be paid out; bills, Send and Add money stay on the home screen.
+- [x] Sender's page at /send/<link>: who is being paid (first name and one letter), about how much naira, pay by card or bank through Onramp or send USDC on Polygon to the link's own address (copy and QR), then progress by itself.
+- [x] Built on the existing payment request and crypto sale, so naira goes only to the asker's own bank account and one request is sold once.
+- [x] A founder's brief that describes remittance makes the product a remittance one; John (version 15) and the receptionist say it is stablecoin-powered and never claim foreign bank transfers.
+- [x] Checked: 10 rule tests, and the practice app on a phone-sized screen (make a link, no real link shown, money arrives, balance and activity move, bills still there).
+- [ ] Not exercised: any real request, a real card or bank payment through Onramp (its page asks the sender to sign in, so the pre-filled address, coin and network were not seen past that point), dollars really arriving and the naira payout. Needs publishing and a live remittance business.
+- [ ] Not built: the owner's dashboard view of requests; "Send abroad" as its own screen (today it is Crypto: buy, then send); Onramp alerts (no secret from Onramp yet; arrival is proved by the wallet's own deposit).
+- [ ] Open risk to settle with a first real payment: Onramp must deliver USDC on Polygon to the link's address; the page tells the sender to check coin, network and the address ending before paying.
+
 # Thrift groups: first custom product type (30 Dec, 20:55 UTC)
 - [x] Customer app: Thrift card, start a group, join code, leave before start, creator starts the rounds, pay a round with the PIN. No pooled money: each payment goes straight from the payer to the member whose turn it is.
 - [x] Switched on per business (on for Queens Savers); a founder's brief that describes thrift switches it on at build.

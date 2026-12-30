@@ -80,6 +80,7 @@ import { Route as DashboardSettingsRouteImport } from './routes/dashboard.settin
 import { Route as EmailUnsubscribeRouteImport } from './routes/email/unsubscribe'
 import { Route as EmbedTokenRouteImport } from './routes/embed.$token'
 import { Route as PaySlugRouteImport } from './routes/pay.$slug'
+import { Route as SendIdRouteImport } from './routes/send.$id'
 import { Route as SolutionsAccountsRouteImport } from './routes/solutions.accounts'
 import { Route as SolutionsCardsRouteImport } from './routes/solutions.cards'
 import { Route as SolutionsCryptoRouteImport } from './routes/solutions.crypto'
@@ -545,6 +546,11 @@ const EmbedTokenRoute = EmbedTokenRouteImport.update({
 const PaySlugRoute = PaySlugRouteImport.update({
   id: '/pay/$slug',
   path: '/pay/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SendIdRoute = SendIdRouteImport.update({
+  id: '/send/$id',
+  path: '/send/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SolutionsAccountsRoute = SolutionsAccountsRouteImport.update({
@@ -1231,6 +1237,7 @@ export interface FileRoutesByFullPath {
   '/email/unsubscribe': typeof EmailUnsubscribeRoute
   '/embed/$token': typeof EmbedTokenRoute
   '/pay/$slug': typeof PaySlugRoute
+  '/send/$id': typeof SendIdRoute
   '/solutions/accounts': typeof SolutionsAccountsRoute
   '/solutions/cards': typeof SolutionsCardsRoute
   '/solutions/crypto': typeof SolutionsCryptoRoute
@@ -1414,6 +1421,7 @@ export interface FileRoutesByTo {
   '/email/unsubscribe': typeof EmailUnsubscribeRoute
   '/embed/$token': typeof EmbedTokenRoute
   '/pay/$slug': typeof PaySlugRoute
+  '/send/$id': typeof SendIdRoute
   '/solutions/accounts': typeof SolutionsAccountsRoute
   '/solutions/cards': typeof SolutionsCardsRoute
   '/solutions/crypto': typeof SolutionsCryptoRoute
@@ -1599,6 +1607,7 @@ export interface FileRoutesById {
   '/email/unsubscribe': typeof EmailUnsubscribeRoute
   '/embed/$token': typeof EmbedTokenRoute
   '/pay/$slug': typeof PaySlugRoute
+  '/send/$id': typeof SendIdRoute
   '/solutions/accounts': typeof SolutionsAccountsRoute
   '/solutions/cards': typeof SolutionsCardsRoute
   '/solutions/crypto': typeof SolutionsCryptoRoute
@@ -1785,6 +1794,7 @@ export interface FileRouteTypes {
     | '/email/unsubscribe'
     | '/embed/$token'
     | '/pay/$slug'
+    | '/send/$id'
     | '/solutions/accounts'
     | '/solutions/cards'
     | '/solutions/crypto'
@@ -1968,6 +1978,7 @@ export interface FileRouteTypes {
     | '/email/unsubscribe'
     | '/embed/$token'
     | '/pay/$slug'
+    | '/send/$id'
     | '/solutions/accounts'
     | '/solutions/cards'
     | '/solutions/crypto'
@@ -2152,6 +2163,7 @@ export interface FileRouteTypes {
     | '/email/unsubscribe'
     | '/embed/$token'
     | '/pay/$slug'
+    | '/send/$id'
     | '/solutions/accounts'
     | '/solutions/cards'
     | '/solutions/crypto'
@@ -2318,6 +2330,7 @@ export interface RootRouteChildren {
   EmailUnsubscribeRoute: typeof EmailUnsubscribeRoute
   EmbedTokenRoute: typeof EmbedTokenRoute
   PaySlugRoute: typeof PaySlugRoute
+  SendIdRoute: typeof SendIdRoute
   SolutionsAccountsRoute: typeof SolutionsAccountsRoute
   SolutionsCardsRoute: typeof SolutionsCardsRoute
   SolutionsCryptoRoute: typeof SolutionsCryptoRoute
@@ -2905,6 +2918,13 @@ declare module '@tanstack/react-router' {
       path: '/pay/$slug'
       fullPath: '/pay/$slug'
       preLoaderRoute: typeof PaySlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/send/$id': {
+      id: '/send/$id'
+      path: '/send/$id'
+      fullPath: '/send/$id'
+      preLoaderRoute: typeof SendIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/solutions/accounts': {
@@ -3929,6 +3949,7 @@ const rootRouteChildren: RootRouteChildren = {
   EmailUnsubscribeRoute: EmailUnsubscribeRoute,
   EmbedTokenRoute: EmbedTokenRoute,
   PaySlugRoute: PaySlugRoute,
+  SendIdRoute: SendIdRoute,
   SolutionsAccountsRoute: SolutionsAccountsRoute,
   SolutionsCardsRoute: SolutionsCardsRoute,
   SolutionsCryptoRoute: SolutionsCryptoRoute,

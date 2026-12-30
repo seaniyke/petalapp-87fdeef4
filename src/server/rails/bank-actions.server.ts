@@ -11,6 +11,7 @@ import { explainRefusal, type Explained } from "./insights";
 import { withinDisputeWindow } from "./card-controls";
 import { z } from "zod";
 import { ThriftCreateInput, ThriftJoinInput } from "@/lib/quarter-thrift";
+import { RemitCreateInput } from "@/lib/quarter-remit";
 import { HISTORY_PAGE } from "@/lib/bank-history";
 import { hostedHistory } from "./hosted";
 
@@ -627,6 +628,39 @@ async function thriftPay(c: Ctx, input: unknown) {
   return known ? no(known[0], known[1]) : sorry(c, r);
 }
 
+// ───── Money from abroad ─────
+const REMIT_WORDS: Record<string, [string, string]> = {
+  remit_off: ["Money from abroad isn't offered here", "Nothing was changed."],
+  verify_first: ["Open your bank account first", "Money from abroad is paid into your own bank account. Finish opening it under Account, then come back."],
+  customer_on_hold: ["Your account is on hold", "Message the team for help. Nothing was changed."],
+  too_many_waiting: ["You have several links waiting", "Wait for one to be paid or to end, then make another."],
+  approval_required: ["Not open yet", "Links open once this app is live."],
+  level_required: ["Your account needs one more check", "Finish the next step under Account, then you can receive money from abroad."],
+  unsupported_network: ["This can't be opened right now", "Nothing was changed. Please try again later."],
+  network_deposits_off: ["This is paused right now", "Nothing was changed. Please try again later."],
+  address_unavailable: ["Your link isn't ready yet", "Nothing was changed. Please try again in a moment."],
+  crypto_unavailable: ["This can't be reached right now", "Nothing was changed. Please try again in a moment."],
+};
+/** The customer's requests for money from abroad. Not shown at all when the business does not offer it. */
+async function remitHome(c: Ctx) {
+  if (c.g.customer.pooled) return { ok: false as const };
+  const r = await call(c.g.partner.id, c.baseUrl, "GET", `${me(c)}/remit`);
+  return r.status === 200 && Array.isArray(r.data?.requests) ? { ok: true as const, requests: r.data.requests } : { ok: false as const };
+}
+/** A new link to share. The wallet the dollars arrive in is opened quietly first: the customer never has to know it is there. */
+async function remitCreate(c: Ctx, input: unknown) {
+  const b = RemitCreateInput.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const say = (r: Reply): Failed => { const w = REMIT_WORDS[String(r.data?.error ?? "")] ?? ["Your link wasn't made", "Nothing was changed. Please try again in a moment."]; return no(w[0], w[1]); };
+  let r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/remit`, b.data);
+  if (r.status === 409 && r.data?.error === "customer_has_no_crypto_account") {
+    const opened = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/crypto/activate`);
+    if (opened.status >= 400) return say(opened);
+    r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/remit`, b.data);
+  }
+  return (r.status === 201 || r.status === 200) && r.data?.request?.id ? { ok: true as const, id: String(r.data.request.id) } : say(r);
+}
+
 /** What each action needs the page to be allowed to show. Money always needs `payments` and the PIN on top. */
 const ACTIONS: Record<string, { cap: string; run: (c: Ctx, input: unknown) => Promise<unknown> }> = {
   "bills.catalog": { cap: "payments", run: billCatalog }, "bills.plans": { cap: "payments", run: billPlans }, "bills.check": { cap: "payments", run: billCheck }, "bills.pay": { cap: "payments", run: billPay },
@@ -638,6 +672,7 @@ const ACTIONS: Record<string, { cap: string; run: (c: Ctx, input: unknown) => Pr
   "crypto.sell_quote": { cap: "crypto", run: sellQuote }, "crypto.sell": { cap: "crypto", run: sell }, "crypto.sale": { cap: "crypto", run: saleNow }, "crypto.auto": { cap: "crypto", run: autoConvertNow }, "crypto.auto_set": { cap: "crypto", run: autoConvertSet }, "crypto.networks": { cap: "crypto", run: receiveNetworks }, "crypto.send_check": { cap: "crypto", run: sendCheck }, "crypto.send": { cap: "crypto", run: sendCrypto },
   "activity.list": { cap: "account", run: activityList },
   "thrift.home": { cap: "account", run: thriftHome }, "thrift.create": { cap: "account", run: thriftCreate }, "thrift.join": { cap: "account", run: thriftJoin }, "thrift.start": { cap: "account", run: thriftStart }, "thrift.leave": { cap: "account", run: thriftLeave }, "thrift.pay": { cap: "account", run: thriftPay },
+  "remit.home": { cap: "account", run: remitHome }, "remit.create": { cap: "account", run: remitCreate },
   "rewards.home": { cap: "account", run: rewardsHome }, "rewards.move": { cap: "account", run: rewardsMove }, "rewards.promo": { cap: "account", run: rewardsPromo },
   "support.home": { cap: "account", run: supportHome }, "support.send": { cap: "account", run: supportSend },
   "dollars.home": { cap: "usd", run: dollarsHome }, "dollars.apply": { cap: "usd", run: dollarsApply }, "dollars.quote": { cap: "usd", run: dollarsQuote }, "dollars.convert": { cap: "usd", run: dollarsConvert },

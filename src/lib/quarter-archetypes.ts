@@ -36,7 +36,7 @@ export const ARCHETYPES: readonly Archetype[] = [
     words: /\b(thrift|ajo|adashe|akawo|esusu|susu|osusu|rotating savings?|contribution (club|group|circle)s?|savings? (club|circle|group)s?)\b/i },
   { key: "cooperative", name: "Cooperative society", short: "Cooperative", core: "Members, dues, shares and payouts the society approves.", ask: "dues, shares, approval", suggests: [], built: false,
     words: /\b(co-?operatives?|co-?op|credit union|society dues|members?' dues)\b/i },
-  { key: "remittance", name: "Remittances and diaspora payouts", short: "Remittance", core: "Money received from abroad and paid out to a bank account at home.", ask: "source, payee, margin", suggests: ["dollars", "crypto"], built: false,
+  { key: "remittance", name: "Remittances and diaspora payouts", short: "Remittance", core: "A link someone abroad pays in digital dollars, by card, bank or wallet, paid out in naira to a bank account at home.", ask: "who sends, margin", suggests: ["crypto"], built: true,
     words: /\b(remit\w*|diaspora|send money home|cross.?border|from abroad|international (transfer|payment)s?)\b/i },
   { key: "marketplace", name: "Marketplace and escrow", short: "Marketplace/escrow", core: "Payments shared between sellers, held until the work is done, and refunded when it is not.", ask: "split, hold, refunds", suggests: [], built: false,
     words: /\b(marketplace|escrow|milestones?|multi.?vendor|sellers?|vendors?|creators?)\b/i },
@@ -60,8 +60,9 @@ export const archetypeOf = (text: string): Archetype | null => ARCHETYPES.find((
 export const ARCHETYPE_ASKS = ARCHETYPES.filter((a) => a.key !== "rewards" && a.key !== "wallet").map((a) => `${a.short}: ${a.ask}`).join("; ") + ".";
 
 /** The line an owner reads under "What customers get": the foundation, plus what its own kind adds. */
-export function includedLine(b: { thrift?: boolean }): string {
+export function includedLine(b: { thrift?: boolean; product_type?: string | null }): string {
   const all: string[] = [...FOUNDATION];
   if (b.thrift) all.splice(all.indexOf("bills") + 1, 0, "thrift groups");
+  if (b.product_type === "remittance") all.splice(all.indexOf("bills") + 1, 0, "money from abroad");
   return `${all.slice(0, -1).join(", ")} and ${all[all.length - 1] ?? ""}.`;
 }

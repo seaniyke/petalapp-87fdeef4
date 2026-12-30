@@ -470,6 +470,9 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
   // Crypto payment requests: one address for one payment, matched to the business's own reference.
   if (seg[0] === "crypto" && seg[1] === "checkouts") return (await import("./crypto-ramp.server")).handleCryptoCheckouts(req, m, seg, p, rampDeps);
 
+  // Money from abroad: a request is a crypto payment request settled to naira, with a link a sender abroad can pay.
+  if (seg[0] === "customers" && seg[2] === "remit") return (await import("./remit.server")).handleRemit(req, m, seg, p, rampDeps);
+
   // Thrift groups: members, turns and each round's payment, which is an ordinary in-app transfer.
   if (seg[0] === "thrift" && seg[1] === "groups") return (await import("./thrift.server")).handleThriftDesk(req, m, seg, p, { json, err, db });
   if (seg[0] === "customers" && seg[2] === "thrift") return (await import("./thrift.server")).handleThrift(req, m, seg, p, { json, err, db, customerOf: (id: string) => customerOf(p, id), transfer: transferOutcome, forward: forwardToPartner });

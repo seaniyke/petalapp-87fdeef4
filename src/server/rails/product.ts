@@ -73,7 +73,7 @@ export function productLook(parts: Part[] | null): { look: "vivid" | "obsidian";
  * Each thing is said once: how the page is laid out and moves comes from the look's own guidance, and nothing
  * here is written for the business's owner, so none of it can be copied onto the website by mistake.
  */
-export function productPrompt(b: { name: string; brief: string; parts: Part[] | null; bank: string; thrift?: boolean }): string {
+export function productPrompt(b: { name: string; brief: string; parts: Part[] | null; bank: string; thrift?: boolean; remit?: boolean }): string {
   const on = PARTS.filter((p) => shows(b.parts, p)), off = PARTS.filter((p) => !shows(b.parts, p));
   // A built product is its own product: its buttons open its app, never one service inside it.
   const address = serviceAddress(b.bank, b.parts, true);
@@ -89,6 +89,7 @@ export function productPrompt(b: { name: string; brief: string; parts: Part[] | 
     `Buttons: every "Open an account", "Sign in", "Get started" or similar button is a plain link to ${address}, where customers open and use their accounts. The website has no form that takes sign-in details or a payment, and no calculator.`,
     on.length ? `Customers can use these today, and the website may describe them: ${on.map((p) => PART_WORDS[p].name.toLowerCase()).join(", ")}.` : "",
     b.thrift ? "Customers save together in thrift groups after they sign in: everyone in a group pays the same amount on a schedule and each person takes a turn receiving it, and each payment goes straight to the person whose turn it is. The website may present this as its main service. Never say money is held, locked or pooled, and never call it a loan, an investment or interest." : "",
+    b.remit ? "Customers receive money from family and friends abroad after they sign in: they make a link, the person abroad pays it in digital dollars by card, bank or wallet, and it is paid into the customer's own bank account in naira. The website may present this as its main service. Never say the business sends pounds, euros or dollars to or from a foreign bank account itself, never promise a rate, a time or that it is free, and never say money can be sent to a bank account abroad." : "",
     off.length ? `Not offered, and never mentioned: ${off.map((p) => PART_WORDS[p].name.toLowerCase()).join(", ")}.` : "",
     "Payment links, QR codes and sharing a payment between sellers are described only when the founder's own words ask for them. A dollar card and a multicurrency wallet are never offered. The customer assistant prepares steps for the customer to approve; never say it acts by itself.",
     "",

@@ -9,7 +9,7 @@ import { Toggle } from "./console-ui";
 import { useDeskTalk } from "./desk-guide";
 import { heading, hint, panel } from "./use-console";
 
-type Business = { parts: Part[] | null; assistant_enabled: boolean; thrift?: boolean };
+type Business = { parts: Part[] | null; assistant_enabled: boolean; thrift?: boolean; product_type?: string | null };
 const PART_SHORT: Record<Part, string> = { cards: "Pay by card", crypto: "Buy, hold and send", dollars: "Receive and hold" };
 
 /** The one place a business chooses what its customers get. Each switch saves as it is flipped. */

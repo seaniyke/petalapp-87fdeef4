@@ -45,9 +45,9 @@ export const ThriftJoinInput = z.object({ code: z.string().trim().toUpperCase().
 export const wantsThrift = (text: string): boolean => /\b(thrift|ajo|adashe|esusu|susu|osusu|rotating savings?|contribution (club|group|circle)s?|savings? (club|circle|group)s?)\b/i.test(text);
 
 /** What a business's product is built around, which decides the screen its customers' app opens on. */
-export type Lead = "thrift";
-/** A thrift product leads with thrift only while thrift is really switched on for the business. */
-export const leadOf = (p: { thrift?: unknown; product_type?: unknown } | null | undefined): Lead | null => (p?.thrift === true && p.product_type === "thrift" ? "thrift" : null);
+export type Lead = "thrift" | "remittance";
+/** A thrift product leads with thrift only while thrift is really switched on for the business; a remittance product leads with money from abroad. */
+export const leadOf = (p: { thrift?: unknown; product_type?: unknown } | null | undefined): Lead | null => (p?.thrift === true && p.product_type === "thrift" ? "thrift" : p?.product_type === "remittance" ? "remittance" : null);
 
 /** Today in Lagos as YYYY-MM-DD: the day a round falls due is a Lagos day. */
 export const lagosToday = (nowMs: number): string => new Date(nowMs + 3_600_000).toISOString().slice(0, 10);
