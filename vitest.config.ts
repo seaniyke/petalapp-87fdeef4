@@ -39,7 +39,7 @@ export default defineConfig({
       "src/server/__tests__/rails-conversion-fee.test.ts",
       "src/server/__tests__/rails-vas-fees.test.ts",
       "src/server/__tests__/rails-ticker.test.ts",
-      "src/server/__tests__/rails-partner-key.test.ts",
+      "src/server/__tests__/rails-partner-key.test.ts", "src/server/__tests__/rails-key-controls.test.ts",
       "src/server/__tests__/rails-identity.test.ts",
       "src/server/__tests__/rails-safehaven-forwarding.test.ts",
       "src/server/__tests__/rails-transaction-event.test.ts",

@@ -5,6 +5,7 @@
  * read-and-cash-out routes listed here; the few owner-only changes (page settings, keys, payout account) are
  * validated here. Nothing in the dashboard sends a customer's money.
  */
+import { developerAccess, keyScope } from "@/lib/quarter-keys";
 import { BRIEF_MAX, PARTS, PROGRAMS, START_PATHS, cleanParts, ownWords, startPathOf } from "@/lib/quarter-plan";
 import { z } from "zod";
 import { brandColor, brandLogo, embedOrigin, onColor, supportAgent } from "./hosted";
@@ -197,9 +198,12 @@ export function publicConsolePartner(p: any) {
   const color = brandColor(p?.brand_color);
   // A path's stock sentence (kept by earlier sign-ups) still places the business, but is never shown as its idea.
   const said = typeof p?.brief === "string" && p.brief.trim() ? p.brief.trim() : null, brief = ownWords(said);
+  const path = startPathOf({ saved: p?.start_path, brief: said, parts: cleanParts(p?.parts), connected: (typeof p?.webhook_url === "string" && p.webhook_url.length > 0) || (Array.isArray(p?.embed_origins) && p.embed_origins.length > 0) });
   return {
     // The way this business chose to start, which decides the steps its dashboard shows.
-    path: startPathOf({ saved: p?.start_path, brief: said, parts: cleanParts(p?.parts), connected: (typeof p?.webhook_url === "string" && p.webhook_url.length > 0) || (Array.isArray(p?.embed_origins) && p.embed_origins.length > 0) }),
+    path,
+    // Whether it may make keys: its own choice, else only a business adding Quarter to its own product.
+    developer_access: developerAccess(p?.developer_access, path),
     id: String(p.id), name: String(p.name ?? ""), status: String(p.status ?? "active"), revenue_share_pct: Number(p.revenue_share_pct ?? 0),
     brand_color: color, on_color: color ? onColor(color) : null, logo_url: brandLogo(p?.logo_url), support_agent_id: supportAgent(p?.support_agent_id),
     embed_origins: (Array.isArray(p?.embed_origins) ? p.embed_origins : []).map(embedOrigin).filter((o: string | null): o is string => Boolean(o)),
@@ -243,7 +247,13 @@ export function staffPartner(p: ConsolePartner): ConsolePartner {
 
 /** A key as the dashboard lists it: never the key itself, only its first characters. */
 export function publicKey(k: any) {
-  return { id: String(k.id), prefix: String(k.key_prefix ?? ""), mode: k.mode === "live" ? ("live" as const) : ("test" as const), created_at: String(k.created_at ?? ""), last_used_at: k.last_used_at ? String(k.last_used_at) : null, revoked: Boolean(k.revoked_at) };
+  return {
+    id: String(k.id), prefix: String(k.key_prefix ?? ""), mode: k.mode === "live" ? ("live" as const) : ("test" as const), created_at: String(k.created_at ?? ""), last_used_at: k.last_used_at ? String(k.last_used_at) : null, revoked: Boolean(k.revoked_at),
+    // What the key may do, where it may be used from, and its ceilings (null: none).
+    scope: keyScope(k.scope), allowed_ips: (Array.isArray(k.allowed_ips) ? k.allowed_ips : []).filter((x: unknown): x is string => typeof x === "string"),
+    rate_per_minute: Number.isInteger(Number(k.rate_per_minute)) && Number(k.rate_per_minute) > 0 ? Number(k.rate_per_minute) : null,
+    daily_limit_ngn: k.daily_limit_ngn === null || k.daily_limit_ngn === undefined ? null : String(k.daily_limit_ngn),
+  };
 }
 export type ConsoleKey = ReturnType<typeof publicKey>;
 export const MAX_ACTIVE_KEYS = 10;

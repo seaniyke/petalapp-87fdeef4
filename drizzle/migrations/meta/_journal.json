@@ -771,6 +771,13 @@
       "when": 1798575039415,
       "tag": "0109_quarter_rewards",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1798600830732,
+      "tag": "0110_partner_key_controls",
+      "breakpoints": true
     }
   ]
 }

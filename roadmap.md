@@ -1,3 +1,11 @@
+# Key controls and security pass (30 Dec)
+- [x] Launch and Build: developer access off by default; turning it on gives read-only keys first; turning it off switches off every key. Embed keeps keys on.
+- [x] Per key: read only or full access, allowed internet addresses, requests a minute, daily naira sending limit; all changeable on a working key.
+- [x] Crypto alerts must be recent as well as rightly signed.
+- [x] Wallet-to-own-bank double withdrawal: already blocked by the database's wallet guard (proved with three overlapping withdrawals on a throwaway copy); nothing changed.
+- [x] Checked: 27 rule tests, the Keys screen in a browser as a new Launch business (phone and desktop), and a real key against the limits (read only, address list, 2 a minute, daily limit set aside and given back).
+- [ ] Not exercised: a real crypto alert from the provider against the 10-minute rule (none has arrived to compare its time format).
+
 # Quarter Rewards: cashback and invites (29 Dec)
 - [x] Rewards pool per business: earnings moved in free, bank transfer with Quarter's 1% fee; never below zero.
 - [x] Cashback rules and invite rewards given by the database when a payment succeeds; taken back if the payment is undone.

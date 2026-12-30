@@ -7193,6 +7193,63 @@ export type Database = {
           },
         ]
       }
+      rails_key_minutes: {
+        Row: {
+          hits: number
+          key_id: string
+          minute: string
+        }
+        ComputedFields: never
+        Insert: {
+          hits?: number
+          key_id: string
+          minute: string
+        }
+        Update: {
+          hits?: number
+          key_id?: string
+          minute?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_key_minutes_key_id_fkey"
+            columns: ["key_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partner_keys"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_key_spends: {
+        Row: {
+          amount: number
+          created_at: string
+          key_id: string
+          ref: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          key_id: string
+          ref: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          key_id?: string
+          ref?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_key_spends_key_id_fkey"
+            columns: ["key_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partner_keys"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_level_rules: {
         Row: {
           level: number
@@ -7377,35 +7434,47 @@ export type Database = {
       }
       rails_partner_keys: {
         Row: {
+          allowed_ips: string[]
           created_at: string
+          daily_limit_ngn: number | null
           id: string
           key_hash: string
           key_prefix: string
           last_used_at: string | null
           mode: string
           partner_id: string
+          rate_per_minute: number | null
           revoked_at: string | null
+          scope: string
         }
         ComputedFields: never
         Insert: {
+          allowed_ips?: string[]
           created_at?: string
+          daily_limit_ngn?: number | null
           id?: string
           key_hash: string
           key_prefix: string
           last_used_at?: string | null
           mode?: string
           partner_id: string
+          rate_per_minute?: number | null
           revoked_at?: string | null
+          scope?: string
         }
         Update: {
+          allowed_ips?: string[]
           created_at?: string
+          daily_limit_ngn?: number | null
           id?: string
           key_hash?: string
           key_prefix?: string
           last_used_at?: string | null
           mode?: string
           partner_id?: string
+          rate_per_minute?: number | null
           revoked_at?: string | null
+          scope?: string
         }
         Relationships: [
           {
@@ -7538,6 +7607,7 @@ export type Database = {
           custard_mode: string | null
           custard_workspace_id: string | null
           customer_alerts_enabled: boolean
+          developer_access: boolean | null
           email_from: string | null
           email_key: string | null
           embed_origins: string[]
@@ -7598,6 +7668,7 @@ export type Database = {
           custard_mode?: string | null
           custard_workspace_id?: string | null
           customer_alerts_enabled?: boolean
+          developer_access?: boolean | null
           email_from?: string | null
           email_key?: string | null
           embed_origins?: string[]
@@ -7657,6 +7728,7 @@ export type Database = {
           custard_mode?: string | null
           custard_workspace_id?: string | null
           customer_alerts_enabled?: boolean
+          developer_access?: boolean | null
           email_from?: string | null
           email_key?: string | null
           embed_origins?: string[]
@@ -11118,6 +11190,20 @@ export type Database = {
         Returns: Json
       }
       rails_enqueue_tx_event: { Args: { p_tx: string }; Returns: boolean }
+      rails_key_hit: {
+        Args: { p_key: string; p_limit: number }
+        Returns: boolean
+      }
+      rails_key_reserve_spend: {
+        Args: {
+          p_amount: number
+          p_cap: number
+          p_key: string
+          p_ref: string
+          p_since: string
+        }
+        Returns: Json
+      }
       rails_partner_credit_balance: {
         Args: { p_partner: string }
         Returns: number

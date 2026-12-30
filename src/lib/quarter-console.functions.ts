@@ -7,6 +7,7 @@ import { DOC_KINDS, MAX_DOC_BYTES } from "./quarter-documents";
 import type { When } from "@/lib/quarter-earnings";
 import { STAFF_ROLES, isStaff, roleMay, type Area } from "@/lib/quarter-team";
 import { SignUpInput } from "@/server/rails/console";
+import { KeyLimitsInput } from "./quarter-keys";
 
 /**
  * The Quarter partner dashboard. Every function checks who is signed in and which business they may open
@@ -303,12 +304,35 @@ export const quarterKeys = createServerFn({ method: "POST" })
 
 export const quarterCreateKey = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => Partner.extend({ mode: z.enum(["test", "live"]) }).parse(d))
+  .inputValidator((d) => Partner.extend({ mode: z.enum(["test", "live"]), limits: KeyLimitsInput.optional() }).parse(d))
   .handler(async ({ data, context }) => {
     const { sb, partner, refusal } = await manage(context.userId, data.partner);
     if (!partner) return refusal ?? NOT_YOURS;
     const { createKey } = await import("@/server/rails/console.server");
-    return createKey(sb, partner.id, data.mode);
+    return createKey(sb, partner.id, data.mode, { path: partner.path, developer_access: partner.developer_access }, data.limits ?? {});
+  });
+
+/** Changes what a working key may do, where it may be used from, and its ceilings. Sign-in only, never by key. */
+export const quarterUpdateKey = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ id: z.string().uuid(), limits: KeyLimitsInput }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { updateKey } = await import("@/server/rails/console.server");
+    return updateKey(sb, partner.id, data.id, data.limits);
+  });
+
+/** Turns developer access (keys) on or off for a business. Off also switches off every working key. */
+export const quarterDeveloperAccess = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ on: z.boolean() }).parse(d))
+  .handler(async ({ data, context }) => {
+    // Turning it off is always allowed to the owner, even for a business that is switched off.
+    const { sb, partner, refusal } = data.on ? await manage(context.userId, data.partner) : { ...(await open(context.userId, data.partner)), refusal: null };
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { setDeveloperAccess } = await import("@/server/rails/console.server");
+    return setDeveloperAccess(sb, partner.id, data.on);
   });
 
 export const quarterRevokeKey = createServerFn({ method: "POST" })

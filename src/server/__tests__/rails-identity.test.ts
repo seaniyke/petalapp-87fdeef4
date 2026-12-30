@@ -19,7 +19,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {
     const filters: Record<string, unknown> = {};
     let inserted: Record<string, unknown> | null = null;
     const resolve = () => {
-      if (table === "rails_partner_keys") return { data: { id: "key", partner_id: state.partner, revoked_at: null }, error: null };
+      if (table === "rails_partner_keys") return { data: { id: "key", partner_id: state.partner, revoked_at: null, scope: "full", allowed_ips: [], rate_per_minute: null, daily_limit_ngn: null }, error: null };
       if (table === "rails_partners") return { data: { id: state.partner, status: "active", revenue_share_pct: 80, fee_schedule: {} }, error: null };
       if (table === "rails_identity_sessions") {
         if (inserted) {

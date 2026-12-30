@@ -22,9 +22,10 @@ import { handlePartnerWallet, handleWalletAdmin } from "./partner-wallet.server"
 import { chargeCreditNgn, handleCreditAdmin } from "./partner-credit.server";
 import type { VerificationDeps } from "./verification.server";
 import { handleLevelAdmin, handleLevels, levelRefusal, releaseTransferHold, signupRefusal, type LevelDeps } from "./levels.server";
-import { hasLevels } from "./levels";
+import { hasLevels, lagosDayStart } from "./levels";
 import { embedOrigin as embedSite, supportAgent } from "./hosted";
 import { customerSearchTerm, mayCall, testRouteAllowed } from "./console";
+import { refusedOnTheSpot, ipAllowed, keyScope, keySpend, readAllowed, type KeyScope } from "@/lib/quarter-keys";
 import { activityCursor, earnedOf, isoDate, statementLine, statementTotals, adminStatementLine } from "./earnings";
 import { trustedAppOrigin } from "@/server/public-origin";
 import { publicBalance, publicStatement } from "./banking";
@@ -43,7 +44,7 @@ import { checkCryptoSend } from "./crypto-limits.server";
 import { cryptoLimitRefusal } from "./crypto-limits";
 
 /** `fee_schedule` is what the partner is charged (its own rules over the platform's); `platform_schedule` is the platform rules in force. */
-type Partner = { id: string; name: string; status: string; revenue_share_pct: number; fee_schedule: FeeSchedule; platform_schedule?: FeeSchedule; webhook_url: string | null; blocked_products?: string[]; level_enforcement?: string; level_enforced_from?: string | null; exchange_fee_bps?: number | null; exchange_fee_usdt?: number | string | null; card_funding?: string | null };
+type Partner = { id: string; name: string; status: string; revenue_share_pct: number; fee_schedule: FeeSchedule; platform_schedule?: FeeSchedule; webhook_url: string | null; blocked_products?: string[]; level_enforcement?: string; level_enforced_from?: string | null; exchange_fee_bps?: number | null; exchange_fee_usdt?: number | string | null; card_funding?: string | null; key?: { id: string; scope: KeyScope; daily_limit_ngn: string | null } };
 
 function json(data: unknown, status = 200): Response {
   const response = apiJson(data, status);
@@ -65,23 +66,59 @@ async function body<T>(req: Request, schema: z.ZodType<T>): Promise<T | Response
   return r.success ? r.data : json({ error: "invalid_request", issues: r.error.issues }, 422);
 }
 
+/** The caller's own address as the edge reports it; a header the caller sets itself is never trusted. */
+const callerIp = (req: Request): string | null => req.headers.get("cf-connecting-ip")?.trim() || null;
+
 async function partnerFromKey(req: Request): Promise<Partner | Response> {
   const auth = req.headers.get("authorization") ?? "";
   const key = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
   if (!validPartnerKey(key)) return err(401, "unauthorized");
   const sb = await db();
-  const { data: k } = await sb.from("rails_partner_keys").select("id, partner_id, revoked_at").eq("key_hash", await sha256Hex(key)).maybeSingle();
+  const { data: k } = await sb.from("rails_partner_keys").select("id, partner_id, revoked_at, scope, allowed_ips, rate_per_minute, daily_limit_ngn").eq("key_hash", await sha256Hex(key)).maybeSingle();
   if (!k || k.revoked_at) return err(401, "unauthorized");
+  // A key tied to named addresses works from nowhere else, whoever holds it.
+  if (!ipAllowed(Array.isArray(k.allowed_ips) ? k.allowed_ips : [], callerIp(req))) return err(403, "ip_not_allowed", "This key may not be used from this address.");
+  const rate = Number(k.rate_per_minute);
+  if (Number.isInteger(rate) && rate > 0) {
+    // Fails closed: a limit that cannot be counted is not treated as "no limit".
+    const { data: within, error } = await sb.rpc("rails_key_hit", { p_key: k.id, p_limit: rate });
+    if (error || within === null) return err(503, "key_limit_unavailable");
+    if (!within) { const r = err(429, "key_rate_limited", "This key has made too many requests this minute."); r.headers.set("Retry-After", "60"); return r; }
+  }
   const { data: p } = await sb.from("rails_partners").select("id, name, status, revenue_share_pct, fee_schedule, markups, webhook_url, blocked_products, level_enforcement, level_enforced_from, exchange_fee_bps, exchange_fee_usdt, card_funding, auto_convert").eq("id", k.partner_id).maybeSingle();
   if (!p || !mayCall(p.status)) return err(403, "partner_inactive");
   void sb.from("rails_partner_keys").update({ last_used_at: new Date().toISOString() }).eq("id", k.id).then(() => undefined, () => undefined);
-  return withPricing(sb, p);
+  const limit = k.daily_limit_ngn === null || k.daily_limit_ngn === undefined ? null : String(k.daily_limit_ngn);
+  return { ...(await withPricing(sb, p)), key: { id: String(k.id), scope: keyScope(k.scope), daily_limit_ngn: limit } };
 }
 
-export async function issueKey(partnerId: string, mode: "test" | "live") {
+/**
+ * What the key itself may do, checked before any route: a read-only key only looks things up, and a key with a
+ * daily limit has the amount set aside under its own lock before the request goes on. Returns how to give the
+ * amount back when the request is refused on the spot.
+ */
+async function keyGate(req: Request, m: string, seg: string[], key: NonNullable<Partner["key"]>): Promise<Response | { release: () => Promise<void> } | null> {
+  if (key.scope !== "full" && !readAllowed(m, seg)) return err(403, "key_read_only", "This key can only read. Use a key that is allowed to make changes.");
+  if (key.daily_limit_ngn === null || m === "GET") return null;
+  let sent: unknown = null;
+  try { sent = await req.clone().json(); } catch { /* judged below */ }
+  const spend = keySpend(m, seg, sent);
+  if (spend.kind === "none") return null;
+  if (spend.kind === "uncounted") return err(403, "key_limit_not_supported", "This key has a daily limit, which covers bank transfers, in-app transfers and bills. Use a key without a limit for this request.");
+  if (spend.kind === "invalid") return err(422, "invalid_request");
+  const sb = await db();
+  const { data, error } = await sb.rpc("rails_key_reserve_spend", { p_key: key.id, p_ref: spend.ref, p_amount: spend.amount, p_cap: key.daily_limit_ngn, p_since: lagosDayStart(Date.now()) });
+  if (error || !data) return err(503, "key_limit_unavailable");
+  if (data.result === "over") return err(403, "key_daily_limit", "This key has reached its daily limit.");
+  if (data.result === "replayed") return null;
+  if (data.result !== "reserved") return err(422, "invalid_request");
+  return { release: async () => { try { await sb.from("rails_key_spends").delete().eq("key_id", key.id).eq("ref", spend.ref); } catch { /* the amount stays counted, which only narrows the key */ } } };
+}
+
+export async function issueKey(partnerId: string, mode: "test" | "live", limits: { scope: KeyScope; allowed_ips?: string[]; rate_per_minute?: number | null; daily_limit_ngn?: string | null } = { scope: "full" }) {
   const key = randomToken(`rk_${mode}_`);
   const sb = await db();
-  const { error } = await sb.from("rails_partner_keys").insert({ partner_id: partnerId, key_hash: await sha256Hex(key), key_prefix: key.slice(0, 12), mode });
+  const { error } = await sb.from("rails_partner_keys").insert({ partner_id: partnerId, key_hash: await sha256Hex(key), key_prefix: key.slice(0, 12), mode, scope: limits.scope, allowed_ips: limits.allowed_ips ?? [], rate_per_minute: limits.rate_per_minute ?? null, daily_limit_ngn: limits.daily_limit_ngn ?? null });
   if (error) throw new Error(error.message);
   return key;
 }
@@ -362,6 +399,17 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
   // ───── partner endpoints ─────
   const p = actor ?? await partnerFromKey(req);
   if (p instanceof Response) return p;
+  if (p.key) {
+    const { key, ...known } = p;
+    const gate = await keyGate(req, m, seg, key);
+    if (gate instanceof Response) return gate;
+    if (gate) {
+      // The amount is set aside first; only a refusal given on the spot gives it back.
+      const res = await route(req, path, known);
+      if (refusedOnTheSpot(res.status)) await gate.release();
+      return res;
+    }
+  }
   const sb = await db();
 
   // A business still in test mode can look around but cannot reach a bank, a card or anyone's money.
@@ -1451,6 +1499,8 @@ export async function handleRailsWebhook(req: Request, provider: string): Promis
     const sig = req.headers.get("quidax-signature") ?? "";
     const parts = Object.fromEntries(sig.split(",").map((x) => x.split("=") as [string, string]));
     if (!secret || !parts["t"] || !parts["s"] || !safeEqual(await hmacHex(secret, `${parts["t"]}.${raw}`), parts["s"])) return err(401, "bad_signature");
+    // A rightly signed alert that is old is a captured one being sent again.
+    if (!(await import("./webhook-stamp")).freshStamp(parts["t"], Date.now())) return err(401, "stale_signature");
   } else if (provider === "safehaven") {
     const expected = process.env["RAILS_WEBHOOK_TOKEN"] ?? "";
     const got = new URL(req.url).searchParams.get("token") ?? "";

@@ -5,6 +5,7 @@
  */
 import { cleanParts, maySwitchPath, planFromBrief, plansItself, programParts, shows, type Part } from "@/lib/quarter-plan";
 import { AddBusinessInput, ApproveInput, BankAddressInput, BankSettingsInput, bankPatch, ConsoleSettingsInput, MAX_ACTIVE_KEYS, SignUpInput, StudioInput, claimableEmail, consoleRouteAllowed, inviteEmail, OwnerBvn, OwnerBvnCode, payoutNameMatches, personNameMatches, pickPartner, siteHostStep, publicConsolePartner, publicKey, publicLookup, settingsPatch, verifiedOwnerName, type ConsoleAccess } from "./console";
+import { DEFAULT_RATE_PER_MINUTE, KeyLimitsInput, defaultScope, keyPatch } from "@/lib/quarter-keys";
 import { siteHost, siteSlug, slugFromName } from "./bank";
 import { launchFeeWords, launchPaid } from "./launch";
 import { SettlementInput, publicSettlement } from "./partner-wallet";
@@ -12,7 +13,7 @@ import { partnerFeeCapBps, partnerFeeCapUsdt } from "./economics";
 import { partnerInsights } from "./insights";
 import type { ConsoleRole } from "@/lib/quarter-team";
 
-const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, customer_alerts_enabled, auto_convert, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in, brief, parts, go_live_requested_at, launch_paid_at, custard_workspace_id, custard_link_state, card_funding, start_path, custard_mode";
+const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, customer_alerts_enabled, auto_convert, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in, brief, parts, go_live_requested_at, launch_paid_at, custard_workspace_id, custard_link_state, card_funding, start_path, custard_mode, developer_access";
 export type Fail = { ok: false; code: string; message: string };
 const fail = (code: string, message: string): Fail => ({ ok: false, code, message });
 
@@ -200,12 +201,23 @@ export async function insightsFor(sb: any, partner: { id: string; status: string
   } catch { return []; }
 }
 
+const KEY = "id, key_prefix, mode, revoked_at, last_used_at, created_at, scope, allowed_ips, rate_per_minute, daily_limit_ngn";
+
 export async function listKeys(sb: any, partnerId: string) {
-  const { data } = await sb.from("rails_partner_keys").select("id, key_prefix, mode, revoked_at, last_used_at, created_at").eq("partner_id", partnerId).order("created_at", { ascending: false }).limit(100);
+  const { data } = await sb.from("rails_partner_keys").select(KEY).eq("partner_id", partnerId).order("created_at", { ascending: false }).limit(100);
   return (data ?? []).map(publicKey);
 }
 
-export async function createKey(sb: any, partnerId: string, mode: "test" | "live") {
+/** Who is asking for a key: only a business with developer access may have one, and its path sets what a new key starts as. */
+type KeyMaker = { path: string; developer_access: boolean };
+
+export async function createKey(sb: any, partnerId: string, mode: "test" | "live", maker: KeyMaker, input: unknown = {}) {
+  if (!maker.developer_access) return fail("developer_access_off", "Turn on developer access first.");
+  const parsed = KeyLimitsInput.safeParse(input);
+  if (!parsed.success) return fail("invalid_key", parsed.error.issues[0]?.message ?? "Check the values and try again.");
+  const patch = keyPatch(parsed.data);
+  if (!patch) return fail("invalid_address", "One of those is not an internet address. Use one like 203.0.113.7.");
+  const scope = parsed.data.scope ?? defaultScope(maker.path);
   const { count } = await sb.from("rails_partner_keys").select("id", { count: "exact", head: true }).eq("partner_id", partnerId).is("revoked_at", null);
   if ((count ?? 0) >= MAX_ACTIVE_KEYS) return fail("too_many_keys", `A business can have ${MAX_ACTIVE_KEYS} working keys. Switch one off first.`);
   if (mode === "live") {
@@ -214,11 +226,47 @@ export async function createKey(sb: any, partnerId: string, mode: "test" | "live
   }
   const { issueKey } = await import("./router.server");
   let api_key: string;
-  try { api_key = await issueKey(partnerId, mode); } catch { return fail("not_created", "The key could not be created. Try again."); }
+  try {
+    api_key = await issueKey(partnerId, mode, {
+      scope, allowed_ips: (patch["allowed_ips"] as string[] | undefined) ?? [],
+      rate_per_minute: parsed.data.rate_per_minute === undefined ? DEFAULT_RATE_PER_MINUTE : parsed.data.rate_per_minute,
+      // A key that cannot send has nothing to limit.
+      daily_limit_ngn: scope === "full" ? parsed.data.daily_limit_ngn ?? null : null,
+    });
+  } catch { return fail("not_created", "The key could not be created. Try again."); }
   // The owner is told about every new key, so one they did not make is noticed.
   const { data: made } = await sb.from("rails_partner_keys").select("id, key_prefix, mode").eq("partner_id", partnerId).eq("key_prefix", api_key.slice(0, 12)).order("created_at", { ascending: false }).limit(1);
   await (await import("./owner-notice.server")).emailKeyChange(sb, partnerId, "created", made?.[0] ?? null);
   return { ok: true as const, api_key };
+}
+
+/** Changes what a working key may do, from where, and its ceilings. Only the parts named are changed. */
+export async function updateKey(sb: any, partnerId: string, keyId: string, input: unknown) {
+  const parsed = KeyLimitsInput.safeParse(input);
+  if (!parsed.success) return fail("invalid_key", parsed.error.issues[0]?.message ?? "Check the values and try again.");
+  const patch = keyPatch(parsed.data);
+  if (!patch) return fail("invalid_address", "One of those is not an internet address. Use one like 203.0.113.7.");
+  if (patch["scope"] === "read") patch["daily_limit_ngn"] = null;
+  if (Object.keys(patch).length === 0) return fail("nothing_to_save", "Nothing was changed.");
+  const { data, error } = await sb.from("rails_partner_keys").update(patch).eq("partner_id", partnerId).eq("id", keyId).is("revoked_at", null).select(KEY).maybeSingle();
+  if (error) return fail("not_saved", "That could not be saved. Try again.");
+  return data ? { ok: true as const, key: publicKey(data) } : fail("not_found", "That key is off or does not belong to this business.");
+}
+
+/**
+ * Developer access for a business. Turning it off also switches off every working key in the same step, so
+ * "off" always means nothing outside Quarter can act for this business.
+ */
+export async function setDeveloperAccess(sb: any, partnerId: string, on: boolean) {
+  const { data, error } = await sb.from("rails_partners").update({ developer_access: on, updated_at: new Date().toISOString() }).eq("id", partnerId).select(PARTNER).maybeSingle();
+  if (error || !data) return fail("not_saved", "That could not be saved. Try again.");
+  let switched_off = 0;
+  if (!on) {
+    const { data: off, error: offError } = await sb.from("rails_partner_keys").update({ revoked_at: new Date().toISOString() }).eq("partner_id", partnerId).is("revoked_at", null).select("id");
+    if (offError) return fail("keys_not_off", "Developer access is off, but the keys could not be switched off. Switch each one off below.");
+    switched_off = off?.length ?? 0;
+  }
+  return { ok: true as const, partner: publicConsolePartner(data), switched_off };
 }
 
 export async function revokeKey(sb: any, partnerId: string, keyId: string) {

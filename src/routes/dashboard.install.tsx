@@ -3,7 +3,8 @@ import { Check } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type FormEvent } from "react";
-import { quarterCreateKey, quarterInstall, quarterKeys, quarterRevokeKey, quarterSaveSettings } from "@/lib/quarter-console.functions";
+import { quarterCreateKey, quarterDeveloperAccess, quarterInstall, quarterKeys, quarterRevokeKey, quarterSaveSettings, quarterUpdateKey } from "@/lib/quarter-console.functions";
+import { DEFAULT_RATE_PER_MINUTE, MAX_RATE_PER_MINUTE, defaultScope, splitIps, type KeyScope } from "@/lib/quarter-keys";
 import { toast } from "@/lib/notify";
 import { PROGRAM_WORDS, connectionOf, programGuide, programOf, serviceAddress, serviceCapabilities } from "@/lib/quarter-plan";
 import { StoreGuide } from "@/components/quarter/StoreGuide";
@@ -41,7 +42,7 @@ function ConnectPage() {
     return () => window.cancelAnimationFrame(frame);
   }, [ready, hash]);
   const loadKeys = useServerFn(quarterKeys);
-  const keys = useQuery({ queryKey: ["quarter-keys", c.scope.partner ?? null], queryFn: () => loadKeys({ data: c.scope }), enabled: Boolean(partner) });
+  const keys = useQuery({ queryKey: ["quarter-keys", c.scope.partner ?? null], queryFn: () => loadKeys({ data: c.scope }), enabled: Boolean(partner?.developer_access) });
   const open = (id: string) => { setPart(id); window.requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start" })); };
   if (!partner) return null;
   if (facts.isPending) return <p role="status" className="text-sm text-muted-foreground">Loading…</p>;
@@ -106,17 +107,17 @@ function ConnectPage() {
               </More>
             </>
           ) : null}
-          <More title="Skip sign-in for customers you know" hint="For your developer.">
+          {partner.developer_access ? <More title="Skip sign-in for customers you know" hint="For your developer.">
             <p className="text-sm text-muted-foreground">Uses a key (in Keys, below) and the ID Quarter gave that customer.{live ? "" : " Opens once Quarter approves your business."}</p>
             <Code label="On your server" code={serverCode(f.api_base, serviceCapabilities(partner.parts, Boolean(partner.support_agent_id)))} />
             <Code label="Or from a terminal" code={curlCode(f.api_base, serviceCapabilities(partner.parts, Boolean(partner.support_agent_id)))} />
             <Code label="Then show the address you got back" code={frameCode(partner.name)} />
-          </More>
+          </More> : null}
           <More id="websites" title="Websites" hint="Where your customers' pages may show inside your own site." open={part === "websites"}>
             <FrameSites key={partner.id} partner={partner} scope={c.scope} />
           </More>
           <More id="developers" title="Keys" hint="For your developer." open={part === "developers"}>
-            <Keys scope={c.scope} live={live} />
+            <Keys scope={c.scope} live={live} path={partner.path} access={partner.developer_access} />
           </More>
           <More id="alerts" title="Alerts to your server" hint="For your developer." open={part === "alerts"}>
             <AlertForm key={partner.id} partner={partner} scope={c.scope} />
@@ -163,27 +164,102 @@ function PromptCard({ prompt }: { prompt: string }) {
   );
 }
 
-type KeyRow = { id: string; prefix: string; mode: "test" | "live"; created_at: string; last_used_at: string | null; revoked: boolean };
+type KeyRow = { id: string; prefix: string; mode: "test" | "live"; created_at: string; last_used_at: string | null; revoked: boolean; scope: KeyScope; allowed_ips: string[]; rate_per_minute: number | null; daily_limit_ngn: string | null };
+type Limits = { scope: KeyScope; ips: string; rate: string; daily: string };
 
-function Keys({ scope, live }: { scope: Scope; live: boolean }) {
+/** What the form holds, as the server takes it; null with the reason when a number is not one. */
+function limitsOf(l: Limits): { limits: { scope: KeyScope; allowed_ips: string[]; rate_per_minute: number | null; daily_limit_ngn: string | null } } | { problem: string } {
+  const rate = l.rate.trim(), daily = l.daily.trim().replace(/,/g, "");
+  if (rate && !(/^\d{1,4}$/.test(rate) && Number(rate) >= 1 && Number(rate) <= MAX_RATE_PER_MINUTE)) return { problem: `Requests a minute is a whole number up to ${MAX_RATE_PER_MINUTE}.` };
+  if (daily && !(/^\d{1,13}(\.\d{1,2})?$/.test(daily) && Number(daily) > 0)) return { problem: "The daily limit is an amount in naira, like 50000." };
+  return { limits: { scope: l.scope, allowed_ips: splitIps(l.ips), rate_per_minute: rate ? Number(rate) : null, daily_limit_ngn: l.scope === "full" && daily ? daily : null } };
+}
+
+/** What a key may do, from where, and how much: the same four choices when making a key and when changing one. */
+function KeyLimitsForm({ value, onChange, name }: { value: Limits; onChange: (v: Limits) => void; name: string }) {
+  return (
+    <div className="space-y-4">
+      <fieldset>
+        <legend className={label}>What this key may do</legend>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          {([["read", "Read only", "Looks things up. Cannot change anything, move money or show card details."], ["full", "Full access", "Can also create customers, move money and show card details."]] as const).map(([id, title, note]) => (
+            <label key={id} className={`cursor-pointer rounded-xl border p-3 text-sm transition-colors ${value.scope === id ? "border-foreground bg-muted" : "border-border"}`}>
+              <input type="radio" name={`${name}-scope`} className="sr-only" checked={value.scope === id} onChange={() => onChange({ ...value, scope: id })} />
+              <span className="block font-semibold text-foreground">{title}</span>
+              <span className="mt-0.5 block text-muted-foreground">{note}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <label className={label}>Only from these internet addresses
+        <textarea rows={2} placeholder="203.0.113.7" value={value.ips} onChange={(e) => onChange({ ...value, ips: e.target.value })} className={`${field} mt-1.5 h-auto py-2.5 font-mono text-xs`} />
+        <span className="mt-1.5 block text-sm font-normal text-muted-foreground">Your server's fixed address, one per line. Leave empty to allow any address.</span>
+      </label>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className={label}>Requests a minute
+          <input inputMode="numeric" placeholder="No limit" value={value.rate} onChange={(e) => onChange({ ...value, rate: e.target.value })} className={`${field} mt-1.5`} />
+        </label>
+        {value.scope === "full" ? <label className={label}>Daily sending limit (₦)
+          <input inputMode="decimal" placeholder="No limit" value={value.daily} onChange={(e) => onChange({ ...value, daily: e.target.value })} className={`${field} mt-1.5`} />
+        </label> : null}
+      </div>
+      {value.scope === "full" && value.daily.trim() ? <p className="text-sm text-muted-foreground">The daily limit counts bank transfers, in-app transfers and bills. A key with a limit cannot send crypto, dollars, card loads, payouts or refunds.</p> : null}
+    </div>
+  );
+}
+
+const keyWords = (k: KeyRow) => [k.mode === "live" ? "Live" : "Test", k.scope === "full" ? "Full access" : "Read only", k.allowed_ips.length ? `${k.allowed_ips.length} ${k.allowed_ips.length === 1 ? "address" : "addresses"}` : null, k.rate_per_minute ? `${k.rate_per_minute} a minute` : null, k.daily_limit_ngn ? `₦${Number(k.daily_limit_ngn).toLocaleString("en-NG")} a day` : null, k.revoked ? "Switched off" : null].filter(Boolean).join(" · ");
+
+function Keys({ scope, live, path, access }: { scope: Scope; live: boolean; path: string; access: boolean }) {
   const queryClient = useQueryClient();
   const load = useServerFn(quarterKeys);
   const create = useServerFn(quarterCreateKey);
   const revoke = useServerFn(quarterRevokeKey);
+  const update = useServerFn(quarterUpdateKey);
+  const setAccess = useServerFn(quarterDeveloperAccess);
+  const blank = (): Limits => ({ scope: defaultScope(path), ips: "", rate: String(DEFAULT_RATE_PER_MINUTE), daily: "" });
   const [fresh, setFresh] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmOff, setConfirmOff] = useState<string | null>(null);
+  const [making, setMaking] = useState<"test" | "live" | null>(null);
+  const [draft, setDraft] = useState<Limits>(blank);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [edit, setEdit] = useState<Limits>(blank);
+  const [confirmAccessOff, setConfirmAccessOff] = useState(false);
   const key = ["quarter-keys", scope.partner ?? null];
-  const keys = useQuery({ queryKey: key, queryFn: () => load({ data: scope }) });
+  const keys = useQuery({ queryKey: key, queryFn: () => load({ data: scope }), enabled: access });
   const rows: KeyRow[] = keys.data?.keys ?? [];
 
-  async function make(mode: "test" | "live") {
+  async function turn(on: boolean) {
+    setBusy(true); setError(null);
+    try {
+      const r = await setAccess({ data: { ...scope, on } });
+      if (r.ok) { setFresh(null); setMaking(null); setEditing(null); await Promise.all([queryClient.invalidateQueries({ queryKey: ["quarter-console"] }), queryClient.invalidateQueries({ queryKey: key })]); } else setError(r.message);
+    } catch { setError("That could not be saved. Try again."); }
+    setConfirmAccessOff(false); setBusy(false);
+  }
+  async function make(e: FormEvent) {
+    e.preventDefault();
+    if (!making) return;
+    const made = limitsOf(draft);
+    if ("problem" in made) { setError(made.problem); return; }
     setBusy(true); setError(null); setFresh(null);
     try {
-      const r = await create({ data: { ...scope, mode } });
-      if (r.ok) { setFresh(r.api_key); await queryClient.invalidateQueries({ queryKey: key }); } else setError(r.message);
+      const r = await create({ data: { ...scope, mode: making, limits: made.limits } });
+      if (r.ok) { setFresh(r.api_key); setMaking(null); setDraft(blank()); await queryClient.invalidateQueries({ queryKey: key }); } else setError(r.message);
     } catch { setError("The key could not be created. Try again."); }
+    setBusy(false);
+  }
+  async function saveEdit(e: FormEvent, id: string) {
+    e.preventDefault();
+    const made = limitsOf(edit);
+    if ("problem" in made) { setError(made.problem); return; }
+    setBusy(true); setError(null);
+    try {
+      const r = await update({ data: { ...scope, id, limits: made.limits } });
+      if (r.ok) { toast.success("Key updated"); setEditing(null); await queryClient.invalidateQueries({ queryKey: key }); } else setError(r.message);
+    } catch { setError("That could not be saved. Try again."); }
     setBusy(false);
   }
   async function off(id: string) {
@@ -195,17 +271,37 @@ function Keys({ scope, live }: { scope: Scope; live: boolean }) {
     setConfirmOff(null); setBusy(false);
   }
 
+  if (!access) {
+    return (
+      <div data-testid="developer-access-off">
+        <p className="text-sm text-muted-foreground">Developer access is off. Your product runs on Quarter, so it works without a key. Turn this on only if a developer is connecting another system to your account.</p>
+        {error ? <p role="alert" className="mt-3 text-sm text-destructive">{error}</p> : null}
+        <button type="button" className={`${quietBtn} mt-4`} disabled={busy} onClick={() => { void turn(true); }}>{busy ? "Turning on…" : "Turn on developer access"}</button>
+      </div>
+    );
+  }
+
   return (
     <div>
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
         <div className="min-w-0">
           <p className="text-sm text-muted-foreground">Keep them on your server, never in an app or web page.{live ? "" : " Live keys open once Quarter approves you."}</p>
         </div>
-        <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
-          {live ? <button type="button" className={quietBtn} disabled={busy} onClick={() => { void make("live"); }}>New live key</button> : null}
-          <button type="button" className={quietBtn} disabled={busy} onClick={() => { void make("test"); }}>New test key</button>
-        </div>
+        {making ? null : <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
+          {live ? <button type="button" className={quietBtn} disabled={busy} onClick={() => { setError(null); setFresh(null); setDraft(blank()); setMaking("live"); }}>New live key</button> : null}
+          <button type="button" className={quietBtn} disabled={busy} onClick={() => { setError(null); setFresh(null); setDraft(blank()); setMaking("test"); }}>New test key</button>
+        </div>}
       </div>
+      {making ? (
+        <form onSubmit={(e) => { void make(e); }} className="mt-4 space-y-4 rounded-xl border border-border p-4" aria-label={`New ${making} key`}>
+          <p className="font-semibold text-foreground">New {making} key</p>
+          <KeyLimitsForm value={draft} onChange={setDraft} name="new" />
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" className={primaryBtn} disabled={busy}>{busy ? "Creating…" : "Create key"}</button>
+            <button type="button" className={quietBtn} onClick={() => { setMaking(null); setError(null); }}>Cancel</button>
+          </div>
+        </form>
+      ) : null}
       {error ? <p role="alert" className="mt-3 text-sm text-destructive">{error}</p> : null}
       {fresh ? (
         <div role="status" className="mt-4 rounded-xl bg-muted p-4">
@@ -217,21 +313,49 @@ function Keys({ scope, live }: { scope: Scope; live: boolean }) {
       {keys.isPending ? <p role="status" className="mt-4 text-sm text-muted-foreground">Loading keys…</p> : rows.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No keys yet.</p> : (
         <ul className="mt-4 divide-y divide-border">
           {rows.map((k) => (
-            <li key={k.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3 text-sm">
-              <div className="min-w-0">
-                <p className="truncate font-mono text-xs text-foreground">{k.prefix}… <span className="font-sans text-muted-foreground">· {k.mode === "live" ? "Live" : "Test"}{k.revoked ? " · Switched off" : ""}</span></p>
-                <p className="truncate text-xs text-muted-foreground">{k.last_used_at ? `Last used ${when(k.last_used_at)}` : `Made ${when(k.created_at)}, never used`}</p>
-              </div>
-              {k.revoked ? null : confirmOff === k.id ? (
-                <div className="flex shrink-0 gap-2">
-                  <button type="button" className={primaryBtn} disabled={busy} onClick={() => { void off(k.id); }}>Switch off</button>
-                  <button type="button" className={quietBtn} onClick={() => setConfirmOff(null)}>Keep</button>
+            <li key={k.id} className="py-3 text-sm">
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+                <div className="min-w-0">
+                  <p className="truncate font-mono text-xs text-foreground">{k.prefix}…</p>
+                  <p className="text-xs text-muted-foreground">{keyWords(k)}</p>
+                  <p className="truncate text-xs text-muted-foreground">{k.last_used_at ? `Last used ${when(k.last_used_at)}` : `Made ${when(k.created_at)}, never used`}</p>
                 </div>
-              ) : <button type="button" className="shrink-0 text-sm font-semibold text-foreground underline underline-offset-4" onClick={() => setConfirmOff(k.id)}>Switch off</button>}
+                {k.revoked ? null : confirmOff === k.id ? (
+                  <div className="flex shrink-0 gap-2">
+                    <button type="button" className={primaryBtn} disabled={busy} onClick={() => { void off(k.id); }}>Switch off</button>
+                    <button type="button" className={quietBtn} onClick={() => setConfirmOff(null)}>Keep</button>
+                  </div>
+                ) : (
+                  <div className="flex shrink-0 gap-4">
+                    {editing === k.id ? null : <button type="button" className="text-sm font-semibold text-foreground underline underline-offset-4" onClick={() => { setError(null); setEdit({ scope: k.scope, ips: k.allowed_ips.join("\n"), rate: k.rate_per_minute ? String(k.rate_per_minute) : "", daily: k.daily_limit_ngn ?? "" }); setEditing(k.id); }}>Change</button>}
+                    <button type="button" className="text-sm font-semibold text-foreground underline underline-offset-4" onClick={() => setConfirmOff(k.id)}>Switch off</button>
+                  </div>
+                )}
+              </div>
+              {editing === k.id && !k.revoked ? (
+                <form onSubmit={(e) => { void saveEdit(e, k.id); }} className="mt-3 space-y-4 rounded-xl border border-border p-4" aria-label={`Change key ${k.prefix}`}>
+                  <KeyLimitsForm value={edit} onChange={setEdit} name={k.id} />
+                  <div className="flex flex-wrap gap-2">
+                    <button type="submit" className={primaryBtn} disabled={busy}>{busy ? "Saving…" : "Save"}</button>
+                    <button type="button" className={quietBtn} onClick={() => { setEditing(null); setError(null); }}>Cancel</button>
+                  </div>
+                </form>
+              ) : null}
             </li>
           ))}
         </ul>
       )}
+      <div className="mt-5 border-t border-border pt-4">
+        {confirmAccessOff ? (
+          <div>
+            <p className="text-sm text-foreground">This switches off every key at once. Anything using them stops working.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" className={primaryBtn} disabled={busy} onClick={() => { void turn(false); }}>Turn off</button>
+              <button type="button" className={quietBtn} onClick={() => setConfirmAccessOff(false)}>Keep it on</button>
+            </div>
+          </div>
+        ) : <button type="button" className="text-sm font-semibold text-muted-foreground underline underline-offset-4" onClick={() => setConfirmAccessOff(true)}>Turn off developer access</button>}
+      </div>
     </div>
   );
 }
