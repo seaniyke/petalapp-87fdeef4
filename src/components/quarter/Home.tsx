@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowUp, ArrowUpRight, BatteryFull, Bell, Bitcoin, Camera, Check, Clock, Copy, CreditCard, Home, Image as Picture, Mic, Paperclip, Plus, Send, Signal, Wifi, X, Zap } from "lucide-react";
-import { toolNames } from "@/lib/guide-bridge";
+import { LANDING_TARGETS, toolNames } from "@/lib/guide-bridge";
 import { FILE_ACCEPT, fileRefusal, keepFiles } from "@/lib/quarter-files";
 import { keepIdea } from "@/lib/quarter-idea";
 import { heardText, speechListener, type Listener } from "@/lib/speech";
@@ -9,6 +9,7 @@ import { useGuideBridge } from "@/lib/use-guide-bridge";
 import { QUARTER_LINKS } from "./brand";
 import { IdeaComposer } from "./IdeaComposer";
 import { MarketingHeader, MarketingFooter } from "./MarketingShell";
+import { PARTS, usePublicPlaces } from "./public-guide";
 import { CryptoStage, type CoinAsk } from "./Crypto";
 import { Desk } from "./Desk";
 import { Paths } from "./Paths";
@@ -120,7 +121,6 @@ function Tilt({ children, className = "" }: { children: React.ReactNode; classNa
   return <div ref={ref} className={`q-tilt ${className}`} onPointerMove={move} onPointerLeave={rest}>{children}</div>;
 }
 
-const PARTS: Record<string, string> = { ways: "for", paid: "paid", tour: "tour", cards: "cards", crypto: "crypto", prompt: "prompt" };
 /** Brings the part of the page an answer is about into view. */
 function showPart(go: string): boolean {
   const el = document.getElementById(PARTS[go] ?? "");
@@ -301,7 +301,7 @@ export function Cards({ ask }: { ask: CardAsk | null }) {
 
 export function QuarterHome() {
   const root = useRef<HTMLDivElement>(null);
-  const navigate = useNavigate();
+  const place = usePublicPlaces();
   const [cardAsk, setCardAsk] = useState<CardAsk | null>(null);
   const [coinAsk, setCoinAsk] = useState<CoinAsk | null>(null);
   const asks = useRef(0);
@@ -309,7 +309,7 @@ export function QuarterHome() {
   // examples, and hears whether it happened.
   useGuideBridge({
     surface: "landing", on: true, tools: toolNames("landing"),
-    state: { environment: "live", screen: "front_page", available_routes: ["hero", ...Object.keys(PARTS), "dashboard", "signup"] },
+    state: { environment: "live", screen: "front_page", available_routes: [...LANDING_TARGETS] },
     run: async (req) => {
       const p = req.params, seen = (part: string) => (showPart(part) ? { stage: "shown" as const, figures: { screen: part } } : { stage: "rejected" as const, reason: "unavailable" as const });
       asks.current += 1;
@@ -322,7 +322,8 @@ export function QuarterHome() {
         return seen("crypto");
       }
       const target = String(p["target"] ?? "");
-      if (target === "dashboard" || target === "signup") { await navigate({ to: "/dashboard" }); return { stage: "shown", figures: { screen: target } }; }
+      const went = await place(target);
+      if (went) return went;
       if (target === "hero") { window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" }); return { stage: "shown", figures: { screen: "hero" } }; }
       return seen(target);
     },

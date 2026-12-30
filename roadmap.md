@@ -1,3 +1,10 @@
+# John knows everything, receptionist on public pages (30 Dec)
+- [x] Co-founder guidance version 8: rewards, cashback, referrals, promo codes, key controls, prices, individual accounts only; Rewards and Services tabs and a rewards report. Sent to the four linked businesses and read back.
+- [x] Receptionist: full public knowledge saved in Quarter's own Custard AI workspace and read back; chat button on every public page, off the dashboard, bank, pay and sign-in screens; it can take visitors to sections, product pages and sign-up.
+- [x] Checked: 26 rule tests, public pages at 430 and 1280 pixels (button shown, five navigation requests answered, sign-up opens without the button).
+- [ ] Not exercised: a real conversation with the receptionist or with John (what they actually say), and John opening Rewards on the live dashboard, which needs publishing.
+- [ ] Parked by the owner: company accounts for a business's customers, until personal accounts work end to end.
+
 # Rewards completed end to end (30 Dec)
 - [x] Services: a Rewards group with two separate switches, Cashback and Referrals; no master switch.
 - [x] Cashback on crypto buys and sales and dollar card loads; streak bonus; cashback on cards that spend from a bank account.

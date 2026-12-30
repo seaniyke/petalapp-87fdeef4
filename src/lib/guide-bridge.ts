@@ -30,12 +30,14 @@ const decimal = z.preprocess((v) => (typeof v === "string" && /^\d{1,13}(\.\d{1,
 const need = <T extends z.ZodType>(shape: T) => shape.refine((v) => v !== undefined, "required");
 
 /** The dashboard screens a business's assistant may open by name. Custard AI is sent this same list. */
-export const PARTNER_TABS = ["overview", "customers", "cards", "payouts", "get_paid", "integration", "settings"] as const;
+export const PARTNER_TABS = ["overview", "customers", "cards", "payouts", "get_paid", "rewards", "services", "integration", "settings"] as const;
+/** The parts of the front page, and the public pages, Quarter's receptionist may bring into view. */
+export const LANDING_TARGETS = ["hero", "ways", "paid", "cards", "crypto", "tour", "prompt", "launch", "build", "embed", "dashboard", "signup"] as const;
 
 /** Every request a page accepts, with the details each may carry. Anything else is left out or refused. */
 export const TOOLS = {
   landing: {
-    quarter_navigate: z.object({ target: need(oneOf(["hero", "ways", "cards", "crypto", "tour", "prompt", "dashboard", "signup"])) }),
+    quarter_navigate: z.object({ target: need(oneOf(LANDING_TARGETS)) }),
     quarter_simulate_crypto: z.object({ asset: oneOf(["USDT", "BTC"], true), amount_ngn: decimal, stage: oneOf(["quote", "wallet", "send"]) }),
     quarter_select_card_finish: z.object({ finish: oneOf(["titanium", "carbon", "sand", "emerald"]), currency: oneOf(["NGN", "USD"], true) }),
   },
@@ -56,7 +58,7 @@ export const TOOLS = {
     }),
     // Reads, never changes: the page shows the report and tells the assistant its figures.
     partner_report: z.object({
-      report: need(oneOf(["earnings", "payments", "customer", "credit", "email"])),
+      report: need(oneOf(["earnings", "payments", "customer", "credit", "email", "rewards"])),
       period: oneOf(["today", "this_week", "last_week", "this_month", "last_month", "all"]),
       /** A named month, such as 2026-11; when given it replaces `period`. */
       month: z.preprocess((v) => (typeof v === "string" ? v.trim() : blank(v)), z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional()),
@@ -118,7 +120,9 @@ export const FIGURES = ["reference", "amount", "fee", "total", "currency", "asse
   "period", "service", "earned", "commission", "count", "volume", "credits", "credits_used_month", "matches", "customer_name", "email", "phone", "level", "identity", "joined", "account_number", "balance", "cards", "downloaded",
   // Earnings by service, one customer's payments, and whether an email went out (never the code or the email's text).
   "breakdown", "top_service", "transfers", "deposits", "airtime", "data", "tv", "electricity", "crypto", "dollars", "more", "last_payment", "last_status", "last_amount", "last_at",
-  "last_email", "email_status", "sent_at", "sender", "sent", "failed", "bounced", "waiting", "delivery_rate"] as const;
+  "last_email", "email_status", "sent_at", "sender", "sent", "failed", "bounced", "waiting", "delivery_rate",
+  // Rewards: the pool and what was given, in naira as text, and whether each switch is on.
+  "pool", "pool_low", "given", "cashback", "cashback_given", "referrals", "referral_given", "promo_given", "promo_codes", "invited", "joined"] as const;
 export type Figures = Partial<Record<(typeof FIGURES)[number], string | number>>;
 export type GuideResult = {
   type: typeof BRIDGE.result; surface: Surface; tool: string; request_id: string; status: Status;

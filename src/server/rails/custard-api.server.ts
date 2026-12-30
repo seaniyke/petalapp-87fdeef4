@@ -4,7 +4,7 @@
  * never logged or returned. A business Custard AI has not linked to Quarter has no co-founder; nothing is made up.
  */
 import { chiefUrl, cofounderName, helperActivity, openingRequest, readOpening, OPENING_RETRY_MINUTES, OPENING_WAIT_HOURS, type HelperActivity } from "./custard";
-import { GUIDANCE_VERSION, actionsBody, guidanceBody, knowledgeMatches } from "./custard-guidance";
+import { GUIDANCE_VERSION, actionsBody, guidanceBody, knowledgeMatches, receptionBody } from "./custard-guidance";
 import { PATH_WORDS, cleanParts, ownWords, programGuide, programOf, startPathOf } from "@/lib/quarter-plan";
 
 const BASE = "https://custardai.dev/api/public/v1";
@@ -120,6 +120,23 @@ export async function sendGuidance(sb: any, partnerId: string, workspace: string
       catch { console.error("custard guidance retry claim not released"); }
     }
   }
+}
+
+/**
+ * Saves what Quarter's own receptionist knows (the public pages' chat) in Quarter's own Custard AI workspace. The
+ * save replaces the list, so entries Quarter does not own are sent back as read, and it counts only when every
+ * entry reads back intact. Run by `scripts/send-quarter-reception.ts` after the words change.
+ */
+export async function sendReception(): Promise<{ ok: true; entries: number; kept: number } | { ok: false; reason: string }> {
+  const now = await call("GET", "/knowledge");
+  const words = now?.status === 200 ? receptionBody(now.data) : null;
+  if (!words) return { ok: false, reason: now ? `unread_${now.status}` : "unreached" };
+  const put = await call("PUT", "/knowledge", words, 15_000);
+  if (put?.status !== 200 || put.data?.ok !== true) return { ok: false, reason: put ? `refused_${put.status}` : "unreached" };
+  const saved = await call("GET", "/knowledge");
+  if (saved?.status !== 200 || !knowledgeMatches(saved.data, words)) return { ok: false, reason: "readback_incomplete" };
+  const own = words.items.filter((i) => i["internal"] === false && i["category"] === "service").length;
+  return { ok: true, entries: words.items.length, kept: words.items.length - own };
 }
 
 export type CofounderSetup = { state: "linked" | "connecting" | "waiting" | "none" };

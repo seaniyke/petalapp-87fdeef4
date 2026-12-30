@@ -5,6 +5,7 @@
  * identity numbers are never part of it.
  */
 import type { Figures } from "./guide-bridge";
+import type { RewardsDesk } from "./quarter-rewards";
 import { SERVICES, SERVICE_LABEL, inService, kindName, whenLabel, type ActivityRow, type Service, type When } from "./quarter-earnings";
 
 type Line = { kind: string; currency: string; count: number; volume: string; commission: string; earned: string };
@@ -51,5 +52,15 @@ export function customerFigures(c: Customer, detail: { balance: { available: str
     ...(c.bank_account?.account_number ? { account_number: c.bank_account.account_number } : {}),
     ...(detail?.balance ? { balance: detail.balance.available, currency: detail.balance.currency.toUpperCase() } : {}),
     ...(detail ? { cards: detail.cards.length } : {}),
+  };
+}
+
+/** A business's rewards as its Rewards screen shows them: the pool, what was given, and which switches are on. Naira as text. */
+export function rewardsFigures(d: Pick<RewardsDesk, "program" | "pool" | "stats" | "promos" | "low">): Figures {
+  return {
+    screen: "rewards", currency: "NGN", pool: d.pool.balance, given: d.pool.given, ...(d.low ? { pool_low: "yes" } : {}),
+    cashback: d.program.cashback.on ? "on" : "off", cashback_given: d.stats.cashback,
+    referrals: d.program.referral.on ? "on" : "off", referral_given: d.stats.referral, invited: d.stats.invited, joined: d.stats.joined,
+    promo_given: d.stats.promo, promo_codes: d.promos.length,
   };
 }

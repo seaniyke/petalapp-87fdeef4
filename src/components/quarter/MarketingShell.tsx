@@ -3,12 +3,15 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { Logo } from "./brand";
 import { PRODUCT_PAGES, SOLUTION_PAGES } from "./marketing-content";
+import { useReceptionist } from "./public-guide";
 
 export function MarketingHeader() {
   const [menu, setMenu] = useState(false);
   /** The one group pulled open in the phone menu; both start closed. */
   const [open, setOpen] = useState<string | null>(null);
   const header = useRef<HTMLElement>(null);
+  // Every public page carries Quarter's receptionist.
+  useReceptionist();
   useEffect(() => {
     const close = () => { setMenu(false); setOpen(null); header.current?.querySelectorAll("details[open]").forEach(el => el.removeAttribute("open")); };
     const outside = (e: PointerEvent) => { if (!header.current?.contains(e.target as Node)) close(); };

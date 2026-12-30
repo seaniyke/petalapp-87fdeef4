@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import { MarketingHeader, MarketingFooter } from "./MarketingShell";
+import { usePublicGuide } from "./public-guide";
 import { PRODUCT_PAGES, SOLUTION_PAGES, type MarketingKey } from "./marketing-content";
 import { Cards, Demo, Reveal } from "./Home";
 import { AccountsStage, IdentityStage } from "./Showcases";
@@ -14,6 +15,7 @@ function Lines({ text }: { text: string }) {
 }
 
 export function MarketingPage({ pageKey }: { pageKey: MarketingKey }) {
+  usePublicGuide();
   const productPage = PRODUCT_PAGES.find(p => p.key === pageKey);
   if (productPage) return <div className="q-site q-detail-site">
     <a className="q-skip" href="#main">Skip to content</a><MarketingHeader/>
