@@ -8,7 +8,7 @@
  */
 import { cleanParts, ownWords } from "@/lib/quarter-plan";
 import { partitionVerificationDefects } from "@/lib/verification-report";
-import { DAILY_BUILDS, MAX_ATTEMPTS, NO_REVIEW, bankAddress, holdNote, leakedWording, nextStep, priceFor, productLook, productPrompt, publicProduct, isHeld, polishPrompt, type Step } from "./product";
+import { AUTO_FIXES, DAILY_BUILDS, MAX_ATTEMPTS, fixableFindings, fixesItself, NO_REVIEW, bankAddress, holdNote, leakedWording, nextStep, priceFor, productLook, productPrompt, publicProduct, isHeld, polishPrompt, type Step } from "./product";
 
 const BUILDER_EMAIL = "builds@usequarter.com";
 const COLS = "id, partner_id, project_id, turn_id, build_id, state, url, brief, credits, price_usd, attempts, note, told_at, created_at, updated_at, paid_at, trial_started_at";
@@ -98,6 +98,13 @@ async function look(sb: any, row: any): Promise<Step> {
   return nextStep(row, turn ? { status: String(turn.status), committed: turn.committed_revision != null, ended_at: turn.ended_at ?? null, revision: rev(turn.committed_revision) } : null, build ? { status: String(build.status), url, revision: rev(build.project_revision), findings, reviewed, ready_at: typeof build.ready_at === "string" ? build.ready_at : null } : null);
 }
 
+const AUTO_FIX = "product_auto_repair";
+/** How many times Quarter has already corrected this business's website by itself. Unknown counts as used up. */
+async function fixesDone(sb: any, partnerId: string): Promise<number> {
+  const { count, error } = await sb.from("quarter_owner_actions").select("id", { count: "exact", head: true }).eq("partner_id", partnerId).eq("action", AUTO_FIX);
+  return error || typeof count !== "number" ? AUTO_FIXES : count;
+}
+
 /** Moves one product on by at most one step. Safe to call from anywhere, as often as wanted. */
 export async function advance(sb: any, row: any, origin: string): Promise<void> {
   const step = await look(sb, row);
@@ -115,12 +122,22 @@ export async function advance(sb: any, row: any, origin: string): Promise<void> 
     if (price === null) return;
     pricing = { credits, price_usd: price };
   }
-  const change = step.do === "ready" ? { state: "ready", url: step.url, ...pricing } : step.do === "hold" ? { state: "failed", url: step.url, note: holdNote(step.findings), ...pricing } : step.do === "fail" ? { state: "failed", note: step.note } : retry ? { attempts: row.attempts + 1 } : {};
+  // A held website is corrected by Quarter itself first; only what it cannot fix reaches Quarter's owner.
+  const mend = step.do === "hold" && fixesItself(step.findings, await fixesDone(sb, row.partner_id)) ? polishPrompt(fixableFindings(step.findings)) : null;
+  const change = mend && step.do === "hold" ? { state: "building", url: step.url, brief: mend, attempts: 0, note: null, ...pricing } : step.do === "ready" ? { state: "ready", url: step.url, ...pricing } : step.do === "hold" ? { state: "failed", url: step.url, note: holdNote(step.findings), ...pricing } : step.do === "fail" ? { state: "failed", note: step.note } : retry ? { attempts: row.attempts + 1 } : {};
   const { data: mine } = await sb.from("quarter_products").update({ ...change, updated_at: new Date().toISOString() }).eq("id", row.id).eq("updated_at", row.updated_at).select("id").maybeSingle();
   if (!mine) return;
   if (step.do === "ready") {
     const notice = await import("./owner-notice.server");
     if (await notice.emailProductReady(sb, row.partner_id, step.url)) await sb.from("quarter_products").update({ told_at: new Date().toISOString() }).eq("id", row.id);
+    return;
+  }
+  if (mend && step.do === "hold") {
+    const userId = await builder(sb);
+    if (!userId) return;
+    await sb.from("quarter_owner_actions").insert({ actor_user_id: userId, partner_id: row.partner_id, action: AUTO_FIX, detail: { product_id: row.id, build_id: row.build_id, findings: step.findings } });
+    await fund(sb, userId);
+    await send(sb, { ...row, brief: mend }, userId, origin);
     return;
   }
   if (step.do === "fail" || step.do === "hold") { await (await import("./owner-notice.server")).emailProductStuck(sb, row.partner_id, step.do === "hold" ? "website held for your review" : step.note); return; }
@@ -184,6 +201,25 @@ export async function startProduct(sb: any, partnerId: string, origin: string): 
   return { ok: true, product: publicProduct(row) };
 }
 
+/** Sends one held website back to be corrected, without anyone asking, when the rules allow it. */
+async function mendHeld(sb: any, row: any, origin: string): Promise<void> {
+  if (!isHeld(row)) return;
+  const findings = String(row.note).slice("Held for your review: ".length).split(" | ");
+  if (!fixesItself(findings, await fixesDone(sb, row.partner_id))) return;
+  // Only the website that was reviewed is corrected: one that changed since must be checked again first.
+  const { data: project } = await sb.from("projects").select("revision").eq("id", row.project_id).maybeSingle();
+  const { data: build } = await sb.from("project_builds").select("project_revision, status").eq("id", row.build_id).eq("project_id", row.project_id).maybeSingle();
+  if (!project || build?.status !== "ready" || Number(project.revision) !== Number(build.project_revision)) return;
+  const userId = await builder(sb);
+  if (!userId) return;
+  const brief = polishPrompt(fixableFindings(findings));
+  const { data: mine } = await sb.from("quarter_products").update({ state: "building", brief, attempts: 0, note: null, updated_at: new Date().toISOString() }).eq("id", row.id).eq("updated_at", row.updated_at).eq("state", "failed").select("id").maybeSingle();
+  if (!mine) return;
+  await sb.from("quarter_owner_actions").insert({ actor_user_id: userId, partner_id: row.partner_id, action: AUTO_FIX, detail: { product_id: row.id, build_id: row.build_id, findings } });
+  await fund(sb, userId);
+  await send(sb, { ...row, brief }, userId, origin);
+}
+
 /** The background check: moves on products nobody is watching, least recently looked at first. */
 export async function sweepProducts(sb: any, origin: string, limit = 5): Promise<{ looked: number }> {
   const { data } = await sb.from("quarter_products").select(COLS).in("state", ["building", "shipping"]).order("updated_at", { ascending: true }).limit(limit);
@@ -191,6 +227,9 @@ export async function sweepProducts(sb: any, origin: string, limit = 5): Promise
   // A build whose owner was never told it started (the mail service was down) is told now; once each, by its key.
   // Only a build begun within the hour: a correction to an older product is not a new start.
   for (const row of data ?? []) if (startedLately(row.created_at)) await (await import("./owner-notice.server")).emailProductStarted(sb, row.partner_id);
+  // A website held before Quarter corrected them itself (or while the count could not be read) is corrected now.
+  const { data: held } = await sb.from("quarter_products").select(COLS).eq("state", "failed").like("note", "Held for your review:%").order("updated_at", { ascending: false }).limit(limit);
+  for (const row of held ?? []) { try { await mendHeld(sb, row, origin); } catch { console.error("quarter product not corrected"); } }
   // A ready product whose owner was never told (the mail service was down) is told now.
   const { data: untold } = await sb.from("quarter_products").select("id, partner_id, url").eq("state", "ready").is("told_at", null).limit(limit);
   for (const row of untold ?? []) {

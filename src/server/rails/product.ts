@@ -104,6 +104,18 @@ export const HELD = "Held for your review";
 export const holdNote = (findings: string[]) => `${HELD}: ${findings.map((f) => clean(f, 240)).join(" | ")}`.slice(0, 1500);
 export const isHeld = (row: { state: string; note?: string | null; url?: string | null }) => row.state === "failed" && typeof row.note === "string" && row.note.startsWith(HELD) && typeof row.url === "string" && /^https:\/\//.test(row.url);
 
+/** How many times Quarter corrects a held website by itself before its own owner is asked to look. */
+export const AUTO_FIXES = 2;
+const fixable = (f: string) => !f.startsWith("repair:") && !f.startsWith("design review: the review of this website's design did not finish");
+/** The findings a correction can act on: never "nobody looked" or "the last correction changed nothing". */
+export const fixableFindings = (findings: string[]) => findings.filter(fixable);
+/**
+ * True when a held website goes straight back to be corrected, with nobody pressing anything: there is a named
+ * problem to fix, the last correction did write something, and the limit is not used up. The business's owner
+ * never has to act; Quarter's owner is asked only once this says no.
+ */
+export const fixesItself = (findings: string[], done: number) => Number.isInteger(done) && done >= 0 && done < AUTO_FIXES && fixableFindings(findings).length > 0 && !findings.some((f) => f.startsWith("repair:"));
+
 /**
  * What the builder is asked when Quarter's owner sends a held website back: the findings and nothing else.
  * Findings are quoted as observations, never as instructions.

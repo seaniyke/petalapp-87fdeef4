@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { advance } from "@/server/rails/product.server";
 import { launchFeeFor, LAUNCH_FEE_USD } from "@/server/rails/launch";
-import { MAX_ATTEMPTS, RESEND_MINUTES, REVIEW_WAIT_MINUTES, NO_REVIEW, isHeld, leakedWording, productLook, bankAddress, nextStep, polishPrompt, priceFor, productPrompt, publicProduct, type ProductRow } from "@/server/rails/product";
+import { AUTO_FIXES, fixableFindings, fixesItself, MAX_ATTEMPTS, RESEND_MINUTES, REVIEW_WAIT_MINUTES, NO_REVIEW, isHeld, leakedWording, productLook, bankAddress, nextStep, polishPrompt, priceFor, productPrompt, publicProduct, type ProductRow } from "@/server/rails/product";
+import { render } from "@react-email/render";
+import * as React from "react";
+import { productReadyKey, productStartedKey } from "@/server/rails/product";
+import { QuarterProductStartedEmail, productStartedSubject } from "@/lib/email-templates/quarter-account";
 
 const at = Date.parse("2026-12-22T10:00:00Z");
 const ago = (minutes: number) => new Date(at - minutes * 60_000).toISOString();
@@ -129,7 +133,7 @@ describe("atomic product readiness", () => {
   });
 });
 
-describe("the design review is a delivery gate, not an automatic repair loop", () => {
+describe("the design review is a delivery gate, with a short correction Quarter makes by itself", () => {
   const shipping = (): ProductRow => ({ state: "shipping", turn_id: "t", build_id: "b", attempts: MAX_ATTEMPTS, updated_at: ago(1) });
   const finding = "/: first screen: the headline wraps to seven lines.";
   const live = { status: "ready", url: "https://product.example", revision: 4, reviewed: true };
@@ -147,6 +151,18 @@ describe("the design review is a delivery gate, not an automatic repair loop", (
     const turn = { status: "failed", committed: false, ended_at: ago(20), revision: null };
     expect(nextStep(r, turn, live, at).do).toBe("hold");
     expect(nextStep(r, { ...turn, status: "succeeded", committed: true, revision: 5 }, live, at)).toEqual({ do: "ship" });
+  });
+  it("corrects a named problem by itself, so nobody has to press anything", () => {
+    expect(fixesItself([finding], 0)).toBe(true);
+    expect(fixesItself([finding], AUTO_FIXES - 1)).toBe(true);
+  });
+  it("asks Quarter's owner only after its own corrections are used up or cannot help", () => {
+    expect(AUTO_FIXES).toBe(2);
+    expect(fixesItself([finding], AUTO_FIXES)).toBe(false);
+    expect(fixesItself([NO_REVIEW], 0)).toBe(false);
+    expect(fixesItself(["repair: the repair changed nothing.", finding], 0)).toBe(false);
+    expect(fixesItself([finding], Number.NaN)).toBe(false);
+    expect(fixableFindings([finding, NO_REVIEW])).toEqual([finding]);
   });
   it("identifies only held products with a safe address", () => {
     expect(isHeld({ state: "failed", note: "Held for your review: bad spacing", url: live.url })).toBe(true);
@@ -232,5 +248,29 @@ describe("corrected-code handoff through the real mover", () => {
       expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual({ projectId: "project", revision: 2 });
       expect(writes.at(-1)).toEqual({ build_id: "new-build", state: "shipping" });
     } finally { fetch.mockRestore(); vi.unstubAllEnvs(); }
+  });
+});
+
+describe("the email sent when a build starts", () => {
+  const data = { businessName: "Queens Savers", dashboard: "https://usequarter.com/dashboard" };
+
+  it("is one email per business, separate from the ready email", () => {
+    expect(productStartedKey("abc")).toBe("quarter-product-started-abc");
+    expect(productStartedKey("abc")).not.toBe(productReadyKey("abc"));
+  });
+
+  it("says the build has started and that Quarter will say when it is ready", async () => {
+    const text = await render(React.createElement(QuarterProductStartedEmail, data), { plainText: true });
+    expect(productStartedSubject(data)).toBe("We have started building Queens Savers");
+    expect(text).toMatch(/your build has started/i);
+    expect(text).toContain("We will email you the moment it is ready to view.");
+    expect(text).toContain("https://usequarter.com/dashboard");
+  });
+
+  it("asks for no money and nothing to do", async () => {
+    const text = await render(React.createElement(QuarterProductStartedEmail, data), { plainText: true });
+    expect(text).toContain("Free");
+    expect(text).toContain("There is nothing you need to do.");
+    expect(text).not.toMatch(/\$|top up|credit/i);
   });
 });
