@@ -79,6 +79,15 @@ describe("venture approval contract", () => {
       expect(await openBusiness(d.sb, ID, true)).toEqual({ state: "linked" }); expect(d.p.custard_mode).toBe(mode);
     }
   });
+  it("keeps an already-live Build business in default co-founder mode instead of venture mode", async () => {
+    const d = database("build");
+    d.p.status = "active";
+    d.p.custard_mode = null as any;
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    expect(await openBusiness(d.sb, ID)).toEqual({ state: "linked" });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
   it("persists a legacy inferred Build path before accepting its approval", async () => {
     const d = database(); Object.assign(d.p, { start_path: null, brief: "A new payments product for traders" });
     expect((await handleCustardNotice(await request(notice), d.sb)).status).toBe(200);

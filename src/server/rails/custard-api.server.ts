@@ -152,7 +152,7 @@ export async function openBusiness(sb: any, partnerId: string, refresh = false):
     if (!p) return { state: "none" };
     const { ensurePartnerPath } = await import("./venture.server");
     const path = await ensurePartnerPath(sb, p);
-    const mode = path === "build" ? "venture" : "default";
+    const mode = path === "build" && p.status === "testing" ? "venture" : "default";
     if (p.custard_workspace_id && (p.custard_mode === mode || (mode === "default" && p.custard_mode !== "venture")) && !refresh) { await sendGuidance(sb, p.id, p.custard_workspace_id, p.custard_guidance_version); return { state: "linked" }; }
     const held: CofounderSetup = { state: p.custard_link_state === "owner_has_account" ? "connecting" : "waiting" };
     if (!p.owner_user_id || (p.status !== "testing" && p.status !== "active")) return { state: "none" };
