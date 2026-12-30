@@ -169,6 +169,19 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
   const keysFn = useServerFn(quarterKeys);
   const keys = useQuery({ queryKey: ["quarter-keys", scope.partner ?? null], queryFn: () => keysFn({ data: scope }), enabled: partner.path === "embed" && partner.status !== "active" });
 
+  // Until the saved product and brief have been read, nothing about the next step is drawn: a guessed heading or
+  // action shows one screen and then swaps to another. The card holds its place quietly instead.
+  if (partner.status !== "active" && partner.path === "build" && (built.isPending || briefs.isPending)) {
+    return (
+      <section aria-label="Your studio" aria-busy="true" className="qs qs-settling" data-path="build" data-preview="false" data-testid="talk-settling">
+        <div className="qs-sky" aria-hidden="true" />
+        <div className="qs-desk" role="status" aria-label="Opening your product">
+          <i aria-hidden="true" /><i aria-hidden="true" /><i aria-hidden="true" />
+        </div>
+      </section>
+    );
+  }
+
   if (small) {
     return (
       <section aria-label="Talk to Quarter" className="qd-talk qd-talk-small" data-testid="talk-card">
@@ -189,9 +202,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
   const building = !live && path === "build";
   // Launch and Embed while testing: only the steps, one quiet way to ask, and Go live.
   const stepping = !live && path !== "build";
-  // Until the saved product and brief have been read, no step is shown: guessing one flashes the wrong screen.
-  const settling = building && (built.isPending || briefs.isPending);
-  const writing = building && !settling && (!product && (rewrite || (!approved && (!partner.brief || venture))));
+  const writing = building && (!product && (rewrite || (!approved && (!partner.brief || venture))));
   // The conversation itself is on this screen the moment it is connected; until then, or when it cannot be, the
   // owner's own words are enough to build from.
   const conversing = writing && cofounder !== null;
@@ -200,9 +211,9 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
   const paused = ready?.trial.state === "expired";
   // Building goes one step at a time: say it, save it, build it, try it.
   const title = live ? "What do you need?" : standalone ? nameOfProgram : path === "launch" ? "Launch your app." : path === "embed" ? "Add Quarter to your product."
-    : settling ? "Your product." : shaping && conversing ? "Shaping your product." : approved && !product ? "Ready to build." : writing ? "What are you building?" : ready ? "Your web app is ready." : product ? "Building your product." : "Ready to build?";
+    : shaping && conversing ? "Shaping your product." : approved && !product ? "Ready to build." : writing ? "What are you building?" : ready ? "Your web app is ready." : product ? "Building your product." : "Ready to build?";
   const intro = live ? "Ask about your customers, money or setup." : path === "launch" ? "Three steps, then go live." : path === "embed" ? "Keep your app. Connect only what you came for."
-    : settling ? "Finding where you left off." : shaping && conversing ? "Carry on below, then read and approve your brief." : approved && !product ? "Your brief is approved. One tap builds it." : conversing ? "Type or talk below. Your product takes shape as you go." : connecting ? "One moment." : writing ? "Say it in a sentence or two, then build it." : ready ? "Open your product, try it out, then go live when you're happy." : product ? "We'll email you the moment it's ready to view." : "Check your idea, then build it.";
+    : shaping && conversing ? "Carry on below, then read and approve your brief." : approved && !product ? "Your brief is approved. One tap builds it." : conversing ? "Type or talk below. Your product takes shape as you go." : connecting ? "One moment." : writing ? "Say it in a sentence or two, then build it." : ready ? "Open your product, try it out, then go live when you're happy." : product ? "We'll email you the moment it's ready to view." : "Check your idea, then build it.";
   const stage = golive?.status ?? "none", owes = golive?.invoice && golive.invoice.status === "open" ? golive.invoice : null;
   const mayLaunch = live && ready !== null && !ready.paid && launch?.available === true && !launch.paid;
   const goLabel = stage === "changes" ? "One more thing needed" : stage === "draft" ? "Finish going live" : "Go live";
@@ -213,7 +224,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
   // Build has no product to view until the build finishes; Launch shows its ready-made app preview immediately.
   const showPreview = !live && (path === "launch" || (path === "build" && ready !== null));
   // The one thing to do next. With an approved brief it leads the card, above the brief itself.
-  const offer = building && (approved || (!venture && partner.brief)) && !writing && !settling && !product && built.isSuccess ? (
+  const offer = building && (approved || (!venture && partner.brief)) && !writing && !product && built.isSuccess ? (
     <div data-testid="product-offer">
       <button type="button" className="qs-live qs-wide" disabled={busy} onClick={() => { void build(); }}>Build my product</button>
       <p className="qs-slots">Free to build and try. We’ll email you when it’s ready.</p>
@@ -253,10 +264,10 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
         <p className="qs-intro">{intro}</p>
         {building ? productCard : null}
         {!live && standalone ? <p className="qs-said" data-testid="program-guide"><span>How it works</span>{programGuide(partner.parts, partner.card_float)}</p> : null}
-        {building && !settling && partner.brief && !approved && !writing && !product ? (
+        {building && partner.brief && !approved && !writing && !product ? (
           <p className="qs-said" data-testid="kept-idea"><span>Your idea</span>{partner.brief} <button type="button" onClick={() => { setRewrite(true); setText(partner.brief ?? ""); }}>Change</button></p>
         ) : null}
-        {building && !settling && !product && (!writing || conversing) && kept.length > 0 ? (
+        {building && !product && (!writing || conversing) && kept.length > 0 ? (
           <div className="qs-files" data-testid="kept-files">
             <span>Your attachments</span>
             <ul>{kept.map((f) => <li key={`${f.name}-${f.size}`}>{f.name}</li>)}</ul>
