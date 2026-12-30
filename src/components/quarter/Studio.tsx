@@ -2,7 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowUp, ArrowUpRight, Check, ChevronDown, ChevronUp, Landmark, LayoutGrid, Mic, Rocket, SlidersHorizontal, Smartphone } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Check, ChevronDown, ChevronUp, Landmark, Mic, Rocket, SlidersHorizontal, Smartphone } from "lucide-react";
 import { quarterProductBrief, quarterBuildProduct, quarterInvoiceOpen, quarterKeys, quarterProduct, quarterStudioSave } from "@/lib/quarter-console.functions";
 import { clearFiles, keepFiles, readFiles } from "@/lib/quarter-files";
 import { clearIdea, readIdea } from "@/lib/quarter-idea";
@@ -10,6 +10,7 @@ import { BRIEF_MAX, PARTS, PART_WORDS, PATH_WORDS, PROGRAM_WORDS, START_PATHS, c
 import { toast } from "@/lib/notify";
 import { readPractice } from "@/lib/bank-practice";
 import { BrandStep } from "./BrandStep";
+import { WorkspaceEntry } from "./WorkspaceEntry";
 import { IdeaComposer } from "./IdeaComposer";
 import { useDeskTalk, useProposal, type Proposal } from "./desk-guide";
 
@@ -350,18 +351,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
           </div>
         ) : null}
         {cofounder && !writing ? (
-          <button type="button" className={stepping ? "qs-chief qs-soft" : "qs-chief"} onClick={cofounder.open} data-testid="open-cofounder">
-            <i aria-hidden="true"><Mic size={18} /></i>
-            <span><b>Ask or talk</b><small>{cofounder.name}, your business intelligence</small></span>
-            <ArrowUpRight size={18} aria-hidden="true" />
-          </button>
-        ) : null}
-        {cofounder && !writing && !stepping ? (
-          <button type="button" className="qs-chief" onClick={cofounder.workspace} data-testid="open-workspace">
-            <i aria-hidden="true"><LayoutGrid size={18} /></i>
-            <span><b>Your workspace</b><small>Inbox, cases, team and knowledge</small></span>
-            <ArrowUpRight size={18} aria-hidden="true" />
-          </button>
+          <WorkspaceEntry name={cofounder.name} compact={stepping} open={cofounder.open} workspace={cofounder.workspace} />
         ) : null}
         {live && bank ? (
           <Link {...bank} className="qs-chief" data-testid="open-bank">
