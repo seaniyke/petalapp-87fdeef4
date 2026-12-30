@@ -792,6 +792,20 @@
       "when": 1798602802919,
       "tag": "0112_rewards_complete",
       "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1798642567569,
+      "tag": "0113_saved_progress",
+      "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1798642629653,
+      "tag": "0114_saved_progress_policy_speed",
+      "breakpoints": true
     }
   ]
 }

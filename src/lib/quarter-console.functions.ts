@@ -365,7 +365,11 @@ export const quarterSignUp = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { signUp } = await import("@/server/rails/console.server");
     const done = await signUp(supabaseAdmin, context.userId, data);
-    if (done.ok) await emailOwner(supabaseAdmin, done.partner.id, "welcome", await dashboardOrigin());
+    if (done.ok) {
+      // The setup screen is finished: what was kept for it is forgotten, so it never comes back half-filled.
+      await supabaseAdmin.from("quarter_saved_progress").delete().eq("user_id", context.userId).eq("place", "setup");
+      await emailOwner(supabaseAdmin, done.partner.id, "welcome", await dashboardOrigin());
+    }
     return done;
   });
 

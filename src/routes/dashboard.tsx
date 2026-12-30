@@ -16,6 +16,8 @@ import { Cofounder } from "@/components/quarter/Cofounder";
 import { QUARTER_SUPPORT_AGENT, toolNames, type Tell } from "@/lib/guide-bridge";
 import { PARTS, START_PATHS, planFromBrief, programFromBrief, programOf, shows, type Program, type StartPath } from "@/lib/quarter-plan";
 import { clearIdea, readIdea } from "@/lib/quarter-idea";
+import { SETUP_PLACE, SETUP_START, cleanSetup, setupUntouched } from "@/lib/saved-progress";
+import { useSavedProgress } from "@/lib/use-saved-progress";
 import { isStaff, pathAllowed, roleMay } from "@/lib/quarter-team";
 import { useGuideBridge, type First } from "@/lib/use-guide-bridge";
 import { useAssistant } from "@/lib/custard-widget";
@@ -308,7 +310,7 @@ function DashboardLayout() {
   const quarter = access.admin && OWNER.under.includes(here);
   const tenant = quarter ? null : partner;
   // The platform owner with no business yet still reaches the Businesses screen to add the first one.
-  if (!partner && !access.admin) return <RegisterBusiness email={user?.email ?? ""} onSignOut={() => { void signOut(); }} />;
+  if (!partner && !access.admin) return <RegisterBusiness email={user?.email ?? ""} userId={user?.id ?? null} onSignOut={() => { void signOut(); }} />;
   const menu: Item[] = !tenant ? [OWNER]
     : staff ? [INBOX, CUSTOMERS, ...(roleMay(role, "payments") ? [PAYMENTS] : [])]
     // A business adding Quarter to its own product opens Set up on Connect.
@@ -395,24 +397,24 @@ function Menu({ label, at, dock = false, children }: { label: string; at: string
 }
 
 
-function RegisterBusiness({ email, onSignOut }: { email: string; onSignOut: () => void }) {
+function RegisterBusiness({ email, userId, onSignOut }: { email: string; userId: string | null; onSignOut: () => void }) {
   const queryClient = useQueryClient();
   const register = useServerFn(quarterSignUp);
-  const [name, setName] = useState("");
-  const [marketing, setMarketing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [path, setPath] = useState<StartPath>("launch");
-  const [openPath, setOpenPath] = useState("");
-  const [picked, setPicked] = useState(false);
-  const [idea, setIdea] = useState("");
+  // Everything chosen or typed here is kept against the account as it happens, so leaving before "Continue"
+  // (a closed tab, a new sign-in, another phone) brings the person back to exactly this.
+  const kept = useSavedProgress({ place: SETUP_PLACE, user: userId, start: SETUP_START, clean: cleanSetup, untouched: setupUntouched });
+  const { path, picked, open: openPath, name, marketing, idea } = kept.value;
+  const setKept = kept.set;
   useEffect(() => {
-    const saved = readIdea();
-    if (!saved) return;
-    setIdea(saved);
-    setPath(planFromBrief(saved).kind === "existing" ? "embed" : "build");
-  }, []);
+    if (!kept.ready) return;
+    // What they typed on the front page joins what is kept; it only picks a starting path they have not picked themselves.
+    const typed = readIdea();
+    if (!typed) return;
+    setKept((was) => was.idea === typed ? was : { ...was, idea: typed, path: was.picked ? was.path : planFromBrief(typed).kind === "existing" ? "embed" : "build" });
+  }, [kept.ready, setKept]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -422,12 +424,13 @@ function RegisterBusiness({ email, onSignOut }: { email: string; onSignOut: () =
       const typed = idea.trim().length > 1;
       const program: Program = typed && !picked ? programFromBrief(idea) : "bank";
       const r = await register({ data: { name, marketing, program, path, ...(typed ? { brief: idea } : {}) } });
-      if (r.ok) { clearIdea(); await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }
+      if (r.ok) { clearIdea(); kept.forget(); await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }
       else setError(r.message);
     } catch { setError("Your business could not be registered. Try again."); }
     setBusy(false);
   }
 
+  if (!kept.ready) return <Centered><div role="status" aria-label="Loading where you left off" className="h-6 w-6 animate-spin rounded-full border-2 border-border border-t-primary" /></Centered>;
   return (
     <AuthFrame
       title="What would you like to do?"
@@ -436,8 +439,7 @@ function RegisterBusiness({ email, onSignOut }: { email: string; onSignOut: () =
     >
       <form onSubmit={(e) => { void submit(e); }} className="q-auth-fields">
         <Accordion type="single" collapsible value={openPath} className="q-start-choices" aria-label="How to start" onValueChange={(value) => {
-          setOpenPath(value);
-          if (value === "launch" || value === "build" || value === "embed") { setPath(value); setPicked(true); }
+          setKept((was) => value === "launch" || value === "build" || value === "embed" ? { ...was, open: value, path: value, picked: true } : { ...was, open: "" });
         }}>
           {START_PATHS.map((id) => <AccordionItem key={id} value={id} className="q-start-choice" data-selected={path === id}>
             <AccordionTrigger className="q-start-trigger">
@@ -463,10 +465,11 @@ function RegisterBusiness({ email, onSignOut }: { email: string; onSignOut: () =
           </AccordionItem>)}
         </Accordion>
         <label>Business name
-          <input required minLength={2} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+          <input required minLength={2} maxLength={120} value={name} onChange={(e) => { const typed = e.target.value; setKept((was) => ({ ...was, name: typed })); }} />
           <small className="q-auth-hint">The name your customers will see. You can use your own name.</small>
         </label>
-        <label className="q-auth-opt"><input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} /><span>Email me product updates (optional).</span></label>
+        <label className="q-auth-opt"><input type="checkbox" checked={marketing} onChange={(e) => { const on = e.target.checked; setKept((was) => ({ ...was, marketing: on })); }} /><span>Email me product updates (optional).</span></label>
+        {kept.restored ? <p className="q-auth-hint" data-testid="setup-restored">Picked up where you left off.</p> : null}
         {error ? <p role="alert" className="q-auth-error">{error}</p> : null}
         <button type="submit" disabled={busy} className="q-button q-button-white q-auth-wide">{busy ? "Setting up…" : "Continue"}</button>
       </form>

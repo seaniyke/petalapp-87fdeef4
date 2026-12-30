@@ -14,6 +14,7 @@ export default defineConfig({
     // importing scripts that call process.exit at module scope.
     include: [
       "src/server/__tests__/quarter-auth-signup.test.ts",
+      "src/lib/__tests__/saved-progress.test.ts",
       "src/server/__tests__/quarter-venture.test.ts",
       "src/lib/__tests__/quarter-connection.test.ts",
       "src/server/__tests__/quarter-owner-work.test.ts",

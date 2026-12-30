@@ -1,11 +1,14 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowUp, ArrowUpRight, Check, ChevronDown, ChevronUp, Landmark, Mic, Rocket, SlidersHorizontal, Smartphone } from "lucide-react";
 import { quarterProductBrief, quarterBuildProduct, quarterInvoiceOpen, quarterKeys, quarterProduct, quarterStudioSave } from "@/lib/quarter-console.functions";
 import { clearFiles, keepFiles, readFiles } from "@/lib/quarter-files";
 import { clearIdea, readIdea } from "@/lib/quarter-idea";
+import { useAuth } from "@/lib/auth";
+import { cleanText, textUntouched, type TextProgress } from "@/lib/saved-progress";
+import { useSavedProgress } from "@/lib/use-saved-progress";
 import { BRIEF_MAX, PARTS, PART_WORDS, PATH_WORDS, PROGRAM_WORDS, START_PATHS, connectionOf, programGuide, programOf, serviceAddress, servicesLine, shows, type Part, type StartPath } from "@/lib/quarter-plan";
 import { toast } from "@/lib/notify";
 import { readPractice } from "@/lib/bank-practice";
@@ -20,6 +23,7 @@ type Launch = { fee_usd: string | null; available: boolean; paid: boolean; paid_
 /** Where the go-live application stands, and the invoice that follows approval of a built product. */
 export type GoLiveFacts = { documents_missing?: number; agreement: { number: string; signed_at: string } | null; status: string; note: string | null; submitted_at: string | null; invoice: { id: string; number: string; status: string } | null };
 const FOLD_KEY = "quarter-talk-small";
+const NO_TEXT: TextProgress = { text: "" };
 
 /**
  * A business still setting up sees the steps of the path it chose (launch the ready-made app, build a new
@@ -37,7 +41,12 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
   // This screen is only drawn in the browser, after sign-in, so the saved choice can be read straight away.
   const [small, setSmall] = useState(() => { try { return typeof window !== "undefined" && window.localStorage.getItem(FOLD_KEY) === "1"; } catch { return false; } });
   const fold = (on: boolean) => { setSmall(on); try { if (on) window.localStorage.setItem(FOLD_KEY, "1"); else window.localStorage.removeItem(FOLD_KEY); } catch { /* private browsing: not remembered */ } };
-  const [text, setText] = useState("");
+  // Words typed and not sent yet are kept for this business, so a reload or another device does not lose them.
+  const { user } = useAuth();
+  const typing = useSavedProgress({ place: `studio-idea:${partner.id}`, user: user?.id, start: NO_TEXT, clean: cleanText, untouched: textUntouched });
+  const text = typing.value.text;
+  const setTyping = typing.set;
+  const setText = useCallback((next: string) => setTyping({ text: next }), [setTyping]);
   const [rewrite, setRewrite] = useState(false);
   const [busy, setBusy] = useState(false);
   // The launch price stays out of sight until the owner asks for it.

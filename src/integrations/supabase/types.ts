@@ -5652,6 +5652,28 @@ export type Database = {
           },
         ]
       }
+      quarter_saved_progress: {
+        Row: {
+          data: NonNullable<Json>
+          place: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          data: NonNullable<Json>
+          place: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          data?: NonNullable<Json>
+          place?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       quarter_store_accounts: {
         Row: {
           app_found: boolean
