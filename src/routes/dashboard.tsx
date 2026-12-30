@@ -441,24 +441,24 @@ function RegisterBusiness({ email, onSignOut }: { email: string; onSignOut: () =
         }}>
           {START_PATHS.map((id) => <AccordionItem key={id} value={id} className="q-start-choice" data-selected={path === id}>
             <AccordionTrigger className="q-start-trigger">
-              <span>{id === "launch" ? "Use an app that’s already built" : id === "build" ? "Create a website for my idea" : "Add services to my website or app"}</span>
+              <span>{id === "launch" ? "Launch a ready-made app" : id === "build" ? "Build a custom financial product" : "Embed services into your existing product"}</span>
               {path === id ? <span className="q-start-selected">Selected</span> : null}
             </AccordionTrigger>
             <AccordionContent className="q-start-details">
               {id === "launch" ? <>
-                <p>Get an app with your name, logo and colours. It’s already built, so you don’t need to make a website or hire someone to build it.</p>
-                <ul><li>Your customers can receive and send money, pay bills, use cards, buy and sell crypto, and earn rewards. You choose what to offer.</li><li>Try it with pretend money first. When you’re happy with it, send your business details for review before customers use real money.</li></ul>
-                <p className="q-start-next">You’ll start by adding your logo and colours, then trying the app.</p>
+                <p>Launch a complete financial app with your business name, logo, colours and custom domain.</p>
+                <ul><li>Offer customer accounts, bank transfers, bill payments, cards, crypto exchange and rewards. Choose the services your business needs.</li><li>Test the customer experience in sandbox mode with simulated funds, then submit your business for review and live activation.</li></ul>
+                <p className="q-start-next">Start by personalising your app and testing the customer experience.</p>
               </> : id === "build" ? <>
-                <p>Tell us what you want to offer and who it’s for. Your assistant helps you work out the details. You approve the plan before Quarter builds your website.</p>
-                <ul><li>The website explains your business and takes customers to an app with your name on it, where they can use the money services you choose.</li><li>You can talk through an idea for savings, a shop or another business. You’ll know what Quarter will build before you ask it to start.</li></ul>
-                <p className="q-start-next">You’ll start with a conversation about your idea.</p>
+                <p>Develop a financial product around your business model, with Quarter’s accounts, payments and other services supporting the customer experience.</p>
+                <ul><li>Work with your business intelligence to define your audience, customer journeys and required services. Review and approve the brief before building.</li><li>Bring your product to market with a dedicated customer experience connected to Quarter’s financial app, identity checks and payment services.</li></ul>
+                <p className="q-start-next">Start by defining your product model and customer experience.</p>
               </> : <>
-                <p>Already have a website or app? Let your customers send money, pay bills, use cards or buy crypto without starting again.</p>
-                <ul><li>Choose what to add, including accounts and rewards. You don’t have to offer everything.</li><li>Your team follows Quarter’s instructions to add the services. Customers can use them in your app or open a separate app with your business name on it.</li></ul>
-                <p className="q-start-next">You’ll start by choosing what your customers need.</p>
+                <p>Add accounts, payments, cards, payment links or crypto to your existing software, app or marketplace without rebuilding your product.</p>
+                <ul><li>Select the services that fit your business, from seller payment splits to customer accounts, virtual cards and rewards.</li><li>Your team connects the services using Quarter’s setup guides, hosted pages and secure webhooks. You retain control of your product and customer experience.</li></ul>
+                <p className="q-start-next">Start by selecting the services your product requires.</p>
               </>}
-              <p className="q-start-switch">You can choose a different option while you’re trying it out.</p>
+              <p className="q-start-switch">You can change your starting path before going live.</p>
             </AccordionContent>
           </AccordionItem>)}
         </Accordion>

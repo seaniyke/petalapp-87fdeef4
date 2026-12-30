@@ -204,7 +204,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
   const productCard = ready?.url ? (
     <>
       <div className="qs-launch" data-testid="product-ready">
-        <p><b>{paused ? "Preview paused" : building ? "Your website" : "Your product is ready"}</b><small>{ready.paid ? "Launched." : paused ? "Launch it to bring it back." : `${ready.trial.days_left ?? 14} days left to try it.`}</small></p>
+        <p><b>{paused ? "Preview paused" : building ? "Your product" : "Your product is ready"}</b><small>{ready.paid ? "Launched." : paused ? "Launch it to bring it back." : `${ready.trial.days_left ?? 14} days left to try it.`}</small></p>
         <a className="qs-live" href={ready.url} target="_blank" rel="noreferrer">{ready.paid || paused ? "Open" : "Try it"}</a>
       </div>
       {paused ? null : (
@@ -255,7 +255,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
           <dl><dt>For</dt><dd>{approved.brief.audience}</dd><dt>Features</dt><dd>{approved.brief.features.map((f) => f.name).join(", ")}</dd><dt>Money in</dt><dd>{approved.brief.money_in}</dd><dt>Money out</dt><dd>{approved.brief.money_out}</dd><dt>Launch scope</dt><dd>{approved.brief.launch_scope}</dd></dl>
           {approved.brief.open_questions.length ? <details><summary>Open questions</summary><ul>{approved.brief.open_questions.map((q) => <li key={q}>{q}</li>)}</ul></details> : null}
           {ventureFacts?.revising ? <p role="status">A new version is being shaped. This approved version still stands.</p> : null}
-          <p className="qs-slots">Version {approved.version}. Approval describes your idea; Quarter builds only its supported website and financial services.</p>
+          <p className="qs-slots">Version {approved.version}. Your approved brief defines the product. Delivery uses Quarter’s supported web experience and financial services.</p>
         </div> : null}
         {/* A business with its own conversation asks there, typed or spoken; this box is only for one without it. */}
         {live && !cofounder ? <form className="qs-box" onSubmit={(e) => { void send(e); }}>
@@ -276,7 +276,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
         </form> : null}
         {building && (approved || (!venture && partner.brief)) && !writing && !settling && !product && built.isSuccess ? (
           <div data-testid="product-offer">
-            <button type="button" className="qs-live qs-wide" disabled={busy} onClick={() => { void build(); }}>Build my website</button>
+            <button type="button" className="qs-live qs-wide" disabled={busy} onClick={() => { void build(); }}>Build my product</button>
             <p className="qs-slots">Built around your financial services. Try it before you pay.</p>
           </div>
         ) : null}

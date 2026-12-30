@@ -1,3 +1,7 @@
+# Quarter product positioning (30 Dec, 11:01 UTC)
+- [x] Apply the approved mature tone to setup, path switcher, public product pages and search descriptions.
+- [x] Checked all three expanded setup choices with a temporary test account, landing panels, product pages and search titles at 430 and 1280. Rewards stays last. Registration and live delivery were not submitted; behavior unchanged.
+
 # Quarter search discovery (30 Dec)
 - [x] Clarify public starting choices and search descriptions without changing addresses or solution order.
 - [x] Add Rewards to the existing sitemap and truthful Quarter business/site information.

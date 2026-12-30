@@ -99,9 +99,9 @@ export const START_PATHS = ["launch", "build", "embed"] as const;
 export type StartPath = (typeof START_PATHS)[number];
 export const isStartPath = (v: unknown): v is StartPath => typeof v === "string" && (START_PATHS as readonly string[]).includes(v);
 export const PATH_WORDS: Record<StartPath, { name: string; short: string; does: string; idea: string }> = {
-  launch: { name: "Use an app that’s already built", short: "Launch", does: "An app with your name on it, where customers can send money and pay bills.", idea: "Launch a ready-made financial app with accounts, transfers, bills, cards, and customer support under my brand." },
-  build: { name: "Create a website for my idea", short: "Build", does: "Talk through your idea, then have Quarter build your website.", idea: "Build a new financial product with a website and financial services shaped around my idea." },
-  embed: { name: "Add services to my website or app", short: "Embed", does: "Let your customers use accounts, payments, cards or crypto in what you already run.", idea: "Add financial services such as accounts, cards, payments, or crypto to my existing app." },
+  launch: { name: "Launch a ready-made app", short: "Launch", does: "Launch a complete financial app under your brand, with the services your business needs.", idea: "Launch a ready-made financial app with accounts, transfers, bills, cards, and customer support under my brand." },
+  build: { name: "Build a custom financial product", short: "Build", does: "Develop a financial product around your business model and customer experience.", idea: "Build a new financial product with a website and financial services shaped around my idea." },
+  embed: { name: "Embed services into your existing product", short: "Embed", does: "Add financial services to your existing product without rebuilding it.", idea: "Add financial services such as accounts, cards, payments, or crypto to my existing app." },
 };
 /** What a business said it is building, in its own words. A path's stock sentence is not an idea. */
 export function ownWords(brief: unknown): string | null {
