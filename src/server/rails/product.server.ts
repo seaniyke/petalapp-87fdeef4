@@ -105,6 +105,18 @@ async function fixesDone(sb: any, partnerId: string): Promise<number> {
   return error || typeof count !== "number" ? AUTO_FIXES : count;
 }
 
+/** Writes down one correction Quarter made by itself. False when it could not be written, so it must not be sent. */
+async function counted(sb: any, userId: string, row: any, findings: string[]): Promise<boolean> {
+  const { error } = await sb.from("quarter_owner_actions").insert({ actor_user_id: userId, partner_id: row.partner_id, action: AUTO_FIX, detail: { product_id: row.id, build_id: row.build_id, findings } });
+  if (error) console.error("quarter product correction not counted", String(error.code ?? "unknown"));
+  return !error;
+}
+/** Puts a website back on hold for Quarter's owner when its correction could not be counted. */
+async function holdUncounted(sb: any, row: any, findings: string[]): Promise<void> {
+  await sb.from("quarter_products").update({ state: "failed", note: holdNote([...findings, "repair: this correction could not be recorded, so it was not sent."]), updated_at: new Date().toISOString() }).eq("id", row.id).eq("state", "building");
+  await (await import("./owner-notice.server")).emailProductStuck(sb, row.partner_id, "website held for your review");
+}
+
 /** Moves one product on by at most one step. Safe to call from anywhere, as often as wanted. */
 export async function advance(sb: any, row: any, origin: string): Promise<void> {
   const step = await look(sb, row);
@@ -137,7 +149,8 @@ export async function advance(sb: any, row: any, origin: string): Promise<void> 
   if (mend && step.do === "hold") {
     const userId = await builder(sb);
     if (!userId) return;
-    await sb.from("quarter_owner_actions").insert({ actor_user_id: userId, partner_id: row.partner_id, action: AUTO_FIX, detail: { product_id: row.id, build_id: row.build_id, findings: step.findings } });
+    // The correction is counted before it is sent: one that cannot be counted is held, never sent uncounted.
+    if (!(await counted(sb, userId, row, step.findings))) { await holdUncounted(sb, row, step.findings); return; }
     await fund(sb, userId);
     await send(sb, { ...row, brief: mend }, userId, origin);
     return;
@@ -217,7 +230,7 @@ async function mendHeld(sb: any, row: any, origin: string): Promise<void> {
   const brief = polishPrompt(fixableFindings(findings));
   const { data: mine } = await sb.from("quarter_products").update({ state: "building", brief, attempts: 0, note: null, updated_at: new Date().toISOString() }).eq("id", row.id).eq("updated_at", row.updated_at).eq("state", "failed").select("id").maybeSingle();
   if (!mine) return;
-  await sb.from("quarter_owner_actions").insert({ actor_user_id: userId, partner_id: row.partner_id, action: AUTO_FIX, detail: { product_id: row.id, build_id: row.build_id, findings } });
+  if (!(await counted(sb, userId, row, findings))) { await holdUncounted(sb, row, findings); return; }
   await fund(sb, userId);
   await send(sb, { ...row, brief }, userId, origin);
 }

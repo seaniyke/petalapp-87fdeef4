@@ -806,6 +806,13 @@
       "when": 1798642629653,
       "tag": "0114_saved_progress_policy_speed",
       "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1798660948067,
+      "tag": "0115_owner_actions_allow_product_steps",
+      "breakpoints": true
     }
   ]
 }
