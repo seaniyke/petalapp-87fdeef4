@@ -24,7 +24,7 @@ export function MarketingHeader() {
       <nav className="q-nav" aria-label="Main">{groups.map(group => <details className="q-nav-group" key={group.name} onToggle={e => { if (e.currentTarget.open) header.current?.querySelectorAll("details").forEach(el => { if (el !== e.currentTarget) el.removeAttribute("open"); }); }}>
         <summary>{group.name}<ChevronDown size={14}/></summary><div className="q-nav-panel">{group.pages.map(p => <Link key={p.key} to={p.to} onClick={close}><strong>{p.name}</strong><span>{p.short}</span></Link>)}</div>
       </details>)}</nav>
-      <Link to="/dashboard" className="q-signin">Sign in</Link><Link to="/dashboard" className="q-button q-button-white q-header-launch">Start building</Link>
+      <Link to="/dashboard" search={{ mode: "signin" }} className="q-signin">Sign in</Link><Link to="/dashboard" className="q-button q-button-white q-header-launch">Start building</Link>
       <button type="button" className="q-menu" aria-label={menu ? "Close menu" : "Open menu"} aria-expanded={menu} aria-controls="q-mobile-menu" onClick={() => { setMenu(!menu); setOpen(null); }}><i/><i/></button>
     </div>
     {menu && <nav className="q-drawer q-grouped-drawer" id="q-mobile-menu" aria-label="Menu">
@@ -32,7 +32,7 @@ export function MarketingHeader() {
         <button type="button" className="q-fold-head" aria-expanded={on} aria-controls={id} onClick={() => setOpen(on ? null : group.name)}>{group.name}<ChevronDown size={20}/></button>
         <div className="q-fold-body" id={id} inert={!on}><div>{group.pages.map(p => <Link key={p.key} to={p.to} onClick={close}><strong>{p.name}</strong><span>{p.short}</span></Link>)}</div></div>
       </div>; })}
-      <Link to="/dashboard" className="q-fold-signin" onClick={close}>Sign in<ArrowUpRight size={18}/></Link>
+      <Link to="/dashboard" search={{ mode: "signin" }} className="q-fold-signin" onClick={close}>Sign in<ArrowUpRight size={18}/></Link>
     </nav>}
   </header>;
 }

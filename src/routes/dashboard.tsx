@@ -37,9 +37,12 @@ export const Route = createFileRoute("/dashboard")({
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
-  validateSearch: (s: Record<string, unknown>): { partner?: string } => {
+  validateSearch: (s: Record<string, unknown>): { partner?: string; mode?: string } => {
     const p = s["partner"];
-    return typeof p === "string" && UUID.test(p) ? { partner: p } : {};
+    return {
+      ...(typeof p === "string" && UUID.test(p) ? { partner: p } : {}),
+      ...(s["mode"] === "signin" ? { mode: "signin" } : {}),
+    };
   },
   component: DashboardRoot,
 });
@@ -82,6 +85,7 @@ const ASSISTANT_CHANGE: Record<Proposal["change"], Place> = { update_fee: { to: 
 const SCREEN: Record<string, string> = { "/dashboard": "overview", "/dashboard/customers": "customers", "/dashboard/install": "integration", "/dashboard/settings": "settings", "/dashboard/businesses": "businesses", "/dashboard/earnings": "earnings", "/dashboard/payments": "payments", "/dashboard/credit": "credit", "/dashboard/cashout": "payouts", "/dashboard/connect": "get_paid" };
 function DashboardLayout() {
   const { user } = useAuth();
+  const { mode: entryMode } = Route.useSearch();
   const queryClient = useQueryClient();
   const navigate = Route.useNavigate();
   const c = useQuarterConsole();
@@ -274,7 +278,7 @@ function DashboardLayout() {
   }
 
   if (!c.authReady) return <Centered><div role="status" aria-label="Loading" className="h-6 w-6 animate-spin rounded-full border-2 border-border border-t-primary" /></Centered>;
-  if (!c.signedIn) return <QuarterSignIn />;
+  if (!c.signedIn) return <QuarterSignIn key={entryMode ?? "signup"} initialMode={entryMode === "signin" ? "signin" : "signup"} />;
   if (c.isPending) return <Centered><div role="status" aria-label="Loading your dashboard" className="h-6 w-6 animate-spin rounded-full border-2 border-border border-t-primary" /></Centered>;
   if (c.isError || !c.data) {
     return (

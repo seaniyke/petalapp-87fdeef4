@@ -41,8 +41,8 @@ export function AuthFrame({ title, sub, children, foot }: { title: string; sub: 
 type Mode = "signin" | "signup" | "recovery";
 
 /** Sign-in, account creation and password recovery for the Quarter partner dashboard. */
-export function QuarterSignIn() {
-  const [mode, setMode] = useState<Mode>("signin");
+export function QuarterSignIn({ initialMode = "signup" }: { initialMode?: "signin" | "signup" }) {
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
