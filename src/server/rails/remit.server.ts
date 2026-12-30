@@ -69,6 +69,13 @@ export async function handleRemit(req: Request, m: string, seg: string[], p: Par
   }) }), "POST", ["crypto", "checkouts"], p as any, d);
   const out = await made.json().catch(() => null);
   if ((made.status !== 201 && made.status !== 200) || !out?.checkout?.id) return d.json(out ?? { error: "remit_unavailable" }, made.status >= 400 ? made.status : 503);
+  // The sender's page shows about how much naira a dollar becomes. It is asked for here, by the signed-in customer, and kept on the
+  // request, so the public page never has to ask the crypto provider for a price each time it is opened.
+  if (made.status === 201) {
+    const { handleCryptoSales } = await import("./crypto-ramp.server");
+    const q = await handleCryptoSales(new Request(req.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ coin: REMIT_COIN, amount: b.amount ?? "100" }) }), "POST", ["customers", c.id, "crypto", "sell", "quote"], p as any, d).then((r) => r.json()).catch(() => null);
+    if (Number(q?.rate) > 0) await sb.from("rails_crypto_checkouts").update({ metadata: { ...(out.checkout.metadata ?? {}), rate: String(q.rate) } }).eq("id", out.checkout.id).eq("partner_id", p.id);
+  }
   return d.json({ request: remitView(out.checkout, null, origin()) }, made.status);
 }
 
@@ -89,20 +96,29 @@ export async function senderPage(id: string, refresh: boolean): Promise<SenderPa
   if (!partner || partner.status !== "active" || partner.product_type !== "remittance") return null;
   const { call } = await import("./bank.server");
   const open = k.status === "pending" && Date.parse(k.expires_at) > Date.now();
+  // Every question to the crypto provider (has it arrived, what is today's price) happens only for the one caller who
+  // wins this claim, at most every 20 seconds per link. Everyone else is answered from what is saved.
   if (refresh && (open || (k.status !== "pending" && !k.sale_id)) && Date.now() - Date.parse(k.checked_at ?? k.created_at) > 20_000) {
     const { data: claimed } = await (sb as any).from("rails_crypto_checkouts").update({ checked_at: new Date().toISOString() }).eq("id", id).eq("checked_at", k.checked_at).select("id").maybeSingle();
-    if (claimed) { await call(partner.id, origin(), "GET", `/crypto/checkouts/${id}`).catch(() => undefined); k = (await read()) ?? k; }
+    if (claimed) {
+      await call(partner.id, origin(), "GET", `/crypto/checkouts/${id}`).catch(() => undefined);
+      k = (await read()) ?? k;
+      if (k.status === "pending" && Number(k.received) <= 0) {
+        const q = await call(partner.id, origin(), "POST", `/customers/${k.customer_id}/crypto/sell/quote`, { coin: REMIT_COIN, amount: k.amount ? String(k.amount) : "100" }).catch(() => null);
+        if (q?.status === 200 && Number(q.data?.rate) > 0) {
+          const next = { ...(k.metadata && typeof k.metadata === "object" ? k.metadata : {}), rate: String(q.data.rate) };
+          await (sb as any).from("rails_crypto_checkouts").update({ metadata: next }).eq("id", id);
+          k = { ...k, metadata: next };
+        }
+      }
+    }
   }
   const { data: sale } = k.sale_id ? await (sb as any).from("rails_transactions").select("*").eq("id", k.sale_id).maybeSingle() : { data: null };
   const { data: c } = await (sb as any).from("rails_customers").select("first_name, last_name").eq("id", k.customer_id).maybeSingle();
   const pub = publicCheckout(k), at = remitState(pub, sale ? publicSale(sale) : null), meta = k.metadata && typeof k.metadata === "object" ? k.metadata : {};
   const waiting = at.state === "waiting" && typeof k.address === "string";
-  // An idea of the naira only: the price is fixed when the dollars arrive, and the page says so.
-  let rate: string | null = null;
-  if (waiting) {
-    const q = await call(partner.id, origin(), "POST", `/customers/${k.customer_id}/crypto/sell/quote`, { coin: REMIT_COIN, amount: pub.amount ?? "100" }).catch(() => null);
-    if (q?.status === 200 && Number(q.data?.rate) > 0) rate = String(q.data.rate);
-  }
+  // An idea of the naira only, from the last saved price: the real one is fixed when the dollars arrive, and the page says so.
+  const rate = waiting && Number(meta.rate) > 0 ? String(meta.rate) : null;
   const { onColor, brandLogo } = await import("./hosted");
   const color = typeof partner.brand_color === "string" && /^#[0-9a-f]{6}$/i.test(partner.brand_color) ? partner.brand_color : null;
   return {
