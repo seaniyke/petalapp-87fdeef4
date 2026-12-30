@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tan
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { Building2, House, LogOut, MessageSquare, Mic, SlidersHorizontal, Users, Wallet, type LucideIcon } from "lucide-react";
+import { Building2, House, LifeBuoy, LogOut, MessageSquare, Mic, SlidersHorizontal, Users, Wallet, type LucideIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { quarterActivity, quarterCofounder, quarterCofounderSetup, quarterCredit, quarterCustomer, quarterCustomers, quarterEarnings, quarterEmailReport, quarterRewards, quarterSignUp } from "@/lib/quarter-console.functions";
@@ -12,7 +12,7 @@ import { customerFigures, customerName, earningsFigures, paymentsFigures, reward
 import { AuthFrame, QuarterSignIn } from "@/components/quarter/SignIn";
 import { Copilot } from "@/components/quarter/Ask";
 import { Cofounder } from "@/components/quarter/Cofounder";
-import { QUARTER_AGENT, toolNames, type Tell } from "@/lib/guide-bridge";
+import { QUARTER_SUPPORT_AGENT, toolNames, type Tell } from "@/lib/guide-bridge";
 import { PARTS, PATH_WORDS, START_PATHS, planFromBrief, programFromBrief, programOf, shows, type Program, type StartPath } from "@/lib/quarter-plan";
 import { clearIdea, readIdea } from "@/lib/quarter-idea";
 import { isStaff, pathAllowed, roleMay } from "@/lib/quarter-team";
@@ -92,12 +92,12 @@ function DashboardLayout() {
   // Quarter's assistant may open one of this business's screens or fill in a change for the owner to save, and
   // hears once what really happened. It never saves anything itself.
   const business = c.data?.partner ?? null;
-  // A business Custard AI has linked has a co-founder of its own, who knows only that business. Any other business
-  // keeps Quarter's own assistant.
+  // A business Custard AI has linked has a co-founder of its own, who knows only that business. Every owner also
+  // has Quarter's support, who shows them around the dashboard.
   const linked = business?.cofounder === true;
   // Someone the owner added to the team answers customers; the assistant that changes the business is the owner's.
   const role = c.data?.role ?? null, staff = isStaff(role);
-  const assistant = useAssistant(business && !linked && !staff ? QUARTER_AGENT : null);
+  const assistant = useAssistant(business && !staff ? QUARTER_SUPPORT_AGENT : null);
   const cofounderFn = useServerFn(quarterCofounder);
   const who = useQuery({ queryKey: ["quarter-cofounder", business?.id ?? null], queryFn: () => cofounderFn({ data: c.scope }), enabled: linked, staleTime: 120_000 });
   const cofounder = linked && who.data?.linked ? who.data : null;
@@ -277,6 +277,8 @@ function DashboardLayout() {
   // Talking goes to the business's own co-founder when it has one, else to Quarter's assistant.
   const openAssistant = assistant.open;
   const speakTo = useCallback((): boolean => { if (cofounder) { openCofounder(); return true; } return openAssistant(); }, [cofounder, openCofounder, openAssistant]);
+  // Help is Quarter's support, on every screen; the typed helper stands in while its chat cannot be reached.
+  const openHelp = useCallback(() => { if (!openAssistant()) helper.current?.chat(); }, [openAssistant]);
 
   async function signOut() {
     await queryClient.cancelQueries();
@@ -350,7 +352,8 @@ function DashboardLayout() {
         <div className="qd-rail-who"><Link to="/" aria-label="Quarter home" className="qd-mark">Qtr</Link><div className="qd-name">{name}</div></div>
         <Menu label="Dashboard" at={at}>{links(access.admin && tenant ? [...menu, OWNER] : menu)}</Menu>
         <div className="qd-rail-foot">
-          {tenant && !staff && !hideIdeaMic ? <button type="button" className="qd-rail-btn qd-rail-ask" onClick={() => helper.current?.chat()}><Mic size={18} aria-hidden="true" /><span>{askName}</span></button> : null}
+          {tenant && !staff && cofounder && !hideIdeaMic ? <button type="button" className="qd-rail-btn qd-rail-ask" onClick={() => helper.current?.chat()}><Mic size={18} aria-hidden="true" /><span>{askName}</span></button> : null}
+          {tenant && !staff ? <button type="button" className="qd-rail-btn" onClick={openHelp} data-testid="help"><LifeBuoy size={18} aria-hidden="true" /><span>Help</span></button> : null}
           <button type="button" className="qd-rail-btn" onClick={() => { void signOut(); }}><LogOut size={18} aria-hidden="true" /><span>Sign out</span></button>
           <p className="qd-rail-mail">{user?.email ?? ""}</p>
         </div>
@@ -360,7 +363,8 @@ function DashboardLayout() {
           <Link to="/" aria-label="Quarter home" className="qd-mark">Qtr</Link>
           <div className="qd-name">{name}</div>
           <div className="qd-top-acts">
-            {tenant && !staff && !hideIdeaMic ? <button type="button" className="qd-icon" aria-label={askName} onClick={() => helper.current?.chat()}><Mic size={20} aria-hidden="true" /></button> : null}
+            {tenant && !staff && cofounder && !hideIdeaMic ? <button type="button" className="qd-icon" aria-label={askName} onClick={() => helper.current?.chat()}><Mic size={20} aria-hidden="true" /></button> : null}
+            {tenant && !staff ? <button type="button" className="qd-icon" aria-label="Help" onClick={openHelp}><LifeBuoy size={20} aria-hidden="true" /></button> : null}
             {access.admin && tenant ? <Link to="/dashboard/businesses" className="qd-icon" aria-label="Businesses"><Building2 size={20} aria-hidden="true" /></Link> : null}
             <button type="button" className="qd-icon" aria-label="Sign out" onClick={() => { void signOut(); }}><LogOut size={20} aria-hidden="true" /></button>
           </div>

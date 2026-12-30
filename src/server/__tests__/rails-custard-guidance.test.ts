@@ -103,3 +103,27 @@ describe("Quarter's receptionist on the public pages (owner, 30 Dec 2026)", () =
     expect(receptionBody({ ok: false })).toBeNull();
   });
 });
+
+describe("everything Quarter can power is a yes (owner, 30 Dec 2026)", () => {
+  it("tells the co-founder and Quarter's own staff that thrift and contributions can be built, and how", () => {
+    for (const list of [GUIDANCE, RECEPTION]) {
+      const uses = list.find((g) => g.key === "quarter-uses")!.content;
+      for (const w of ["Thrift", "ajo", "esusu", "cooperatives", "payment link", "streak"]) expect(uses).toContain(w);
+      expect(uses).toMatch(/^Say yes to any/);
+      // What is not built is said as it is, never as a refusal of the business.
+      expect(uses).toContain("automatic rotation");
+      const no = list.find((g) => g.key === "not-offered")!.content;
+      expect(no).toContain("interest on savings");
+      expect(no).not.toMatch(/savings interest|thrift,|, saving,/i);
+      expect(no).toContain("Saving and thrift themselves are supported");
+    }
+  });
+  it("tells Quarter's support only requests the dashboard really accepts", () => {
+    const desk = RECEPTION.find((g) => g.key === "quarter-dashboard")!.content;
+    expect(desk).toContain("not sales");
+    // "partner_dashboard" is the name of the place, not a request.
+    const named = (desk.match(/\b(?:quarter|partner)_[a-z_]+/g) ?? []).filter((w) => w !== "partner_dashboard");
+    expect(named.length).toBeGreaterThanOrEqual(3);
+    for (const tool of named) expect(COFOUNDER_TOOLS.map((t) => t.name)).toContain(tool);
+  });
+});
