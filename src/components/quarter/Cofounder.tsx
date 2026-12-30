@@ -12,7 +12,7 @@ type State = { step: "idle" } | { step: "opening" } | { step: "here"; url: strin
  * Made wide, the same screen shows the whole of the business's Custard AI workspace (inbox, cases, team and the
  * rest); it is one frame either way, because the pass opens once.
  */
-export function Cofounder({ business, scope, name, shown, wide, onWide, onClose, frame }: { business: string; scope: { partner?: string }; name: string; shown: boolean; wide: boolean; onWide: (wide: boolean) => void; onClose: () => void; frame: MutableRefObject<Window | null> }) {
+export function Cofounder({ business, scope, name, shown, wide, onWide, onClose, frame, inline = false }: { business: string; scope: { partner?: string }; name: string; shown: boolean; wide: boolean; onWide: (wide: boolean) => void; onClose: () => void; frame: MutableRefObject<Window | null>; /** Drawn inside the first screen itself: no bar, nothing to open or close. */ inline?: boolean }) {
   const openFn = useServerFn(quarterCofounderOpen);
   const [state, setState] = useState<State>({ step: "idle" });
   const asking = useRef(false);
@@ -33,13 +33,23 @@ export function Cofounder({ business, scope, name, shown, wide, onWide, onClose,
   // Asked for once, the first time the owner opens it.
   useEffect(() => { if (shown && state.step === "idle") void start(); }, [shown, state.step, start]);
   useEffect(() => {
-    if (!shown) return;
+    if (!shown || inline) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [shown, onClose]);
+  }, [shown, onClose, inline]);
 
   if (state.step === "idle") return null;
+  const body = state.step === "here" ? (
+    <iframe title="Your product conversation" src={state.url} allow="microphone; autoplay; clipboard-write" referrerPolicy="origin"
+      ref={(el) => { frame.current = el?.contentWindow ?? null; }} />
+  ) : state.step === "opening" ? <p role="status" className="qc-note">Connecting</p> : (
+    <div className="qc-note" role="alert">
+      <p>{state.message}</p>
+      <button type="button" onClick={() => { void start(); }}>Try again</button>
+    </div>
+  );
+  if (inline) return <section className="qc qc-inline" aria-label="Your product conversation"><div className="qc-body">{body}</div></section>;
   return (
     <aside className="qc" data-shown={shown} data-wide={wide} aria-label={wide ? "Your workspace" : `${name}, your business intelligence`} aria-hidden={!shown} inert={!shown}>
       <header className="qc-top">
@@ -50,15 +60,7 @@ export function Cofounder({ business, scope, name, shown, wide, onWide, onClose,
         </div>
       </header>
       <div className="qc-body">
-        {state.step === "here" ? (
-          <iframe title={`${name}, your business intelligence`} src={state.url} allow="microphone; autoplay; clipboard-write" referrerPolicy="origin"
-            ref={(el) => { frame.current = el?.contentWindow ?? null; }} />
-        ) : state.step === "opening" ? <p role="status" className="qc-note">Getting {name}</p> : (
-          <div className="qc-note" role="alert">
-            <p>{state.message}</p>
-            <button type="button" onClick={() => { void start(); }}>Try again</button>
-          </div>
-        )}
+        {body}
       </div>
     </aside>
   );

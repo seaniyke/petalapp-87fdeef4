@@ -28,7 +28,7 @@ const FOLD_KEY = "quarter-talk-small";
  */
 export function Studio({ partner, scope, launch, golive }: { partner: Business; scope: { partner?: string }; launch: Launch | null; golive: GoLiveFacts | null }) {
   const queryClient = useQueryClient();
-  const { talk, chat, ask, cofounder } = useDeskTalk();
+  const { talk, chat, ask, cofounder, opening, dock } = useDeskTalk();
   // What the co-founder suggested switching, waiting for the owner's yes or no.
   const [suggested, setSuggested] = useState<Proposal | null>(null);
   const saveFn = useServerFn(quarterStudioSave), openFn = useServerFn(quarterInvoiceOpen);
@@ -118,15 +118,6 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
   const approved = ventureFacts?.approved ?? null;
   const venture = partner.venture || ventureFacts?.venture === true;
   const shaping = venture && !approved && Boolean(partner.brief || ventureFacts?.status === "drafting");
-  async function beginConversation() {
-    const said = text.trim();
-    if (said.length < 2 || busy) return;
-    if (await save({ brief: said, parts: PARTS.filter((p) => shows(partner.parts, p)) })) {
-      setText(""); setRewrite(false);
-      await queryClient.invalidateQueries({ queryKey: ["quarter-venture", partner.id] });
-      if (cofounder) cofounder.open();
-    }
-  }
   useEffect(() => {
     if (built.isSuccess) void queryClient.invalidateQueries({ queryKey: ["quarter-console"] });
   }, [built.isSuccess, product?.state, queryClient]);
@@ -191,13 +182,17 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
   // Until the saved product and brief have been read, no step is shown: guessing one flashes the wrong screen.
   const settling = building && (built.isPending || briefs.isPending);
   const writing = building && !settling && (!product && (rewrite || (!approved && (!partner.brief || venture))));
+  // The conversation itself is on this screen the moment it is connected; until then, or when it cannot be, the
+  // owner's own words are enough to build from.
+  const conversing = writing && cofounder !== null;
+  const connecting = writing && !cofounder && opening;
   const ready = product?.state === "ready" && product.url ? product : null;
   const paused = ready?.trial.state === "expired";
   // Building goes one step at a time: say it, save it, build it, try it.
   const title = live ? "What do you need?" : standalone ? nameOfProgram : path === "launch" ? "Launch your app." : path === "embed" ? "Add Quarter to your product."
-    : settling ? "Your product." : shaping ? "Shaping your product." : approved && !product ? "Your product brief" : writing ? "Describe your product." : ready ? "Your product is ready." : product ? "Building your product." : "Ready to build?";
+    : settling ? "Your product." : shaping && conversing ? "Shaping your product." : approved && !product ? "Your product brief" : writing ? "What are you building?" : ready ? "Your product is ready." : product ? "Building your product." : "Ready to build?";
   const intro = live ? "Ask about your customers, money or setup." : path === "launch" ? "Three steps, then go live." : path === "embed" ? "Keep your app. Connect only what you came for."
-    : settling ? "Finding where you left off." : shaping ? "Continue the conversation, then read and approve your brief." : approved && !product ? "Approved by you. Build when you’re ready." : writing ? "Start a conversation with your business intelligence." : ready ? "Try it, then go live when you're happy." : product ? "You can keep setting up while you wait." : "Check your idea, then build it.";
+    : settling ? "Finding where you left off." : shaping && conversing ? "Carry on below, then read and approve your brief." : approved && !product ? "Approved by you. Build when you’re ready." : conversing ? "Type or talk below. Your product takes shape as you go." : connecting ? "One moment." : writing ? "Say it in a sentence or two, then build it." : ready ? "Try it, then go live when you're happy." : product ? "You can keep setting up while you wait." : "Check your idea, then build it.";
   const stage = golive?.status ?? "none", owes = golive?.invoice && golive.invoice.status === "open" ? golive.invoice : null;
   const mayLaunch = live && ready !== null && !ready.paid && launch?.available === true && !launch.paid;
   const goLabel = stage === "changes" ? "One more thing needed" : stage === "draft" ? "Finish going live" : "Go live";
@@ -240,7 +235,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
         {building && !settling && partner.brief && !approved && !writing && !product ? (
           <p className="qs-said" data-testid="kept-idea"><span>Your idea</span>{partner.brief} <button type="button" onClick={() => { setRewrite(true); setText(partner.brief ?? ""); }}>Change</button></p>
         ) : null}
-        {building && !settling && !product && !writing && kept.length > 0 ? (
+        {building && !settling && !product && (!writing || conversing) && kept.length > 0 ? (
           <div className="qs-files" data-testid="kept-files">
             <span>Your attachments</span>
             <ul>{kept.map((f) => <li key={`${f.name}-${f.size}`}>{f.name}</li>)}</ul>
@@ -248,9 +243,10 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
           </div>
         ) : null}
         {writing ? <>
-          <IdeaComposer value={text} onChange={setText} onSubmit={() => { if (cofounder) void beginConversation(); else void saveIdea(); }} files={kept} onFiles={(files) => { setKept(files); void keepFiles(files); }} busy={busy} submitLabel={cofounder ? "Send your idea" : "Save idea"} minLength={cofounder ? 2 : 12} deviceNote />
+          {conversing ? <div className="qs-talkbox" ref={dock} data-testid="live-conversation" />
+            : connecting ? <p className="qs-asked" role="status" data-testid="connecting">Getting your studio ready.</p>
+            : <IdeaComposer value={text} onChange={setText} onSubmit={() => { void saveIdea(); }} files={kept} onFiles={(files) => { setKept(files); void keepFiles(files); }} busy={busy} submitLabel="Save and continue" minLength={12} short="Add a little more so we know what to build." />}
           {rewrite && partner.brief ? <button type="button" className="qs-quiet" onClick={() => { setRewrite(false); setText(""); }}>Keep my idea</button> : null}
-          {cofounder ? <button type="button" className="qs-chief qs-soft" onClick={cofounder.open}><i aria-hidden="true"><Mic size={18} /></i><span><b>Talk to {cofounder.name}</b><small>{shaping ? "Brief not approved yet" : "Shape your product together"}</small></span><ArrowUpRight size={18} /></button> : null}
         </> : null}
         {approved && !product ? <div className="qs-brief" data-testid="approved-brief">
           <div className="qs-brief-head"><b>{approved.brief.product_name}</b><button type="button" className="qs-quiet" onClick={() => cofounder?.open()}>Change</button></div>

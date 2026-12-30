@@ -2,6 +2,7 @@ import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-r
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { Building2, House, LogOut, MessageSquare, Mic, SlidersHorizontal, Users, Wallet, type LucideIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
@@ -100,23 +101,36 @@ function DashboardLayout() {
   // product needs no describing, and on Build once the owner has said what they are building.
   const setupFn = useServerFn(quarterCofounderSetup);
   const setupAsked = useRef<string | null>(null);
+  // The business whose connection has been asked for and answered, one way or the other.
+  const [settled, setSettled] = useState<string | null>(null);
+  // Where the first screen wants the live conversation drawn. While it has a place, the conversation is part of
+  // that screen and the side panel stays away.
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const slotAt = useRef<HTMLElement | null>(null);
+  const dock = useCallback((place: HTMLElement | null) => { slotAt.current = place; setSlot(place); if (place) setWithCofounder(false); }, []);
   const greet = useRef<string | null>(null);
   const wantsCofounder = business && (!linked || (business.path === "build" && !business.venture)) && business.has_owner ? `${business.id}:${business.path}` : null;
+  const opening = wantsCofounder !== null && settled !== wantsCofounder;
   useEffect(() => {
     if (!wantsCofounder || setupAsked.current === wantsCofounder) return;
     setupAsked.current = wantsCofounder;
-    void setupFn({ data: c.scope }).then((r) => {
+    const asked = wantsCofounder;
+    void setupFn({ data: c.scope }).then(async (r) => {
       // The visit that gave this business its co-founder is the one he opens on, by himself and once.
       if (r.state === "linked") greet.current = business?.id ?? null;
-      if (r.state === "linked" || r.state === "connecting") void queryClient.invalidateQueries({ queryKey: ["quarter-console"] });
-    }).catch(() => undefined);
+      // Waited for, so the first screen goes straight from "getting ready" to the conversation with nothing between.
+      if (r.state === "linked" || r.state === "connecting") await queryClient.invalidateQueries({ queryKey: ["quarter-console"] });
+    }).catch(() => undefined).finally(() => setSettled(asked));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantsCofounder]);
   const [withCofounder, setWithCofounder] = useState(false);
   const chief = useRef<Window | null>(null);
   // Wide, the co-founder's screen is the business's whole Custard AI workspace; narrow, it sits beside the page.
   const [wide, setWide] = useState(false);
-  const openCofounder = useCallback(() => { setWide(false); setWithCofounder(true); }, []);
+  const openCofounder = useCallback(() => {
+    if (slotAt.current) { slotAt.current.scrollIntoView({ block: "center", behavior: "smooth" }); return; }
+    setWide(false); setWithCofounder(true);
+  }, []);
   const openWorkspace = useCallback(() => { setWide(true); setWithCofounder(true); }, []);
   const closeCofounder = useCallback(() => setWithCofounder(false), []);
   // A founder who has just said what they are building meets their co-founder straight away: he already holds
@@ -125,7 +139,7 @@ function DashboardLayout() {
   useEffect(() => {
     if (!greetable || greet.current !== greetable) return;
     greet.current = null;
-    setWithCofounder(true);
+    if (!slotAt.current) setWithCofounder(true);
   }, [greetable]);
   const path = useRouterState({ select: (s) => s.location.pathname });
   // A team member only ever stands on a screen their role opens; anything else leads to the inbox.
@@ -246,8 +260,9 @@ function DashboardLayout() {
   const helper = useRef<DeskTalk | null>(null);
   const talk = useMemo<DeskTalk>(() => ({
     talk: () => helper.current?.talk(), chat: (start) => helper.current?.chat(start), ask: (question) => helper.current?.ask(question) ?? false,
+    opening: opening || (linked && who.isPending), dock,
     cofounder: cofounder ? { name: cofounder.name, open: openCofounder, workspace: openWorkspace, activity: cofounder.activity } : null,
-  }), [cofounder, openCofounder, openWorkspace]);
+  }), [cofounder, openCofounder, openWorkspace, opening, linked, who.isPending, dock]);
   // Talking goes to the business's own co-founder when it has one, else to Quarter's assistant.
   const openAssistant = assistant.open;
   const speakTo = useCallback((): boolean => { if (cofounder) { openCofounder(); return true; } return openAssistant(); }, [cofounder, openCofounder, openAssistant]);
@@ -318,7 +333,7 @@ function DashboardLayout() {
   ));
 
   return (
-    <div className="qd qd-shell bg-background" data-cofounder={withCofounder && cofounder && !wide ? "open" : undefined}>
+    <div className="qd qd-shell bg-background" data-cofounder={withCofounder && cofounder && !wide && !slot ? "open" : undefined}>
       <aside className="qd-rail">
         <div className="qd-rail-who"><Link to="/" aria-label="Quarter home" className="qd-mark">Qtr</Link><div className="qd-name">{name}</div></div>
         <Menu label="Dashboard" at={at}>{links(access.admin && tenant ? [...menu, OWNER] : menu)}</Menu>
@@ -348,7 +363,10 @@ function DashboardLayout() {
       <Menu label="Dashboard" at={at} dock>{links(menu)}</Menu>
       {tenant && !staff ? <Copilot surface="dashboard" ideas={GUIDE_IDEAS} hint="Say what you want to do and I'll take you there." placeholder="What do you want to do?" miniLabel={askName} assistant={speakTo} control={helper} quiet
         onGo={(go) => { const to = GUIDE_TO[go], part = GUIDE_PART[go]; if (to) void navigate({ to, search: c.scope, ...(part ? { hash: part } : {}) }); }} /> : null}
-      {tenant && cofounder ? <Cofounder key={tenant.id} business={tenant.id} scope={c.scope} name={cofounder.name} shown={withCofounder} wide={wide} onWide={setWide} onClose={closeCofounder} frame={chief} /> : null}
+      {/* One conversation at a time: inside the first screen while it has a place there, beside the page otherwise. */}
+      {tenant && cofounder ? slot
+        ? createPortal(<Cofounder key={`${tenant.id}:here`} business={tenant.id} scope={c.scope} name={cofounder.name} shown wide={false} onWide={setWide} onClose={closeCofounder} frame={chief} inline />, slot)
+        : <Cofounder key={tenant.id} business={tenant.id} scope={c.scope} name={cofounder.name} shown={withCofounder} wide={wide} onWide={setWide} onClose={closeCofounder} frame={chief} /> : null}
     </div>
   );
 }

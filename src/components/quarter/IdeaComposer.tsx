@@ -4,9 +4,9 @@ import { FILE_ACCEPT, fileRefusal } from "@/lib/quarter-files";
 import { heardText, speechListener, type Listener } from "@/lib/speech";
 
 /** One composer for the landing page and the partner's first conversation. Speech dictates; it never submits. */
-export function IdeaComposer({ value, onChange, onSubmit, files, onFiles, busy = false, label = "Describe what you want to build", submitLabel = "Start building", typed = "", onTouch, deviceNote = false, minLength = 2 }: {
+export function IdeaComposer({ value, onChange, onSubmit, files, onFiles, busy = false, label = "Describe what you want to build", submitLabel = "Start building", typed = "", onTouch, deviceNote = false, minLength = 2, short }: {
   value: string; onChange: (text: string) => void; onSubmit: () => void; files: File[]; onFiles: (files: File[]) => void;
-  busy?: boolean; label?: string; submitLabel?: string; typed?: string; onTouch?: () => void; deviceNote?: boolean; minLength?: number;
+  busy?: boolean; label?: string; submitLabel?: string; typed?: string; onTouch?: () => void; deviceNote?: boolean; minLength?: number; /** Said when something is typed but not yet enough to send. */ short?: string;
 }) {
   const [canHear, setCanHear] = useState(false), [hearing, setHearing] = useState(false), [menu, setMenu] = useState(false), [note, setNote] = useState<string | null>(null);
   const ear = useRef<Listener | null>(null), box = useRef<HTMLFormElement>(null);
@@ -38,7 +38,6 @@ export function IdeaComposer({ value, onChange, onSubmit, files, onFiles, busy =
   const sources = [["Camera", Camera, camera], ["Photos", Picture, photos], ["Files", Paperclip, docs]] as const;
   function submit() { if (busy || value.trim().length < minLength) return; ear.current?.abort(); onSubmit(); }
   return <form className="q-console" ref={box} onSubmit={(e) => { e.preventDefault(); submit(); }}>
-    {menu && <div className="q-console-menu" role="menu" aria-label="Attach">{sources.map(([name, Icon, input]) => <button key={name} type="button" role="menuitem" onClick={() => input.current?.click()}><i><Icon size={21} strokeWidth={1.8} /></i>{name}</button>)}</div>}
     <div className="q-console-field">
       <label className="q-co-sr" htmlFor="quarter-product-idea">{label}</label>
       <textarea id="quarter-product-idea" rows={2} value={value} maxLength={600} autoComplete="off" placeholder={hearing ? "Listening. Say what you want to build" : typed && !value ? "" : label} onChange={(e) => onChange(e.target.value)} onFocus={onTouch} onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); } }} />
@@ -47,6 +46,9 @@ export function IdeaComposer({ value, onChange, onSubmit, files, onFiles, busy =
     {files.length > 0 && <ul className="q-console-files" aria-label="Attached">{files.map((f) => <li key={`${f.name}-${f.size}`}><Paperclip size={14} /><span>{f.name}</span><button type="button" aria-label={`Remove ${f.name}`} onClick={() => onFiles(files.filter((x) => x !== f))}><X size={14} /></button></li>)}</ul>}
     {deviceNote && files.length > 0 ? <p className="q-console-note">Kept on this device. Add these files inside your intelligence conversation; they are not sent automatically.</p> : null}
     {note && <p className="q-console-note" role="status">{note}</p>}
+    {short && value.trim().length > 0 && value.trim().length < minLength ? <p className="q-console-note">{short}</p> : null}
+    {/* The choices open inside the box, in line, so they never sit on top of anything else on the page. */}
+    {menu && <div className="q-console-menu" role="menu" aria-label="Attach">{sources.map(([name, Icon, input]) => <button key={name} type="button" role="menuitem" onClick={() => input.current?.click()}><i><Icon size={18} strokeWidth={1.8} /></i>{name}</button>)}</div>}
     <div className="q-console-row">
       <button type="button" className="q-console-round q-console-add" aria-label={menu ? "Close" : "Attach a picture or a file"} aria-haspopup="menu" aria-expanded={menu} disabled={busy} onClick={() => setMenu(!menu)}><Plus size={22} strokeWidth={1.9} /></button>
       {canHear && <button type="button" className="q-console-round" aria-pressed={hearing} aria-label={hearing ? "Stop listening" : "Speak your idea"} disabled={busy} onClick={listen}>{hearing ? <span className="q-co-bars" aria-hidden="true"><i/><i/><i/><i/><i/></span> : <Mic size={19} />}</button>}

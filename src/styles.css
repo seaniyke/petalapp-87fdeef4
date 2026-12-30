@@ -1121,11 +1121,11 @@ button.qd-step-row:focus-visible { outline: 2px solid var(--ring); outline-offse
 .q-console-add svg { transition: rotate .35s var(--q-spring); }
 .q-console-add[aria-expanded=true] { background: oklch(1 0 0 / .14); }
 .q-console-add[aria-expanded=true] svg { rotate: 45deg; }
-.q-console-menu { position: absolute; left: 0; bottom: calc(100% + 10px); z-index: 3; display: grid; gap: 2px; width: min(290px, 100%); padding: 10px; border: 1px solid oklch(1 0 0 / .16); border-radius: 30px; background: oklch(.13 .008 264 / .97); backdrop-filter: blur(28px) saturate(1.3); box-shadow: 0 30px 70px -24px oklch(0 0 0 / .9); transform-origin: 12% 100%; animation: q-menu .32s var(--q-spring) both; }
-@keyframes q-menu { from { opacity: 0; transform: translateY(10px) scale(.94); } to { opacity: 1; transform: none; } }
-.q-console-menu button { display: flex; align-items: center; gap: 16px; padding: 7px 8px; border: 0; border-radius: 22px; background: none; color: var(--q-white); font: 500 18px/1 var(--q-font); letter-spacing: -.01em; text-align: left; transition: background .2s; }
-.q-console-menu button:hover { background: oklch(1 0 0 / .07); }
-.q-console-menu i { display: grid; place-items: center; width: 46px; height: 46px; flex: none; border-radius: 50%; background: oklch(1 0 0 / .09); }
+.q-console-menu { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 2px 0; animation: q-menu .28s var(--q-spring) both; }
+@keyframes q-menu { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.q-console-menu button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px 0 6px; border: 1px solid oklch(1 0 0 / .14); background: oklch(1 0 0 / .06); color: var(--q-white); font: 600 15px/1 var(--q-font); letter-spacing: -.01em; transition: background .2s; }
+.q-console-menu button:hover { background: oklch(1 0 0 / .12); }
+.q-console-menu i { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; background: oklch(1 0 0 / .09); }
 .q-console-files { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0 4px; }
 .q-console-files li { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; height: 34px; padding: 0 4px 0 10px; border: 1px solid oklch(1 0 0 / .14); border-radius: 10px; background: oklch(1 0 0 / .06); color: oklch(1 0 0 / .86); font-size: 13.5px; font-weight: 600; }
 .q-console-files li>svg { flex: none; }
@@ -1135,7 +1135,7 @@ button.qd-step-row:focus-visible { outline: 2px solid var(--ring); outline-offse
 .q-console-note { margin: 8px 10px 0; font-size: 14px; font-weight: 500; color: oklch(1 0 0 / .78); }
 /* The box follows the owner's reference: its buttons are round, the one exception to the square button rule. */
 .q-console .q-console-round,.q-console .q-console-files button { border-radius: 50% !important; }
-.q-console .q-console-menu button { border-radius: 22px !important; }
+.q-console .q-console-menu button { border-radius: 12px !important; }
 .q-console-menu button:focus-visible,.q-console-files button:focus-visible { outline: 2px solid var(--q-white); outline-offset: 2px; }
 .q-console-round:focus-visible,.q-starters button:focus-visible,.q-hero-free:focus-visible { outline: 2px solid var(--q-white); outline-offset: 2px; }
 .q-starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: min(600px, 100%); margin: 16px auto 0; animation: q-fade .9s .25s var(--q-ease) both; }
@@ -2501,7 +2501,9 @@ button.qd-step-row:focus-visible { outline: 2px solid var(--ring); outline-offse
 /* The first conversation uses the exact landing composer, at the studio's width. */
 .qs .q-console { width: 100%; margin: 20px 0; text-align: left; }
 .qs .q-console textarea { min-height: 92px; }
-.qs .q-console .q-console-menu { max-width: 100%; }
+/* The live conversation, drawn in the first screen itself. */
+.qs-talkbox { height: clamp(440px, 68dvh, 620px); margin: 18px 0 4px; border: 1px solid oklch(1 0 0 / .14); border-radius: 24px; overflow: hidden; background: oklch(.14 .006 264); scroll-margin: 90px; }
+.qc.qc-inline { position: static; inset: auto; width: 100%; height: 100%; grid-template-rows: minmax(0, 1fr); border: 0; border-radius: 0; background: none; backdrop-filter: none; box-shadow: none; transform: none; }
 .qs .q-console .q-console-go:disabled { opacity: .4; cursor: default; }
 .qs-brief { margin: 22px 0; border: 1px solid oklch(1 0 0 / .13); border-radius: 16px; padding: 20px; background: oklch(1 0 0 / .04); }
 .qs-brief-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }

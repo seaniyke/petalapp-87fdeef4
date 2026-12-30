@@ -41,8 +41,13 @@ export function useProposal(changes: readonly Proposal["change"][], apply: (p: P
 export type DeskTalk = {
   talk: () => void; chat: (start?: string) => void; ask: (question: string) => boolean;
   /** This business's own co-founder, when it has one: what to call them, how to open them, and what the customer helper did lately. */
+  /** True while this business's own conversation is being connected, so the first screen waits instead of guessing. */
+  opening: boolean;
+  /** The first screen hands over the place where the live conversation is drawn; null takes it back. */
+  dock: (place: HTMLElement | null) => void;
   cofounder: { name: string; open: () => void; /** Opens the whole Custard AI workspace, full width. */ workspace: () => void; activity: { conversations_week: number; conversations_month: number; open_cases: number; follow_ups: number } | null } | null;
 };
-const TalkCtx = createContext<DeskTalk>({ talk: () => undefined, chat: () => undefined, ask: () => false, cofounder: null });
+const noDock = () => undefined;
+const TalkCtx = createContext<DeskTalk>({ talk: () => undefined, chat: () => undefined, ask: () => false, opening: false, dock: noDock, cofounder: null });
 export const DeskTalkProvider = TalkCtx.Provider;
 export const useDeskTalk = () => useContext(TalkCtx);
