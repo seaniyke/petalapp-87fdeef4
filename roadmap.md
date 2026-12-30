@@ -1,3 +1,9 @@
+# Quarter search discovery (30 Dec)
+- [x] Clarify public starting choices and search descriptions without changing addresses or solution order.
+- [x] Add Rewards to the existing sitemap and truthful Quarter business/site information.
+- [x] Checked ten public pages: unique search tags and canonical addresses, truthful business/site information, no legacy author; sitemap includes all nine product/solution pages. Choice panels, menu descriptions and Rewards navigation passed at 430 and 1280.
+- [ ] Search Console measurement awaits a separately authorized Google connection.
+
 # Rewards public solution (30 Dec)
 - [x] Add Rewards to public navigation, solution page and landing services.
 - [x] Checked at 430 and 1280: cashback and referral walkthrough, FAQ, landing link, solution menu and no sideways scrolling.

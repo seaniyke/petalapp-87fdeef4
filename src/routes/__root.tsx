@@ -37,7 +37,6 @@ export const Route = createRootRoute({
         content:
           "Private software generation service driven over API.",
       },
-      { name: "author", content: "Kimble" },
       { property: "og:title", content: "Kimble Engine" },
       {
         property: "og:description",

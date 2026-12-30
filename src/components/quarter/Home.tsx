@@ -19,7 +19,7 @@ import { GetPaid } from "./GetPaid";
 import { RewardsStage } from "./RewardsStage";
 
 export const QUARTER_TITLE = "Quarter | Financial services for your product";
-export const QUARTER_DESCRIPTION = "Launch a ready made financial app, build a new product or embed accounts, payments, bills, cards, crypto and rewards into your existing website or app with Quarter.";
+export const QUARTER_DESCRIPTION = "Use a ready made financial app, create a website for your idea or add accounts, payments, cards, crypto and rewards to your existing app with Quarter.";
 export { QUARTER_LINKS, QUARTER_SHARE_META } from "./brand";
 
 

@@ -37,3 +37,13 @@ Keep the existing page addresses, design and solution order. Rewards remains las
 6. Check every corrected public page and the sitemap before completion. Live changes require the next publish; rankings are not guaranteed.
 
 Connecting Google Search Console is a separate authorization step, not a repair for a proven indexing failure. It would let us measure Quarter's real search visibility; without that connection, the review remains limited to live pages and estimates.
+
+## Approved corrections completed
+
+- Added Rewards to the existing sitemap (12 distinct public URLs). Crawl rules and page addresses are unchanged.
+- Updated the three product search titles and descriptions, public menu explanations, page introductions and the landing-page choice panels in plain English.
+- Removed the unrelated author label inherited by public pages.
+- Added Quarter Organization and WebSite information, plus a matching WebPage description on each product and solution page. Added the homepage sharing address. No licence, rating, pricing or FAQ claims were added.
+- Checked ten rendered public pages for one title, one description, one canonical address and consistent search/sharing information. Phone and desktop checks passed for the three choice panels, menu descriptions and navigation to Rewards, which remains last after Identity & Compliance.
+- The stale missing-sitemap finding is marked corrected pending scanner verification. The other old findings are not marked resolved by a Quarter-only correction: they refer to wider Petal pages or recommendations outside the approved scope.
+- Search Console remains unconnected. No actual Google indexing, clicks or ranking improvement is claimed. The new copy and sitemap reach the live site on the next publish.

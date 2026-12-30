@@ -3,9 +3,9 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, Check, Lock } from "lucide-react";
 
 const WAYS = [
-  { id: "launch", tab: "Launch", title: "Your brand. Ready to do business.", text: "Use Quarter’s ready made financial app on your own domain. Your customers get accounts, payments, cards and help in one place." },
-  { id: "build", tab: "Build", title: "Describe it. Quarter builds it.", text: "Tell Quarter your idea and get a product with the financial services it needs connected." },
-  { id: "embed", tab: "Embed", title: "Your product. With Quarter inside.", text: "Bring Quarter’s accounts, payments, bills, cards and crypto into the website or app your customers already use." },
+  { id: "launch", tab: "Launch", title: "Use an app that’s already built", text: "Get an app with your name, logo and colours. Choose what your customers can do, then try it with pretend money before applying to go live." },
+  { id: "build", tab: "Build", title: "Create a website for your idea", text: "Talk through what you want to offer, review what Quarter will make, then ask it to build your website. Customers use your services in an app with your business name." },
+  { id: "embed", tab: "Embed", title: "Add services to your website or app", text: "Keep what you already run. Choose accounts, payments, bills, cards, crypto or rewards. Your team follows Quarter’s instructions to add the services you need." },
 ] as const;
 type Way = (typeof WAYS)[number]["id"];
 

@@ -14,6 +14,15 @@ export const QUARTER_SHARE_META = [
   { name: "twitter:image:alt", content: "Quarter. Build or embed financial products." },
 ];
 
+/** Public facts also shown in Quarter's footer; no licence, rating or pricing claims. */
+export const QUARTER_SITE_SCHEMA = {
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "Organization", "@id": "https://usequarter.com/#organization", name: "Quarter", legalName: "HashIT App Limited", url: "https://usequarter.com/" },
+    { "@type": "WebSite", "@id": "https://usequarter.com/#website", name: "Quarter", url: "https://usequarter.com/", publisher: { "@id": "https://usequarter.com/#organization" } },
+  ],
+};
+
 export const QUARTER_LINKS = [
   { rel: "icon", type: "image/svg+xml", href: "/quarter-icon.svg" },
   { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" as const },
