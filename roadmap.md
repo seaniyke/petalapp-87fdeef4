@@ -1,3 +1,11 @@
+# Rewards completed end to end (30 Dec)
+- [x] Services: a Rewards group with two separate switches, Cashback and Referrals; no master switch.
+- [x] Cashback on crypto buys and sales and dollar card loads; streak bonus; cashback on cards that spend from a bank account.
+- [x] Referrals: one-time reward plus ongoing earnings each time the friend pays.
+- [x] Promo codes, automatic share of earnings into the pool, WhatsApp share, reward alerts to a business's own server.
+- [x] Checked: 38 rule tests, a database self-check of every new rule on pretend payments (undone afterwards), the Services and Rewards screens as a new test business and the customer rewards screen in practice mode, at 430 and 1280 pixels.
+- [ ] Not exercised: a real payment by a real customer earning each reward, a promo code entered in a live app, a real card payment alert, and an alert arriving at a business's server. They need a live business and the published app.
+
 # Key controls and security pass (30 Dec)
 - [x] Launch and Build: developer access off by default; turning it on gives read-only keys first; turning it off switches off every key. Embed keeps keys on.
 - [x] Per key: read only or full access, allowed internet addresses, requests a minute, daily naira sending limit; all changeable on a working key.
@@ -13,7 +21,6 @@
 - [x] Business dashboard: Money → Rewards (pool, add to pool, rules, rewards given); low-pool email.
 - [x] Checked: database self-check of every rule (rolled back), server path with a pretend customer (earn, read, move to wallet), dashboard and practice app in a browser at 430 and 1280 pixels.
 - [ ] Not exercised: a real bank-transfer deposit, a move to a real bank account, the cashback line on a real payment's details, and the Rewards screen for a signed-in real customer. They need a live business and the published app.
-- [ ] Later: automatic share of earnings into the pool, streak bonuses, promo codes, reward alerts to a business's server, cashback on cards that spend from a bank account.
 
 # Venture-mode Build flow (29 Dec)
 - [x] Immediate venture intelligence and path synchronization.

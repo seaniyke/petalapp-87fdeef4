@@ -7961,8 +7961,10 @@ export type Database = {
           id: string
           kind: string
           partner_id: string
+          promo_id: string | null
           redemption_id: string | null
           referral_id: string | null
+          source_ref: string | null
           status: string
           tx_id: string | null
         }
@@ -7976,8 +7978,10 @@ export type Database = {
           id?: string
           kind: string
           partner_id: string
+          promo_id?: string | null
           redemption_id?: string | null
           referral_id?: string | null
+          source_ref?: string | null
           status?: string
           tx_id?: string | null
         }
@@ -7990,8 +7994,10 @@ export type Database = {
           id?: string
           kind?: string
           partner_id?: string
+          promo_id?: string | null
           redemption_id?: string | null
           referral_id?: string | null
+          source_ref?: string | null
           status?: string
           tx_id?: string | null
         }
@@ -8008,6 +8014,13 @@ export type Database = {
             columns: ["partner_id"]
             isOneToOne: false
             referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_reward_entries_promo_id_fkey"
+            columns: ["promo_id"]
+            isOneToOne: false
+            referencedRelation: "rails_reward_promos"
             referencedColumns: ["id"]
           },
           {
@@ -8029,6 +8042,48 @@ export type Database = {
             columns: ["tx_id"]
             isOneToOne: false
             referencedRelation: "rails_transactions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_reward_events: {
+        Row: {
+          attempts: number
+          created_at: string
+          delivered_at: string | null
+          id: string
+          next_attempt_at: string
+          partner_id: string
+          payload: NonNullable<Json>
+          type: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          created_at?: string
+          delivered_at?: string | null
+          id?: string
+          next_attempt_at?: string
+          partner_id: string
+          payload: NonNullable<Json>
+          type: string
+        }
+        Update: {
+          attempts?: number
+          created_at?: string
+          delivered_at?: string | null
+          id?: string
+          next_attempt_at?: string
+          partner_id?: string
+          payload?: NonNullable<Json>
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_reward_events_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
             referencedColumns: ["id"]
           },
         ]
@@ -8111,6 +8166,8 @@ export type Database = {
       rails_reward_programs: {
         Row: {
           alerted_for: string | null
+          auto_fund_from: string | null
+          auto_fund_pct: number
           cashback: NonNullable<Json>
           created_at: string
           enabled: boolean
@@ -8123,6 +8180,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           alerted_for?: string | null
+          auto_fund_from?: string | null
+          auto_fund_pct?: number
           cashback?: NonNullable<Json>
           created_at?: string
           enabled?: boolean
@@ -8134,6 +8193,8 @@ export type Database = {
         }
         Update: {
           alerted_for?: string | null
+          auto_fund_from?: string | null
+          auto_fund_pct?: number
           cashback?: NonNullable<Json>
           created_at?: string
           enabled?: boolean
@@ -8148,6 +8209,75 @@ export type Database = {
             foreignKeyName: "rails_reward_programs_partner_id_fkey"
             columns: ["partner_id"]
             isOneToOne: true
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_reward_promo_tries: {
+        Row: {
+          created_at: string
+          customer_id: string
+          id: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          customer_id: string
+          id?: never
+        }
+        Update: {
+          created_at?: string
+          customer_id?: string
+          id?: never
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_reward_promo_tries_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_reward_promos: {
+        Row: {
+          active: boolean
+          amount: number
+          code: string
+          created_at: string
+          ends_at: string | null
+          id: string
+          max_uses: number
+          partner_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          amount: number
+          code: string
+          created_at?: string
+          ends_at?: string | null
+          id?: string
+          max_uses: number
+          partner_id: string
+        }
+        Update: {
+          active?: boolean
+          amount?: number
+          code?: string
+          created_at?: string
+          ends_at?: string | null
+          id?: string
+          max_uses?: number
+          partner_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_reward_promos_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
             referencedRelation: "rails_partners"
             referencedColumns: ["id"]
           },
@@ -11303,6 +11433,7 @@ export type Database = {
         }
         Returns: Json
       }
+      rails_reward_auto_fund: { Args: { p_partner: string }; Returns: number }
       rails_reward_award: {
         Args: {
           prog: Omit<
@@ -11325,6 +11456,38 @@ export type Database = {
           moving: number
           waiting: number
         }[]
+      }
+      rails_reward_card_cashback: {
+        Args: {
+          p_amount: number
+          p_card: string
+          p_customer: string
+          p_partner: string
+          p_ref: string
+        }
+        Returns: number
+      }
+      rails_reward_card_refund: {
+        Args: {
+          p_amount: number
+          p_card: string
+          p_customer: string
+          p_partner: string
+        }
+        Returns: number
+      }
+      rails_reward_cashback_amount: {
+        Args: {
+          p_amount: number
+          p_c: Omit<
+            Database["public"]["Tables"]["rails_customers"]["Row"],
+            Database["public"]["Tables"]["rails_customers"]["ComputedFields"]
+          >
+          p_cb: Json
+          p_earned: number
+          p_group: string
+        }
+        Returns: number
       }
       rails_reward_close_redemption: {
         Args: { p_details?: Json; p_id: string; p_status: string }
@@ -11384,10 +11547,15 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      rails_reward_event: {
+        Args: { p_data: Json; p_partner: string; p_type: string }
+        Returns: undefined
+      }
       rails_reward_fund_from_earnings: {
         Args: { p_amount: number; p_key: string; p_partner: string }
         Returns: Json
       }
+      rails_reward_group: { Args: { p_kind: string }; Returns: string }
       rails_reward_pool: {
         Args: { p_partner: string }
         Returns: {
@@ -11395,6 +11563,10 @@ export type Database = {
           funded: number
           given: number
         }[]
+      }
+      rails_reward_promo_claim: {
+        Args: { p_code: string; p_customer: string; p_partner: string }
+        Returns: Json
       }
       rails_reward_redeem: {
         Args: { p_customer: string; p_key: string; p_partner: string }

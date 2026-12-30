@@ -28,7 +28,7 @@ function RewardsPage() {
     <div>
       <PageHead title="Money" />
       <MoneyTabs scope={c.scope} on="rewards" />
-      <RewardsDeskView scope={c.scope} live={partner.status === "active"} earnings={wallet?.cash?.find((x) => x.currency === "ngn")?.available ?? "0"} cards={partner.card_float === true} />
+      <RewardsDeskView scope={c.scope} live={partner.status === "active"} earnings={wallet?.cash?.find((x) => x.currency === "ngn")?.available ?? "0"} parts={partner.parts ?? null} />
     </div>
   );
 }

@@ -4,22 +4,29 @@ import { useServerFn } from "@tanstack/react-start";
 import { Check } from "lucide-react";
 import { quarterRewards, quarterRewardsDo } from "@/lib/quarter-console.functions";
 import {
-  GROUP_LABEL, MAX_BOOST, MAX_FLAT_NGN, MAX_PERCENT, MODE_LABEL, REWARD_GROUPS, REWARD_MODES, cashbackFor, depositSplit,
-  type Program, type PublicFunding, type RewardGroup, type RewardMode, type RewardsDesk,
+  GROUP_LABEL, GROUP_PART, MAX_BOOST, MAX_FLAT_NGN, MAX_ONGOING_MONTHS, MAX_ONGOING_PERCENT, MAX_PERCENT, MAX_PROMO_USES, MAX_STREAK_DAYS, MIN_STREAK_DAYS, MODE_LABEL, REWARD_GROUPS, REWARD_MODES,
+  cashbackFor, commissionFor, depositSplit,
+  type Program, type PublicFunding, type PublicPromo, type RewardGroup, type RewardMode, type RewardsDesk,
 } from "@/lib/quarter-rewards";
+import { shows, type Part } from "@/lib/quarter-plan";
 import { CopyButton, Toggle } from "@/components/quarter/console-ui";
 import { field, heading, hint, label, naira, panel, primaryBtn, quietBtn, when } from "@/components/quarter/use-console";
 
 type Scope = { partner?: string };
 type RuleDraft = { mode: RewardMode; value: string };
 type Draft = {
-  enabled: boolean; cashback: boolean; rules: Record<RewardGroup, RuleDraft>; perPayment: string; perMonth: string; boost: string;
+  cashback: boolean; rules: Record<RewardGroup, RuleDraft>; perPayment: string; perMonth: string; boost: string;
+  streak: boolean; streakDays: string; streakBonus: string;
   invites: boolean; referrer: string; friend: string; minPayment: string; holdHours: string; minRedeem: string;
+  ongoing: boolean; ongoingPct: string; ongoingMonths: string; autoPct: string;
 };
 const money = (v: string) => v.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1").slice(0, 10);
 const whole = (v: string | null | undefined) => (v ? String(Number(v)) : "");
 const draftOf = (p: Program): Draft => ({
-  enabled: p.enabled, cashback: p.cashback.on,
+  cashback: p.cashback.on,
+  streak: p.cashback.streak?.on === true, streakDays: String(p.cashback.streak?.days ?? 3), streakBonus: whole(p.cashback.streak?.bonus) || "",
+  ongoing: p.referral.ongoing?.on === true, ongoingPct: p.referral.ongoing?.percent ? String(p.referral.ongoing.percent) : "", ongoingMonths: p.referral.ongoing?.months ? String(p.referral.ongoing.months) : "",
+  autoPct: p.auto_fund_pct > 0 ? String(p.auto_fund_pct) : "",
   rules: Object.fromEntries(REWARD_GROUPS.map((g) => [g, { mode: p.cashback.rules[g]?.mode ?? "off", value: p.cashback.rules[g]?.value ? String(p.cashback.rules[g]!.value) : "" }])) as Record<RewardGroup, RuleDraft>,
   perPayment: whole(p.cashback.max_per_payment), perMonth: whole(p.cashback.monthly_cap), boost: String(p.cashback.first_boost ?? 1),
   invites: p.referral.on, referrer: whole(p.referral.referrer), friend: whole(p.referral.friend), minPayment: whole(p.referral.min_payment), holdHours: String(p.referral.hold_hours ?? 24), minRedeem: whole(p.min_redeem),
@@ -28,15 +35,20 @@ const amount = (v: string, fallback: string | null) => (/^\d{1,9}(\.\d{1,2})?$/.
 /** The programme a draft saves, keeping the settings this screen does not show exactly as they were. */
 function programOf(d: Draft, was: Program) {
   const top = (m: RewardMode) => (m === "flat" ? MAX_FLAT_NGN : m === "share" ? 100 : MAX_PERCENT);
+  const bonus = amount(d.streakBonus, null), days = Math.min(MAX_STREAK_DAYS, Math.max(MIN_STREAK_DAYS, Math.floor(Number(d.streakDays)) || MIN_STREAK_DAYS));
+  const pct = Math.min(MAX_ONGOING_PERCENT, Math.max(0, Number(d.ongoingPct) || 0)), months = Math.min(MAX_ONGOING_MONTHS, Math.max(0, Math.floor(Number(d.ongoingMonths)) || 0));
+  const { streak: _s, ...cashbackWas } = was.cashback;
+  const { ongoing: _o, ...referralWas } = was.referral;
   return {
-    enabled: d.enabled,
     cashback: {
-      ...was.cashback, on: d.cashback,
+      ...cashbackWas, on: d.cashback,
+      ...(bonus ? { streak: { on: d.streak, days, bonus: String(Math.min(MAX_FLAT_NGN, Number(bonus))) } } : {}),
       rules: Object.fromEntries(REWARD_GROUPS.map((g) => { const r = d.rules[g], v = Math.min(top(r.mode), Math.max(0, Number(r.value) || 0)); return [g, { mode: v > 0 ? r.mode : "off", value: r.mode === "off" ? 0 : v }]; })),
       max_per_payment: amount(d.perPayment, null), monthly_cap: amount(d.perMonth, null), first_boost: Math.min(MAX_BOOST, Math.max(1, Number(d.boost) || 1)),
     },
-    referral: { ...was.referral, on: d.invites, referrer: amount(d.referrer, "0") ?? "0", friend: amount(d.friend, "0") ?? "0", min_payment: amount(d.minPayment, null), hold_hours: Math.min(720, Math.max(0, Math.floor(Number(d.holdHours) || 0))) },
+    referral: { ...referralWas, ...(pct > 0 ? { ongoing: { ...(was.referral.ongoing?.monthly_cap ? { monthly_cap: was.referral.ongoing.monthly_cap } : {}), on: d.ongoing, percent: pct, months: months > 0 ? months : null } } : {}), on: d.invites, referrer: amount(d.referrer, "0") ?? "0", friend: amount(d.friend, "0") ?? "0", min_payment: amount(d.minPayment, null), hold_hours: Math.min(720, Math.max(0, Math.floor(Number(d.holdHours) || 0))) },
     min_redeem: amount(d.minRedeem, "0") ?? "0",
+    auto_fund_pct: Math.min(100, Math.max(0, Number(d.autoPct) || 0)),
   };
 }
 /** One plain sentence showing what a rule gives, so the owner sees the effect before saving. */
@@ -49,7 +61,7 @@ function example(d: Draft, was: Program): string | null {
 }
 
 /** The business's rewards: the pool that pays for them, adding to it, the rules, and what customers earned. */
-export function RewardsDeskView({ scope, live, earnings, cards }: { scope: Scope; live: boolean; earnings: string; cards: boolean }) {
+export function RewardsDeskView({ scope, live, earnings, parts }: { scope: Scope; live: boolean; earnings: string; parts: Part[] | null }) {
   const load = useServerFn(quarterRewards);
   const desk = useQuery({ queryKey: ["quarter-rewards", scope.partner ?? null], queryFn: () => load({ data: scope }) });
   const d = desk.data?.ok ? desk.data.desk : null;
@@ -78,7 +90,9 @@ export function RewardsDeskView({ scope, live, earnings, cards }: { scope: Scope
         {live ? <AddToPool scope={scope} desk={d} earnings={earnings} /> : <p className={hint}>Set your rules now. Your pool opens when your business is live.</p>}
       </section>
 
-      <Rules scope={scope} desk={d} cards={cards} />
+      <Rules scope={scope} desk={d} parts={parts} />
+
+      <Promos scope={scope} promos={d.promos} />
 
       <section aria-labelledby="given-h" className={panel}>
         <h2 id="given-h" className={heading}>Rewards given</h2>
@@ -101,7 +115,7 @@ export function RewardsDeskView({ scope, live, earnings, cards }: { scope: Scope
           <ul className="qd-rows">
             {d.fundings.map((f) => (
               <li key={f.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3">
-                <span className="min-w-0"><span className="block text-sm font-medium text-foreground">{f.source === "earnings" ? "From your earnings" : "Bank transfer"}</span>
+                <span className="min-w-0"><span className="block text-sm font-medium text-foreground">{f.auto ? "From your earnings, by itself" : f.source === "earnings" ? "From your earnings" : "Bank transfer"}</span>
                   <span className="block text-sm text-muted-foreground">{when(f.at)}{f.state === "checking" ? " · Quarter is checking this payment" : Number(f.fee) > 0 ? ` · ${naira(f.amount)} sent, ${naira(f.fee)} fee` : ""}</span></span>
                 <span className="text-sm font-semibold tabular-nums text-foreground">{f.state === "checking" ? "—" : `+${naira(f.net)}`}</span>
               </li>
@@ -230,14 +244,16 @@ function AddToPool({ scope, desk, earnings }: { scope: Scope; desk: RewardsDesk;
 }
 
 /** The rules: what customers earn on each kind of payment, and what an invite pays. One Save. */
-function Rules({ scope, desk, cards }: { scope: Scope; desk: RewardsDesk; cards: boolean }) {
+function Rules({ scope, desk, parts }: { scope: Scope; desk: RewardsDesk; parts: Part[] | null }) {
   const queryClient = useQueryClient();
   const act = useServerFn(quarterRewardsDo);
   const [was, setWas] = useState(desk.program);
   const [d, setD] = useState<Draft>(() => draftOf(desk.program));
   const [busy, setBusy] = useState(false), [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const set = (patch: Partial<Draft>) => { setD((x) => ({ ...x, ...patch })); setNote(null); };
-  const groups = useMemo(() => REWARD_GROUPS.filter((g) => g !== "cards" || cards || (desk.program.cashback.rules.cards?.mode ?? "off") !== "off"), [cards, desk.program]);
+  // A kind of payment shows only while the business offers that service, or already has a rule for it.
+  const groups = useMemo(() => REWARD_GROUPS.filter((g) => { const part = GROUP_PART[g]; return !part || shows(parts, part) || (desk.program.cashback.rules[g]?.mode ?? "off") !== "off"; }), [parts, desk.program]);
+  const share = commissionFor({ on: true, percent: Math.min(MAX_ONGOING_PERCENT, Math.max(0, Number(d.ongoingPct) || 0)) }, 1_000);
   const changed = JSON.stringify(programOf(d, was)) !== JSON.stringify(programOf(draftOf(was), was));
   const sample = example(d, was);
   async function save(e: FormEvent) {
@@ -256,7 +272,6 @@ function Rules({ scope, desk, cards }: { scope: Scope; desk: RewardsDesk; cards:
     <form onSubmit={save} className={panel} aria-labelledby="rules-h">
       <h2 id="rules-h" className={heading}>Your rules</h2>
       <div className="mt-2 divide-y divide-border">
-        <Toggle label="Rewards" hint="Your customers earn while this is on and your pool can cover it." checked={d.enabled} onChange={(v) => set({ enabled: v })} />
         <div className="py-3">
           <Toggle label="Cashback" hint="A little back on payments your customers make." checked={d.cashback} onChange={(v) => set({ cashback: v })} />
           {d.cashback ? (
@@ -279,6 +294,13 @@ function Rules({ scope, desk, cards }: { scope: Scope; desk: RewardsDesk; cards:
                 <label className={label}>Most per customer a month (₦)<input inputMode="decimal" placeholder="No limit" value={d.perMonth} onChange={(e) => set({ perMonth: money(e.target.value) })} className={small} /></label>
                 <label className={label}>First cashback multiplied by<input inputMode="decimal" value={d.boost} onChange={(e) => set({ boost: money(e.target.value).slice(0, 3) })} className={small} /></label>
               </div>
+              <Toggle label="Streak bonus" hint="A bonus for paying on several days in a row." checked={d.streak} onChange={(v) => set({ streak: v })} />
+              {d.streak ? (
+                <div className="grid gap-3 sm:grid-cols-2" data-testid="streak-rules">
+                  <label className={label}>Days in a row<input inputMode="numeric" value={d.streakDays} onChange={(e) => set({ streakDays: e.target.value.replace(/\D/g, "").slice(0, 2) })} className={small} /></label>
+                  <label className={label}>Bonus (₦)<input inputMode="decimal" placeholder="e.g. 100" value={d.streakBonus} onChange={(e) => set({ streakBonus: money(e.target.value) })} className={small} /></label>
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -291,11 +313,25 @@ function Rules({ scope, desk, cards }: { scope: Scope; desk: RewardsDesk; cards:
               <label className={label}>Friend's first payment, at least (₦)<input inputMode="decimal" placeholder="Any amount" value={d.minPayment} onChange={(e) => set({ minPayment: money(e.target.value) })} className={small} /></label>
               <label className={label}>Hours before it can be moved<input inputMode="numeric" value={d.holdHours} onChange={(e) => set({ holdHours: e.target.value.replace(/\D/g, "").slice(0, 3) })} className={small} /></label>
               <p className="text-sm text-muted-foreground sm:col-span-2">The friend must have a confirmed bank account. Nobody is rewarded for signing up alone.</p>
+              <div className="sm:col-span-2">
+                <Toggle label="Keep paying the customer who invited" hint="Each time their friend pays, they get a share of what you earn on it." checked={d.ongoing} onChange={(v) => set({ ongoing: v })} />
+                {d.ongoing ? (
+                  <div className="grid gap-3 sm:grid-cols-2" data-testid="ongoing-rules">
+                    <label className={label}>Share of what you earn (%)<input inputMode="decimal" placeholder={`Up to ${MAX_ONGOING_PERCENT}`} value={d.ongoingPct} onChange={(e) => set({ ongoingPct: money(e.target.value).slice(0, 5) })} className={small} /></label>
+                    <label className={label}>For how many months<input inputMode="numeric" placeholder="Always" value={d.ongoingMonths} onChange={(e) => set({ ongoingMonths: e.target.value.replace(/\D/g, "").slice(0, 2) })} className={small} /></label>
+                    {share > 0 ? <p className="text-sm text-muted-foreground sm:col-span-2" data-testid="ongoing-example">When you earn ₦10 on a friend's payment, the customer who invited them gets {naira(share / 100)}. Never more than you earned.</p> : null}
+                  </div>
+                ) : null}
+              </div>
             </div>
           ) : null}
         </div>
         <div className="py-3">
           <label className={label}>Customers can move rewards to their balance from (₦)<input inputMode="decimal" value={d.minRedeem} onChange={(e) => set({ minRedeem: money(e.target.value) })} className={`${small} block max-w-xs`} /></label>
+        </div>
+        <div className="py-3">
+          <label className={label}>Send this share of what you earn into your pool by itself (%)<input inputMode="decimal" placeholder="Off" value={d.autoPct} onChange={(e) => set({ autoPct: money(e.target.value).slice(0, 5) })} className={`${small} block max-w-xs`} data-testid="auto-fund" /></label>
+          <p className={hint}>Free. It counts from the moment you save, moves ₦10 or more at a time, and never takes more than your earnings hold.</p>
         </div>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -303,5 +339,54 @@ function Rules({ scope, desk, cards }: { scope: Scope; desk: RewardsDesk; cards:
         {note ? <p role={note.ok ? "status" : "alert"} className={`text-sm ${note.ok ? "text-muted-foreground" : "text-destructive"}`}>{note.text}</p> : null}
       </div>
     </form>
+  );
+}
+
+/** Promo codes: a code, what it gives, and how many customers may use it. Each customer can use a code once. */
+function Promos({ scope, promos }: { scope: Scope; promos: PublicPromo[] }) {
+  const queryClient = useQueryClient();
+  const act = useServerFn(quarterRewardsDo);
+  const [code, setCode] = useState(""), [value, setValue] = useState(""), [uses, setUses] = useState("");
+  const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
+  const refresh = () => { void queryClient.invalidateQueries({ queryKey: ["quarter-rewards"] }); };
+  const n = Math.floor(Number(uses)), ok = /^[A-Z0-9]{4,16}$/.test(code) && Number(value) > 0 && Number(value) <= MAX_FLAT_NGN && n >= 1 && n <= MAX_PROMO_USES;
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    if (busy || !ok) return;
+    setBusy(true); setError(null);
+    try {
+      const r = await act({ data: { ...scope, action: "promo", body: { code, amount: String(Number(value)), max_uses: n } } });
+      if (r.ok) { setCode(""); setValue(""); setUses(""); refresh(); } else setError(r.message || "That code could not be made.");
+    } catch { setError("That code could not be made. Check your connection and try again."); }
+    setBusy(false);
+  }
+  const off = (id: string) => { void act({ data: { ...scope, action: "promo_off", id } }).then(refresh, () => undefined); };
+  const STATE: Record<PublicPromo["state"], string> = { on: "On", off: "Off", ended: "Ended", used_up: "All used" };
+  return (
+    <section aria-labelledby="promo-h" className={panel} data-testid="promos">
+      <h2 id="promo-h" className={heading}>Promo codes</h2>
+      <p className={hint}>A code gives a customer a reward from your pool. Each customer can use a code once, and needs a confirmed bank account.</p>
+      <form onSubmit={add} className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+        <label className={label}>Code<input autoComplete="off" spellCheck={false} placeholder="WELCOME" value={code} onChange={(e) => { setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 16)); setError(null); }} className={`${field} mt-1 font-mono`} /></label>
+        <label className={label}>Gives (₦)<input inputMode="decimal" placeholder="200" value={value} onChange={(e) => setValue(money(e.target.value).slice(0, 7))} className={`${field} mt-1`} /></label>
+        <label className={label}>Customers<input inputMode="numeric" placeholder="100" value={uses} onChange={(e) => setUses(e.target.value.replace(/\D/g, "").slice(0, 6))} className={`${field} mt-1`} /></label>
+        <button type="submit" className={primaryBtn} disabled={busy || !ok}>{busy ? "One moment…" : "Make code"}</button>
+      </form>
+      {ok ? <p className={hint} data-testid="promo-cost">At most {naira(Number(value) * n)} from your pool.</p> : null}
+      {error ? <p role="alert" className="mt-2 text-sm text-destructive">{error}</p> : null}
+      {promos.length ? (
+        <ul className="qd-rows mt-3">
+          {promos.map((p) => (
+            <li key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3">
+              <span className="min-w-0">
+                <span className="block truncate font-mono text-sm font-semibold text-foreground">{p.code}</span>
+                <span className="block truncate text-sm text-muted-foreground">{naira(p.amount)} · {p.used} of {p.max_uses} used · {STATE[p.state]}</span>
+              </span>
+              {p.state === "on" ? <span className="flex items-center gap-3"><CopyButton text={p.code} className="inline-flex items-center text-sm font-semibold text-foreground" /><button type="button" className="text-sm font-semibold text-muted-foreground underline-offset-4 hover:underline" onClick={() => off(p.id)}>Switch off</button></span> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
   );
 }

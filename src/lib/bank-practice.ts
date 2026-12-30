@@ -250,7 +250,7 @@ export function practiceAnswer(s: PracticeState, fn: string, input: Record<strin
       if (badPin) return out(badPin);
       if (seen) return out({ ok: true, status: "successful" });
       if (a.naira < pay) return out(short(pay));
-      return save(keyed({ ...a, naira: cents(a.naira - pay), crypto: withCoin(coin, get), activity: [line("debit", pay, `Bought ${coin.toUpperCase()}`), ...a.activity] }), { ok: true, status: "successful" });
+      return save(keyed(earn({ ...a, naira: cents(a.naira - pay), crypto: withCoin(coin, get), activity: [line("debit", pay, `Bought ${coin.toUpperCase()}`), ...a.activity] }, "crypto", pay)), { ok: true, status: "successful" });
     }
     case "crypto.sell_quote": case "crypto.sell": {
       const coin = text(input["coin"]), price = PRACTICE_PRICES[coin], give = num(input["amount"]);
@@ -261,7 +261,7 @@ export function practiceAnswer(s: PracticeState, fn: string, input: Record<strin
       if (give > coins(coin)) return out(no("You don't have that much", `You have ${coinText(coins(coin), coin)} ${coin.toUpperCase()}. Nothing was sold.`));
       if (fn === "crypto.sell_quote") return out({ ok: true, coin, give: coinText(give, coin), rate: two(price.sell), get: two(get), exchange_fee: "0" });
       if (badPin) return out(badPin);
-      return save(keyed({ ...a, naira: cents(a.naira + get), crypto: withCoin(coin, -give), activity: [line("credit", get, `Sold ${coin.toUpperCase()}`), ...a.activity] }), { ok: true, sale });
+      return save(keyed(earn({ ...a, naira: cents(a.naira + get), crypto: withCoin(coin, -give), activity: [line("credit", get, `Sold ${coin.toUpperCase()}`), ...a.activity] }, "crypto", get)), { ok: true, sale });
     }
     case "crypto.sale": return out({ ok: false });
     case "crypto.send_check": case "crypto.send": {
@@ -310,6 +310,7 @@ export function practiceAnswer(s: PracticeState, fn: string, input: Record<strin
       return save(keyed({ ...a, naira: cents(a.naira + ngn), dollars: { state: "active", balance: cents(a.dollars.balance - amount) }, activity: [line("credit", ngn, "From dollars"), ...a.activity] }), { ok: true, status: "successful" });
     }
     // ── Rewards ──
+    case "rewards.promo": return out(no("Codes work once you are live", "Your customers enter your promo codes here. Nothing was added in practice mode."));
     case "rewards.home": case "rewards.move": {
       if (!prog) return out({ ok: false });
       const available = cents(mine.filter((r) => !r.moved).reduce((n, r) => n + r.amount, 0)), earned = cents(mine.reduce((n, r) => n + r.amount, 0));

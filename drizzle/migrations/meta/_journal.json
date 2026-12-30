@@ -785,6 +785,13 @@
       "when": 1798601642765,
       "tag": "0111_key_spend_reference_amount",
       "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1798602802919,
+      "tag": "0112_rewards_complete",
+      "breakpoints": true
     }
   ]
 }

@@ -546,6 +546,22 @@ async function rewardsMove(c: Ctx, input: unknown) {
   return no("That didn't go through", "Your rewards are still here. Please try again in a moment.");
 }
 
+/** A promo code the customer typed. The database decides; the customer is told only what they can do about it. */
+async function rewardsPromo(c: Ctx, input: unknown) {
+  const b = z.object({ code: z.string().trim().min(1).max(40) }).safeParse(input);
+  if (!b.success || c.g.customer.pooled) return no("That code didn't work", "Check it and try again.");
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/rewards/promo`, { code: b.data.code });
+  if (r.status === 201 && r.data?.ok) return { ok: true as const, amount: String(r.data.amount ?? "0.00") };
+  const code = String(r.data?.error ?? "");
+  if (code === "already_used") return no("You've used this code", "Each code works once per person.");
+  if (code === "verify_first") return no("Confirm your account first", "Codes work once your bank account is open. Finish that under Account, then enter the code again.");
+  if (code === "used_up" || code === "ended" || code === "unavailable") return no("This code has ended", "It can't be used any more.");
+  if (code === "too_many") return no("Too many tries", "Wait an hour, then try again.");
+  if (code === "customer_on_hold" || code === "customer_held") return no("Your account is on hold", "Message the team for help.");
+  if (code === "approval_required") return no("Not open yet", "Codes work once this app is live.");
+  return no("That code didn't work", "Check it and try again.");
+}
+
 /** What each action needs the page to be allowed to show. Money always needs `payments` and the PIN on top. */
 const ACTIONS: Record<string, { cap: string; run: (c: Ctx, input: unknown) => Promise<unknown> }> = {
   "bills.catalog": { cap: "payments", run: billCatalog }, "bills.plans": { cap: "payments", run: billPlans }, "bills.check": { cap: "payments", run: billCheck }, "bills.pay": { cap: "payments", run: billPay },
@@ -556,7 +572,7 @@ const ACTIONS: Record<string, { cap: string; run: (c: Ctx, input: unknown) => Pr
   "crypto.buy_quote": { cap: "crypto", run: buyQuote }, "crypto.buy": { cap: "crypto", run: buy },
   "crypto.sell_quote": { cap: "crypto", run: sellQuote }, "crypto.sell": { cap: "crypto", run: sell }, "crypto.sale": { cap: "crypto", run: saleNow }, "crypto.auto": { cap: "crypto", run: autoConvertNow }, "crypto.auto_set": { cap: "crypto", run: autoConvertSet }, "crypto.networks": { cap: "crypto", run: receiveNetworks }, "crypto.send_check": { cap: "crypto", run: sendCheck }, "crypto.send": { cap: "crypto", run: sendCrypto },
   "activity.list": { cap: "account", run: activityList },
-  "rewards.home": { cap: "account", run: rewardsHome }, "rewards.move": { cap: "account", run: rewardsMove },
+  "rewards.home": { cap: "account", run: rewardsHome }, "rewards.move": { cap: "account", run: rewardsMove }, "rewards.promo": { cap: "account", run: rewardsPromo },
   "support.home": { cap: "account", run: supportHome }, "support.send": { cap: "account", run: supportSend },
   "dollars.home": { cap: "usd", run: dollarsHome }, "dollars.apply": { cap: "usd", run: dollarsApply }, "dollars.quote": { cap: "usd", run: dollarsQuote }, "dollars.convert": { cap: "usd", run: dollarsConvert },
 };

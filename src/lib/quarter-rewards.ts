@@ -8,13 +8,16 @@
  */
 import { z } from "zod";
 
-export const REWARD_GROUPS = ["airtime", "data", "bills", "transfers", "cards"] as const;
+export const REWARD_GROUPS = ["airtime", "data", "bills", "transfers", "cards", "crypto", "dollars"] as const;
 export type RewardGroup = (typeof REWARD_GROUPS)[number];
-export const GROUP_LABEL: Record<RewardGroup, string> = { airtime: "Airtime", data: "Data", bills: "TV and electricity", transfers: "Transfers", cards: "Card payments" };
+export const GROUP_LABEL: Record<RewardGroup, string> = { airtime: "Airtime", data: "Data", bills: "TV and electricity", transfers: "Transfers", cards: "Card payments", crypto: "Crypto buys and sales", dollars: "Dollar card loads" };
 /** How a payment kind is grouped; the database uses the same grouping. */
 export const GROUP_OF: Record<string, RewardGroup> = {
   vas_airtime: "airtime", vas_data: "data", vas_cable_tv: "bills", vas_utility: "bills", bank_transfer: "transfers", wallet_transfer: "transfers", card_purchase: "cards",
+  crypto_buy: "crypto", crypto_sell: "crypto", usd_card_topup: "dollars",
 };
+/** The services a group belongs to: a group shows only while the business offers that service. */
+export const GROUP_PART: Partial<Record<RewardGroup, "cards" | "crypto">> = { cards: "cards", crypto: "crypto", dollars: "cards" };
 
 export const REWARD_MODES = ["off", "share", "percent", "flat"] as const;
 export type RewardMode = (typeof REWARD_MODES)[number];
@@ -22,6 +25,8 @@ export const MODE_LABEL: Record<RewardMode, string> = { off: "Off", share: "Shar
 
 /** Limits a business's own settings are held to. */
 export const MAX_PERCENT = 20, MAX_FLAT_NGN = 5_000, MAX_REFERRAL_NGN = 20_000, MAX_BOOST = 5, MAX_HOLD_HOURS = 720, MIN_REDEEM_MAX = 10_000;
+/** The most of its earning on a friend's payment a business may pass on, how long a streak may be, and promo code limits. */
+export const MAX_ONGOING_PERCENT = 50, MAX_ONGOING_MONTHS = 36, MIN_STREAK_DAYS = 2, MAX_STREAK_DAYS = 30, MAX_PROMO_USES = 100_000, MAX_OPEN_PROMOS = 20;
 /** Bank-transfer deposits into the pool: whole naira, between these. */
 export const FUND_MIN_NGN = 1_000, FUND_MAX_NGN = 2_000_000;
 /** How long a deposit's temporary account stays open, and how many one business may open in an hour. */
@@ -35,7 +40,7 @@ const Rule = z.object({ mode: z.enum(REWARD_MODES), value: z.number().min(0).max
 );
 export const CashbackZ = z.object({
   on: z.boolean(),
-  rules: z.object({ airtime: Rule, data: Rule, bills: Rule, transfers: Rule, cards: Rule }).partial(),
+  rules: z.object({ airtime: Rule, data: Rule, bills: Rule, transfers: Rule, cards: Rule, crypto: Rule, dollars: Rule }).partial(),
   /** The most one payment can earn, and the most one customer can earn in a month. */
   max_per_payment: optionalNaira, monthly_cap: optionalNaira,
   /** Payments smaller than this earn nothing. */
@@ -43,6 +48,8 @@ export const CashbackZ = z.object({
   /** A customer's first cashback is multiplied by this (1 = no boost). */
   first_boost: z.number().min(1).max(MAX_BOOST).optional(),
   min_level: z.number().int().min(0).max(3).optional(),
+  /** A bonus for paying on this many days in a row. */
+  streak: z.object({ on: z.boolean(), days: z.number().int().min(MIN_STREAK_DAYS).max(MAX_STREAK_DAYS), bonus: Naira.refine((v) => Number(v) <= MAX_FLAT_NGN, "that is more than a reward can be") }).strict().optional(),
   starts_at: z.string().datetime({ offset: true }).nullable().optional(), ends_at: z.string().datetime({ offset: true }).nullable().optional(),
 }).strict();
 export const ReferralZ = z.object({
@@ -54,27 +61,56 @@ export const ReferralZ = z.object({
   min_level: z.number().int().min(1).max(3).optional(), min_payment: optionalNaira,
   /** How long the reward waits before it can be moved, and how many friends one customer is rewarded for in a month. */
   hold_hours: z.number().int().min(0).max(MAX_HOLD_HOURS).optional(), monthly_limit: z.number().int().min(1).max(500).optional(),
+  /**
+   * Ongoing invite earnings: each time the friend pays, the customer who invited gets this percent of what the
+   * business earned on that payment, for this many months after the invite (no months = for good).
+   */
+  ongoing: z.object({ on: z.boolean(), percent: z.number().min(0).max(MAX_ONGOING_PERCENT), months: z.number().int().min(1).max(MAX_ONGOING_MONTHS).nullable().optional(), monthly_cap: optionalNaira }).strict().optional(),
 }).strict();
 export const ProgramInput = z.object({
-  enabled: z.boolean(), cashback: CashbackZ, referral: ReferralZ,
+  /** Kept for older callers; rewards are on exactly when cashback or invites are. */
+  enabled: z.boolean().optional(), cashback: CashbackZ, referral: ReferralZ,
   min_redeem: Naira.refine((v) => Number(v) <= MIN_REDEEM_MAX, `at most ${MIN_REDEEM_MAX}`),
   low_alert: Naira.optional(),
+  /** The percent of future earnings sent into the pool by itself (0 = off). */
+  auto_fund_pct: z.number().min(0).max(100).optional(),
+}).strict();
+/** The two switches a business flips under Services. */
+export const SwitchInput = z.object({ cashback: z.boolean().optional(), referral: z.boolean().optional() }).strict().refine((b) => b.cashback !== undefined || b.referral !== undefined, "nothing to change");
+export const PromoInput = z.object({
+  code: z.string().transform((v) => v.trim().toUpperCase()).pipe(z.string().regex(/^[A-Z0-9]{4,16}$/, "4 to 16 letters and numbers")),
+  amount: Naira.refine((v) => Number(v) > 0 && Number(v) <= MAX_FLAT_NGN, `between ₦1 and ₦${MAX_FLAT_NGN.toLocaleString("en-NG")}`),
+  max_uses: z.number().int().min(1).max(MAX_PROMO_USES),
+  ends_at: z.string().datetime({ offset: true }).nullable().optional(),
 }).strict();
 export type Cashback = z.infer<typeof CashbackZ>;
 export type Referral = z.infer<typeof ReferralZ>;
-export type Program = { enabled: boolean; cashback: Cashback; referral: Referral; min_redeem: string; low_alert: string };
+export type Program = { enabled: boolean; cashback: Cashback; referral: Referral; min_redeem: string; low_alert: string; auto_fund_pct: number };
+/** Rewards are on exactly when one of their two switches is. */
+export const rewardsOn = (cashback: { on: boolean }, referral: { on: boolean }): boolean => cashback.on || referral.on;
+/**
+ * Cashback switched on with no rule yet starts by sharing half of what the business earns on everyday payments:
+ * it can never give more than the business made.
+ */
+export function starterCashback(cb: Cashback): Cashback {
+  const has = REWARD_GROUPS.some((g) => { const r = cb.rules[g]; return r && r.mode !== "off" && r.value > 0; });
+  if (has) return cb;
+  const half = { mode: "share" as const, value: 50 };
+  return { ...cb, rules: { ...cb.rules, airtime: half, data: half, bills: half, transfers: half, crypto: half } };
+}
 
 export const EMPTY_CASHBACK: Cashback = { on: false, rules: {} };
 export const EMPTY_REFERRAL: Referral = { on: false, referrer: "500", friend: "500", min_level: 1, min_payment: "1000", hold_hours: 24, monthly_limit: 20 };
 const two = (v: unknown, fallback: string): string => (typeof v === "number" || (typeof v === "string" && /^\d+(\.\d+)?$/.test(v)) ? Number(v).toFixed(2) : fallback);
 
 /** A saved programme made safe to read: anything missing or malformed falls back to "off". */
-export function cleanProgram(row: { enabled?: unknown; cashback?: unknown; referral?: unknown; min_redeem?: unknown; low_alert?: unknown } | null | undefined): Program {
+export function cleanProgram(row: { enabled?: unknown; cashback?: unknown; referral?: unknown; min_redeem?: unknown; low_alert?: unknown; auto_fund_pct?: unknown } | null | undefined): Program {
   const cb = CashbackZ.safeParse(row?.cashback), rf = ReferralZ.safeParse(row?.referral);
   return {
     enabled: row?.enabled === true,
     cashback: cb.success ? cb.data : EMPTY_CASHBACK, referral: rf.success ? rf.data : EMPTY_REFERRAL,
     min_redeem: two(row?.min_redeem, "100.00"), low_alert: two(row?.low_alert, "2000.00"),
+    auto_fund_pct: Number.isFinite(Number(row?.auto_fund_pct)) ? Math.min(100, Math.max(0, Number(row?.auto_fund_pct))) : 0,
   };
 }
 
@@ -100,6 +136,27 @@ export function cashbackFor(cb: Cashback, f: CashbackFacts): number {
   if (month !== null) out = Math.min(out, month - f.usedThisMonth);
   // A hair under a whole kobo from the division is still that kobo.
   return Math.max(0, Math.floor(out + 1e-6));
+}
+
+/** What the customer who invited earns from one of their friend's payments, in kobo: a share of what the business earned, never more. */
+export function commissionFor(ongoing: Referral["ongoing"], earnedKobo: number): number {
+  if (!ongoing?.on || earnedKobo <= 0) return 0;
+  const pct = Math.min(MAX_ONGOING_PERCENT, Math.max(0, ongoing.percent));
+  return Math.max(0, Math.floor(Math.min((earnedKobo * pct) / 100, earnedKobo) + 1e-6));
+}
+
+const LAGOS_MS = 3_600_000, DAY_MS = 86_400_000;
+const lagosDay = (ms: number): number => Math.floor((ms + LAGOS_MS) / DAY_MS);
+/**
+ * How far a customer is into a streak: the days in a row (Lagos days) with a payment, ending today or yesterday,
+ * counted only after their last streak bonus. `paidAt` are the times of their payments.
+ */
+export function streakProgress(paidAt: readonly string[], days: number, lastBonusAt: string | null, now: number): { done: number; of: number; paid_today: boolean } {
+  const today = lagosDay(now), after = lastBonusAt ? lagosDay(Date.parse(lastBonusAt)) : -Infinity;
+  const have = new Set(paidAt.map((t) => lagosDay(Date.parse(t))).filter((d) => Number.isFinite(d) && d > after));
+  let d = have.has(today) ? today : today - 1, done = 0;
+  while (have.has(d) && done < days) { done += 1; d -= 1; }
+  return { done, of: days, paid_today: have.has(today) };
 }
 
 export type DepositRule = { flat?: string; percent?: number; min?: string; cap?: string };
@@ -136,6 +193,8 @@ export function publicFunding(row: any, now: number) {
     amount: two(row.amount, "0.00"), fee: two(row.fee, "0.00"), net: two(row.net, "0.00"),
     account_number: show && typeof row.account_number === "string" ? row.account_number : null,
     account_name: show && typeof row.account_name === "string" && row.account_name ? row.account_name : null,
+    /** Sent by itself from the share of earnings the business chose. */
+    auto: row.source === "earnings" && typeof row.idempotency_key === "string" && row.idempotency_key.startsWith("auto-"),
     bank: "Safe Haven MFB",
     expires_at: typeof row.expires_at === "string" ? row.expires_at : null,
     at: typeof row.paid_at === "string" ? row.paid_at : typeof row.created_at === "string" ? row.created_at : null,
@@ -149,7 +208,7 @@ export function fundingReusable(row: { status?: unknown; expires_at?: unknown; a
 }
 
 export type RewardState = "waiting" | "available" | "moving" | "moved" | "taken_back";
-const ENTRY_WORD: Record<string, string> = { cashback: "Cashback", referral: "Invite reward", welcome: "Welcome reward" };
+const ENTRY_WORD: Record<string, string> = { cashback: "Cashback", referral: "Invite reward", welcome: "Welcome reward", commission: "Invite earnings", streak: "Streak bonus", promo: "Promo code" };
 /** One reward as the customer sees it. `moving` is whether the move it belongs to is still with the bank. */
 export function publicEntry(e: any, now: number, moving = false) {
   const kind = String(e?.kind ?? ""), group = typeof e?.details?.group === "string" ? (e.details.group as string) : null;
@@ -158,7 +217,8 @@ export function publicEntry(e: any, now: number, moving = false) {
   const who = typeof e?.details?.friend === "string" ? e.details.friend : typeof e?.details?.from === "string" ? e.details.from : null;
   return {
     id: String(e?.id ?? ""), kind: kind in ENTRY_WORD ? kind : "cashback", amount: two(e?.amount, "0.00"), state,
-    title: kind === "cashback" && group && group in GROUP_LABEL ? `Cashback · ${GROUP_LABEL[group as RewardGroup]}` : kind === "referral" && who ? `You invited ${who}` : kind === "welcome" && who ? `Invited by ${who}` : ENTRY_WORD[kind] ?? "Reward",
+    title: kind === "cashback" && group && group in GROUP_LABEL ? `Cashback · ${GROUP_LABEL[group as RewardGroup]}` : kind === "referral" && who ? `You invited ${who}` : kind === "welcome" && who ? `Invited by ${who}`
+      : kind === "commission" && who ? `${who} made a payment` : kind === "streak" && Number(e?.details?.days) > 0 ? `${Number(e.details.days)} days in a row` : kind === "promo" && typeof e?.details?.code === "string" ? `Code ${e.details.code}` : ENTRY_WORD[kind] ?? "Reward",
     at: typeof e?.created_at === "string" ? e.created_at : null,
     available_at: state === "waiting" ? String(e.available_at) : null,
     reference: typeof e?.details?.reference === "string" ? e.details.reference : null,
@@ -171,12 +231,18 @@ export const inviteLink = (bankUrl: string, code: string): string => `${bankUrl.
 export const inviteCode = (v: unknown): string | null => { const c = typeof v === "string" ? v.trim().toUpperCase() : ""; return /^[A-Z0-9]{6,10}$/.test(c) ? c : null; };
 
 /** What the customer's app is told about the programme: only what is on, in words it can show. */
-export function publicProgram(p: Program) {
+export function publicProgram(p: Program, also: { promo?: boolean } = {}) {
   const rules = REWARD_GROUPS.flatMap((g) => { const r = p.cashback.rules[g]; return p.cashback.on && r && r.mode !== "off" && r.value > 0 ? [{ group: g, label: GROUP_LABEL[g], mode: r.mode, value: r.value }] : []; });
   return {
-    on: p.enabled && (rules.length > 0 || p.referral.on),
+    on: (p.enabled && (rules.length > 0 || p.referral.on)) || also.promo === true,
     cashback: p.enabled && rules.length ? { rules, first_boost: p.cashback.first_boost ?? 1 } : null,
-    referral: p.enabled && p.referral.on ? { you: two(p.referral.referrer, "0.00"), friend: two(p.referral.friend, "0.00"), min_payment: two(p.referral.min_payment ?? "0", "0.00"), hold_hours: p.referral.hold_hours ?? 24 } : null,
+    streak: p.enabled && p.cashback.on && p.cashback.streak?.on && Number(p.cashback.streak.bonus) > 0 ? { days: p.cashback.streak.days, bonus: two(p.cashback.streak.bonus, "0.00") } : null,
+    referral: p.enabled && p.referral.on ? {
+      you: two(p.referral.referrer, "0.00"), friend: two(p.referral.friend, "0.00"), min_payment: two(p.referral.min_payment ?? "0", "0.00"), hold_hours: p.referral.hold_hours ?? 24,
+      ongoing: p.referral.ongoing?.on && p.referral.ongoing.percent > 0 ? { percent: p.referral.ongoing.percent, months: p.referral.ongoing.months ?? null } : null,
+    } : null,
+    /** Whether a promo code can be entered. */
+    promo: also.promo === true,
     min_redeem: p.min_redeem,
   };
 }
@@ -191,11 +257,38 @@ export function ruleWords(r: { mode: string; value: number }): string {
 /** Whether the pool is low enough to tell the owner: below the line they set, while rewards are on. */
 export const poolIsLow = (balance: number, lowAlert: number, enabled: boolean): boolean => enabled && balance < lowAlert;
 
+/** A promo code as its business sees it. */
+export function publicPromo(row: any, used: number, now: number) {
+  const ended = typeof row?.ends_at === "string" && Date.parse(row.ends_at) <= now, max = Math.max(1, Math.floor(Number(row?.max_uses)) || 1);
+  return {
+    id: String(row?.id ?? ""), code: String(row?.code ?? ""), amount: two(row?.amount, "0.00"), max_uses: max, used,
+    state: row?.active !== true ? ("off" as const) : ended ? ("ended" as const) : used >= max ? ("used_up" as const) : ("on" as const),
+    ends_at: typeof row?.ends_at === "string" ? row.ends_at : null,
+  };
+}
+export type PublicPromo = ReturnType<typeof publicPromo>;
+
+/** A share link that opens WhatsApp with the words ready. */
+export const whatsappLink = (text: string): string => `https://wa.me/?text=${encodeURIComponent(text)}`;
+
+const REWARD_EVENT = /^reward\.(earned|taken_back|moved|move_failed|invite_joined|invite_rewarded)$/;
+/** A kept reward alert as it is sent to a business's server: only the named fields, whatever the stored copy holds. */
+export function rewardEvent(payload: any): { type: string; data: Record<string, unknown> } | null {
+  const type = typeof payload?.type === "string" ? payload.type : "", d = payload?.data;
+  if (!REWARD_EVENT.test(type) || !d || typeof d !== "object") return null;
+  const out: Record<string, unknown> = {};
+  for (const k of ["id", "customer_id", "friend_id", "kind", "amount", "currency", "status", "destination", "available_at", "transaction_id", "created_at"]) {
+    const v = d[k]; if (v === null || typeof v === "string") out[k] = v;
+  }
+  return { type, data: out };
+}
+
 /** Everything the business's Rewards screen is given. */
 export type RewardsDesk = {
   program: Program; saved: boolean; live: boolean;
   pool: { balance: string; funded: string; given: string };
-  stats: { cashback: string; referral: string; moved: string; fee_paid: string; from_earnings: string; customers: number; invited: number; joined: number };
+  stats: { cashback: string; referral: string; promo: string; moved: string; fee_paid: string; from_earnings: string; customers: number; invited: number; joined: number };
+  promos: PublicPromo[];
   low: boolean; deposit_fee: DepositRule; limits: { min: number; max: number };
   fundings: PublicFunding[]; open: PublicFunding | null;
 };

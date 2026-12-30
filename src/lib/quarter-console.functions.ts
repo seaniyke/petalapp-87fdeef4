@@ -1,4 +1,4 @@
-import type { Program, PublicFunding, RewardActivity, RewardsDesk } from "@/lib/quarter-rewards";
+import type { Program, PublicFunding, PublicPromo, RewardActivity, RewardsDesk } from "@/lib/quarter-rewards";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -1398,7 +1398,7 @@ export const quarterRewards = createServerFn({ method: "POST" })
     };
   });
 
-const REWARD_ACTIONS = { save: ["PUT", "/rewards/program", false], fund: ["POST", "/rewards/fundings", true], check: ["GET", "/rewards/fundings/:id", true], dismiss: ["POST", "/rewards/fundings/:id/dismiss", true] } as const;
+const REWARD_ACTIONS = { save: ["PUT", "/rewards/program", false], switch: ["PUT", "/rewards/switches", false], promo: ["POST", "/rewards/promos", false], promo_off: ["POST", "/rewards/promos/:id/off", false], fund: ["POST", "/rewards/fundings", true], check: ["GET", "/rewards/fundings/:id", true], dismiss: ["POST", "/rewards/fundings/:id/dismiss", true] } as const;
 /** One change on the Rewards screen, made through the business's own routes, where every rule is checked again. Owner only. */
 export const quarterRewardsDo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -1409,8 +1409,8 @@ export const quarterRewardsDo = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const [method, path, bank] = REWARD_ACTIONS[data.action];
     const { partner, refusal } = await manage(context.userId, data.partner, bank);
-    if (!partner) return { ok: false as const, message: refusal?.message ?? NOT_YOURS.message, funding: null, program: null };
-    if (path.includes(":id") && !data.id) return { ok: false as const, message: "Something was missing. Nothing was changed.", funding: null, program: null };
+    if (!partner) return { ok: false as const, message: refusal?.message ?? NOT_YOURS.message, funding: null, program: null, promo: null };
+    if (path.includes(":id") && !data.id) return { ok: false as const, message: "Something was missing. Nothing was changed.", funding: null, program: null, promo: null };
     const { asPartner } = await import("@/server/rails/console.server");
     const r = await asPartner(partner.id, method, path.replace(":id", data.id ?? ""), method === "GET" ? undefined : data.body ?? {});
     const ok = r.status >= 200 && r.status < 300;
@@ -1419,5 +1419,6 @@ export const quarterRewardsDo = createServerFn({ method: "POST" })
       ok, message: ok ? "" : String(r.data?.message ?? issue ?? "That could not be done. Nothing was changed."),
       funding: (ok && r.data?.funding ? r.data.funding : null) as PublicFunding | null,
       program: (ok && r.data?.program ? r.data.program : null) as Program | null,
+      promo: (ok && r.data?.promo ? r.data.promo : null) as PublicPromo | null,
     };
   });

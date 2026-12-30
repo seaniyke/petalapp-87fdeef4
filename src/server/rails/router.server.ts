@@ -1658,6 +1658,8 @@ async function handleSudoCardWebhook(req: Request, raw: string, safeEqual: (a: s
   const stop = await claimCardEvent("sudo", eventId, String(payload.type), ev.stored(ref));
   if (stop) return stop;
   if (ev.status && ev.status !== card.status) await sb.from("rails_cards").update({ status: ev.status, updated_at: new Date().toISOString() }).eq("id", card.id);
+  // Cashback on a card that spends from the customer's own bank account: given once per payment, never deciding this answer.
+  await (await import("./rewards.server")).cardReward(sb, card, ev.stored(ref), eventId);
   // The cardholder is told alongside the partner; their email never decides the answer to the issuer.
   const [delivered] = await Promise.all([forwardToPartner(card.partner_id, ev.build(ref)), (await import("./customer-alert.server")).emailCardActivity(sb, card, ev.stored(ref), eventId)]);
   if (delivered) await sb.from("rails_webhook_events").update({ processed_at: new Date().toISOString() }).eq("provider", "sudo").eq("event_id", eventId);

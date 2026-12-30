@@ -12,11 +12,16 @@
  *    A wallet is credited in that step; a bank account is paid afterwards under the move's own reference, an
  *    unclear answer is only looked up, and a refusal waits and is tried again: a move is never shown as failed
  *    unless it could not be sent many times, when the rewards go back to the customer.
+ *  - Rewards are on exactly when cashback or invites are (`rewardsOn`): the two switches under Services and the
+ *    rules screen both save through here, so the database's `enabled` never disagrees with them.
+ *  - Promo codes, the share of earnings sent in by itself and cashback on a card that spends from a bank account
+ *    are each one database step under the pool's lock (migration 0112); alerts for a business's own server are
+ *    kept by the database in `rails_reward_events` and sent from here through the `rewardEvent` allow-list.
  */
 import type { z } from "zod";
 import {
-  FUND_MAX_NGN, FUND_MAX_PER_HOUR, FUND_MINUTES, FUND_MIN_NGN, FundInput, ProgramInput, cleanProgram, depositSplit, fundingReusable, inviteCode, poolIsLow,
-  publicEntry, publicFunding, publicProgram, type DepositRule, type PublicEntry,
+  FUND_MAX_NGN, FUND_MAX_PER_HOUR, FUND_MINUTES, FUND_MIN_NGN, FundInput, MAX_OPEN_PROMOS, ProgramInput, PromoInput, SwitchInput, cleanProgram, depositSplit, fundingReusable, inviteCode, poolIsLow,
+  publicEntry, publicFunding, publicProgram, publicPromo, GROUP_OF, rewardEvent, rewardsOn, starterCashback, streakProgress, type DepositRule, type PublicEntry,
 } from "@/lib/quarter-rewards";
 import { verifiedPayment } from "./collections.server";
 import { sentState } from "./connect";
@@ -56,26 +61,80 @@ async function programOf(sb: any, partnerId: string) {
 /** Everything the business's Rewards screen shows. */
 async function overview(sb: any, p: Partner, d: RewardDeps): Promise<Response> {
   const now = Date.now();
-  const [prog, stats, fundings] = await Promise.all([
+  const [prog, stats, fundings, promos] = await Promise.all([
     programOf(sb, p.id),
     sb.rpc("rails_reward_stats", { p_partner: p.id }),
     sb.from("rails_reward_fundings").select("*").eq("partner_id", p.id).in("status", ["settled", "pending", "review"]).order("created_at", { ascending: false }).limit(12),
+    promoList(sb, p.id, now),
   ]);
-  if (!prog || stats.error || fundings.error) return d.err(503, "rewards_unavailable");
+  if (!prog || stats.error || fundings.error || !promos) return d.err(503, "rewards_unavailable");
   const s = stats.data ?? {}, rows: any[] = fundings.data ?? [];
   const open = rows.find((r) => r.source === "transfer" && r.status === "pending" && !r.dismissed_at && publicFunding(r, now).state === "waiting") ?? null;
   return d.json({
     program: prog.program, saved: Boolean(prog.row), live: p.status === "active",
     pool: { balance: money(s.balance), funded: money(s.funded), given: money(s.given) },
     stats: {
-      cashback: money(s.cashback), referral: money(s.referral), moved: money(s.moved), fee_paid: money(s.fee_paid), from_earnings: money(s.from_earnings),
+      cashback: money(s.cashback), referral: money(s.referral), promo: money(s.promo), moved: money(s.moved), fee_paid: money(s.fee_paid), from_earnings: money(s.from_earnings),
       customers: Number(s.customers ?? 0), invited: Number(s.invited ?? 0), joined: Number(s.joined ?? 0),
     },
     low: poolIsLow(Number(s.balance ?? 0), Number(prog.program.low_alert), prog.program.enabled),
     deposit_fee: depositRule(p), limits: { min: FUND_MIN_NGN, max: FUND_MAX_NGN },
     fundings: rows.filter((r) => r.status === "settled" || r.status === "review").map((r) => publicFunding(r, now)),
     open: open ? publicFunding(open, now) : null,
+    promos,
   });
+}
+
+/** A business's promo codes, newest first, each with how many customers used it. */
+async function promoList(sb: any, partnerId: string, now: number) {
+  const { data, error } = await sb.from("rails_reward_promos").select("*").eq("partner_id", partnerId).order("created_at", { ascending: false }).limit(50);
+  if (error) return null;
+  const rows: any[] = data ?? [];
+  const counts = await Promise.all(rows.map((r) => sb.from("rails_reward_entries").select("id", { count: "exact", head: true }).eq("promo_id", r.id).neq("status", "reversed")));
+  return rows.map((r, i) => publicPromo(r, counts[i]?.count ?? 0, now));
+}
+/** Whether a customer of this business has a code they could enter right now. */
+async function hasOpenPromo(sb: any, partnerId: string): Promise<boolean> {
+  const { data } = await sb.from("rails_reward_promos").select("id").eq("partner_id", partnerId).eq("active", true).or(`ends_at.is.null,ends_at.gt.${new Date().toISOString()}`).limit(1);
+  return (data ?? []).length > 0;
+}
+
+/** Saves the programme. Rewards are on exactly when one of the two switches is; a changed share of earnings starts counting from now. */
+async function writeProgram(sb: any, partnerId: string, was: { row: any } | null, next: { cashback: unknown; referral: unknown; min_redeem?: string; low_alert?: string; auto_fund_pct?: number }) {
+  const cb = next.cashback as { on: boolean }, rf = next.referral as { on: boolean };
+  const pct = next.auto_fund_pct, changed = pct !== undefined && Number(was?.row?.auto_fund_pct ?? 0) !== pct;
+  return sb.from("rails_reward_programs").upsert({
+    partner_id: partnerId, enabled: rewardsOn(cb, rf), cashback: next.cashback, referral: next.referral,
+    ...(next.min_redeem !== undefined ? { min_redeem: next.min_redeem } : {}), ...(next.low_alert !== undefined ? { low_alert: next.low_alert } : {}),
+    ...(changed ? { auto_fund_pct: pct, auto_fund_from: pct > 0 ? new Date().toISOString() : null } : {}),
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "partner_id" }).select("*").single();
+}
+
+/** One of the two switches under Services. Everything else in the programme stays as it was. */
+async function saveSwitches(req: Request, sb: any, p: Partner, d: RewardDeps): Promise<Response> {
+  const b = await d.body(req, SwitchInput);
+  if (b instanceof Response) return b;
+  const was = await programOf(sb, p.id);
+  if (!was) return d.err(503, "rewards_unavailable");
+  const cashback = b.cashback === undefined ? was.program.cashback : b.cashback ? starterCashback({ ...was.program.cashback, on: true }) : { ...was.program.cashback, on: false };
+  const referral = b.referral === undefined ? was.program.referral : { ...was.program.referral, on: b.referral };
+  const { data, error } = await writeProgram(sb, p.id, was, { cashback, referral });
+  if (error || !data) return d.err(503, "rewards_unavailable");
+  return d.json({ program: cleanProgram(data), saved: true });
+}
+
+async function createPromo(req: Request, sb: any, p: Partner, d: RewardDeps): Promise<Response> {
+  const b = await d.body(req, PromoInput);
+  if (b instanceof Response) return b;
+  if (b.ends_at && Date.parse(b.ends_at) <= Date.now()) return d.err(422, "invalid_dates", "The end date has already passed.");
+  const { count, error: countError } = await sb.from("rails_reward_promos").select("id", { count: "exact", head: true }).eq("partner_id", p.id).eq("active", true);
+  if (countError) return d.err(503, "rewards_unavailable");
+  if ((count ?? 0) >= MAX_OPEN_PROMOS) return d.err(422, "too_many_codes", `You can keep ${MAX_OPEN_PROMOS} codes switched on. Switch one off first.`);
+  const { data, error } = await sb.from("rails_reward_promos").insert({ partner_id: p.id, code: b.code, amount: b.amount, max_uses: b.max_uses, ends_at: b.ends_at ?? null }).select("*").single();
+  if (error?.code === "23505") return d.err(409, "code_taken", "You already have a code with that name.");
+  if (error || !data) return d.err(503, "rewards_unavailable");
+  return d.json({ promo: publicPromo(data, 0, Date.now()) }, 201);
 }
 
 async function saveProgram(req: Request, sb: any, p: Partner, d: RewardDeps): Promise<Response> {
@@ -83,10 +142,12 @@ async function saveProgram(req: Request, sb: any, p: Partner, d: RewardDeps): Pr
   if (b instanceof Response) return b;
   const cb = b.cashback;
   if (cb.starts_at && cb.ends_at && Date.parse(cb.ends_at) <= Date.parse(cb.starts_at)) return d.err(422, "invalid_dates", "The end date is before the start date.");
-  const { data, error } = await sb.from("rails_reward_programs").upsert({
-    partner_id: p.id, enabled: b.enabled, cashback: b.cashback, referral: b.referral, min_redeem: b.min_redeem,
-    ...(b.low_alert !== undefined ? { low_alert: b.low_alert } : {}), updated_at: new Date().toISOString(),
-  }, { onConflict: "partner_id" }).select("*").single();
+  const was = await programOf(sb, p.id);
+  if (!was) return d.err(503, "rewards_unavailable");
+  const { data, error } = await writeProgram(sb, p.id, was, {
+    cashback: b.cashback, referral: b.referral, min_redeem: b.min_redeem,
+    ...(b.low_alert !== undefined ? { low_alert: b.low_alert } : {}), ...(b.auto_fund_pct !== undefined ? { auto_fund_pct: b.auto_fund_pct } : {}),
+  });
   if (error || !data) return d.err(503, "rewards_unavailable");
   return d.json({ program: cleanProgram(data), saved: true });
 }
@@ -201,16 +262,27 @@ async function activity(req: Request, sb: any, p: Partner, d: RewardDeps): Promi
 /** One customer's rewards: what is on, what they hold, their latest rewards and their invites. */
 export async function customerRewards(sb: any, partnerId: string, c: any) {
   const now = Date.now();
-  const [prog, bal, entries, open] = await Promise.all([
+  const [prog, bal, entries, open, promo] = await Promise.all([
     programOf(sb, partnerId),
     sb.rpc("rails_reward_balance", { p_customer: c.id }),
     sb.from("rails_reward_entries").select("id, kind, amount, status, available_at, created_at, details, redemption:rails_reward_redemptions(status)").eq("customer_id", c.id).eq("partner_id", partnerId)
       .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(30),
     sb.from("rails_reward_redemptions").select("id, amount, status, created_at").eq("customer_id", c.id).eq("status", "pending").order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    c.pooled ? Promise.resolve(false) : hasOpenPromo(sb, partnerId),
   ]);
   if (!prog || bal.error || entries.error) return null;
   const b = (Array.isArray(bal.data) ? bal.data[0] : bal.data) ?? {};
-  const program = publicProgram(prog.program);
+  const program = publicProgram(prog.program, { promo });
+  // How far into a streak the customer is: their own payments on the last days, after their last bonus.
+  let streak: { done: number; of: number; paid_today: boolean; bonus: string } | null = null;
+  if (program.streak) {
+    const since = new Date(now - (program.streak.days + 1) * 86_400_000).toISOString();
+    const [paid, last] = await Promise.all([
+      sb.from("rails_transactions").select("created_at").eq("partner_id", partnerId).eq("customer_id", c.id).eq("status", "successful").eq("currency", "ngn").in("kind", Object.keys(GROUP_OF)).gte("created_at", since).order("created_at", { ascending: false }).limit(300),
+      sb.from("rails_reward_entries").select("created_at").eq("customer_id", c.id).eq("kind", "streak").neq("status", "reversed").order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    ]);
+    if (!paid.error) streak = { ...streakProgress(((paid.data ?? []) as any[]).map((r) => String(r.created_at)), program.streak.days, last.data?.created_at ?? null, now), bonus: program.streak.bonus };
+  }
   let invite: { code: string; invited: number; joined: number; friends: { name: string; joined: boolean }[] } | null = null;
   if (program.referral && !c.pooled) {
     const [{ data: code }, { data: friends, count }] = await Promise.all([
@@ -230,8 +302,61 @@ export async function customerRewards(sb: any, partnerId: string, c: any) {
     can_move: !open.data && Number(available) > 0 && Number(available) >= Number(program.min_redeem),
     moving: open.data ? { amount: money(open.data.amount), since: String(open.data.created_at) } : null,
     entries: ((entries.data ?? []) as any[]).map((e): PublicEntry => publicEntry(e, now, e.redemption?.status === "pending")),
-    invite,
+    invite, streak,
   };
+}
+
+/** A customer enters a promo code. Every rule is the database's; the answer says only what the customer can act on. */
+async function claimPromo(req: Request, sb: any, p: Partner, c: any, d: RewardDeps): Promise<Response> {
+  let raw: any;
+  try { raw = await req.json(); } catch { return d.err(400, "invalid_json"); }
+  const code = typeof raw?.code === "string" ? raw.code.trim().toUpperCase().slice(0, 40) : "";
+  if (!code) return d.err(422, "invalid_code");
+  const { data, error } = await sb.rpc("rails_reward_promo_claim", { p_partner: p.id, p_customer: c.id, p_code: code });
+  if (error || !data) return d.err(503, "rewards_unavailable");
+  if (data.ok) return d.json({ ok: true, amount: money(data.amount) }, 201);
+  const why = String(data.error ?? "unknown_code");
+  return d.json({ ok: false, error: why }, why === "too_many" ? 429 : why === "customer_held" ? 403 : 422);
+}
+
+/**
+ * Cashback for a card payment made straight from the customer's bank account, which is not a ledger row: given
+ * once per payment by the database, taken back by a matching refund. A courtesy: it never fails the card alert.
+ */
+export async function cardReward(sb: any, card: { id: string; partner_id: string; customer_id: string; funding?: string | null }, event: any, eventId: string): Promise<void> {
+  try {
+    if (card.funding === "float") return; // a float card's payment is a ledger row and earns through the ledger
+    const t = event?.data, type = String(event?.type ?? "");
+    const amount = Number(t?.purchase_amount);
+    if (!t || t.currency !== "ngn" || !Number.isFinite(amount) || amount <= 0) return;
+    if (type === "card.transaction.successful" && t.direction === "debit") {
+      await sb.rpc("rails_reward_card_cashback", { p_partner: card.partner_id, p_customer: card.customer_id, p_card: card.id, p_ref: String(t.id ?? eventId).slice(0, 100), p_amount: amount.toFixed(2) });
+    } else if (type === "card.transaction.refunded") {
+      await sb.rpc("rails_reward_card_refund", { p_partner: card.partner_id, p_customer: card.customer_id, p_card: card.id, p_amount: amount.toFixed(2) });
+    }
+  } catch { /* a reward never decides the answer to the card maker */ }
+}
+
+/** Sends kept reward alerts to each business's own server, signed like every other alert, backing off when it is down. */
+export async function drainRewardEvents(sb: any, limit = 20): Promise<number> {
+  const now = new Date().toISOString();
+  const { data: rows, error } = await sb.from("rails_reward_events").select("*").is("delivered_at", null).lte("next_attempt_at", now).order("next_attempt_at").limit(limit);
+  if (error) throw new Error("reward_events_unavailable");
+  let sent = 0;
+  for (const r of rows ?? []) {
+    const { data: claim } = await sb.from("rails_reward_events").update({ next_attempt_at: new Date(Date.now() + 60_000).toISOString() }).eq("id", r.id).eq("next_attempt_at", r.next_attempt_at).is("delivered_at", null).select("id").maybeSingle();
+    if (!claim) continue;
+    const event = rewardEvent(r.payload);
+    const { data: partner } = await sb.from("rails_partners").select("webhook_url, webhook_secret").eq("id", r.partner_id).maybeSingle();
+    // Nothing to send, or nowhere to send it any more: the alert is closed rather than retried for ever.
+    if (!event || !partner?.webhook_url || !partner.webhook_secret) { await sb.from("rails_reward_events").update({ delivered_at: now, attempts: r.attempts + 1 }).eq("id", r.id); continue; }
+    const body = JSON.stringify({ id: r.id, ...event }), t = String(Math.floor(Date.now() / 1000));
+    let delivered = false;
+    try { delivered = (await fetch(partner.webhook_url, { method: "POST", redirect: "manual", signal: AbortSignal.timeout(3000), headers: { "Content-Type": "application/json", "X-Rails-Delivery": r.id, "X-Rails-Signature": `t=${t},s=${await hmacHex(partner.webhook_secret, `${t}.${body}`)}` }, body })).ok; } catch { /* kept */ }
+    await sb.from("rails_reward_events").update({ attempts: r.attempts + 1, next_attempt_at: new Date(Date.now() + Math.min(86_400_000, 60_000 * 2 ** Math.min(r.attempts, 10))).toISOString(), ...(delivered ? { delivered_at: now } : {}) }).eq("id", r.id);
+    if (delivered) sent += 1;
+  }
+  return sent;
 }
 
 async function closeMove(sb: any, id: string, status: "successful" | "failed", details: Record<string, unknown> = {}) {
@@ -301,6 +426,15 @@ export async function handleRewards(req: Request, m: string, seg: string[], p: P
   if (seg[0] === "rewards") {
     if (seg.length === 1 && m === "GET") return overview(sb, p, d);
     if (seg.length === 2 && seg[1] === "program" && m === "PUT") return saveProgram(req, sb, p, d);
+    if (seg.length === 2 && seg[1] === "switches" && m === "PUT") return saveSwitches(req, sb, p, d);
+    if (seg.length === 2 && seg[1] === "promos" && m === "GET") { const list = await promoList(sb, p.id, Date.now()); return list ? d.json({ data: list }) : d.err(503, "rewards_unavailable"); }
+    if (seg.length === 2 && seg[1] === "promos" && m === "POST") return createPromo(req, sb, p, d);
+    if (seg.length === 4 && seg[1] === "promos" && seg[3] === "off" && m === "POST") {
+      if (!UUID.test(seg[2]!)) return d.err(404, "not_found");
+      const { data, error } = await sb.from("rails_reward_promos").update({ active: false }).eq("partner_id", p.id).eq("id", seg[2]!).select("*").maybeSingle();
+      if (error) return d.err(503, "rewards_unavailable");
+      return data ? d.json({ promo: publicPromo(data, 0, Date.now()) }) : d.err(404, "not_found");
+    }
     if (seg.length === 2 && seg[1] === "activity" && m === "GET") return activity(req, sb, p, d);
     if (seg.length === 2 && seg[1] === "fundings" && m === "POST") return fund(req, sb, p, d);
     if (seg.length === 3 && seg[1] === "fundings" && m === "GET") {
@@ -328,6 +462,7 @@ export async function handleRewards(req: Request, m: string, seg: string[], p: P
     return view ? d.json({ customer_id: c.id, ...view }) : d.err(503, "rewards_unavailable");
   }
   if (seg[2] === "rewards" && seg.length === 4 && seg[3] === "redeem" && m === "POST") return redeem(req, sb, p, c, d);
+  if (seg[2] === "rewards" && seg.length === 4 && seg[3] === "promo" && m === "POST") return claimPromo(req, sb, p, c, d);
   if (seg[2] === "referral" && seg.length === 3 && m === "POST") {
     let raw: any;
     try { raw = await req.json(); } catch { return d.err(400, "invalid_json"); }
@@ -359,8 +494,15 @@ export async function handleRewardFundingWebhook(req: Request, sb: any): Promise
  * Background pass: deposits whose alert never arrived are checked with the bank, moves to a bank account that are
  * waiting are sent or looked up, and an owner whose pool has run low is told once per dip.
  */
-export async function sweepRewards(sb: any, transfer: RewardDeps["transfer"], limit = 10): Promise<{ deposits: number; moves: number; alerts: number }> {
-  const out = { deposits: 0, moves: 0, alerts: 0 }, now = Date.now();
+export async function sweepRewards(sb: any, transfer: RewardDeps["transfer"], limit = 10): Promise<{ deposits: number; moves: number; alerts: number; auto: number; events: number }> {
+  const out = { deposits: 0, moves: 0, alerts: 0, auto: 0, events: 0 }, now = Date.now();
+  // The share of earnings a business chose to send in by itself; the database works out what is due and moves it once.
+  const { data: autos } = await sb.from("rails_reward_programs").select("partner_id").gt("auto_fund_pct", 0).limit(200);
+  for (const a of autos ?? []) {
+    const { data: moved } = await sb.rpc("rails_reward_auto_fund", { p_partner: a.partner_id });
+    if (Number(moved) > 0) out.auto += 1;
+  }
+  try { out.events = await drainRewardEvents(sb); } catch { /* kept for the next pass */ }
   const { data: open, error } = await sb.from("rails_reward_fundings").select("*").eq("status", "pending").eq("source", "transfer")
     .gte("created_at", new Date(now - 86_400_000).toISOString()).gte("expires_at", new Date(now - 3_600_000).toISOString()).order("updated_at", { ascending: true }).limit(limit);
   if (error) throw new Error("reward_fundings_unavailable");

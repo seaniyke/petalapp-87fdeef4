@@ -104,7 +104,7 @@ export function keySpend(method: string, seg: readonly string[], body: unknown):
     at("transfers", "crypto") || (seg[0] === "conversions" && seg[2] === "execute") ||
     (seg[0] === "customers" && seg[2] === "crypto" && (seg[3] === "buy" || seg[3] === "sell")) ||
     (seg[0] === "customers" && seg[2] === "usd-account" && seg[3] === "convert") ||
-    (seg[0] === "customers" && seg[2] === "rewards" && seg[3] === "redeem") ||
+    (seg[0] === "customers" && seg[2] === "rewards" && (seg[3] === "redeem" || seg[3] === "promo")) ||
     (seg[0] === "cards" && (seg[2] === "topup" || seg[2] === "withdraw")) ||
     seg[0] === "payouts" || (seg[0] === "rewards" && seg[1] === "fundings") ||
     (seg[0] === "connect" && (seg[1] === "payouts" || seg.includes("refunds") || seg.includes("release")));
