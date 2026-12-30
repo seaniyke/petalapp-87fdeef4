@@ -44,13 +44,17 @@ export async function signUp(sb: any, email: string, password: string, origin: s
     if (!(await reserve(sb, email, visitor, reference))) return { ok: false, code: "busy" };
     const { data, error } = await sb.auth.admin.generateLink({ type: "signup", email, password });
     if (error) return { ok: false, code: signUpRefusal((error as { code?: unknown }).code, (error as { message?: unknown }).message) };
-    const hash = data?.properties?.hashed_token;
+    let hash = data?.properties?.hashed_token;
     if (typeof hash !== "string" || !hash) return { ok: false, code: "unavailable" };
-    // An address someone else started an account for and never confirmed takes this person's password, not theirs.
+    // A repeated signup must replace an unconfirmed account's old password. Issue the emailed proof LAST,
+    // since setting the password invalidates the first proof (including on a newly created account).
     const user = data?.user;
     if (user?.id && !user.email_confirmed_at) {
       const { error: notSet } = await sb.auth.admin.updateUserById(user.id, { password });
       if (notSet) return { ok: false, code: signUpRefusal((notSet as { code?: unknown }).code, (notSet as { message?: unknown }).message) === "password" ? "password" : "unavailable" };
+      const { data: final, error: notIssued } = await sb.auth.admin.generateLink({ type: "signup", email, password });
+      hash = final?.properties?.hashed_token;
+      if (notIssued || typeof hash !== "string" || !hash) return { ok: false, code: "unavailable" };
     }
     return (await mail("signup", email, origin, "confirm-email", hash, reference)) ? { ok: true } : { ok: false, code: "unavailable" };
   } catch (e) {
