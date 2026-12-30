@@ -168,5 +168,6 @@ export function publicProduct(row: { state: string; url: string | null; price_us
   return { state: ready ? ("ready" as const) : row.state === "failed" ? ("delayed" as const) : ("building" as const), url: ready ? row.url : null, price_usd: ready ? row.price_usd : null, started_at: row.created_at, paid: Boolean(row.paid_at), trial: trialOf(row) };
 }
 
+export const productStartedKey = (partnerId: string) => `quarter-product-started-${partnerId}`;
 export const productReadyKey = (partnerId: string) => `quarter-product-ready-${partnerId}`;
 export const productStuckKey = (partnerId: string) => `quarter-product-stuck-${partnerId}`;

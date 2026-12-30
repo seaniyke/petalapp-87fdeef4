@@ -22,6 +22,20 @@ export function QuarterAddressLiveEmail(d: AddressLive) {
   );
 }
 
+export type ProductStarted = { businessName: string; dashboard: string };
+export const productStartedSubject = (d: Pick<ProductStarted, "businessName">) => `We have started building ${d.businessName}`;
+export function QuarterProductStartedEmail(d: ProductStarted) {
+  return (
+    <QuarterEmail preview={`${d.businessName} is being built. We will email you when it is ready.`} footnote={owns(d.businessName)}>
+      <Title>Your build has started.</Title>
+      <Lead>{`We are building ${d.businessName} from your approved brief, with your financial services. We will email you the moment it is ready to view.`}</Lead>
+      <Rows rows={[["Product", d.businessName], ["Status", "Building now"], ["Cost to build and try", "Free"]]} />
+      <Action href={d.dashboard}>Open Quarter</Action>
+      <Note>There is nothing you need to do. You can close Quarter and the build carries on.</Note>
+    </QuarterEmail>
+  );
+}
+
 export type ProductReady = { businessName: string; url: string; price: string; dashboard: string };
 export const productReadySubject = (d: Pick<ProductReady, "businessName">) => `${d.businessName} is built and ready to view`;
 export function QuarterProductReadyEmail(d: ProductReady) {

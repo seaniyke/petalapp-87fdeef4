@@ -5,13 +5,13 @@
  */
 import * as React from "react";
 import { kindName } from "@/lib/quarter-earnings";
-import { rewardsLowSubject, QuarterRewardsLowEmail, addressLiveSubject, cashOutFailedSubject, cashOutSubject, goLiveSubject, custardAccountSubject, QuarterCustardAccountEmail, productReadySubject, productStuckSubject, QuarterProductReadyEmail, QuarterProductStuckEmail, keyChangeSubject, QuarterAddressLiveEmail, QuarterCashOutEmail, QuarterCashOutFailedEmail, QuarterGoLiveEmail, QuarterKeyEmail, QuarterStatementEmail, statementSubject } from "@/lib/email-templates/quarter-account";
+import { rewardsLowSubject, QuarterRewardsLowEmail, addressLiveSubject, cashOutFailedSubject, cashOutSubject, goLiveSubject, custardAccountSubject, QuarterCustardAccountEmail, productReadySubject, productStartedSubject, productStuckSubject, QuarterProductReadyEmail, QuarterProductStartedEmail, QuarterProductStuckEmail, keyChangeSubject, QuarterAddressLiveEmail, QuarterCashOutEmail, QuarterCashOutFailedEmail, QuarterGoLiveEmail, QuarterKeyEmail, QuarterStatementEmail, statementSubject } from "@/lib/email-templates/quarter-account";
 import { lagosDate, nairaText, receiptReference } from "./credit-alert";
 import { deliver, sent } from "./credit-email.server";
 import { statementLine } from "./earnings";
 import { rewardsLowKey, addressLiveKey, custardAccountKey, cashOutFailedKey, cashOutFailure, cashOutKey, goLiveKey, keyChangeKey, statementDue, statementFigures, statementKey, statementMonth } from "./owner-notice";
 import { ownerAddress } from "./owner-email.server";
-import { PRICE_STEPS, productReadyKey, productStuckKey } from "./product";
+import { PRICE_STEPS, productReadyKey, productStartedKey, productStuckKey } from "./product";
 import { maskNumber } from "./partner-wallet";
 import { within } from "./time-box";
 
@@ -65,6 +65,23 @@ export async function emailCustardAccount(sb: any, partnerId: string): Promise<b
       return await deliver(PARTNER_ALERT_RECIPIENT, partnerId, reference, custardAccountSubject(data), React.createElement(QuarterCustardAccountEmail, data), "account");
     })(), false);
   } catch (e) { quiet("custard account", e); return false; }
+}
+
+/** A business's product has started building. Its owner hears once, and is promised the email that follows when it is ready. */
+export async function emailProductStarted(sb: any, partnerId: string): Promise<boolean> {
+  // Time-boxed: a slow mail service never holds up the build it follows; the key stops a second tap sending twice.
+  try {
+    return await within((async () => {
+      const reference = productStartedKey(partnerId);
+      if (await sent(sb, reference)) return true;
+      // Never promise a build that is already finished: the ready email has said so.
+      if (await sent(sb, productReadyKey(partnerId))) return true;
+      const owner = await ownerAddress(sb, partnerId);
+      if (!owner) return false;
+      const data = { businessName: owner.name, dashboard: dashboard("") };
+      return await deliver(owner.to, partnerId, reference, productStartedSubject(data), React.createElement(QuarterProductStartedEmail, data), "account");
+    })(), false);
+  } catch (e) { quiet("product started", e); return false; }
 }
 
 /** A business's built product is online. Its owner hears once; true when they have been told, now or before. */

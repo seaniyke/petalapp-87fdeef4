@@ -139,6 +139,9 @@ export async function productFacts(sb: any, partnerId: string, origin: string | 
   return { product: publicProduct(row ?? null), can_build: durableAgentEnabled() };
 }
 
+/** True within the hour after a build began, the only time "it has started" is still news. */
+export const startedLately = (createdAt: unknown, now = Date.now()) => { const at = Date.parse(String(createdAt ?? "")); return Number.isFinite(at) && now - at >= 0 && now - at < 3_600_000; };
+
 type Started = { ok: true; product: ReturnType<typeof publicProduct> } | { ok: false; code: string; message: string };
 /** Starts building a business's product from what its owner said. One per business; a second ask returns the first. */
 export async function startProduct(sb: any, partnerId: string, origin: string): Promise<Started> {
@@ -176,6 +179,8 @@ export async function startProduct(sb: any, partnerId: string, origin: string): 
   }
   // A send that is not accepted is sent again by the next look; the owner still sees it as being built.
   await send(sb, row, userId, origin);
+  // The owner is told it has started and that a second email follows when it is ready; a miss never stops the build.
+  await (await import("./owner-notice.server")).emailProductStarted(sb, p.id);
   return { ok: true, product: publicProduct(row) };
 }
 
@@ -183,6 +188,9 @@ export async function startProduct(sb: any, partnerId: string, origin: string): 
 export async function sweepProducts(sb: any, origin: string, limit = 5): Promise<{ looked: number }> {
   const { data } = await sb.from("quarter_products").select(COLS).in("state", ["building", "shipping"]).order("updated_at", { ascending: true }).limit(limit);
   for (const row of data ?? []) { try { await advance(sb, row, origin); } catch { console.error("quarter product not moved on"); } }
+  // A build whose owner was never told it started (the mail service was down) is told now; once each, by its key.
+  // Only a build begun within the hour: a correction to an older product is not a new start.
+  for (const row of data ?? []) if (startedLately(row.created_at)) await (await import("./owner-notice.server")).emailProductStarted(sb, row.partner_id);
   // A ready product whose owner was never told (the mail service was down) is told now.
   const { data: untold } = await sb.from("quarter_products").select("id, partner_id, url").eq("state", "ready").is("told_at", null).limit(limit);
   for (const row of untold ?? []) {
