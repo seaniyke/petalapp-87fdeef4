@@ -6,7 +6,9 @@
  */
 import { asPartner } from "./console.server";
 
-const PAGE = 20;
+import { LIST_PAGE } from "@/lib/paging";
+
+const PAGE = LIST_PAGE;
 const lastFour = (pan: unknown) => { const d = String(pan ?? "").replace(/\D/g, ""); return d.length >= 4 ? d.slice(-4) : null; };
 const person = (c: any) => [c?.first_name, c?.last_name].filter((x) => typeof x === "string" && x.trim()).join(" ").trim() || null;
 const view = (c: any) => ({ id: String(c.id), amount: String(c.amount), status: String(c.status), account_number: c.account_number ?? null, account_name: c.account_name ?? null, bank: String(c.bank ?? "Safe Haven MFB"), expires_at: c.expires_at ?? null });

@@ -1,3 +1,5 @@
+import { WindowPager, useWindow } from "@/components/Pager";
+import { LIST_PAGE } from "@/lib/paging";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
@@ -23,11 +25,12 @@ export function Cashouts({ first, total, scope }: { first: Payout[]; total: numb
   // A cash-out made while reading can shift the pages, so one already shown is never shown twice.
   const rows = [...first, ...(more.data?.pages ?? []).flat().filter((p) => (seen.has(p.id) ? false : (seen.add(p.id), true)))];
   const left = total === null ? !more.data || more.hasNextPage : rows.length < total;
+  const shown = useWindow(rows, { hasMore: left && first.length >= LIST_PAGE, fetchMore: () => more.fetchNextPage(), busy: more.isFetching });
   return (
     <>
       <h3 className="text-sm font-semibold text-muted-foreground">Recent</h3>
       <ul className="qd-rows" data-testid="payout-rows">
-        {rows.map((p) => (
+        {shown.slice.map((p) => (
           <li key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-3 text-sm">
             <div className="min-w-0"><p className="font-medium text-foreground">{naira(p.amount)} <span className="font-normal text-muted-foreground">to {p.account_number ?? "your account"}</span></p><p className="text-muted-foreground">{when(p.created_at)} · fee {naira(p.fee)}</p></div>
             <p className="shrink-0 text-muted-foreground">{STATUS[p.status] ?? p.status}</p>
@@ -35,7 +38,7 @@ export function Cashouts({ first, total, scope }: { first: Payout[]; total: numb
         ))}
       </ul>
       {more.isError ? <p role="alert" className="mt-2 text-sm text-destructive">Earlier cash-outs could not be loaded. Try again.</p> : null}
-      {left && first.length >= 5 ? <button type="button" className={`${quietBtn} mt-3`} disabled={more.isFetching} onClick={() => { void more.fetchNextPage(); }}>{more.isFetching ? "Loading…" : "Show earlier"}</button> : null}
+      <WindowPager of={shown} label="Cash-out pages" />
     </>
   );
 }

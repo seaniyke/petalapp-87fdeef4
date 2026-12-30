@@ -1,3 +1,4 @@
+import { PagedList } from "@/components/Pager";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -90,12 +91,12 @@ export function Treasury() {
         <h2 id="card-returns-h" className={heading}>Card cash returns</h2>
         <p className={hint}>Withdrawn money returns to the main account automatically. The business gets its float back only after the bank confirms.</p>
         {d.cardReturns === null ? <p role="alert" className="mt-4 text-sm text-destructive">Returns could not be read. Refresh to try again.</p> : d.cardReturns?.length ? (
-          <ul className="qd-rows mt-3">{d.cardReturns.map((r) => <li key={r.id} className="py-4">
+          <PagedList className="qd-rows mt-3">{d.cardReturns.map((r) => <li key={r.id} className="py-4">
             <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3"><p className="font-semibold">{naira(r.amount)}</p><span className="qd-status" data-status={r.state === "needs_you" ? "suspended" : "testing"}>{r.state === "needs_you" ? "Needs you" : "Being processed"}</span></div>
             <p className="mt-1 text-sm text-muted-foreground">{when(r.created_at)}</p>
             <CopyButton text={r.id} label="Copy return reference" className="mt-2 inline-flex text-sm font-semibold" />
             {r.state === "needs_you" ? <p className="mt-2 text-sm">The bank did not complete this return. Check this reference with the bank before moving any money yourself.</p> : null}
-          </li>)}</ul>
+          </li>)}</PagedList>
         ) : <p className="mt-4 text-sm text-muted-foreground">No card cash returns waiting.</p>}
       </section>
 
@@ -110,7 +111,7 @@ export function Treasury() {
           </dl>
           {d.autopilot.on && d.autopilot.note && NOTE[d.autopilot.note] ? <p className="mt-4 text-sm text-foreground">{NOTE[d.autopilot.note]}</p> : null}
           {d.autopilot.moves.length ? (
-            <ul className="qd-rows mt-3">
+            <PagedList className="qd-rows mt-3">
               {d.autopilot.moves.map((m) => (
                 <li key={m.id} className="py-4">
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3">
@@ -126,7 +127,7 @@ export function Treasury() {
                   ) : null}
                 </li>
               ))}
-            </ul>
+            </PagedList>
           ) : <p className={`${hint} mt-4`}>Nothing yet. It starts with the next sale.</p>}
         </section>
       ) : null}
@@ -149,7 +150,7 @@ export function Treasury() {
             {toConvert ? <p className="mt-4 text-sm text-foreground">Coins to turn into naira: <strong>{toConvert}</strong></p> : null}
             {error ? <p role="alert" className="mt-4 text-sm text-destructive">{error}</p> : null}
             {d.sales.data.length === 0 ? <Empty title="Nothing is waiting">Every sale has been paid.</Empty> : (
-              <ul className="qd-rows mt-3">
+              <PagedList className="qd-rows mt-3">
                 {d.sales.data.map((s) => {
                   const stuck = s.waiting_on === "owner" || (s.waiting_on === "confirmation" && s.minutes_waiting >= 15);
                   return (
@@ -173,7 +174,7 @@ export function Treasury() {
                     </li>
                   );
                 })}
-              </ul>
+              </PagedList>
             )}
           </>
         ) : <Empty title="This can't be read right now">Refresh in a moment.</Empty>}

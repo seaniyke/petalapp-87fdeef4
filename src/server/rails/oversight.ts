@@ -2,7 +2,8 @@
  * Quarter's owner looking across every business at once: the words typed into the search box, made safe for
  * the database. Pure rules, no I/O. Reading only; nothing here can change a customer or a payment.
  */
-export const OVERSIGHT_PAGE = 20;
+import { LIST_PAGE } from "@/lib/paging";
+export const OVERSIGHT_PAGE = LIST_PAGE;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The search words with everything that could change the meaning of a filter taken out. */

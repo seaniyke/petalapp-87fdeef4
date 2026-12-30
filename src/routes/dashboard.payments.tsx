@@ -1,3 +1,5 @@
+import { WindowPager, useWindow } from "@/components/Pager";
+import { LIST_PAGE_MAX } from "@/lib/paging";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -65,8 +67,8 @@ function PaymentsScreen() {
     void navigate({ to: ".", search: { ...c.scope, ...(pd ? { period: pd } : {}), ...(sv ? { service: sv } : {}), ...(st ? { status: st } : {}), ...(cu ? { customer: cu } : {}), ...(rf ? { ref: rf } : {}) }, resetScroll: false });
   };
 
-  const page = useCallback(async (before: string | null) => {
-    const r = await loadActivity({ data: { ...c.scope, period, ...(service ? { service } : {}), ...(status ? { status } : {}), ...(customer ? { customer_id: customer } : {}), ...(ref ? { reference: ref } : {}), ...(before ? { before } : {}) } });
+  const page = useCallback(async (before: string | null, limit?: number) => {
+    const r = await loadActivity({ data: { ...c.scope, period, ...(service ? { service } : {}), ...(status ? { status } : {}), ...(customer ? { customer_id: customer } : {}), ...(ref ? { reference: ref } : {}), ...(before ? { before } : {}), ...(limit ? { limit } : {}) } });
     if (!r.ok) throw new Error(r.message);
     return r;
   }, [loadActivity, c.scope.partner, period, service, status, customer, ref]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -82,7 +84,7 @@ function PaymentsScreen() {
       const all: ActivityRow[] = [];
       let before: string | null = null, pages = 0;
       // Every page is read to the end, so the file holds every payment the screen can show.
-      do { const r = await page(before); all.push(...r.rows); before = r.next; pages += 1; } while (before && pages < MAX_PAGES);
+      do { const r = await page(before, LIST_PAGE_MAX); all.push(...r.rows); before = r.next; pages += 1; } while (before && pages < MAX_PAGES);
       const url = URL.createObjectURL(new Blob(["\uFEFF", activityCsv(all)], { type: "text/csv;charset=utf-8" }));
       const a = document.createElement("a");
       a.href = url; a.download = `quarter-payments-${period}${service ? `-${service}` : ""}.csv`;
@@ -100,8 +102,9 @@ function PaymentsScreen() {
     void navigate({ to: ".", search: ({ get: _get, ...rest }) => rest, replace: true, resetScroll: false });
   }, [search.get, partner, download, navigate]);
 
-  if (!partner) return null;
   const rows = (activity.data?.pages ?? []).flatMap((p) => p.rows);
+  const list = useWindow(rows, { hasMore: Boolean(activity.hasNextPage), fetchMore: () => activity.fetchNextPage(), busy: activity.isFetchingNextPage, resetKey: `${period}|${service}|${status}|${customer}|${ref}` });
+  if (!partner) return null;
   const who = customer ? rows.find((r) => r.customer_name)?.customer_name || "one customer" : null;
   function find(e: FormEvent) { e.preventDefault(); const v = term.trim(); if (!v) set({ ref: null }); else if (REFERENCE.test(v)) set({ ref: v }); }
 
@@ -147,19 +150,19 @@ function PaymentsScreen() {
 
       <section aria-labelledby="pay-h" className={panel}>
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-          <h2 id="pay-h" className={heading}>{rows.length === 0 ? "Payments" : `${rows.length}${activity.hasNextPage ? "+" : ""} ${rows.length === 1 ? "payment" : "payments"}`}</h2>
+          <h2 id="pay-h" className={heading}>Payments</h2>
           <button type="button" className={`${quietBtn} h-10 gap-2 px-3.5`} disabled={file === "busy" || rows.length === 0} onClick={() => { void download(); }}>
             <Download size={16} aria-hidden="true" />{file === "busy" ? "Preparing…" : "Download"}
           </button>
         </div>
         {file === "failed" ? <p role="alert" className="mt-2 text-sm text-destructive">The file could not be prepared. Try again.</p> : null}
-        {file === "cut" ? <p role="status" className="mt-2 text-sm text-muted-foreground">The file holds the newest {(MAX_PAGES * 50).toLocaleString("en-NG")} payments. Choose a shorter period for the rest.</p> : null}
+        {file === "cut" ? <p role="status" className="mt-2 text-sm text-muted-foreground">The file holds the newest {(MAX_PAGES * LIST_PAGE_MAX).toLocaleString("en-NG")} payments. Choose a shorter period for the rest.</p> : null}
         {activity.isPending ? <p className={hint}>Loading…</p> : activity.isError ? (
           <div className="mt-3 space-y-3"><p role="alert" className="text-sm text-destructive">We couldn't load your payments.</p><button type="button" className={quietBtn} onClick={() => { void activity.refetch(); }}>Try again</button></div>
         ) : rows.length === 0 ? <Empty title={ref ? "No payment has that reference" : "No payments here"}>{ref ? null : "Try another period."}</Empty> : (
           <>
             <ul className="qd-rows" data-testid="pay-rows">
-              {rows.map((r) => (
+              {list.slice.map((r) => (
                 <li key={r.id} data-testid="pay-row">
                   <button type="button" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)} className="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-3 py-3 text-left text-sm">
                     <span className="min-w-0">
@@ -172,7 +175,7 @@ function PaymentsScreen() {
                 </li>
               ))}
             </ul>
-            {activity.hasNextPage ? <button type="button" className={`${quietBtn} mt-3`} disabled={activity.isFetchingNextPage} onClick={() => { void activity.fetchNextPage(); }}>{activity.isFetchingNextPage ? "Loading…" : "Show earlier"}</button> : null}
+            <WindowPager of={list} label="Payment pages" />
           </>
         )}
       </section>

@@ -1,3 +1,4 @@
+import { PagedList } from "@/components/Pager";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
@@ -139,7 +140,7 @@ function Links({ links, sellers, run, busy }: { links: LinkRow[]; sellers: Selle
         </form>
       ) : null}
       {links.length ? (
-        <ul className="qd-rows mt-4">
+        <PagedList className="qd-rows mt-4">
           {links.map((l) => (
             <li key={l.id} className="py-4">
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
@@ -158,7 +159,7 @@ function Links({ links, sellers, run, busy }: { links: LinkRow[]; sellers: Selle
               {qr === l.id ? <QrPanel url={l.url} title={l.title} /> : null}
             </li>
           ))}
-        </ul>
+        </PagedList>
       ) : null}
     </section>
   );
@@ -192,7 +193,7 @@ function Payments({ payments, sellers, businessId, scope, run, busy }: { payment
   if (!payments.length) return <section className={panel}><Empty title="No payments yet">Money paid into your links shows here, with who shares it and when it is ready.</Empty></section>;
   return (
     <section aria-label="Payments" className={panel}>
-      <ul className="qd-rows">
+      <PagedList className="qd-rows">
         {payments.map((p) => {
           const state = p.status === "held" ? (p.manual_release || !p.release_at ? "On hold until you release it" : `On hold until ${when(p.release_at)}`) : PAY_STATE[p.status] ?? p.status;
           return (
@@ -223,7 +224,7 @@ function Payments({ payments, sellers, businessId, scope, run, busy }: { payment
             </li>
           );
         })}
-      </ul>
+      </PagedList>
     </section>
   );
 }
@@ -289,7 +290,7 @@ function Sellers({ sellers, scope, run, busy }: { sellers: Seller[]; scope: Scop
         </form>
       ) : null}
       {sellers.length ? (
-        <ul className="qd-rows mt-4">
+        <PagedList className="qd-rows mt-4">
           {sellers.map((s) => (
             <li key={s.id} className="py-4">
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
@@ -308,7 +309,7 @@ function Sellers({ sellers, scope, run, busy }: { sellers: Seller[]; scope: Scop
               </div>
             </li>
           ))}
-        </ul>
+        </PagedList>
       ) : null}
     </section>
   );
@@ -318,7 +319,7 @@ function Payouts({ payouts, sellers, businessId }: { payouts: PayoutRow[]; selle
   if (!payouts.length) return <section className={panel}><Empty title="No payouts yet">Money you or your sellers were paid shows here.</Empty></section>;
   return (
     <section aria-label="Payouts" className={panel}>
-      <ul className="qd-rows">
+      <PagedList className="qd-rows">
         {payouts.map((o) => (
           <li key={o.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3.5">
             <div className="min-w-0">
@@ -328,7 +329,7 @@ function Payouts({ payouts, sellers, businessId }: { payouts: PayoutRow[]; selle
             <p className="text-base font-semibold tabular-nums text-foreground">{naira(o.amount)}</p>
           </li>
         ))}
-      </ul>
+      </PagedList>
     </section>
   );
 }

@@ -1,9 +1,10 @@
+import { WindowPager, useWindow } from "@/components/Pager";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeftRight, Bitcoin, Check, Clock, DollarSign, Landmark } from "lucide-react";
 import type { Explained } from "@/server/rails/insights";
 import { AutoConvertCard, WalletStage, type Auto, type StageAct } from "./CryptoStage";
 import { Confirm } from "./Pay";
-import { Btn, CopyButton, Empty, Field, Group, Notice, Pick, Row, Sheet, Skeleton, Success, coinAmount, dollars, lost, money, naira, newKey, quiet, useAct, useBank, useLoad, type Tell } from "./kit";
+import { Btn, CopyButton, Empty, Field, Group, ItemDetail, Notice, Pick, Row, Sheet, Skeleton, Success, coinAmount, dollars, lost, moment, money, naira, newKey, quiet, useAct, useBank, useLoad, type Tell } from "./kit";
 
 // ───── Crypto ─────
 type Networks = Record<string, { id: string; label: string }[]>;
@@ -49,6 +50,9 @@ export function CryptoTab() {
   useEffect(() => { if (!waiting) return; const t = window.setInterval(reload, 20_000); return () => window.clearInterval(t); }, [waiting, reload]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Explained | null>(null);
+  /** The sale or order the customer tapped. Kept by id, so the open view follows it as it moves along. */
+  const [seen, setSeen] = useState<{ kind: "sale" | "order"; id: string } | null>(null);
+  const sales = useWindow(data ? data.sales ?? [] : []), orders = useWindow(data ? data.orders ?? [] : []);
   if (data === null) return <div className="flex flex-col gap-4"><Skeleton className="h-40 rounded-[22px]" /><Skeleton className="h-48 rounded-[22px]" /></div>;
   if (data === false) return <Empty icon={<Bitcoin className="h-6 w-6" />} title="Crypto can't be shown right now" body="Please try again in a moment."><Btn tone="soft" onClick={reload}>Try again</Btn></Empty>;
   async function turnOn() {
@@ -79,12 +83,14 @@ export function CryptoTab() {
       {auto ? <AutoConvertCard auto={auto} onChange={setAutoNow} /> : null}
       {data.sales?.length ? (
         <Group title="Being processed">
-          {data.sales.map((o) => <div key={o.id} className="p-4"><div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3"><p className="min-w-0 truncate text-[15px] font-semibold text-foreground">{coinAmount(o.coins, o.coin)} for {naira(o.naira)}</p><span className="text-[13px] font-semibold text-muted-foreground">Processing</span></div><Steps step={o.step} message={o.message} /></div>)}
+          {sales.slice.map((o) => <button key={o.id} type="button" aria-label={`Open sale of ${coinAmount(o.coins, o.coin)}`} onClick={() => setSeen({ kind: "sale", id: o.id })} className="block w-full rounded-none! p-4 text-left transition-colors active:bg-muted"><div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3"><p className="min-w-0 truncate text-[15px] font-semibold text-foreground">{coinAmount(o.coins, o.coin)} for {naira(o.naira)}</p><span className="text-[13px] font-semibold text-muted-foreground">Processing</span></div><Steps step={o.step} message={o.message} /></button>)}
+          <WindowPager of={sales} label="Sale pages" className="px-4 py-2.5" />
         </Group>
       ) : null}
       {data.orders?.length ? (
         <Group title="Being completed">
-          {data.orders.map((o) => <Row key={o.id} icon={<Clock className="h-5 w-5 animate-pulse" />} title={coinAmount(o.coins, o.coin)} sub={`Paid ${naira(o.naira)} · arrives within minutes`} right={<span className="text-[13px] font-semibold text-muted-foreground">Processing</span>} />)}
+          {orders.slice.map((o) => <Row key={o.id} icon={<Clock className="h-5 w-5 animate-pulse" />} title={coinAmount(o.coins, o.coin)} sub={`Paid ${naira(o.naira)} · arrives within minutes`} right={<span className="text-[13px] font-semibold text-muted-foreground">Processing</span>} chevron onClick={() => setSeen({ kind: "order", id: o.id })} />)}
+          <WindowPager of={orders} label="Order pages" className="px-4 py-2.5" />
         </Group>
       ) : null}
       <Group title="Your wallets">
@@ -100,7 +106,26 @@ export function CryptoTab() {
       <Sheet open={panel === "send"} onClose={() => setPanel(null)} title="Send crypto">{panel === "send" ? <Send wallets={data.wallets ?? []} networks={data.networks ?? {}} onDone={() => { setPanel(null); reload(); }} /> : null}</Sheet>
       <Sheet open={panel === "swap"} onClose={shut} title="Swap">{panel === "swap" ? <Swap wallets={data.wallets ?? []} onDone={() => { shut(); reload(); }} tell={tell} fill={guided.current !== null ? fill : {}} /> : null}</Sheet>
       <Sheet open={panel === "receive"} onClose={() => setPanel(null)} title="Receive crypto">{panel === "receive" ? <Receive /> : null}</Sheet>
+      <Sheet open={seen !== null} onClose={() => setSeen(null)} title={seen?.kind === "sale" ? "Crypto sale" : "Crypto purchase"}>
+        {seen ? <Moving kind={seen.kind} sale={seen.kind === "sale" ? (data.sales ?? []).find((o) => o.id === seen.id) ?? null : null} order={seen.kind === "order" ? (data.orders ?? []).find((o) => o.id === seen.id) ?? null : null} onClose={() => setSeen(null)} /> : null}
+      </Sheet>
     </div>
+  );
+}
+
+/** One sale or purchase still on its way, opened up. When it has left the list it has finished, and the view says so. */
+function Moving({ kind, sale, order, onClose }: { kind: "sale" | "order"; sale: Sale | null; order: Order | null; onClose: () => void }) {
+  const o = sale ?? order;
+  if (!o) return <Success title={kind === "sale" ? "Paid" : "Arrived"} body={kind === "sale" ? "This sale has finished. The naira is in your account." : "This purchase has finished. The coins are in your wallet."} onDone={onClose} />;
+  const when = moment(o.at);
+  return (
+    <ItemDetail icon={<Clock className="h-5 w-5" />} amount={sale ? naira(sale.naira) : coinAmount(o.coins, o.coin)} status="Being processed" state="warn" reference={o.id}
+      facts={sale
+        ? [["You sold", coinAmount(sale.coins, sale.coin)], ["You get", naira(sale.naira)], ...(sale.ending ? [["Paid to", `Account ending ${sale.ending}`] as [string, string]] : []), ...(when ? [["Started", when] as [string, string]] : [])]
+        : [["You are buying", coinAmount(o.coins, o.coin)], ["You paid", naira(o.naira)], ["Arrives", "Within minutes"], ...(when ? [["Started", when] as [string, string]] : [])]}>
+      {sale ? <div className="rounded-[22px] bg-card p-4 shadow-(--qb-shadow)"><Steps step={sale.step} message={sale.message} /></div> : null}
+      <p className="text-center text-[13px] text-muted-foreground">You don't need to do anything. This updates by itself.</p>
+    </ItemDetail>
   );
 }
 

@@ -3,6 +3,7 @@
  * `ref` that is unique per partner, so the same lookup or check is never charged twice. A charge never blocks
  * the customer's request: when it cannot be written it is logged and the request carries on.
  */
+import { LIST_PAGE, pageLimit } from "@/lib/paging";
 import type { z } from "zod";
 import { toUnits } from "./economics";
 import { CreditAdjustment, creditLine, ngnToUsd, publicCredit, publicCreditRow, publicCreditSummary, type CreditKind } from "./partner-credit";
@@ -45,12 +46,12 @@ export async function chargeCreditNgn(sb: any, partnerId: string, kind: CreditKi
   return chargeCredit(sb, partnerId, kind, usd, ref, { ngn: ngn.toString(), rate });
 }
 
-const CREDIT_PAGE = 30;
 /**
  * A business's credit as its dashboard shows it: the balance and totals, one page of its history (newest first,
  * continued from `before`), and a payment account it opened that is still waiting to be paid.
  */
-export async function creditActivity(sb: any, partnerId: string, before: string | null) {
+export async function creditActivity(sb: any, partnerId: string, before: string | null, limit: number = LIST_PAGE) {
+  const CREDIT_PAGE = pageLimit(limit);
   let q = sb.from("rails_partner_credits").select("id, kind, amount_usd, details, created_at").eq("partner_id", partnerId)
     .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(CREDIT_PAGE + 1);
   // The place to continue from is a time and an id, so lines written at the same moment are never skipped.

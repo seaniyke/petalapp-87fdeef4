@@ -1,3 +1,4 @@
+import { PagedList } from "@/components/Pager";
 import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -311,7 +312,7 @@ function Keys({ scope, live, path, access }: { scope: Scope; live: boolean; path
         </div>
       ) : null}
       {keys.isPending ? <p role="status" className="mt-4 text-sm text-muted-foreground">Loading keys…</p> : rows.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No keys yet.</p> : (
-        <ul className="mt-4 divide-y divide-border">
+        <PagedList className="mt-4 divide-y divide-border">
           {rows.map((k) => (
             <li key={k.id} className="py-3 text-sm">
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
@@ -343,7 +344,7 @@ function Keys({ scope, live, path, access }: { scope: Scope; live: boolean; path
               ) : null}
             </li>
           ))}
-        </ul>
+        </PagedList>
       )}
       <div className="mt-5 border-t border-border pt-4">
         {confirmAccessOff ? (

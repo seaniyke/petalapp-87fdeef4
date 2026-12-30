@@ -6,6 +6,7 @@
  */
 import { airtimeAmountAllowed, AIRTIME_MIN_MESSAGE } from "./airtime";
 import { HISTORY_PAGE } from "./bank-history";
+import { LIST_PAGE } from "./paging";
 import { cashbackFor, type Cashback, type PublicProgram, type RewardGroup } from "./quarter-rewards";
 
 export const PRACTICE_CODE = "123456";
@@ -95,7 +96,7 @@ export function practiceWallet(a: PracticeAccount, site: { id: string; name: str
     upgrade: { state: next ? ("available" as const) : ("top" as const), verify_url: null },
     // All zeros: an account number nobody can pay real money into.
     account: { account_number: "0000000000", account_name: `${a.first} ${a.last}`.trim(), bank: "Practice account", balance: two(a.naira), currency: "ngn" },
-    has_bank: true, activity: a.activity.slice(0, 12),
+    has_bank: true, activity: a.activity.slice(0, LIST_PAGE),
     ...(setup.parts.cards ? { cards: [] } : {}),
     support: null,
     payments: { has_pin: a.pin !== null, locked_minutes: 0, email_hint: `${a.email}. In practice mode the code is ${PRACTICE_CODE}`, first_pin: a.firstPin },

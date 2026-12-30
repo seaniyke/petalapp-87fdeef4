@@ -1,3 +1,4 @@
+import { PagedList } from "@/components/Pager";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
@@ -54,7 +55,7 @@ export function Team({ scope }: { scope: { partner?: string } }) {
       {team.isPending ? <p role="status" className="mt-4 text-sm text-muted-foreground">Loading your team…</p>
         : team.isError || team.data?.ok === false ? <p role="alert" className="mt-4 text-sm text-destructive">Your team could not be loaded. Refresh to try again.</p>
         : members.length === 0 ? null : (
-          <ul className="mt-4 divide-y divide-border" aria-label="Team members">
+          <PagedList className="mt-4 divide-y divide-border" aria-label="Team members">
             {members.map((m) => (
               <li key={m.id} className="py-4" data-testid="team-member">
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
@@ -71,7 +72,7 @@ export function Team({ scope }: { scope: { partner?: string } }) {
                 </div>
               </li>
             ))}
-          </ul>
+          </PagedList>
         )}
 
       {members.length >= MAX_MEMBERS ? <p className="mt-4 text-sm text-muted-foreground">Your team is full at {MAX_MEMBERS} people.</p> : (

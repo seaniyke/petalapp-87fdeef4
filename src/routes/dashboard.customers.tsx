@@ -1,3 +1,5 @@
+import { PagedList, StepPager } from "@/components/Pager";
+import { LIST_PAGE, pageCountOf } from "@/lib/paging";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -39,7 +41,7 @@ function CustomersPage() {
   useEffect(() => { setTerm(search.q ?? ""); }, [search.q]);
   const list = useQuery({
     queryKey: ["quarter-customers", c.scope.partner ?? null, search.q ?? "", page, level],
-    queryFn: () => load({ data: { ...c.scope, q: search.q ?? "", offset: (page - 1) * 25, ...(level === null ? {} : { level }) } }),
+    queryFn: () => load({ data: { ...c.scope, q: search.q ?? "", offset: (page - 1) * LIST_PAGE, ...(level === null ? {} : { level }) } }),
     enabled: Boolean(c.data?.partner),
   });
   if (!c.data?.partner) return null;
@@ -63,6 +65,7 @@ function CustomersPage() {
         <button type="submit" className={quietBtn}>Search</button>
       </form>
       <Choices label="Level" value={level ?? -1} options={[{ id: -1, label: "Everyone" }, ...LEVEL.map((name, id) => ({ id, label: name }))]} onPick={(l) => go({ ...(search.q ? { q: search.q } : {}), level: l < 0 ? null : l })} />
+      {open && !list.isPending && !rows.some((r) => r.id === open) ? <Linked id={open} scope={c.scope} hasAgent={Boolean(c.data?.partner?.support_agent_id)} canLink={!isStaff(c.data?.role)} onClose={() => go(here)} /> : null}
       <section aria-label="Customers" className={panel}>
         {list.isPending ? <p role="status" className="text-sm text-muted-foreground">Loading customers…</p>
           : list.isError || list.data?.ok === false ? <p role="alert" className="text-sm text-destructive">We couldn't load your customers. Refresh to try again.</p>
@@ -89,15 +92,29 @@ function CustomersPage() {
             </ul>
           )}
       </section>
-      {total !== null && total > 25 ? (
-        <nav aria-label="Pages" className="flex items-center justify-between text-sm text-muted-foreground">
-          <button type="button" className={quietBtn} disabled={page <= 1} onClick={() => go({ ...kept, page: page - 1 })}>Previous</button>
-          <p>{(page - 1) * 25 + 1} to {Math.min(page * 25, total)} of {total}</p>
-          <button type="button" className={quietBtn} disabled={page * 25 >= total} onClick={() => go({ ...kept, page: page + 1 })}>Next</button>
-        </nav>
-      ) : null}
+      {total !== null ? <StepPager label="Customer pages" className="pt-0" page={page} pageCount={pageCountOf(total)} hasPrev={page > 1} hasNext={page * LIST_PAGE < total} busy={list.isFetching} onPrev={() => go({ ...kept, page: page - 1 })} onNext={() => go({ ...kept, page: page + 1 })} /> : null}
       </div>
     </div>
+  );
+}
+
+/** A customer opened from a link (an inbox conversation, a payment) who is not on the page of the list being shown. */
+function Linked({ id, scope, hasAgent, canLink, onClose }: { id: string; scope: { partner?: string }; hasAgent: boolean; canLink: boolean; onClose: () => void }) {
+  const load = useServerFn(quarterCustomer);
+  const view = useQuery({ queryKey: ["quarter-customer", scope.partner ?? null, id], queryFn: () => load({ data: { ...scope, customer_id: id } }), staleTime: 20_000 });
+  const row = view.data?.ok ? (view.data.row as Customer) : null;
+  return (
+    <section aria-label="Customer" className={panel} data-testid="customer-linked">
+      {view.isPending ? <p role="status" className="text-sm text-muted-foreground">Loading…</p> : !row ? <p role="alert" className="text-sm text-destructive">That customer could not be loaded.</p> : (
+        <>
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+            <div className="min-w-0"><p className="truncate text-sm font-semibold text-foreground">{nameOf(row)}</p><p className="truncate text-sm text-muted-foreground">{row.email ?? "No email"}</p></div>
+            <button type="button" className={`${quietBtn} shrink-0`} onClick={onClose}>Close</button>
+          </div>
+          <CustomerView row={row} scope={scope} hasAgent={hasAgent} canLink={canLink} />
+        </>
+      )}
+    </section>
   );
 }
 
@@ -141,28 +158,28 @@ function CustomerView({ row, scope, hasAgent, canLink }: { row: Customer; scope:
       {d && d.cards.length > 0 ? (
         <section aria-label="Cards">
           <h3 className="text-sm font-semibold text-foreground">Cards</h3>
-          <ul className="mt-2 divide-y divide-border rounded-xl bg-background px-3">
+          <PagedList className="mt-2 divide-y divide-border rounded-xl bg-background px-3">
             {d.cards.map((k) => (
               <li key={k.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-2.5 text-sm">
                 <p className="min-w-0 truncate text-foreground">{k.currency.toUpperCase() === "USD" ? "Dollar card" : "Naira card"} <span className="tabular-nums text-muted-foreground">· {k.masked.slice(-9)}{k.linked ? " · spends from their account" : ""}</span></p>
                 <p className="shrink-0 text-muted-foreground">{CARD_STATE[k.status] ?? k.status}</p>
               </li>
             ))}
-          </ul>
+          </PagedList>
         </section>
       ) : null}
 
       <section aria-label="Recent activity">
         <h3 className="text-sm font-semibold text-foreground">Recent activity</h3>
         {view.isPending ? <p className="mt-2 text-sm text-muted-foreground">Loading…</p> : !d || d.activity.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">Nothing yet.</p> : (
-          <ul className="mt-2 divide-y divide-border rounded-xl bg-background px-3" data-testid="customer-activity">
+          <PagedList className="mt-2 divide-y divide-border rounded-xl bg-background px-3" data-testid="customer-activity">
             {d.activity.map((t) => (
               <li key={t.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-2.5 text-sm">
                 <div className="min-w-0"><p className="truncate font-medium text-foreground">{kindName(t.kind)}</p><p className="truncate text-muted-foreground">{when(t.created_at)} · {PAY_STATE[t.status] ?? t.status}</p></div>
                 <p className="shrink-0 font-medium tabular-nums text-foreground">{amount(t.currency, t.amount)}</p>
               </li>
             ))}
-          </ul>
+          </PagedList>
         )}
         {d && d.activity.length > 0 ? <Link to="/dashboard/payments" search={{ ...scope, customer: row.id }} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-foreground underline underline-offset-4" data-testid="customer-all-payments">{d.more_activity ? "See all their payments" : "Open in Payments"}</Link> : null}
       </section>

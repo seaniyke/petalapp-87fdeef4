@@ -1,3 +1,5 @@
+import { PagedList, StepPager } from "@/components/Pager";
+import { pageCountOf } from "@/lib/paging";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -65,7 +67,7 @@ function BusinessesPage() {
           : list.isError || list.data?.ok === false ? <p role="alert" className="mt-4 text-sm text-destructive">The businesses could not be loaded. Refresh to try again.</p>
           : rows.length === 0 ? <Empty title="No businesses yet">Add the first one above.</Empty>
           : (
-            <ul className="qd-rows -my-2">
+            <PagedList className="qd-rows -my-2">
               {rows.map((r) => (
                 <li key={r.id} className="py-5">
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
@@ -86,7 +88,7 @@ function BusinessesPage() {
                   <BusinessControls id={r.id} name={r.name} status={r.status} share={r.revenue_share_pct} />
                 </li>
               ))}
-            </ul>
+            </PagedList>
           )}
       </section> : null}
       {view === "applications" ? <Applications rows={appRows} loading={apps.isPending} failed={apps.isError || apps.data?.ok === false} /> : null}
@@ -148,7 +150,7 @@ function PartnerUpdates() {
           {review ? <button type="button" className={quietBtn} disabled={busy} onClick={() => setReview(false)}>Keep editing</button> : null}
         </div>
       </form>
-      {rows.length ? <ul className="qd-rows mt-5 border-t border-border pt-2">{rows.map((row) => <li key={row.id} className="py-3 text-sm"><p className="font-medium text-foreground">{row.subject}</p><p className="mt-0.5 text-muted-foreground">{row.accepted_count} accepted · {row.failed_count} failed · {when(row.created_at)}</p></li>)}</ul> : null}
+      {rows.length ? <PagedList className="qd-rows mt-5 border-t border-border pt-2">{rows.map((row) => <li key={row.id} className="py-3 text-sm"><p className="font-medium text-foreground">{row.subject}</p><p className="mt-0.5 text-muted-foreground">{row.accepted_count} accepted · {row.failed_count} failed · {when(row.created_at)}</p></li>)}</PagedList> : null}
     </section>
   );
 }
@@ -285,7 +287,7 @@ function Everyone() {
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
   const found = useQuery({ queryKey: ["quarter-oversee", kind, q, page], queryFn: () => find({ data: { kind, page, ...(q ? { q } : {}) } }), placeholderData: (before) => before });
-  const total = found.data?.total ?? 0, pages = Math.max(1, Math.ceil(total / 20));
+  const total = found.data?.total ?? 0, pages = pageCountOf(total);
   return (
     <section aria-labelledby="every-h" className={panel}>
       <h2 id="every-h" className={heading}>Find anyone</h2>
@@ -332,13 +334,7 @@ function Everyone() {
                 );
               })}
             </ul>
-            {pages > 1 ? (
-              <div className="mt-4 flex items-center justify-between gap-3">
-                <button type="button" className={quietBtn} disabled={page <= 1} onClick={() => setPage((n) => Math.max(1, n - 1))}>Previous</button>
-                <p className="text-sm tabular-nums text-muted-foreground">{page} / {pages}</p>
-                <button type="button" className={quietBtn} disabled={page >= pages} onClick={() => setPage((n) => Math.min(pages, n + 1))}>Next</button>
-              </div>
-            ) : null}
+            <StepPager label="Result pages" page={page} pageCount={pages} hasPrev={page > 1} hasNext={page < pages} busy={found.isFetching} onPrev={() => setPage((n) => Math.max(1, n - 1))} onNext={() => setPage((n) => Math.min(pages, n + 1))} />
           </>
         )}
     </section>
@@ -372,7 +368,7 @@ function Service() {
     <section aria-labelledby="service-h" className={panel}>
       <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 id="service-h" className={heading}>Customer helpers</h2><p className="mt-1 text-sm text-muted-foreground">Conversations and open follow-ups.</p></div>{reserve_usd ? <span className="qd-stat-chip">Reserve ${reserve_usd}</span> : null}</div>
       {helpers.length === 0 ? <Empty title="No customer helpers yet" /> : (
-        <ul className="qd-rows -my-2">
+        <PagedList className="qd-rows -my-2">
           {helpers.map((h) => (
             <li key={h.partner_id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-4">
               <div className="min-w-0">
@@ -382,12 +378,12 @@ function Service() {
               <Link to="/dashboard" search={{ partner: h.partner_id }} className={`${quietBtn} shrink-0`}>Open</Link>
             </li>
           ))}
-        </ul>
+        </PagedList>
       )}
     </section>
     <section aria-labelledby="builds-h" className={panel}>
       <h2 id="builds-h" className={heading}>Built products</h2>
-      {products.length === 0 ? <Empty title="No products built yet" /> : <ul className="qd-rows -my-2">{products.map((p) => (
+      {products.length === 0 ? <Empty title="No products built yet" /> : <PagedList className="qd-rows -my-2">{products.map((p) => (
         <li key={p.partner_id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-4">
           <div className="min-w-0">
             <p className="font-semibold text-foreground">{p.business} <span className="font-normal text-muted-foreground">· {BUILD[p.state] ?? p.state}</span></p>
@@ -396,7 +392,7 @@ function Service() {
           {p.state === "failed" && p.note?.startsWith("Held for your review") && p.url ? <div className="flex flex-wrap gap-2"><button className={quietBtn} onClick={() => setConfirm({ partner: p.partner_id, action: "repair" })}>Send back</button><button className={quietBtn} onClick={() => setConfirm({ partner: p.partner_id, action: "deliver" })}>Deliver</button></div> : null}
           {p.url ? <a href={p.url} target="_blank" rel="noreferrer" className={`${quietBtn} shrink-0`}>Open</a> : <Link to="/dashboard" search={{ partner: p.partner_id }} className={`${quietBtn} shrink-0`}>Open</Link>}
         </li>
-      ))}</ul>}
+      ))}</PagedList>}
     </section>
   </div>;
 }

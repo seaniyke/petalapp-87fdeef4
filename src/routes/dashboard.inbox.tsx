@@ -1,3 +1,5 @@
+import { StepPager } from "@/components/Pager";
+import { LIST_PAGE, pageCountOf } from "@/lib/paging";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -12,7 +14,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FILTERS = [{ id: "waiting", label: "Waiting" }, { id: "open", label: "Open" }, { id: "closed", label: "Closed" }] as const;
 type Filter = (typeof FILTERS)[number]["id"];
 const isFilter = (v: unknown): v is Filter => FILTERS.some((f) => f.id === v);
-const PAGE = 20;
+const PAGE = LIST_PAGE;
 
 export const Route = createFileRoute("/dashboard/inbox")({
   head: () => ({
@@ -78,13 +80,7 @@ function InboxPage() {
             </ul>
           )}
       </section>
-      {total !== null && total > PAGE ? (
-        <nav aria-label="Pages" className="flex items-center justify-between text-sm text-muted-foreground">
-          <button type="button" className={quietBtn} disabled={page <= 1} onClick={() => go({ show, page: page - 1 })}>Previous</button>
-          <p>{(page - 1) * PAGE + 1} to {Math.min(page * PAGE, total)} of {total}</p>
-          <button type="button" className={quietBtn} disabled={page * PAGE >= total} onClick={() => go({ show, page: page + 1 })}>Next</button>
-        </nav>
-      ) : null}
+      {total !== null ? <StepPager label="Inbox pages" className="pt-0" page={page} pageCount={pageCountOf(total)} hasPrev={page > 1} hasNext={page * PAGE < total} onPrev={() => go({ show, page: page - 1 })} onNext={() => go({ show, page: page + 1 })} /> : null}
       </div>
     </div>
   );

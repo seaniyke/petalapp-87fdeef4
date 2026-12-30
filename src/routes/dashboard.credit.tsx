@@ -1,3 +1,4 @@
+import { WindowPager, useWindow } from "@/components/Pager";
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
@@ -69,15 +70,17 @@ function CreditPage() {
     },
     getNextPageParam: (last) => last.next,
   });
-  if (!partner) return null;
   const first = activity.data?.pages[0];
   // The balance the Overview already read is shown straight away; the totals wait for their own figures.
   const seen = (c.data?.wallet as { credit?: { balance: string; owed: string; credits: string; credits_owed: string } | null } | null)?.credit ?? null;
   const credit = first?.credit ?? seen, summary = first?.summary ?? null;
   const wait = <span className="qd-wait" role="status" aria-label="Loading" />;
   const rows = (activity.data?.pages ?? []).flatMap((p) => p.rows);
+  const list = useWindow(rows, { hasMore: Boolean(activity.hasNextPage), fetchMore: () => activity.fetchNextPage(), busy: activity.isFetchingNextPage });
   const owes = credit ? Number(credit.owed) > 0 : false;
   const [whole, part] = Math.abs(Number(owes ? credit?.credits_owed ?? 0 : credit?.credits ?? 0)).toFixed(2).split(".");
+
+  if (!partner) return null;
 
   return (
     <div>
@@ -113,7 +116,7 @@ function CreditPage() {
         ) : rows.length === 0 ? <p className={hint}>Nothing yet.</p> : (
           <>
             <ul className="qd-rows" data-testid="credit-rows">
-              {rows.map((r) => (
+              {list.slice.map((r) => (
                 <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-3 text-sm">
                   <div className="min-w-0">
                     <p className="font-medium text-foreground">{r.label}</p>
@@ -123,7 +126,7 @@ function CreditPage() {
                 </li>
               ))}
             </ul>
-            {activity.hasNextPage ? <button type="button" className={`${quietBtn} mt-3`} disabled={activity.isFetchingNextPage} onClick={() => { void activity.fetchNextPage(); }}>{activity.isFetchingNextPage ? "Loading…" : "Show earlier"}</button> : null}
+            <WindowPager of={list} label="Activity pages" />
           </>
         )}
       </section>

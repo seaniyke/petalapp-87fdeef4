@@ -1,3 +1,4 @@
+import { PagedList } from "@/components/Pager";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -100,7 +101,7 @@ export function Agreements() {
         ) : rows.length === 0 ? <Empty title="Nothing signed yet">Each agreement shows here the moment it's signed.</Empty> : (
           <>
             {error ? <p role="alert" className="mt-3 text-sm text-destructive">{error}</p> : null}
-            <ul className="qd-rows" data-testid="agreement-rows">
+            <PagedList className="qd-rows" data-testid="agreement-rows">
               {rows.map((r) => (
                 <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3.5 text-sm">
                   <div className="min-w-0">
@@ -113,7 +114,7 @@ export function Agreements() {
                   </button>
                 </li>
               ))}
-            </ul>
+            </PagedList>
           </>
         )}
       </section>
@@ -121,7 +122,7 @@ export function Agreements() {
         <section aria-labelledby="unsigned-h" className={panel}>
           <h2 id="unsigned-h" className={heading}>Live, not signed yet</h2>
           <p className="mt-1 text-sm text-muted-foreground">Each one is asked to sign on its first screen.</p>
-          <ul className="qd-rows" data-testid="unsigned-rows">{(data.unsigned as { partner_id: string; business: string }[]).map((u) => <li key={u.partner_id} className="py-3 text-sm font-medium text-foreground">{u.business}</li>)}</ul>
+          <PagedList className="qd-rows" data-testid="unsigned-rows">{(data.unsigned as { partner_id: string; business: string }[]).map((u) => <li key={u.partner_id} className="py-3 text-sm font-medium text-foreground">{u.business}</li>)}</PagedList>
         </section>
       ) : null}
     </div>

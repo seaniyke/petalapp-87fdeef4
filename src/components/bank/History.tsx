@@ -1,3 +1,4 @@
+import { WindowPager, useWindow } from "@/components/Pager";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Search } from "lucide-react";
 import { filterLines, type HistoryKind } from "@/lib/bank-history";
@@ -46,6 +47,8 @@ export function HistorySheet({ open, onClose, onPick, stamp }: { open: boolean; 
 
   const shown = useMemo(() => filterLines(lines ?? [], kind, query), [lines, kind, query]);
   const narrowed = kind !== "all" || query.trim() !== "";
+  // A few lines at a time: the pager walks what is loaded and asks the bank for earlier payments when it runs out.
+  const list = useWindow(shown, { hasMore: more, fetchMore: () => load(page.current + 1), busy: state === "loading", resetKey: `${kind}|${query.trim()}` });
   return (
     <Sheet open={open} onClose={onClose} title="All activity">
       <div className="flex flex-col gap-4 pb-2">
@@ -60,11 +63,10 @@ export function HistorySheet({ open, onClose, onPick, stamp }: { open: boolean; 
           ) : <div className="flex flex-col gap-2.5" aria-label="Loading payments">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-[66px]" />)}</div>
         ) : (
           <>
-            {shown.length ? <Group>{shown.map((l, i) => <LineRow key={i} line={l} onPick={onPick} />)}</Group>
+            {shown.length ? <Group>{list.slice.map((l, i) => <LineRow key={`${list.page}-${i}`} line={l} onPick={onPick} />)}<WindowPager of={list} label="Activity pages" className="px-4 py-2.5" /></Group>
               : <p className="rounded-2xl bg-muted p-4 text-[14px] leading-snug text-muted-foreground">{!narrowed ? "Nothing yet. Money you receive or send will appear here." : more ? "Nothing matches in the payments loaded so far. Load earlier payments to look further back." : "No payment matches that."}</p>}
             {state === "failed" ? <p role="alert" className="text-center text-[14px] text-muted-foreground">Earlier payments couldn't be loaded. Try again.</p> : null}
-            {more ? <Btn tone="soft" busy={state === "loading"} onClick={() => load(page.current + 1)}>Load earlier payments</Btn>
-              : lines.length > 0 ? <p className="text-center text-[13px] text-muted-foreground">That is everything on your account.</p> : null}
+            {more && shown.length === 0 ? <Btn tone="soft" busy={state === "loading"} onClick={() => load(page.current + 1)}>Load earlier payments</Btn> : null}
           </>
         )}
       </div>

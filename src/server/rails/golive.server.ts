@@ -6,6 +6,7 @@
  * the bank transfer tied to it (`confirm_rails_credit_topup`), so a double tap or two people at once can never
  * approve twice, charge twice, or open real money without the payment. Emails follow and never undo the step they follow.
  */
+import { LIST_PAGE } from "@/lib/paging";
 import * as React from "react";
 import { Answers, REVIEW_HOURS, approvalOutcome, cleanDraft, type GoLiveStatus } from "@/lib/quarter-golive";
 import { DOC_WORDS, missingDocs } from "@/lib/quarter-documents";
@@ -377,7 +378,7 @@ export async function cancelInvoice(sb: any, partner: Partner, input: { invoice:
   return error ? fail("unavailable", "That could not be cancelled just now. Try again.") : { ok: true as const, cancelled: true };
 }
 
-const INVOICE_PAGE = 20;
+const INVOICE_PAGE = LIST_PAGE;
 /** Paid invoices, and ones still to pay. A credit invoice nobody paid is not an invoice anyone needs to see. */
 const LISTED = "status.eq.paid,and(status.eq.open,kind.neq.credit)";
 const CURSOR = /^(\d{4}-\d\d-\d\dT[0-9:.]+(?:Z|[+-]\d\d:\d\d))\|([0-9a-f-]{36})$/i;

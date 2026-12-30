@@ -2,6 +2,7 @@
  * The hosted wallet page: what a live session link shows its customer, and the level upgrade they can start from
  * it. Everything is read for the session's own customer only. Payments from the page live in bank.server.ts.
  */
+import { LIST_PAGE } from "@/lib/paging";
 import { publicBalance, publicStatement } from "./banking";
 import { publicCard } from "./cards";
 import { brandColor, brandLogo, onColor, frameAncestors, hostedAccount, hostedActivity, hostedCards, showsWallet, supportAgent, upgradeState, type UpgradeState } from "./hosted";
@@ -83,7 +84,7 @@ export async function hostedPage(token: string, sb: any, forward: Forward): Prom
       const id = encodeURIComponent(c.safehaven_account_id);
       const [bal, st] = await Promise.all([safeHaven("GET", `/accounts/${id}`), safeHaven("GET", `/accounts/${id}/statement?page=0&limit=10`)]);
       if (bal.ok && bal.data?.data) wallet.account = hostedAccount(publicBalance(bal.data.data));
-      if (st.ok && Array.isArray(st.data?.data)) wallet.activity = hostedActivity(publicStatement(st.data.data, await (await import("./banking.server")).billsForStatement(sb, s.partner_id, s.customer_id, st.data.data)), 10, s.opened_by === "customer");
+      if (st.ok && Array.isArray(st.data?.data)) wallet.activity = hostedActivity(publicStatement(st.data.data, await (await import("./banking.server")).billsForStatement(sb, s.partner_id, s.customer_id, st.data.data)), LIST_PAGE, s.opened_by === "customer");
     }
   }
   let cardRows: any[] = [];

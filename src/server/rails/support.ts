@@ -4,10 +4,11 @@
  * A customer writes from the business's bank or its own app; the business's own team answers from the dashboard
  * inbox. A message is only ever words: it never moves money, changes a level or carries a PIN, code or card number.
  */
+import { LIST_PAGE } from "@/lib/paging";
 import { z } from "zod";
 
 export const MESSAGE_MAX = 2000;
-export const INBOX_PAGE = 20;
+export const INBOX_PAGE = LIST_PAGE;
 /** The most messages of one conversation read at a time. */
 export const THREAD_MESSAGES = 200;
 

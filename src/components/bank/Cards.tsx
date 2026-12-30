@@ -1,14 +1,15 @@
+import { WindowPager, useWindow } from "@/components/Pager";
 import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent } from "react";
 import { CreditCard, Eye, Plus, ShieldAlert, SlidersHorizontal, Snowflake, Wallet } from "lucide-react";
 import type { Explained } from "@/server/rails/insights";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Confirm } from "./Pay";
-import { Btn, CopyButton, Empty, Field, Group, Notice, PinDots, Row, Sheet, Skeleton, Success, cx, day, dollars, lost, money, naira, newKey, quiet, useAct, useBank, useLoad, type Tell } from "./kit";
+import { Btn, CopyButton, Empty, Field, Group, ItemDetail, Notice, PinDots, Row, Sheet, Skeleton, Success, cx, day, dollars, lost, moment, money, naira, newKey, quiet, useAct, useBank, useLoad, type Tell } from "./kit";
 
 type Card = { id: string; currency: string; brand: string | null; last4: string | null; name: string | null; expiry: string | null; status: string; empty: boolean; balance: string | null; linked?: boolean };
 type Home = { cards: Card[]; naira_card_fee: string | null; needs_profile: boolean; has_bank: boolean; can_pay: boolean };
 type Item = { id?: string | null; what: string; direction: string; amount: string; currency: string; at: string | null; refused?: string | null; reported?: string | null; can_report?: boolean };
-type Panel = { kind: "naira" } | { kind: "dollar" } | { kind: "topup"; card: Card } | { kind: "details"; card: Card } | { kind: "freeze"; card: Card; frozen: boolean } | { kind: "limits"; card: Card } | { kind: "report"; card: Card; item: Item } | { kind: "close"; card: Card } | null;
+type Panel = { kind: "naira" } | { kind: "dollar" } | { kind: "topup"; card: Card } | { kind: "details"; card: Card } | { kind: "freeze"; card: Card; frozen: boolean } | { kind: "limits"; card: Card } | { kind: "report"; card: Card; item: Item } | { kind: "item"; card: Card; item: Item } | { kind: "close"; card: Card } | null;
 const cash = (c: Card, v: string | null) => (v === null ? "—" : c.currency === "usd" ? dollars(v) : naira(v));
 
 function Face({ card, holder, active }: { card: Card; holder: string; active: boolean }) {
@@ -102,6 +103,7 @@ export function CardsTab({ holder }: { holder: string }) {
       <Sheet open={panel?.kind === "freeze"} onClose={() => close()} title={panel?.kind === "freeze" && !panel.frozen ? "Unfreeze card" : "Freeze card"}>{panel?.kind === "freeze" ? <Freeze card={panel.card} frozen={panel.frozen} onDone={() => close(true)} tell={tell} /> : null}</Sheet>
       <Sheet open={panel?.kind === "limits"} onClose={() => close()} title="Limits">{panel?.kind === "limits" ? <Limits card={panel.card} onDone={() => close()} /> : null}</Sheet>
       <Sheet open={panel?.kind === "report"} onClose={() => close()} title="Report a payment">{panel?.kind === "report" ? <Report card={panel.card} item={panel.item} onDone={() => { setSeen((n) => n + 1); close(); }} /> : null}</Sheet>
+      <Sheet open={panel?.kind === "item"} onClose={() => close()} title="Card payment">{panel?.kind === "item" ? <ItemView card={panel.card} item={panel.item} onReport={() => setPanel({ kind: "report", card: panel.card, item: panel.item })} /> : null}</Sheet>
       <Sheet open={panel?.kind === "close"} onClose={() => close()} title="Lost or stolen card">{panel?.kind === "close" ? <CloseCard card={panel.card} onDone={() => { setAt(0); close(true); }} /> : null}</Sheet>
     </>
   );
@@ -145,24 +147,39 @@ export function CardsTab({ holder }: { holder: string }) {
           <Row icon={<ShieldAlert className="h-5 w-5" />} title="Lost or stolen" sub="Close this card for good" chevron onClick={() => setPanel({ kind: "close", card })} />
         </Group>
       ) : null}
-      <Activity key={`${card.id}-${seen}`} card={card} onReport={(item) => setPanel({ kind: "report", card, item })} />
+      <Activity key={`${card.id}-${seen}`} card={card} onOpen={(item) => setPanel({ kind: "item", card, item })} />
       {canPay && data.has_bank ? offers : null}
       {sheets}
     </div>
   );
 }
 
-function Activity({ card, onReport }: { card: Card; onReport: (item: Item) => void }) {
+const sum = (t: Item) => (t.currency === "usd" ? dollars(t.amount) : naira(t.amount));
+/** One card payment opened up: what it was, when, how it ended, and reporting it while that is still possible. */
+function ItemView({ card, item, onReport }: { card: Card; item: Item; onReport: () => void }) {
+  const credit = item.direction === "credit", when = moment(item.at);
+  const status = item.refused ? "Not approved" : item.reported === "being_submitted" ? "Report not confirmed yet" : item.reported ? "Reported" : credit ? "Added" : "Completed";
+  return (
+    <ItemDetail icon={credit ? <Wallet className="h-5 w-5" /> : <CreditCard className="h-5 w-5" />} tone={credit && !item.refused ? "good" : "plain"} amount={`${credit ? "+" : "−"}${sum(item)}`} struck={Boolean(item.refused)}
+      status={status} state={item.refused ? "quiet" : item.reported ? "warn" : "good"} reference={item.id}
+      facts={[[credit ? "From" : "Paid to", item.what], ...(when ? [["Date and time", when] as [string, string]] : []), ["Card", `${card.currency === "usd" ? "Dollar" : "Naira"} card${card.last4 ? ` ending ${card.last4}` : ""}`], ...(item.refused ? [["Why", item.refused] as [string, string], ["Money taken", "None"] as [string, string]] : [])]}>
+      {item.can_report ? <Btn tone="soft" onClick={onReport}>{item.reported === "being_submitted" ? "Check my report" : "Report this payment"}</Btn> : null}
+    </ItemDetail>
+  );
+}
+
+function Activity({ card, onOpen }: { card: Card; onOpen: (item: Item) => void }) {
   const { data } = useLoad<{ items: Item[] | null }>("cards.activity", { card_id: card.id });
-  const sum = (t: Item) => (t.currency === "usd" ? dollars(t.amount) : naira(t.amount));
+  const list = useWindow(data && data.items ? data.items : []);
   return (
     <Group title="Card activity">
       {data === null ? <div className="p-4"><Skeleton className="h-10" /></div>
         : data === false || data.items === null ? <p className="p-4 text-[14px] text-muted-foreground">Activity can't be shown right now.</p>
         : data.items.length === 0 ? <p className="p-4 text-[14px] text-muted-foreground">Nothing yet. Payments with this card appear here.</p>
-        : data.items.map((t, i) => t.refused
-          ? <Row key={i} title={t.what} sub={`${day(t.at)} · Not approved. ${t.refused}`} right={<span className="text-muted-foreground line-through">{sum(t)}</span>} />
-          : <Row key={i} title={t.what} sub={t.reported === "being_submitted" ? `${day(t.at)} · Report not confirmed yet` : t.reported ? `${day(t.at)} · Reported` : day(t.at)} right={`${t.direction === "credit" ? "+" : "−"}${sum(t)}`} {...(t.can_report ? { chevron: true, onClick: () => onReport(t) } : {})} />)}
+        : list.slice.map((t, i) => t.refused
+          ? <Row key={`${list.page}-${i}`} title={t.what} sub={`${day(t.at)} · Not approved`} right={<span className="text-muted-foreground line-through">{sum(t)}</span>} chevron onClick={() => onOpen(t)} />
+          : <Row key={`${list.page}-${i}`} title={t.what} sub={t.reported === "being_submitted" ? `${day(t.at)} · Report not confirmed yet` : t.reported ? `${day(t.at)} · Reported` : day(t.at)} right={`${t.direction === "credit" ? "+" : "−"}${sum(t)}`} chevron onClick={() => onOpen(t)} />)}
+      {data && data.items ? <WindowPager of={list} label="Card activity pages" className="px-4 py-2.5" /> : null}
     </Group>
   );
 }

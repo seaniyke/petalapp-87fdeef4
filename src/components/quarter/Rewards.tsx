@@ -1,3 +1,4 @@
+import { PagedList } from "@/components/Pager";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -97,14 +98,14 @@ export function RewardsDeskView({ scope, live, earnings, parts }: { scope: Scope
       <section aria-labelledby="given-h" className={panel}>
         <h2 id="given-h" className={heading}>Rewards given</h2>
         {desk.data.activity.length === 0 ? <p className={hint}>No rewards yet. They show here as your customers earn them.</p> : (
-          <ul className="qd-rows">
+          <PagedList className="qd-rows">
             {desk.data.activity.map((e) => (
               <li key={e.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3">
                 <span className="min-w-0"><span className="block truncate text-sm font-medium text-foreground">{e.customer}</span><span className="block truncate text-sm text-muted-foreground">{e.title} · {when(e.at)}</span></span>
                 <span className={`text-sm font-semibold tabular-nums ${e.state === "taken_back" ? "text-muted-foreground line-through" : "text-foreground"}`}>{naira(e.amount)}</span>
               </li>
             ))}
-          </ul>
+          </PagedList>
         )}
         {d.stats.invited > 0 ? <p className={`${hint} mt-3`}>{d.stats.invited} friend{d.stats.invited === 1 ? "" : "s"} invited · {d.stats.joined} joined and paid.</p> : null}
       </section>
@@ -112,7 +113,7 @@ export function RewardsDeskView({ scope, live, earnings, parts }: { scope: Scope
       {d.fundings.length ? (
         <section aria-labelledby="added-h" className={panel}>
           <h2 id="added-h" className={heading}>Added to the pool</h2>
-          <ul className="qd-rows">
+          <PagedList className="qd-rows">
             {d.fundings.map((f) => (
               <li key={f.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3">
                 <span className="min-w-0"><span className="block text-sm font-medium text-foreground">{f.auto ? "From your earnings, by itself" : f.source === "earnings" ? "From your earnings" : "Bank transfer"}</span>
@@ -120,7 +121,7 @@ export function RewardsDeskView({ scope, live, earnings, parts }: { scope: Scope
                 <span className="text-sm font-semibold tabular-nums text-foreground">{f.state === "checking" ? "—" : `+${naira(f.net)}`}</span>
               </li>
             ))}
-          </ul>
+          </PagedList>
         </section>
       ) : null}
     </div>
@@ -375,7 +376,7 @@ function Promos({ scope, promos }: { scope: Scope; promos: PublicPromo[] }) {
       {ok ? <p className={hint} data-testid="promo-cost">At most {naira(Number(value) * n)} from your pool.</p> : null}
       {error ? <p role="alert" className="mt-2 text-sm text-destructive">{error}</p> : null}
       {promos.length ? (
-        <ul className="qd-rows mt-3">
+        <PagedList className="qd-rows mt-3">
           {promos.map((p) => (
             <li key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3">
               <span className="min-w-0">
@@ -385,7 +386,7 @@ function Promos({ scope, promos }: { scope: Scope; promos: PublicPromo[] }) {
               {p.state === "on" ? <span className="flex items-center gap-3"><CopyButton text={p.code} className="inline-flex items-center text-sm font-semibold text-foreground" /><button type="button" className="text-sm font-semibold text-muted-foreground underline-offset-4 hover:underline" onClick={() => off(p.id)}>Switch off</button></span> : null}
             </li>
           ))}
-        </ul>
+        </PagedList>
       ) : null}
     </section>
   );

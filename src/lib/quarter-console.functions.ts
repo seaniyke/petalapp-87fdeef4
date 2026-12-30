@@ -1,4 +1,5 @@
 import type { Program, PublicFunding, PublicPromo, RewardActivity, RewardsDesk } from "@/lib/quarter-rewards";
+import { LIST_PAGE, LIST_PAGE_MAX } from "@/lib/paging";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -109,7 +110,7 @@ export const quarterCashOut = createServerFn({ method: "POST" })
   });
 
 /** Cash-outs shown at a time on Overview. */
-const PAYOUT_PAGE = 5;
+const PAYOUT_PAGE = LIST_PAGE;
 /** Earlier cash-outs, a page at a time. */
 export const quarterPayouts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -129,11 +130,11 @@ export const quarterCustomers = createServerFn({ method: "POST" })
   .inputValidator((d) => Partner.extend({ q: z.string().max(80).default(""), offset: z.number().int().min(0).max(1_000_000).default(0), level: z.number().int().min(0).max(3).optional() }).parse(d))
   .handler(async ({ data, context }) => {
     const { partner } = await open(context.userId, data.partner, "customers");
-    if (!partner) return { ok: false as const, rows: [], total: null, limit: 25, offset: 0 };
+    if (!partner) return { ok: false as const, rows: [], total: null, limit: LIST_PAGE, offset: 0 };
     const { asPartner } = await import("@/server/rails/console.server");
-    const r = await asPartner(partner.id, "GET", `/customers?limit=25&offset=${data.offset}&q=${encodeURIComponent(data.q)}${data.level === undefined ? "" : `&level=${data.level}`}`);
-    if (r.status !== 200) return { ok: false as const, rows: [], total: null, limit: 25, offset: data.offset };
-    return { ok: true as const, rows: Array.isArray(r.data?.data) ? r.data.data : [], total: typeof r.data?.total === "number" ? r.data.total : null, limit: 25, offset: data.offset };
+    const r = await asPartner(partner.id, "GET", `/customers?limit=${LIST_PAGE}&offset=${data.offset}&q=${encodeURIComponent(data.q)}${data.level === undefined ? "" : `&level=${data.level}`}`);
+    if (r.status !== 200) return { ok: false as const, rows: [], total: null, limit: LIST_PAGE, offset: data.offset };
+    return { ok: true as const, rows: Array.isArray(r.data?.data) ? r.data.data : [], total: typeof r.data?.total === "number" ? r.data.total : null, limit: LIST_PAGE, offset: data.offset };
   });
 
 /** Opens a hosted page for one customer and returns its link (shown once). */
@@ -284,12 +285,12 @@ export const quarterSiteHostCheck = createServerFn({ method: "POST" })
 /** A business's credit: balance, totals, its history a page at a time, and a payment account still waiting. */
 export const quarterCredit = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => Partner.extend({ before: z.string().regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?(Z|[+-]\d\d:\d\d)\|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).optional() }).parse(d))
+  .inputValidator((d) => Partner.extend({ before: z.string().regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?(Z|[+-]\d\d:\d\d)\|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).optional(), limit: z.number().int().min(1).max(LIST_PAGE_MAX).optional() }).parse(d))
   .handler(async ({ data, context }) => {
     const { sb, partner } = await open(context.userId, data.partner);
     if (!partner) return NOT_YOURS;
     const { creditActivity } = await import("@/server/rails/partner-credit.server");
-    return creditActivity(sb, partner.id, data.before ?? null);
+    return creditActivity(sb, partner.id, data.before ?? null, data.limit ?? LIST_PAGE);
   });
 
 export const quarterKeys = createServerFn({ method: "POST" })
@@ -525,6 +526,8 @@ export const quarterCustomer = createServerFn({ method: "POST" })
     const b = balance.status === 200 ? balance.data?.balance : null;
     return {
       ok: true as const,
+      /** The customer as the list shows them, so one opened from a link shows even when they are on another page. */
+      row: who.data.customer as any,
       // A wallet customer has no bank account: the balance is their wallet, with the most it may hold.
       balance: b && typeof b.available_balance !== "undefined" ? { available: String(b.available_balance), currency: String(b.currency ?? "ngn"), wallet: b.funding === "wallet", limit: typeof b.limit === "string" ? b.limit : null } : null,
       your_id: typeof who.data.customer.external_ref === "string" ? (who.data.customer.external_ref as string) : null,
@@ -570,7 +573,7 @@ export const quarterActivity = createServerFn({ method: "POST" })
   .inputValidator((d) => Partner.extend({
     period: PeriodZ.default("this_month"), service: ServiceZ.optional(), status: z.enum(["successful", "pending", "failed"]).optional(),
     customer_id: z.string().uuid().optional(), reference: z.string().regex(/^[A-Za-z0-9._:-]{4,100}$/).optional(),
-    before: z.string().regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?(Z|[+-]\d\d:\d\d)\|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).optional(),
+    before: z.string().regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?(Z|[+-]\d\d:\d\d)\|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).optional(), limit: z.number().int().min(1).max(LIST_PAGE_MAX).optional(),
   }).parse(d))
   .handler(async ({ data, context }) => {
     // One customer's payments belong with the customer; the whole list is the Payments screen.
@@ -578,7 +581,7 @@ export const quarterActivity = createServerFn({ method: "POST" })
     if (!partner) return NOT_YOURS;
     const { asPartner } = await import("@/server/rails/console.server");
     const { periodRange, SERVICES } = await import("@/lib/quarter-earnings");
-    const q = new URLSearchParams({ limit: "50", expand: "customer", ...(data.reference ? { reference: data.reference } : {}), ...(periodRange(data.period as When) as Record<string, string>), ...(data.customer_id ? { customer_id: data.customer_id } : {}), ...(data.service ? { kind: SERVICES[data.service].join(",") } : {}), ...(data.status ? { status: data.status } : {}), ...(data.before ? { before: data.before } : {}) });
+    const q = new URLSearchParams({ limit: String(data.limit ?? LIST_PAGE), expand: "customer", ...(data.reference ? { reference: data.reference } : {}), ...(periodRange(data.period as When) as Record<string, string>), ...(data.customer_id ? { customer_id: data.customer_id } : {}), ...(data.service ? { kind: SERVICES[data.service].join(",") } : {}), ...(data.status ? { status: data.status } : {}), ...(data.before ? { before: data.before } : {}) });
     const r = await asPartner(partner.id, "GET", `/transactions?${q.toString()}`);
     if (r.status !== 200 || !Array.isArray(r.data?.data)) return { ok: false as const, code: "unavailable", message: "Your payments could not be loaded just now." };
     return { ok: true as const, rows: (r.data.data as any[]).map(activityRow).map((x) => (isStaff(role) ? { ...x, earned: "0" } : x)), next: typeof r.data.next === "string" ? (r.data.next as string) : null };

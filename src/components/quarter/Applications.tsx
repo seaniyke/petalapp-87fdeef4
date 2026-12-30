@@ -1,3 +1,4 @@
+import { PagedList } from "@/components/Pager";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -99,12 +100,12 @@ export function Applications({ rows, loading, failed }: { rows: ApplicationRow[]
         {loading ? <p role="status" className="mt-4 text-sm text-muted-foreground">Loading…</p>
           : failed ? <p role="alert" className="mt-4 text-sm text-destructive">The applications could not be loaded. Refresh to try again.</p>
           : waiting.length === 0 ? <Empty title="You're all caught up">New applications show here.</Empty>
-          : <ul className="qd-rows -my-2">{waiting.map((r) => <Application key={r.partner_id} row={r} />)}</ul>}
+          : <PagedList className="qd-rows -my-2">{waiting.map((r) => <Application key={r.partner_id} row={r} />)}</PagedList>}
       </section>
       {decided.length ? (
         <section aria-labelledby="apps-done-h" className={panel}>
           <h2 id="apps-done-h" className={heading}>Decided</h2>
-          <ul className="qd-rows -my-2">{decided.map((r) => <Application key={r.partner_id} row={r} />)}</ul>
+          <PagedList className="qd-rows -my-2">{decided.map((r) => <Application key={r.partner_id} row={r} />)}</PagedList>
         </section>
       ) : null}
     </div>

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronRight, Flame, Gift, MessageCircle, Share2, Sparkles, Ticket, UserPlus, Users } from "lucide-react";
 import { inviteLink, ruleWords, whatsappLink } from "@/lib/quarter-rewards";
 import type { customerRewards } from "@/server/rails/rewards.server";
-import { Btn, CopyButton, CountUp, Group, Row, Sheet, Success, day, naira, useAct } from "@/components/bank/kit";
+import { Btn, CopyButton, CountUp, Group, ItemDetail, Row, Sheet, Success, day, moment, naira, useAct } from "@/components/bank/kit";
+import { WindowPager, useWindow } from "@/components/Pager";
 
 export type RewardsView = NonNullable<Awaited<ReturnType<typeof customerRewards>>>;
 type Entry = RewardsView["entries"][number];
@@ -78,6 +79,11 @@ export function useCashback(reference: string | null | undefined): string | null
 }
 
 const STATE: Record<Entry["state"], string> = { waiting: "On the way", available: "Ready", moving: "Being processed", moved: "Moved to balance", taken_back: "Taken back" };
+const NEXT: Record<Entry["state"], string> = {
+  waiting: "It becomes ready on the date above. You don't need to do anything.", available: "Move it to your balance whenever you like.",
+  moving: "It is on its way to your balance.", moved: "Nothing. It is already in your balance.", taken_back: "Nothing. The payment it came from was returned.",
+};
+const entryIcon = (e: Entry) => (e.kind === "cashback" ? <Sparkles className="h-5 w-5" /> : e.kind === "streak" ? <Flame className="h-5 w-5" /> : e.kind === "promo" ? <Ticket className="h-5 w-5" /> : e.kind === "commission" ? <Users className="h-5 w-5" /> : <Gift className="h-5 w-5" />);
 
 /** Everything about the customer's rewards: what is ready, moving it to their balance, how they earn, and inviting friends. */
 export function RewardsSheet({ open, onClose, view, reload, onMoved, business, canLink }: { open: boolean; onClose: () => void; view: RewardsView | null; reload: () => Promise<unknown>; onMoved: () => void; business: string; /** Only a customer's own sign-in has an address that is safe to share. */ canLink: boolean }) {
@@ -87,8 +93,11 @@ export function RewardsSheet({ open, onClose, view, reload, onMoved, business, c
   const [done, setDone] = useState<{ amount: string; pending: boolean } | null>(null);
   const [problem, setProblem] = useState<{ title: string; body: string } | null>(null);
   const [shared, setShared] = useState(false);
+  /** The reward the customer tapped, shown in place of the list until they go back. */
+  const [picked, setPicked] = useState<Entry | null>(null);
+  const list = useWindow(view?.entries ?? []);
   const [code, setCode] = useState(""), [codeBusy, setCodeBusy] = useState(false), [codeNote, setCodeNote] = useState<{ ok: boolean; text: string } | null>(null);
-  useEffect(() => { if (!open) { setDone(null); setProblem(null); setShared(false); setCode(""); setCodeNote(null); } }, [open]);
+  useEffect(() => { if (!open) { setPicked(null); setDone(null); setProblem(null); setShared(false); setCode(""); setCodeNote(null); } }, [open]);
   const enter = async () => {
     if (codeBusy || code.trim().length < 4) return;
     setCodeBusy(true); setCodeNote(null);
@@ -133,8 +142,14 @@ export function RewardsSheet({ open, onClose, view, reload, onMoved, business, c
   };
 
   return (
-    <Sheet open={open} onClose={onClose} title="Rewards">
-      {done ? (
+    <Sheet open={open} onClose={onClose} title={picked ? "Reward" : "Rewards"}>
+      {picked ? (
+        <ItemDetail icon={entryIcon(picked)} tone={picked.state === "taken_back" ? "plain" : "good"} amount={`+${naira(picked.amount)}`} struck={picked.state === "taken_back"} status={STATE[picked.state]}
+          state={picked.state === "taken_back" ? "quiet" : picked.state === "waiting" || picked.state === "moving" ? "warn" : "good"}
+          facts={[["What for", picked.title], ...(moment(picked.at) ? [["Earned", moment(picked.at)] as [string, string]] : []), ...(picked.state === "waiting" && picked.available_at ? [["Ready on", moment(picked.available_at)] as [string, string]] : []), ["What happens next", NEXT[picked.state]]]}>
+          <Btn tone="soft" onClick={() => setPicked(null)}>Back to rewards</Btn>
+        </ItemDetail>
+      ) : done ? (
         <Success title={done.pending ? "Being processed" : "Moved to your balance"} body={done.pending ? `${naira(done.amount)} is on its way to your balance. You don't need to do anything.` : `${naira(done.amount)} is in your balance now.`} onDone={() => setDone(null)} />
       ) : !view ? (
         <p className="rounded-2xl bg-muted p-4 text-[14px] text-muted-foreground">Your rewards can't be shown right now.</p>
@@ -230,11 +245,12 @@ export function RewardsSheet({ open, onClose, view, reload, onMoved, business, c
 
           <Group title="Your rewards">
             {view.entries.length === 0 ? <p className="p-4 text-[14px] text-muted-foreground">Nothing yet. What you earn will appear here.</p>
-              : view.entries.map((e) => (
-                <Row key={e.id} tone={e.state === "taken_back" ? "plain" : "good"} icon={e.kind === "cashback" ? <Sparkles className="h-5 w-5" /> : e.kind === "streak" ? <Flame className="h-5 w-5" /> : e.kind === "promo" ? <Ticket className="h-5 w-5" /> : e.kind === "commission" ? <Users className="h-5 w-5" /> : <Gift className="h-5 w-5" />} title={e.title}
+              : list.slice.map((e) => (
+                <Row key={e.id} tone={e.state === "taken_back" ? "plain" : "good"} icon={entryIcon(e)} title={e.title} chevron onClick={() => setPicked(e)}
                   sub={`${STATE[e.state]}${e.state === "waiting" && e.available_at ? ` · ready ${day(e.available_at)}` : e.at ? ` · ${day(e.at)}` : ""}`}
                   right={<span className={e.state === "taken_back" ? "text-muted-foreground line-through" : "text-[var(--qb-good)]"}>+{naira(e.amount)}</span>} />
               ))}
+            <WindowPager of={list} label="Reward pages" className="px-4 py-2.5" />
           </Group>
         </div>
       )}

@@ -1,3 +1,4 @@
+import { WindowPager, useWindow } from "@/components/Pager";
 import { Link } from "@tanstack/react-router";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -31,6 +32,8 @@ export function Invoices({ scope, all }: { scope: { partner?: string }; all?: bo
   });
   const rows = (list.data?.pages ?? []).flatMap((p) => p.rows as Row[]);
 
+  const shown = useWindow(rows, { hasMore: Boolean(list.hasNextPage), fetchMore: () => list.fetchNextPage(), busy: list.isFetchingNextPage });
+
   async function download(id: string) {
     if (getting) return;
     setGetting(id); setError(null);
@@ -54,7 +57,7 @@ export function Invoices({ scope, all }: { scope: { partner?: string }; all?: bo
         <>
           {error ? <p role="alert" className="mt-3 text-sm text-destructive">{error}</p> : null}
           <ul className="qd-rows" data-testid="invoice-rows">
-            {rows.map((r) => (
+            {shown.slice.map((r) => (
               <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3.5 text-sm">
                 <div className="min-w-0">
                   <p className="font-medium text-foreground">{all && r.business ? `${r.business} · ` : ""}{r.description}</p>
@@ -74,7 +77,7 @@ export function Invoices({ scope, all }: { scope: { partner?: string }; all?: bo
               </li>
             ))}
           </ul>
-          {list.hasNextPage ? <button type="button" className={`${quietBtn} mt-3`} disabled={list.isFetchingNextPage} onClick={() => { void list.fetchNextPage(); }}>{list.isFetchingNextPage ? "Loading…" : "Show earlier"}</button> : null}
+          <WindowPager of={shown} label="Invoice pages" />
         </>
       )}
     </section>

@@ -324,4 +324,42 @@ export function CountUp({ value, format }: { value: number; format: (n: number) 
   }, [value]);
   return <>{format(shown)}</>;
 }
+/** Date and time as a customer in Nigeria reads it; empty when there is none. */
+export const moment = (iso: string | null | undefined) => {
+  const t = iso ? Date.parse(iso) : NaN;
+  return Number.isFinite(t) ? new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }) : "";
+};
+/**
+ * One line of a list opened up: the amount, how it stands, and every fact the list had no room for. Every list a
+ * customer can tap (card payments, rewards, crypto being processed) opens this, so a row is never a dead end.
+ */
+export function ItemDetail({ icon, tone = "plain", amount, struck, status, state = "good", facts, reference, children }: {
+  icon: ReactNode; tone?: "plain" | "good"; amount: ReactNode; /** The amount never left or was taken back. */ struck?: boolean; status: string; state?: "good" | "warn" | "quiet";
+  facts: [string, ReactNode][]; reference?: string | null | undefined; children?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-5 pb-2" data-testid="item-detail">
+      <div className="qb-rise flex flex-col items-center gap-3 pt-2 text-center">
+        <span className="qb-ico" data-tone={tone}>{icon}</span>
+        <p className={cx("text-[34px] font-extrabold leading-none tracking-[-0.05em] tabular-nums", struck ? "text-muted-foreground line-through" : tone === "good" ? "text-[var(--qb-good)]" : "text-foreground")}>{amount}</p>
+        <p className="inline-flex items-center gap-2 text-[14px] font-semibold text-muted-foreground"><span aria-hidden="true" className={cx("h-2 w-2 rounded-full", state === "good" ? "bg-[var(--qb-good)]" : state === "warn" ? "bg-[var(--qb-warn)]" : "bg-muted-foreground/50")} />{status}</p>
+      </div>
+      <dl className="qb-rise overflow-hidden rounded-[22px] bg-card shadow-(--qb-shadow) [&>*+*]:border-t [&>*+*]:border-border/70" style={{ animationDelay: "60ms" }}>
+        {facts.map(([k, v]) => (
+          <div key={k} className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-4 px-4 py-3.5">
+            <dt className="text-[14px] text-muted-foreground">{k}</dt>
+            <dd className="break-words text-right text-[15px] font-semibold text-foreground">{v}</dd>
+          </div>
+        ))}
+        {reference ? (
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3.5">
+            <div className="min-w-0"><dt className="text-[14px] text-muted-foreground">Reference</dt><dd className="mt-0.5 break-all text-[14px] font-semibold tabular-nums text-foreground">{reference}</dd></div>
+            <CopyButton text={reference} />
+          </div>
+        ) : null}
+      </dl>
+      {children}
+    </div>
+  );
+}
 export { cx };

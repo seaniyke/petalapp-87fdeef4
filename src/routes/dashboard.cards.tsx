@@ -1,3 +1,4 @@
+import { StepPager } from "@/components/Pager";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -34,7 +35,7 @@ function CardsPage() {
   const partner = c.data?.partner;
   const load = useServerFn(quarterCardDesk);
   const [page, setPage] = useState(1);
-  const desk = useQuery({ queryKey: ["quarter-card-desk", c.scope.partner ?? null, page], queryFn: () => load({ data: { ...c.scope, page } }), enabled: Boolean(partner?.card_float) });
+  const desk = useQuery({ queryKey: ["quarter-card-desk", c.scope.partner ?? null, page], queryFn: () => load({ data: { ...c.scope, page } }), enabled: Boolean(partner?.card_float), placeholderData: (before) => before });
   if (!partner) return null;
   const d = desk.data && desk.data.ok ? desk.data : null;
   const cards = (d?.cards ?? []) as CardRow[];
@@ -71,13 +72,7 @@ function CardsPage() {
                       </li>
                     ))}
                   </ul>
-                  {pages > 1 ? (
-                    <div className="mt-4 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3">
-                      <button type="button" className={quietBtn} disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Back</button>
-                      <p className="text-center text-sm text-muted-foreground">Page {page} of {pages}</p>
-                      <button type="button" className={quietBtn} disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>Next</button>
-                    </div>
-                  ) : null}
+                  <StepPager label="Card pages" page={page} pageCount={pages} hasPrev={page > 1} hasNext={page < pages} busy={desk.isFetching} onPrev={() => setPage((p) => Math.max(1, p - 1))} onNext={() => setPage((p) => p + 1)} />
                 </>
               )}
           </section>
