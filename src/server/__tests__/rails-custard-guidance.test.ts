@@ -55,6 +55,10 @@ describe("what the co-founder knows about rewards, keys and prices (owner, 30 De
     for (const w of ["Launch and Build need none", "read-only first", "daily sending limit", "first $20 of credit", "from $199.99", "airtime (from ₦100)"]) expect(words).toContain(w);
   });
   it("says company accounts for customers are not offered yet", () => { expect(words).toContain("company accounts for customers are not offered yet"); });
+  it("never leaves a founder without the next step", () => {
+    for (const w of ["tap Build my product on Home", "building and testing are free", "never stop at a top-up", "say what is saved and the next tap"]) expect(words).toContain(w);
+    expect(words).not.toContain("Build my website");
+  });
   it("fits what can be said aloud, and names no provider", () => {
     for (const list of [GUIDANCE, RECEPTION]) {
       expect(list.reduce((n, g) => n + g.content.length, 0)).toBeLessThanOrEqual(VOICE_ALLOWANCE);

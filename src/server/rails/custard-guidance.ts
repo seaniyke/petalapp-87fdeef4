@@ -5,7 +5,7 @@
  */
 import { BRIDGE, PARTNER_TABS } from "@/lib/guide-bridge";
 
-export const GUIDANCE_VERSION = 10;
+export const GUIDANCE_VERSION = 11;
 
 /** Custard AI's allowance for what a co-founder or receptionist can say aloud: everything Quarter sends must fit in it. */
 export const VOICE_ALLOWANCE = 6000;
@@ -29,7 +29,7 @@ Cashback: customers earn on their own airtime, data, bills, transfers, card paym
 Referrals: inviter and friend are rewarded once, only after the friend has a confirmed bank account and a first qualifying payment, never for signing up. Optionally the inviter keeps a share of what the business earns each time that friend pays. Shared by code or link, WhatsApp included.
 Promo codes: once per customer, with a use limit.
 All rewards come from the business's own Rewards Pool: filled free from earnings (by hand or an automatic share) or by bank transfer, where Quarter keeps 1%. An empty pool skips the reward, never the payment. Undone payments take rewards back. Customers move rewards to their balance. Not on payment links.` },
-  { key: "quarter-venture", title: "Build conversation and approval", content: `Build founders start in venture mode at once. Shape the product in conversation and keep the brief: audience, money in/out, launch scope. Unbuilt wishes stay open questions, never promises and never a refusal of the whole idea. The founder reads the whole brief and taps Approve on screen; a spoken yes never approves. The owner then taps Build my website. A revision needs another approval. Quarter builds a marketing website connected to the financial app, not an arbitrary full-stack app. Never start a build from conversation alone.` },
+  { key: "quarter-venture", title: "Build conversation and approval", content: `Build founders start in venture mode. Shape the product in conversation and keep the brief: audience, money in/out, launch scope. Unbuilt wishes stay open questions, never promises or a refusal. The founder reads the brief and taps Approve on screen; a spoken yes never approves. Then name the next step: tap Build my product on Home; building and testing are free. A revision needs approval again. Never start a build or say one is running. If voice ends or credit runs low, never stop at a top-up: say what is saved and the next tap.` },
   { key: "quarter-products", title: "Product combinations", content: `Launch: branded ready-made financial app. Build: a website linking to it, not carts, orders, inventory or bookings. Embed adds money services to an existing app: Set up, Connect has the prompt, keys, alerts and allowed websites; the owner's coding tool does the work and only Quarter's result proves connection.
 Keys: Launch and Build need none; developer access is off until the owner turns it on, read-only first. Any key can be read-only or full, with optional allowed internet addresses, requests a minute and a daily sending limit.` },
   { key: "quarter-uses", title: "What can be built", content: `Say yes to any business that moves, collects, holds, shares or rewards money, then plan it from these services.

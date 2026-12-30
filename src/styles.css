@@ -2539,9 +2539,17 @@ button.qd-step-row:focus-visible { outline: 2px solid var(--ring); outline-offse
 @media (min-width: 900px) { .qs-talkbox { height: clamp(560px, 80dvh, 860px); } }
 .qc.qc-inline { position: static; inset: auto; width: 100%; height: 100%; grid-template-rows: minmax(0, 1fr); border: 0; border-radius: 0; background: none; backdrop-filter: none; box-shadow: none; transform: none; }
 .qs .q-console .q-console-go:disabled { opacity: .4; cursor: default; }
-.qs-brief { margin: 22px 0; border: 1px solid oklch(1 0 0 / .13); border-radius: 16px; padding: 20px; background: oklch(1 0 0 / .04); }
-.qs-brief-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.qs-brief-head b { min-width: 0; overflow-wrap: anywhere; font-size: 20px; }
+.qs-brief { margin: 16px 0 0; border: 1px solid oklch(1 0 0 / .13); border-radius: 16px; padding: 14px 16px; background: oklch(1 0 0 / .04); }
+.qs-brief>summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; list-style: none; }
+.qs-brief>summary::-webkit-details-marker { display: none; }
+.qs-brief>summary span { display: grid; gap: 2px; min-width: 0; }
+.qs-brief>summary b { font-size: 15px; }
+.qs-brief>summary small { overflow-wrap: anywhere; font-size: 13px; color: oklch(1 0 0 / .55); }
+.qs-brief>summary svg { flex: none; transition: transform .2s; }
+.qs-brief[open]>summary svg { transform: rotate(180deg); }
+.qs-brief[open]>summary { margin-bottom: 12px; }
+.qs-brief>p { margin: 0 0 14px; }
+.qs-brief>details, .qs-brief>.qs-quiet { margin-top: 14px; }
 .qs-brief p { color: oklch(1 0 0 / .76); line-height: 1.55; }
 .qs-brief dl { display: grid; grid-template-columns: 95px minmax(0,1fr); gap: 12px; font-size: 14px; line-height: 1.5; }
 .qs-brief dt { color: oklch(1 0 0 / .5); }
