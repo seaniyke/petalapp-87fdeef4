@@ -6,14 +6,14 @@
 import { cleanParts, maySwitchPath, planFromBrief, plansItself, programParts, shows, type Part } from "@/lib/quarter-plan";
 import { AddBusinessInput, ApproveInput, BankAddressInput, BankSettingsInput, bankPatch, ConsoleSettingsInput, MAX_ACTIVE_KEYS, SignUpInput, StudioInput, claimableEmail, consoleRouteAllowed, inviteEmail, OwnerBvn, OwnerBvnCode, payoutNameMatches, personNameMatches, pickPartner, siteHostStep, publicConsolePartner, publicKey, publicLookup, settingsPatch, verifiedOwnerName, type ConsoleAccess } from "./console";
 import { DEFAULT_RATE_PER_MINUTE, KeyLimitsInput, defaultScope, keyPatch } from "@/lib/quarter-keys";
-import { siteHost, siteSlug, slugFromName } from "./bank";
+import { domainPlan, siteHost, siteSlug, slugFromName } from "./bank";
 import { launchFeeWords, launchPaid } from "./launch";
 import { SettlementInput, publicSettlement } from "./partner-wallet";
 import { partnerFeeCapBps, partnerFeeCapUsdt } from "./economics";
 import { partnerInsights } from "./insights";
 import type { ConsoleRole } from "@/lib/quarter-team";
 
-const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, customer_alerts_enabled, auto_convert, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in, brief, parts, go_live_requested_at, launch_paid_at, custard_workspace_id, custard_link_state, card_funding, start_path, custard_mode, developer_access, thrift";
+const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, web_host, web_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, customer_alerts_enabled, auto_convert, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in, brief, parts, go_live_requested_at, launch_paid_at, custard_workspace_id, custard_link_state, card_funding, start_path, custard_mode, developer_access, thrift";
 export type Fail = { ok: false; code: string; message: string };
 const fail = (code: string, message: string): Fail => ({ ok: false, code, message });
 
@@ -115,42 +115,63 @@ export async function saveLogo(sb: any, partnerId: string, bytes: Uint8Array | n
   return { ok: true as const, partner: publicConsolePartner(data) };
 }
 
+type Addressed = { id: string; status: string; site_host: string | null; web_host?: string | null; launch_paid_at?: string | null };
+type HostPatch = { site_host?: string | null; site_host_status?: string | null; web_host?: string | null; web_host_status?: string | null };
 /**
- * What a change of own address means for its status: left alone (undefined) when it did not change, cleared when
- * removed, and "waiting" once a new one is registered for a certificate, which needs an approved business.
+ * What a typed domain name changes: nothing when it is one already saved, everything cleared when it is removed,
+ * and otherwise the address or pair of addresses `domainPlan` gives it (a built website on the name typed and
+ * the signed-in app on "app." in front; an app alone for a business with no built website), each registered for
+ * a certificate and "waiting". An own domain name needs an approved business that has paid for it.
  */
-async function registerHost(sb: any, partner: { status: string; site_host: string | null; launch_paid_at?: string | null }, host: string | null, admin = false) {
-  if (!host) return { ok: true as const, status: null };
-  if (host === partner.site_host) return { ok: true as const, status: undefined };
+async function registerHost(sb: any, partner: Addressed, typed: string | null, admin = false): Promise<{ ok: true; patch: HostPatch } | Fail> {
+  if (!typed) return { ok: true as const, patch: partner.site_host || partner.web_host ? { site_host: null, site_host_status: null, web_host: null, web_host_status: null } : {} };
+  if (typed === partner.site_host || typed === partner.web_host) return { ok: true as const, patch: {} };
   if (partner.status !== "active") return fail("approval_required", "Your own domain name opens once Quarter approves this business. Your link works now.");
   // Putting the bank on its own address is the paid step: the fee is one per business, ever, and the domain's own price is paid separately where the domain is bought.
   if (!admin && !launchPaid(partner)) return fail("launch_fee_due", `Your own domain name costs ${launchFeeWords()}. Pay it here first, then add your domain name.`);
-  const { data: taken } = await sb.from("project_domains").select("id").eq("hostname", host).limit(1);
+  const { data: product, error } = await sb.from("quarter_products").select("id").eq("partner_id", partner.id).maybeSingle();
+  if (error) return fail("not_saved", "That could not be saved. Try again.");
+  const plan = domainPlan(typed, Boolean(product));
+  if (!plan) return fail("invalid_settings", 'Enter a domain name you own, such as "yourbusiness.com".');
+  const fresh = [plan.app, plan.web].filter((h): h is string => Boolean(h) && h !== partner.site_host && h !== partner.web_host);
+  const { data: taken, error: unread } = await sb.from("project_domains").select("id").in("hostname", fresh).limit(1);
+  if (unread) return fail("not_saved", "That could not be saved. Try again.");
   if (taken?.length) return fail("address_taken", "That domain name is already connected to something else.");
   try {
     const { ensureCustomHostname } = await import("@/server/cloudflare-saas.server");
-    await ensureCustomHostname(host);
+    for (const host of fresh) await ensureCustomHostname(host);
   } catch { return fail("address_not_registered", "We couldn't register that domain name just now. Nothing was saved; try again in a moment."); }
-  return { ok: true as const, status: "waiting" };
+  return {
+    ok: true as const,
+    patch: {
+      site_host: plan.app, ...(plan.app === partner.site_host ? {} : { site_host_status: "waiting" }),
+      web_host: plan.web, ...(plan.web === (partner.web_host ?? null) ? {} : { web_host_status: plan.web ? "waiting" : null }),
+    },
+  };
 }
 
 /** Saves only a bank's short name or its own address, with the same checks; nothing else about the bank is touched. */
-export async function saveAddress(sb: any, partner: { id: string; status: string; site_host: string | null; launch_paid_at?: string | null }, input: unknown, admin = false) {
+export async function saveAddress(sb: any, partner: Addressed, input: unknown, admin = false) {
   const parsed = BankAddressInput.safeParse(input);
   if (!parsed.success) return fail("invalid_settings", parsed.error.issues[0]?.message ?? "Check the value and try again.");
-  const patch: { site_slug?: string | null; site_host?: string | null; site_host_status?: string | null } = {};
+  let patch: HostPatch & { site_slug?: string | null } = {};
   if (parsed.data.site_slug !== undefined) patch.site_slug = parsed.data.site_slug === null ? null : siteSlug(parsed.data.site_slug);
   if (parsed.data.site_host !== undefined) {
-    patch.site_host = parsed.data.site_host === null ? null : siteHost(parsed.data.site_host);
-    const reg = await registerHost(sb, partner, patch.site_host, admin);
+    const reg = await registerHost(sb, partner, parsed.data.site_host === null ? null : siteHost(parsed.data.site_host), admin);
     if (!reg.ok) return reg;
-    if (reg.status !== undefined) patch.site_host_status = reg.status;
+    patch = { ...patch, ...reg.patch };
   }
   const { data, error } = await sb.from("rails_partners").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", partner.id).select(PARTNER).maybeSingle();
   if (error) return fail(String(error.code) === "23505" ? "taken" : "not_saved", String(error.code) === "23505" ? "That name or address is already used by another business. Choose another." : "That could not be saved. Try again.");
   if (!data) return fail("not_saved", "That could not be saved. Try again.");
-  if (patch.site_host !== undefined) await tellCustard(sb, partner.id, partner.site_host, patch.site_host);
+  await tellAddresses(sb, partner, patch);
   return { ok: true as const, partner: publicConsolePartner(data) };
+}
+
+/** Custard AI hears each of a business's own addresses that changed: its app's and its website's. */
+async function tellAddresses(sb: any, partner: Addressed, patch: HostPatch) {
+  if (patch.site_host !== undefined) await tellCustard(sb, partner.id, partner.site_host, patch.site_host);
+  if (patch.web_host !== undefined) await tellCustard(sb, partner.id, partner.web_host ?? null, patch.web_host);
 }
 
 /** Custard AI hears a bank's new own address, so the customer helper may appear there. Never stops a save. */
@@ -167,21 +188,21 @@ async function tellCustard(sb: any, partnerId: string, before: string | null, af
  * already used by another business is refused; its own web address needs an approved business and is registered
  * for a certificate here.
  */
-export async function saveBank(sb: any, partner: { id: string; status: string; site_host: string | null; launch_paid_at?: string | null }, input: unknown, admin = false) {
+export async function saveBank(sb: any, partner: Addressed, input: unknown, admin = false) {
   const parsed = BankSettingsInput.safeParse(input);
   if (!parsed.success) return fail("invalid_settings", parsed.error.issues[0]?.message ?? "Check the values and try again.");
-  const patch = bankPatch(parsed.data);
+  // The address is saved as `registerHost` reads it, never as it was typed.
+  const { site_host: typed, ...patch } = bankPatch(parsed.data);
   const { platformSchedule } = await import("./pricing.server");
   const schedule = await platformSchedule(sb), cap = partnerFeeCapBps(schedule), capUsdt = partnerFeeCapUsdt(schedule);
   if (patch.exchange_fee_bps > cap) return fail("fee_too_high", `Your exchange fee can be up to ${cap / 100}%.`);
   if (Number(patch.exchange_fee_usdt) > Number(capUsdt)) return fail("fee_too_high", `Your fixed exchange fee can be up to ${Number(capUsdt)} USDT.`);
-  const reg = await registerHost(sb, partner, patch.site_host, admin);
+  const reg = await registerHost(sb, partner, typed, admin);
   if (!reg.ok) return reg;
-  const hostStatus = reg.status;
-  const { data, error } = await sb.from("rails_partners").update({ ...patch, ...(hostStatus === undefined ? {} : { site_host_status: hostStatus }), updated_at: new Date().toISOString() }).eq("id", partner.id).select(PARTNER).maybeSingle();
+  const { data, error } = await sb.from("rails_partners").update({ ...patch, ...reg.patch, updated_at: new Date().toISOString() }).eq("id", partner.id).select(PARTNER).maybeSingle();
   if (error) return fail(String(error.code) === "23505" ? "taken" : "not_saved", String(error.code) === "23505" ? "That name or address is already used by another business. Choose another." : "The settings could not be saved. Try again.");
   if (!data) return fail("not_saved", "The settings could not be saved. Try again.");
-  await tellCustard(sb, partner.id, partner.site_host, patch.site_host);
+  await tellAddresses(sb, partner, reg.patch);
   return { ok: true as const, partner: publicConsolePartner(data), point_to: process.env["CLOUDFLARE_FALLBACK_ORIGIN"] ?? null };
 }
 
@@ -300,23 +321,27 @@ export async function payoutAccount(sb: any, partner: { id: string; name: string
 }
 
 /**
- * Asks whether a business's own address is serving yet, and marks it live the first time it is. Nothing is
- * changed while it is still waiting.
+ * Asks whether a business's own addresses are serving yet (its app's and, when it has one, its website's) and
+ * marks each live the first time it is. The owner is told once, when all of them are. Nothing is changed while
+ * one is still waiting.
  */
-export async function siteHostCheck(sb: any, partner: { id: string; site_host: string | null; site_host_status?: string | null }) {
-  if (!partner.site_host) return { ok: true as const, step: null };
-  if (partner.site_host_status === "active") return { ok: true as const, step: "live" as const };
-  let step: "record" | "certificate" | "live";
+export async function siteHostCheck(sb: any, partner: { id: string; site_host: string | null; site_host_status?: string | null; web_host?: string | null; web_host_status?: string | null }) {
+  if (!partner.site_host) return { ok: true as const, step: null, web_step: null };
+  const web = partner.web_host ?? null;
+  let step: "record" | "certificate" | "live", webStep: "record" | "certificate" | "live" | null;
   try {
     const { findCustomHostnameByName } = await import("@/server/cloudflare-saas.server");
-    step = siteHostStep(await findCustomHostnameByName(partner.site_host));
+    const ask = async (host: string, status: string | null | undefined) => (status === "active" ? ("live" as const) : siteHostStep(await findCustomHostnameByName(host)));
+    [step, webStep] = await Promise.all([ask(partner.site_host, partner.site_host_status), web ? ask(web, partner.web_host_status) : null]);
   } catch { return fail("unavailable", "We couldn't check your domain name just now. Try again in a moment."); }
-  if (step === "live") {
-    const { data: marked } = await sb.from("rails_partners").update({ site_host_status: "active", updated_at: new Date().toISOString() }).eq("id", partner.id).eq("site_host", partner.site_host).select("id").maybeSingle();
-    // Only the address that is still saved is announced, once.
-    if (marked) await (await import("./owner-notice.server")).emailAddressLive(sb, partner.id, partner.site_host);
+  const patch = { ...(step === "live" && partner.site_host_status !== "active" ? { site_host_status: "active" } : {}), ...(webStep === "live" && partner.web_host_status !== "active" ? { web_host_status: "active" } : {}) };
+  if (Object.keys(patch).length) {
+    // Only the addresses that are still saved are marked, and announced once.
+    const q = sb.from("rails_partners").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", partner.id).eq("site_host", partner.site_host);
+    const { data: marked } = await (web ? q.eq("web_host", web) : q.is("web_host", null)).select("id").maybeSingle();
+    if (marked && step === "live" && (webStep === null || webStep === "live")) await (await import("./owner-notice.server")).emailAddressLive(sb, partner.id, web ?? partner.site_host);
   }
-  return { ok: true as const, step };
+  return { ok: true as const, step, web_step: webStep };
 }
 
 /** Step one of the owner's BVN check: the bank texts a code to the phone the BVN is registered to. Nothing is kept but the reference. */
@@ -458,11 +483,13 @@ export async function listBusinesses(sb: any) {
  * What a business needs to put its bank in front of customers: where the bank is, the address its server calls,
  * and the record to add for its own web address.
  */
-export function installFacts(partner: { site_slug: string | null; site_host: string | null }, origin: string) {
+export function installFacts(partner: { site_slug: string | null; site_host: string | null; web_host?: string | null }, origin: string) {
   const base = origin.replace(/\/+$/, "");
   return {
     /** The bank on the business's own address, when it has set one (it works once its domain record is in place). */
     own_url: partner.site_host ? `https://${partner.site_host}` : null,
+    /** The business's built website on its own domain name, when it has one beside its app. */
+    web_url: partner.web_host ? `https://${partner.web_host}` : null,
     /** The bank on its short name, which works as soon as the name is saved. */
     short_url: partner.site_slug ? `${base}/bank/${partner.site_slug}` : null,
     point_to: process.env["CLOUDFLARE_FALLBACK_ORIGIN"] ?? null,

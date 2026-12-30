@@ -518,6 +518,8 @@ export const quarterInstall = createServerFn({ method: "POST" })
       ...installFacts(partner, process.env["QUARTER_EMBED_ORIGIN"] || "https://usequarter.com"),
       connection: connectionView({ status: partner.status, usedKey: Boolean(used.data?.length), webhook: Boolean(partner.webhook_url), productState: product.data?.state ?? null, productUrl: product.data?.url ?? null }),
       product_url: product.data?.state === "ready" ? product.data.url : null,
+      /** A built website, at any stage: its own domain name is then a website and an app, not an app alone. */
+      has_product: Boolean(product.data),
     };
   });
 

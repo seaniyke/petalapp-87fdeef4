@@ -220,6 +220,7 @@ export function publicConsolePartner(p: any) {
     cofounder_connecting: !p?.custard_workspace_id && p?.custard_link_state === "owner_has_account",
     has_owner: Boolean(p?.owner_user_id), invited_email: p?.owner_user_id ? null : inviteEmail(p?.owner_email),
     site_slug: siteSlug(p?.site_slug), site_host: siteHost(p?.site_host), site_host_status: typeof p?.site_host_status === "string" ? p.site_host_status : null,
+    web_host: siteHost(p?.web_host), web_host_status: typeof p?.web_host_status === "string" ? p.web_host_status : null,
     exchange_fee_pct: Number(p?.exchange_fee_bps ?? 0) / 100, exchange_fee_usdt: Number(p?.exchange_fee_usdt ?? 0) || 0, assistant_enabled: p?.assistant_enabled === true,
     markups: cleanMarkups(p?.markups),
     owner_name: typeof p?.owner_verified_name === "string" && p.owner_verified_name.trim() ? p.owner_verified_name.trim() : null,

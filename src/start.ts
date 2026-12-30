@@ -73,7 +73,18 @@ const customDomainProxy = createMiddleware().server(async ({ next }) => {
   if (isReservedHost(host)) return next();
 
   const target = await resolveHost(host);
-  if (!target) return next(); // unknown domain → fall through to Kimble app
+  if (!target) {
+    // A business's own website address (Quarter): its built website is served there, its app address is not.
+    try {
+      const { neverSiteHost } = await import("@/server/rails/bank");
+      if (neverSiteHost(host)) return next();
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { ownAddress } = await import("@/server/rails/bank.server");
+      const own = await ownAddress(supabaseAdmin, host);
+      if (own?.kind === "web") return proxyToPages(request, own.url);
+    } catch { return waitPage(request); }
+    return next(); // unknown domain → fall through to Kimble app
+  }
 
   if (target.kind === "unpublished") return renderUnpublishedPage("unpublished");
   if (target.kind === "private") return renderUnpublishedPage("private");
@@ -162,13 +173,16 @@ function waitPage(request: Request): Response {
 
 const businessBankHost = createMiddleware().server(async ({ next }) => {
   const url = new URL(getRequest().url);
-  if (isReservedHost(url.host)) return next();
+  // Quarter's edge router answers a business's own domain name and names the address it was asked for.
+  const passedOn = getRequest().headers.get("x-forwarded-host");
+  if (!passedOn && isReservedHost(url.host)) return next();
   try {
-    const { siteHostRoute, neverSiteHost } = await import("@/server/rails/bank");
-    if (neverSiteHost(url.host)) return next();
+    const { siteHostRoute, neverSiteHost, servedHost } = await import("@/server/rails/bank");
+    const host = servedHost(url.host, passedOn);
+    if (neverSiteHost(host) || isReservedHost(host)) return next();
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { isSiteHost } = await import("@/server/rails/bank.server");
-    const is = await isSiteHost(supabaseAdmin, url.host);
+    const is = await isSiteHost(supabaseAdmin, host);
     if (is === false) return next();
     const where = siteHostRoute(url.pathname);
     // An address we could not look up is treated as a business's: it gets its bank pages or nothing.

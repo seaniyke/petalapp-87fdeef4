@@ -19,6 +19,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { EMBED_PARAM, EMBED_ROOT, frameAncestorsCsp, isEmbedToken, projectIdFromPreviewSlug } from "@/server/embed-preview";
 import { previewUrlFor } from "@/server/service-api.server";
+import { DEFAULT_PUBLIC_ORIGIN, trustedAppOrigin } from "@/server/public-origin";
 
 /** Mirrors builder/src/build.ts → projectNameFor() / host-routing.server.ts. */
 function pagesProjectName(projectId: string): string {
@@ -73,7 +74,27 @@ async function previewLookup(projectId: string, embedToken: string | null): Prom
 const DEFAULT_FRAME_ANCESTORS =
   "frame-ancestors 'self' https://custardai.dev https://*.custardai.dev https://*.lovable.app https://usefuljohn.com https://www.usefuljohn.com https://buildwithpetal.com https://*.buildwithpetal.com http://localhost:* http://127.0.0.1:*;";
 
-async function lookup(host: string, embedToken: string | null = null): Promise<Result> {
+/**
+ * A Quarter business's own address. Its website is passed to where the built website is kept. Its app is passed
+ * to this app itself, which serves that business's customer screens and nothing else there; the router names the
+ * address it was asked for, and the page may only be framed by itself.
+ */
+async function quarterAddress(host: string, appOrigin: string): Promise<Result | null> {
+  const { neverSiteHost } = await import("@/server/rails/bank");
+  if (neverSiteHost(host)) return null;
+  const { ownAddress } = await import("@/server/rails/bank.server");
+  const own = await ownAddress(supabaseAdmin, host);
+  if (!own) return null;
+  if (own.kind === "app") return { kind: "embed", target: appOrigin, frameAncestors: "frame-ancestors 'self';" };
+  const { data: project } = await supabaseAdmin.from("projects").select("id, title, summary, site_title, site_description, site_icon_url, site_og_image_url").eq("id", own.projectId).maybeSingle();
+  if (!project) return null;
+  return {
+    kind: "proxy", target: own.url, projectId: project.id, buildId: null,
+    meta: { title: project.site_title?.trim() || project.title || null, description: project.site_description?.trim() || project.summary || null, iconUrl: project.site_icon_url?.trim() || null, ogImageUrl: project.site_og_image_url?.trim() || null },
+  };
+}
+
+async function lookup(host: string, embedToken: string | null = null, appOrigin = DEFAULT_PUBLIC_ORIGIN): Promise<Result> {
   const h = host.toLowerCase().split(":")[0];
   let projectId: string | null = null;
 
@@ -98,6 +119,11 @@ async function lookup(host: string, embedToken: string | null = null): Promise<R
       .eq("hostname", h)
       .maybeSingle();
     projectId = domain?.status === "active" ? domain.project_id : null;
+    // A Quarter business's own domain name: its built website, or its signed-in app beside it.
+    if (!domain) {
+      const own = await quarterAddress(String(h), appOrigin);
+      if (own) return own;
+    }
   }
 
   if (!projectId) return { kind: "unknown" };
@@ -158,7 +184,10 @@ export const Route = createFileRoute("/api/public/host-lookup")({
           });
         }
         const embedToken = url.searchParams.get(EMBED_PARAM);
-        const result = await lookup(host, embedToken);
+        let result: Result;
+        // An address that could not be read is never answered as "no such site": the router asks again.
+        try { result = await lookup(host, embedToken, trustedAppOrigin(request.url)); }
+        catch { return new Response(JSON.stringify({ kind: "unknown" }), { status: 503, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "Retry-After": "30" } }); }
         return new Response(JSON.stringify(result), {
           status: 200,
           headers: {

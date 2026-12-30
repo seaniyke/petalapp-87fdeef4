@@ -5,7 +5,7 @@
  * API uses; this file only decides WHO may ask.
  */
 import { leadOf, type Lead } from "@/lib/quarter-thrift";
-import { AirtimeInput, FIRST_PIN_MINUTES, CODES_PER_HOUR, CODE_MAX_ATTEMPTS, CODE_MINUTES, CUSTOMER_SESSION_MINUTES, PIN_LOCK_MINUTES, PIN_MAX_ATTEMPTS, TransferInput, TransferPreviewInput, customerCapabilities, emailHint, googleProof, hostOf, paymentKey, pinLock, pinProblem, siteSlug, usernameOf, type SignInId } from "./bank";
+import { AirtimeInput, FIRST_PIN_MINUTES, CODES_PER_HOUR, CODE_MAX_ATTEMPTS, CODE_MINUTES, CUSTOMER_SESSION_MINUTES, PIN_LOCK_MINUTES, PIN_MAX_ATTEMPTS, TransferInput, TransferPreviewInput, customerCapabilities, emailHint, googleProof, hostOf, paymentKey, pinLock, pinProblem, siteHost, siteSlug, usernameOf, type SignInId } from "./bank";
 import { publicBalance } from "./banking";
 import { computeFee, fromUnits, toUnits, type FeeRule } from "./economics";
 import { brandColor, brandLogo, onColor, supportAgent } from "./hosted";
@@ -16,8 +16,8 @@ import { hmacHex, randomToken, safeEqual, safeHaven, sha256Hex } from "./provide
 import { liveSession } from "./verification.server";
 import { DEFAULT_PUBLIC_ORIGIN, isPrivateHost } from "@/server/public-origin";
 
-const SITE = "id, name, status, brand_color, logo_url, site_slug, site_host, support_agent_id, assistant_enabled, signup_enabled, sender_name, reply_to_email, email_from, email_key, parts, thrift, product_type";
-export type Site = { id: string; name: string; status: string; brand_color: string | null; logo_url?: string | null; site_slug: string | null; site_host: string | null; support_agent_id: string | null; assistant_enabled: boolean; signup_enabled: boolean; sender_name: string | null; reply_to_email: string | null; parts?: string[] | null; thrift?: boolean | null; product_type?: string | null };
+const SITE = "id, name, status, brand_color, logo_url, site_slug, site_host, site_host_status, web_host, support_agent_id, assistant_enabled, signup_enabled, sender_name, reply_to_email, email_from, email_key, parts, thrift, product_type";
+export type Site = { id: string; name: string; status: string; brand_color: string | null; logo_url?: string | null; site_slug: string | null; site_host: string | null; site_host_status?: string | null; web_host?: string | null; support_agent_id: string | null; assistant_enabled: boolean; signup_enabled: boolean; sender_name: string | null; reply_to_email: string | null; parts?: string[] | null; thrift?: boolean | null; product_type?: string | null };
 /** `agent` is the business's own Custard AI assistant, when it has one. */
 export type PublicSite = { id: string; live: boolean; name: string; color: string | null; on_color: string | null; logo: string | null; signup: boolean; agent: string | null; /** What the business's product is built around, for the words on its first screen. */ lead?: Lead | null };
 /** New customers may open an account on the bank only once the business is approved and has not switched it off. */
@@ -55,6 +55,27 @@ export async function isSiteHost(sb: any, host: string): Promise<boolean | null>
   if (hostCache.size > 500) hostCache.clear();
   hostCache.set(h, { at: Date.now(), is: Boolean(data) });
   return Boolean(data);
+}
+
+export type OwnAddress = { kind: "web"; url: string; projectId: string } | { kind: "app" } | null;
+/**
+ * What a business's own address serves: its built website (and where that website is kept) or its signed-in
+ * app. Nothing when no working business has the address, or its website is not ready. Throws when it cannot be read.
+ */
+export async function ownAddress(sb: any, host: string): Promise<OwnAddress> {
+  const h = siteHost(hostOf(host));
+  if (!h) return null;
+  const [app, web] = await Promise.all([
+    sb.from("rails_partners").select("id, status").eq("site_host", h).maybeSingle(),
+    sb.from("rails_partners").select("id, status").eq("web_host", h).maybeSingle(),
+  ]);
+  if (app.error || web.error) throw new Error("address not read");
+  if (serves(app.data)) return { kind: "app" };
+  if (!serves(web.data)) return null;
+  const { data: product, error } = await sb.from("quarter_products").select("state, url, project_id").eq("partner_id", web.data.id).maybeSingle();
+  if (error) throw new Error("address not read");
+  if (product?.state !== "ready" || typeof product.url !== "string" || !/^https:\/\/[a-z0-9.-]+\.pages\.dev\/?$/.test(product.url)) return null;
+  return { kind: "web", url: product.url.replace(/\/$/, ""), projectId: String(product.project_id) };
 }
 
 export const secret = () => { const s = process.env["QUARTER_PIN_SECRET"]; return s && s.length >= 32 ? s : null; };

@@ -1,4 +1,4 @@
-import { createFileRoute, type ErrorComponentProps } from "@tanstack/react-router";
+import { createFileRoute, redirect, type ErrorComponentProps } from "@tanstack/react-router";
 import { PageRecovery } from "@/components/PageRecovery";
 import { getBank } from "@/lib/bank.functions";
 import { BankPage } from "@/components/embed/BankPage";
@@ -23,7 +23,12 @@ export const Route = createFileRoute("/bank/$slug")({
     ...(typeof s["verificationSessionId"] === "string" ? { verificationSessionId: s["verificationSessionId"] } : {}),
     ...(typeof s["tab"] === "string" && /^[a-z]{2,10}$/.test(s["tab"]) ? { tab: s["tab"] } : {}),
   }),
-  loader: ({ params }) => getBank({ data: { slug: params.slug } }),
+  loader: async ({ params, location }) => {
+    const data = await getBank({ data: { slug: params.slug } });
+    // Its app has moved to the business's own domain name: the short link follows it, keeping the screen asked for.
+    if ("moved" in data && typeof data.moved === "string") throw redirect({ href: `${data.moved}${location.searchStr}` });
+    return data;
+  },
   head: ({ loaderData }) => ({ links: BANK_LINKS, meta: meta(loaderData?.site?.name ?? null, loaderData?.site?.lead === "thrift") }),
   component: Page,
   errorComponent: Failed,

@@ -848,6 +848,13 @@
       "when": 1798664799063,
       "tag": "0120_rails_thrift_owner_view_finished",
       "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1798665944872,
+      "tag": "0121_rails_partner_website_address",
+      "breakpoints": true
     }
   ]
 }

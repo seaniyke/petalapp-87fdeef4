@@ -201,3 +201,72 @@ describe("business lookup recovery", () => {
     await expect(consolePartner(sb, "owner", null)).rejects.toThrow("open your business");
   });
 });
+
+describe("a business's own domain name", () => {
+  it("is one address for a business with no built website", async () => {
+    const { domainPlan } = await import("../rails/bank");
+    expect(domainPlan("banking.getmonex.app", false)).toEqual({ app: "banking.getmonex.app", web: null });
+    expect(domainPlan("not an address", false)).toBeNull();
+  });
+  it("is a website on the name and the app on app. in front, for a business with a built website", async () => {
+    const { domainPlan } = await import("../rails/bank");
+    expect(domainPlan("queenssavers.ng", true)).toEqual({ web: "queenssavers.ng", app: "app.queenssavers.ng" });
+    expect(domainPlan("https://QueensSavers.com.ng/", true)).toEqual({ web: "queenssavers.com.ng", app: "app.queenssavers.com.ng" });
+    // Typing either half names the same pair.
+    expect(domainPlan("app.queenssavers.ng", true)).toEqual({ web: "queenssavers.ng", app: "app.queenssavers.ng" });
+    expect(domainPlan("www.queenssavers.ng", true)).toEqual({ web: "www.queenssavers.ng", app: "app.queenssavers.ng" });
+    // A domain that is itself called "app" keeps its name as the website.
+    expect(domainPlan("app.ng", true)).toEqual({ web: "app.ng", app: "app.app.ng" });
+    expect(domainPlan("usequarter.com", true)).toBeNull();
+  });
+  it("takes the address the edge router names only on Quarter's own addresses, and only a plain business address", async () => {
+    const { servedHost } = await import("../rails/bank");
+    expect(servedHost("petalapp.lovable.app", "app.queenssavers.ng")).toBe("app.queenssavers.ng");
+    expect(servedHost("usequarter.com", "App.QueensSavers.ng:443, proxy.internal")).toBe("app.queenssavers.ng");
+    expect(servedHost("usequarter.com", null)).toBe("usequarter.com");
+    expect(servedHost("usequarter.com", "usequarter.com")).toBe("usequarter.com");
+    expect(servedHost("usequarter.com", "dashboard.usequarter.com")).toBe("usequarter.com");
+    expect(servedHost("usequarter.com", "10.0.0.1")).toBe("usequarter.com");
+    // One business's address never stands in for another's.
+    expect(servedHost("app.other.ng", "app.queenssavers.ng")).toBe("app.other.ng");
+  });
+  it("sends a short link to the app only once the app's own address is live beside a website", async () => {
+    const { movedTo } = await import("../rails/bank");
+    const pair = { site_host: "app.queenssavers.ng", site_host_status: "active", web_host: "queenssavers.ng" };
+    expect(movedTo(pair, "usequarter.com")).toBe("https://app.queenssavers.ng/bank");
+    expect(movedTo({ ...pair, site_host_status: "waiting" }, "usequarter.com")).toBeNull();
+    expect(movedTo({ ...pair, web_host: null }, "usequarter.com")).toBeNull();
+    expect(movedTo(pair, "app.queenssavers.ng")).toBeNull();
+    expect(movedTo({ site_host: null }, "usequarter.com")).toBeNull();
+  });
+  it("asks for the record each address can take", async () => {
+    const { domainRecord, recordName } = await import("@/lib/quarter-address");
+    expect(domainRecord("app.queenssavers.ng")).toEqual({ host: "app.queenssavers.ng", type: "CNAME", short: "app", root: false });
+    expect(domainRecord("queenssavers.ng")).toEqual({ host: "queenssavers.ng", type: "ALIAS", short: "@", root: true });
+    expect(domainRecord("queenssavers.com.ng")).toMatchObject({ type: "ALIAS", short: "@" });
+    expect(recordName("app.queenssavers.com.ng")).toBe("app");
+  });
+  it("serves a website only for a working business whose built website is ready, and an app for its app address", async () => {
+    const { ownAddress } = await import("../rails/bank.server");
+    const sb = (partners: any[], product: any, broken = false) => ({
+      from: (table: string) => {
+        const where: Record<string, unknown> = {};
+        const q: any = { select: () => q, eq: (k: string, v: unknown) => { where[k] = v; return q; }, maybeSingle: async () => {
+          if (broken) return { data: null, error: { code: "x" } };
+          if (table === "quarter_products") return { data: product, error: null };
+          return { data: partners.find((p) => Object.entries(where).every(([k, v]) => p[k] === v)) ?? null, error: null };
+        } };
+        return q;
+      },
+    });
+    const live = { id: "p1", status: "active", site_host: "app.queenssavers.ng", web_host: "queenssavers.ng" };
+    const ready = { state: "ready", url: "https://100e8164.petal-e2c3b2b16180.pages.dev", project_id: "proj" };
+    expect(await ownAddress(sb([live], ready), "app.queenssavers.ng")).toEqual({ kind: "app" });
+    expect(await ownAddress(sb([live], ready), "QueensSavers.ng:443")).toEqual({ kind: "web", url: ready.url, projectId: "proj" });
+    expect(await ownAddress(sb([live], { ...ready, state: "building" }), "queenssavers.ng")).toBeNull();
+    expect(await ownAddress(sb([live], { ...ready, url: "https://evil.example.com" }), "queenssavers.ng")).toBeNull();
+    expect(await ownAddress(sb([{ ...live, status: "suspended" }], ready), "queenssavers.ng")).toBeNull();
+    expect(await ownAddress(sb([live], ready), "someone-else.ng")).toBeNull();
+    await expect(ownAddress(sb([live], ready, true), "queenssavers.ng")).rejects.toThrow();
+  });
+});

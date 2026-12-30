@@ -98,6 +98,44 @@ export const neverSiteHost = (host: string): boolean => OWN_HOSTS.test(host.toLo
 export const hostOf = (host: string): string => (host.toLowerCase().split(":")[0] ?? "");
 
 /**
+ * Where a typed domain name puts a business. One with no built website keeps a single address, its app. One
+ * with a built website gets two: the website on the name it typed and its signed-in app on "app." in front of
+ * that name, so the website's own code never runs on the address where customers sign in and move money.
+ */
+export function domainPlan(entered: unknown, built: boolean): { app: string; web: string | null } | null {
+  const host = siteHost(entered);
+  if (!host) return null;
+  if (!built) return { app: host, web: null };
+  // "app.name.com" names the app and "www.name.com" the website; either way the pair shares the name behind it.
+  const front = (["app.", "www."] as const).find((f) => host.startsWith(f) && host.slice(f.length).includes("."));
+  const base = front ? host.slice(front.length) : host;
+  const web = siteHost(front === "app." ? base : host), app = siteHost(`app.${base}`);
+  return web && app && web !== app ? { app, web } : null;
+}
+
+/**
+ * Where a business's short link on Quarter's address now lives: its app on its own domain name, once that is
+ * live beside its website. Nothing for a business with one address or none, whose short link stays where it is.
+ */
+export function movedTo(site: { site_host?: string | null; site_host_status?: string | null; web_host?: string | null }, servedOn: string): string | null {
+  if (!site.web_host || !site.site_host || site.site_host_status !== "active" || hostOf(servedOn) === site.site_host) return null;
+  return `https://${site.site_host}/bank`;
+}
+
+/**
+ * The address a visitor typed. Quarter's edge router answers a business's own domain name and passes the page
+ * on to one of Quarter's own addresses, naming the address it was asked for; that name is taken only on one of
+ * Quarter's own addresses and only when it is a plain business address. The caller still checks that a business
+ * really has it.
+ */
+export function servedHost(requestHost: string, passedOn: string | null | undefined): string {
+  const own = hostOf(requestHost);
+  if (!passedOn || !(neverSiteHost(own) || /^(127\.0\.0\.1|\[::1\])$/.test(own))) return own;
+  const named = siteHost(hostOf((passedOn.split(",")[0] ?? "").trim()));
+  return named ?? own;
+}
+
+/**
  * On a business's own banking address only its bank, the hosted pages and the files those pages load are served;
  * the first page goes to the bank. Everything else (the dashboard, the builder, operator pages) does not exist there.
  */

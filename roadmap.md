@@ -5,7 +5,8 @@
 - [ ] Not exercised: a real payment between two real customers (needs a live business and the published app).
 - [x] A thrift product's customer app opens on thrift (what to pay now, your groups, new group, join), with the balance under it and no bills row (30 Dec, 21:10 UTC).
 - [x] Business owner's view: Customers, Groups (how each group stands, overdue first, rounds and who has not paid). Read only.
-- [ ] Own domain name (owner, 30 Dec 21:08 UTC): website at theirname.com, signed-in app at app.theirname.com. Not built.
+- [x] Own domain name (owner, 30 Dec 21:08 UTC): website at theirname.com, signed-in app at app.theirname.com. One name typed, two records shown, each checked until live; the short Quarter link follows the app once it is live. Rule tests pass; routing tried on this computer with the practice business (then put back).
+- [ ] Own domain name not exercised: a real domain name end to end (needs publishing, a live business with a built website, and its records added), and the two-record card on the Connect screen was not seen signed in.
 - [ ] Remaining product types, in the owner's order: remittances, crypto, neobank, marketplace/escrow, cooperatives, target savings, payroll, rewards. Micro-lending left out for now (owner, 30 Dec).
 
 # Assistants on every build (30 Dec, 19:55 UTC)

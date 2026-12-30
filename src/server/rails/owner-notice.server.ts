@@ -208,12 +208,12 @@ export async function sweepOwnerNotices(sb: any, now = new Date()): Promise<{ ad
   await (await import("./trial.server")).sweepTrialNotices(sb, now);
   const minute = now.getUTCMinutes();
   if (minute % 5 === 0) {
-    const { data } = await sb.from("rails_partners").select("id, site_host, site_host_status").not("site_host", "is", null).or("site_host_status.is.null,site_host_status.neq.active")
+    const { data } = await sb.from("rails_partners").select("id, site_host, site_host_status, web_host, web_host_status").not("site_host", "is", null).or("site_host_status.is.null,site_host_status.neq.active,and(web_host.not.is.null,web_host_status.is.null),and(web_host.not.is.null,web_host_status.neq.active)")
       .gte("updated_at", new Date(now.getTime() - HOST_DAYS * 86_400_000).toISOString()).order("updated_at", { ascending: false }).limit(MAX_HOSTS);
     const { siteHostCheck } = await import("./console.server");
     for (const p of data ?? []) {
       const r = await siteHostCheck(sb, p).catch(() => null);
-      if (r && r.ok && r.step === "live") addresses++;
+      if (r && r.ok && r.step === "live" && (r.web_step === null || r.web_step === "live")) addresses++;
     }
   }
   if (statementDue(now) && minute < 3) {

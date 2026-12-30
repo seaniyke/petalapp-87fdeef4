@@ -7670,6 +7670,8 @@ export type Database = {
           support_agent_id: string | null
           thrift: boolean
           updated_at: string
+          web_host: string | null
+          web_host_status: string | null
           webhook_secret: string | null
           webhook_url: string | null
         }
@@ -7733,6 +7735,8 @@ export type Database = {
           support_agent_id?: string | null
           thrift?: boolean
           updated_at?: string
+          web_host?: string | null
+          web_host_status?: string | null
           webhook_secret?: string | null
           webhook_url?: string | null
         }
@@ -7795,6 +7799,8 @@ export type Database = {
           support_agent_id?: string | null
           thrift?: boolean
           updated_at?: string
+          web_host?: string | null
+          web_host_status?: string | null
           webhook_secret?: string | null
           webhook_url?: string | null
         }

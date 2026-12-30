@@ -16,8 +16,12 @@ const Tok = z.object({ token: z.string().min(1).max(80).optional() });
 
 async function open() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const req = getRequest();
-  return { sb: supabaseAdmin as any, url: req.url, host: new URL(req.url).host };
+  const { servedHost } = await import("@/server/rails/bank");
+  const req = getRequest(), at = new URL(req.url);
+  // On a business's own domain name the page arrives through Quarter's edge router, which names the address asked for.
+  const host = servedHost(at.host, req.headers.get("x-forwarded-host"));
+  const url = host === at.hostname.toLowerCase() ? req.url : `https://${host}${at.pathname}${at.search}`;
+  return { sb: supabaseAdmin as any, url, host };
 }
 /** The session to act for: the link's token when the page has one, otherwise the signed-in customer's cookie. */
 async function tokenOf(given: string | undefined): Promise<string> {
@@ -40,6 +44,10 @@ export const getBank = createServerFn({ method: "POST" })
     const { siteFor, publicSite, customerSession } = await import("@/server/rails/bank.server");
     const site = await siteFor(sb, data.slug ? { slug: data.slug } : { host });
     if (!site) return { site: null, wallet: null };
+    // A business whose app now lives on its own domain name: its short link on Quarter's address leads there.
+    const { movedTo } = await import("@/server/rails/bank");
+    const moved = data.slug ? movedTo(site, host) : null;
+    if (moved) return { site: null, wallet: null, moved };
     const token = await tokenOf(undefined);
     if (!(await customerSession(sb, token, site))) {
       // A business still testing shows a practice version of its app: the real levels and the parts it switched on, no customers and no money.
