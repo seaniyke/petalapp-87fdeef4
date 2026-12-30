@@ -147,6 +147,19 @@ const hostedOnlyHost = createMiddleware().server(async ({ next }) => {
  * business's bank and nothing else: the first page goes to the bank, and the dashboard, the builder and every
  * operator page do not exist there.
  */
+/**
+ * Shown when an address cannot be looked up for a moment. A person sees a calm page that
+ * opens by itself; anything that is not a page keeps the plain answer.
+ */
+function waitPage(request: Request): Response {
+  const base = { "Retry-After": "30", "Cache-Control": "no-store" };
+  if (request.method !== "GET" || !(request.headers.get("accept") ?? "").includes("text/html")) {
+    return new Response("Temporarily unavailable", { status: 503, headers: { ...base, "Content-Type": "text/plain" } });
+  }
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="5"><meta name="robots" content="noindex"><title>One moment</title><style>html,body{height:100%;margin:0}body{display:flex;align-items:center;justify-content:center;padding:0 20px;background:#fbfaf8;color:#17171a;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;text-align:center}h1{margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em}p{margin:8px 0 24px;font-size:14px;color:#6b6b72}a{display:inline-block;padding:12px 20px;border-radius:6px;background:#17171a;color:#fff;font-size:14px;font-weight:600;text-decoration:none}@media (prefers-color-scheme:dark){body{background:#0b0b0d;color:#f4f4f5}p{color:#a1a1aa}a{background:#f4f4f5;color:#0b0b0d}}</style></head><body><main><h1>One moment</h1><p>This is taking a little longer than usual. It opens by itself.</p><a href="">Open now</a></main></body></html>`;
+  return new Response(html, { status: 503, headers: { ...base, "Content-Type": "text/html; charset=utf-8" } });
+}
+
 const businessBankHost = createMiddleware().server(async ({ next }) => {
   const url = new URL(getRequest().url);
   if (isReservedHost(url.host)) return next();
@@ -159,11 +172,11 @@ const businessBankHost = createMiddleware().server(async ({ next }) => {
     if (is === false) return next();
     const where = siteHostRoute(url.pathname);
     // An address we could not look up is treated as a business's: it gets its bank pages or nothing.
-    if (is === null && where !== "pass") return new Response("Temporarily unavailable", { status: 503, headers: { "Content-Type": "text/plain", "Retry-After": "30" } });
+    if (is === null && where !== "pass") return waitPage(getRequest());
     if (where === "bank") return new Response(null, { status: 302, headers: { Location: "/bank" } });
     if (where === "blocked") return new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain" } });
   } catch {
-    return new Response("Temporarily unavailable", { status: 503, headers: { "Content-Type": "text/plain", "Retry-After": "30" } });
+    return waitPage(getRequest());
   }
   return next();
 });

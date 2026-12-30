@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, AlertCircle, AlertTriangle, Info, Loader2, Bell } from "lucide-react";
+import { CheckCircle2, Info, Loader2, Bell } from "lucide-react";
 import { subscribeNotices, toast, type Notice } from "@/lib/notify";
 
 const ICONS = {
   success: CheckCircle2,
-  error: AlertCircle,
-  warning: AlertTriangle,
+  // No warning signs or red: a notice that something did not work stays calm and says what to do.
+  error: Info,
+  warning: Info,
   info: Info,
   loading: Loader2,
   default: Bell,
@@ -13,8 +14,8 @@ const ICONS = {
 
 const TONE = {
   success: "text-emerald-500",
-  error: "text-destructive",
-  warning: "text-amber-500",
+  error: "text-muted-foreground",
+  warning: "text-muted-foreground",
   info: "text-primary",
   loading: "text-muted-foreground",
   default: "text-foreground",
