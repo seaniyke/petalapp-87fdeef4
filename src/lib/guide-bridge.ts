@@ -15,10 +15,10 @@ export type Surface = (typeof SURFACES)[number];
 /** Quarter's own assistant on Custard AI: the front page and the dashboard. Each bank's assistant is saved with the business. */
 export const QUARTER_AGENT = "652c6903-e60f-44ba-9563-a46a166c3758";
 /**
- * Quarter's support inside a signed-in dashboard. Custard AI makes a staff member only inside its own app, so until
- * Quarter's workspace has one for support, Quarter's assistant answers there too; put the new staff ID here then.
+ * Quarter's support inside a signed-in dashboard: the staff member Custard AI made in Quarter's own workspace on
+ * 30 Dec 2026. The public pages keep Quarter's receptionist (`QUARTER_AGENT`); a signed-in owner meets support here.
  */
-export const QUARTER_SUPPORT_AGENT: string = QUARTER_AGENT;
+export const QUARTER_SUPPORT_AGENT = "3b9aa675-46df-429b-ac41-be29f6a1d281";
 /** Where Custard AI's own screens live. A business's co-founder is one of them, shown inside the dashboard. */
 export const CUSTARD_ORIGIN = "https://custardai.dev";
 

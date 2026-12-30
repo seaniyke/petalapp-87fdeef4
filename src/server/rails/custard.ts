@@ -3,7 +3,7 @@
  * Pure: no database and no network, so the rules can be tested on their own.
  */
 import { z } from "zod";
-import { CUSTARD_ORIGIN, QUARTER_AGENT } from "@/lib/guide-bridge";
+import { CUSTARD_ORIGIN, QUARTER_AGENT, QUARTER_SUPPORT_AGENT } from "@/lib/guide-bridge";
 
 /** How old a signed notice may be before it is refused as a replay. */
 export const SIGNATURE_WINDOW_SECONDS = 600;
@@ -108,9 +108,12 @@ export function readNotice(raw: unknown, bodyHash: string): CustardNotice | null
   };
 }
 
-/** The addresses Custard AI's handover (17 Dec 2026) names for Quarter's own assistant; used only when Custard AI cannot be asked. */
+/** Quarter's own assistants on Custard AI: the receptionist on the public pages and support behind the dashboard. */
+const QUARTER_OWN = new Set([QUARTER_AGENT.toLowerCase(), QUARTER_SUPPORT_AGENT.toLowerCase()]);
+
+/** The addresses Custard AI's handover (17 Dec 2026) names for Quarter's own assistants; used only when Custard AI cannot be asked. */
 export function namedInHandover(agent: string, origin: string): boolean {
-  if (agent.toLowerCase() !== QUARTER_AGENT) return false;
+  if (!QUARTER_OWN.has(agent.toLowerCase())) return false;
   try { const at = new URL(origin); return at.protocol === "https:" && !at.port && (at.hostname === "usequarter.com" || at.hostname.endsWith(".usequarter.com")); } catch { return false; }
 }
 

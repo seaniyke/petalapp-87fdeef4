@@ -64,11 +64,14 @@ describe("where an assistant's chat may appear", () => {
     // Any port on a listed address, as Custard AI writes it for local testing.
     expect(chatAllowedOn("frame-ancestors 'self' http://localhost:*", "http://localhost:8080")).toBe(true);
     expect(chatAllowedOn("frame-ancestors 'self' http://localhost:*", "https://localhost:8080")).toBe(false);
-    // When Custard AI cannot be asked, only Quarter's own assistant on Quarter's own addresses is let through.
+    // When Custard AI cannot be asked, only Quarter's own assistants on Quarter's own addresses are let through.
     expect(namedInHandover("652c6903-e60f-44ba-9563-a46a166c3758", "https://usequarter.com")).toBe(true);
     expect(namedInHandover("652c6903-e60f-44ba-9563-a46a166c3758", "https://monex.usequarter.com")).toBe(true);
     expect(namedInHandover("652c6903-e60f-44ba-9563-a46a166c3758", "https://usequarter.com.evil.dev")).toBe(false);
     expect(namedInHandover("652c6903-e60f-44ba-9563-a46a166c3758", "http://usequarter.com")).toBe(false);
+    // The dashboard's support staff member is Quarter's own too; anything else is not.
+    expect(namedInHandover("3b9aa675-46df-429b-ac41-be29f6a1d281", "https://usequarter.com")).toBe(true);
+    expect(namedInHandover("3b9aa675-46df-429b-ac41-be29f6a1d281", "https://usequarter.com.evil.dev")).toBe(false);
     expect(namedInHandover("2ef38810-4f4e-4ad0-aadb-334ef2452c03", "https://usequarter.com")).toBe(false);
     expect(chatAllowedOn(tari, "https://monex.usequarter.com")).toBe(true);
     expect(chatAllowedOn(tari, "https://id-preview--abc.lovable.app")).toBe(true);
