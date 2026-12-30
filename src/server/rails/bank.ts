@@ -9,6 +9,7 @@
 import { cleanParts, shows, type Part } from "@/lib/quarter-plan";
 import { DISPUTE_REASONS } from "./card-controls";
 import { z } from "zod";
+import { airtimeAmountAllowed, AIRTIME_MIN_MESSAGE } from "@/lib/airtime";
 import { signInId as typed, type SignInId } from "@/lib/bank-sign-in";
 
 export const SESSION_COOKIE = "qb_s";
@@ -124,7 +125,7 @@ export function slugFromName(name: string): string | null {
 export const Amount = z.string().regex(/^\d{1,13}(\.\d{1,2})?$/, 'an amount like "5000"').refine((v) => Number(v) > 0, "more than zero");
 export const TransferPreviewInput = z.object({ bank_code: z.string().regex(/^\d{3,10}$/), account_number: z.string().regex(/^\d{10}$/, "a 10-digit account number"), amount: Amount });
 export const TransferInput = TransferPreviewInput.extend({ session_id: z.string().min(5).max(200), narration: z.string().trim().max(60).optional(), pin: Pin, key: z.string().regex(/^[A-Za-z0-9_-]{16,60}$/) });
-export const AirtimeInput = z.object({ category_id: z.string().regex(/^[a-f0-9]{24}$/i), phone: z.string().regex(/^0\d{10}$/, "an 11-digit phone number"), amount: Amount, pin: Pin, key: z.string().regex(/^[A-Za-z0-9_-]{16,60}$/) });
+export const AirtimeInput = z.object({ category_id: z.string().regex(/^[a-f0-9]{24}$/i), phone: z.string().regex(/^0\d{10}$/, "an 11-digit phone number"), amount: Amount.refine(airtimeAmountAllowed, AIRTIME_MIN_MESSAGE), pin: Pin, key: z.string().regex(/^[A-Za-z0-9_-]{16,60}$/) });
 
 /** The reference a payment made from a hosted page carries: one per confirmed card, tied to the sign-in it came from. */
 export const paymentKey = (sessionId: string, key: string): string => `hp_${sessionId.replace(/-/g, "").slice(0, 12)}_${key}`;
@@ -170,6 +171,7 @@ export const BillInput = z.object({
   number: z.string().regex(/^[A-Za-z0-9]{5,30}$/, "the number on your meter or decoder").optional(), vend_type: z.enum(["PREPAID", "POSTPAID"]).optional(), pin: Pin, key: Key,
 }).superRefine((b, ctx) => {
   const need = (field: "phone" | "bundle_code" | "number" | "vend_type", message: string) => { if (!b[field]) ctx.addIssue({ code: "custom", path: [field], message }); };
+  if (b.kind === "airtime" && !airtimeAmountAllowed(b.amount)) ctx.addIssue({ code: "custom", path: ["amount"], message: AIRTIME_MIN_MESSAGE });
   if (b.kind === "airtime" || b.kind === "data") need("phone", "Enter the phone number.");
   if (b.kind === "data" || b.kind === "tv") need("bundle_code", "Choose a plan.");
   if (b.kind === "tv" || b.kind === "power") need("number", b.kind === "tv" ? "Enter your decoder number." : "Enter your meter number.");

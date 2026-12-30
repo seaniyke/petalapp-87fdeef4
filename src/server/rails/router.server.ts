@@ -7,6 +7,7 @@
  * /admin/* uses the platform master key (verifyServiceKey).
  */
 import { z } from "zod";
+import { airtimeAmountAllowed, AIRTIME_MIN_MESSAGE } from "@/lib/airtime";
 import { validPartnerKey } from "./partner-key";
 import { CustomerInput, customerIdentity, registrationDigits, identityRefusal, identityResult, providerIdentityType, ValidateIdentity, VerifyIdentity } from "./identity";
 import { json as apiJson, verifyServiceKey } from "@/server/service-api.server";
@@ -1048,6 +1049,7 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     // A repeated request is answered from the ledger; one still without an answer is looked up at the bank, never paid again.
     const sends = await import("./pre-send.server"), deps = sendDeps(sb);
     { const again = await sends.replaySend(p, b.idempotency_key, kind.op, c.id, deps, c); if (again) return again; }
+    if (kind.op === "vas_airtime" && !airtimeAmountAllowed(b.amount)) return err(422, "airtime_below_minimum", AIRTIME_MIN_MESSAGE);
     const wallet = fundingOf(c) === "wallet";
     if (!wallet && !c.safehaven_account_number) return err(409, "customer_has_no_bank_account");
     if (wallet) {

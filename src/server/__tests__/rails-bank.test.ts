@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { conversionSplit, customerRate, fromUnits, partnerExchangeBps, priceConversion, ruleFor, toUnits } from "@/server/rails/economics";
 import { DEFAULT_LEVELS, levelGate, publicLadder } from "@/server/rails/levels";
-import { customerCapabilities, emailHint, paymentKey, pinLock, pinProblem, siteHost, siteHostRoute, siteSlug } from "@/server/rails/bank";
+import { AirtimeInput, customerCapabilities, emailHint, paymentKey, pinLock, pinProblem, siteHost, siteHostRoute, siteSlug } from "@/server/rails/bank";
 import { customerInsights, explainRefusal, partnerInsights } from "@/server/rails/insights";
 
 const ladder = publicLadder(DEFAULT_LEVELS);
@@ -253,5 +253,20 @@ describe("bills, cards and dollars from the bank (16 Dec 2026)", () => {
     expect(cardName("", "")).toBe("CARD HOLDER");
     expect(lastFour("506099******4821")).toBe("4821");
     expect(lastFour(null)).toBeNull();
+  });
+});
+
+ describe("airtime starts at ₦100 (30 Dec 2026)", () => {
+  const fields = { category_id: "a".repeat(24), phone: "08031234567", pin: "4829", key: "a".repeat(16) };
+  it.each(["50", "64", "99.99"])("refuses %s in both bank purchase paths", (amount) => {
+    expect(AirtimeInput.safeParse({ ...fields, amount }).success).toBe(false);
+    expect(BillInput.safeParse({ ...fields, kind: "airtime", amount }).success).toBe(false);
+  });
+  it.each(["100", "100.01", "500"])("allows %s", (amount) => {
+    expect(AirtimeInput.safeParse({ ...fields, amount }).success).toBe(true);
+    expect(BillInput.safeParse({ ...fields, kind: "airtime", amount }).success).toBe(true);
+  });
+  it("does not change the minimum for electricity", () => {
+    expect(BillInput.safeParse({ ...fields, kind: "power", amount: "50", number: "1234567890", vend_type: "PREPAID" }).success).toBe(true);
   });
 });

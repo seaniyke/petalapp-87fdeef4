@@ -4,6 +4,7 @@
  * Nothing here reaches a bank, a card maker, an exchange or Quarter's own records, and nothing is ever emailed or
  * texted. No address or account number that could receive real money is ever shown.
  */
+import { airtimeAmountAllowed, AIRTIME_MIN_MESSAGE } from "./airtime";
 import { HISTORY_PAGE } from "./bank-history";
 import { cashbackFor, type Cashback, type PublicProgram, type RewardGroup } from "./quarter-rewards";
 
@@ -193,6 +194,7 @@ export function practiceAnswer(s: PracticeState, fn: string, input: Record<strin
       if (badPin) return out(badPin);
       const paid = { ok: true, status: "successful", ...(kind === "power" ? { token: "1234 5678 9012 3456 7890" } : {}) };
       if (seen) return out(paid);
+      if (kind === "airtime" && !airtimeAmountAllowed(amount)) return out(no("Check the amount", AIRTIME_MIN_MESSAGE));
       if (a.naira < amount) return out(short(amount));
       return save(keyed(earn({ ...a, naira: cents(a.naira - amount), activity: [line("debit", amount, BILL_WORD[kind] ?? "Bill"), ...a.activity] }, kind === "airtime" ? "airtime" : kind === "data" ? "data" : "bills", amount)), paid);
     }

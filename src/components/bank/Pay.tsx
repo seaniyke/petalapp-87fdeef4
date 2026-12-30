@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { bankSetFirstPin, hostedBanks, hostedPreviewTransfer, hostedSendMoney, hostedSendPinCode, hostedSetPin } from "@/lib/bank.functions";
+import { airtimeAmountAllowed, AIRTIME_MIN_MESSAGE } from "@/lib/airtime";
 import type { Explained } from "@/server/rails/insights";
 import { Btn, Field, Lines, Notice, Pick, PinDots, Segmented, Sheet, Skeleton, Success, cx, digits, lost, money, naira, newKey, useAct, useBank, useFn } from "./kit";
 
@@ -166,7 +167,7 @@ function Bill({ kind, prefill, onClose }: { kind: BillKind; prefill: Prefill; on
   const total = needsPlan ? chosen?.amount ?? "" : amount;
   const whoName = options?.find((o) => o.id === who)?.name ?? "";
   const target = needsPhone ? phone : number;
-  const ready = Boolean(who && total && Number(total) > 0 && (needsPhone ? /^0[7-9]\d{9}$/.test(phone) : number.length >= 5) && (!needsPlan || chosen));
+  const ready = Boolean(who && total && Number(total) > 0 && (kind !== "airtime" || airtimeAmountAllowed(total)) && (needsPhone ? /^0[7-9]\d{9}$/.test(phone) : number.length >= 5) && (!needsPlan || chosen));
 
   async function next(e: FormEvent) {
     e.preventDefault();
@@ -248,7 +249,8 @@ function Bill({ kind, prefill, onClose }: { kind: BillKind; prefill: Prefill; on
       ) : (
         <>
           <Field label="Amount (₦)" required inputMode="numeric" placeholder="0" value={amount} onChange={(e) => setAmount(digits(e.target.value, 7))} className="text-[22px] font-bold tabular-nums" />
-          {kind === "airtime" ? <div className="grid grid-cols-4 gap-2">{["200", "500", "1000", "2000"].map((a) => <button key={a} type="button" onClick={() => setAmount(a)} className={cx("qb-press h-10 rounded-xl text-[14px] font-semibold tabular-nums", amount === a ? "bg-primary text-primary-foreground" : "bg-card text-foreground shadow-(--qb-shadow)")}>{naira(a, 0)}</button>)}</div> : null}
+          {kind === "airtime" ? <p className="text-[13px] text-muted-foreground">{AIRTIME_MIN_MESSAGE}</p> : null}
+          {kind === "airtime" ? <div className="grid grid-cols-4 gap-2">{["100", "500", "1000", "2000"].map((a) => <button key={a} type="button" onClick={() => setAmount(a)} className={cx("qb-press h-10 rounded-xl text-[14px] font-semibold tabular-nums", amount === a ? "bg-primary text-primary-foreground" : "bg-card text-foreground shadow-(--qb-shadow)")}>{naira(a, 0)}</button>)}</div> : null}
         </>
       )}
       <Btn type="submit" busy={busy} disabled={!ready}>Continue</Btn>

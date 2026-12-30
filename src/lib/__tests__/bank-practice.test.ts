@@ -113,3 +113,19 @@ describe("practice mode for a testing business's app", () => {
     expect(second.more).toBe(false);
   });
 });
+
+describe("practice airtime minimum", () => {
+  it.each(["50", "64", "99.99"])("refuses %s without taking money", (amount) => {
+    const s = opened();
+    const r = run(s, "bills.pay", { kind: "airtime", amount, pin: "1234", key: "minimum" });
+    expect(ok(r.result)).toBe(false);
+    expect(r.state.account?.naira).toBe(s.account?.naira);
+  });
+  it("allows ₦100 and takes it only once", () => {
+    const input = { kind: "airtime", amount: "100", pin: "1234", key: "minimum" };
+    const r = run(opened(), "bills.pay", input);
+    expect(ok(r.result)).toBe(true);
+    expect(r.state.account?.naira).toBe(PRACTICE_START_NGN - 100);
+    expect(run(r.state, "bills.pay", input).state.account?.naira).toBe(PRACTICE_START_NGN - 100);
+  });
+});
