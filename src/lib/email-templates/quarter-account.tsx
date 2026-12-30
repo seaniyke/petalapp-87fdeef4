@@ -23,15 +23,15 @@ export function QuarterAddressLiveEmail(d: AddressLive) {
 }
 
 export type ProductReady = { businessName: string; url: string; price: string; dashboard: string };
-export const productReadySubject = (d: Pick<ProductReady, "businessName">) => `${d.businessName} is built and ready to look at`;
+export const productReadySubject = (d: Pick<ProductReady, "businessName">) => `${d.businessName} is built and ready to view`;
 export function QuarterProductReadyEmail(d: ProductReady) {
   return (
-    <QuarterEmail preview={`${d.businessName}'s website is built. Open it and see.`} footnote={owns(d.businessName)}>
-      <Title>Your product is ready.</Title>
-      <Lead>{`We built ${d.businessName} from what you told us, with your financial services. Open it, try it, and tell us what to change.`}</Lead>
-      <Rows rows={[["Where it is", d.url.replace(/^https:\/\//, "")], ["To go live", `$${d.price} by bank transfer`]]} />
-      <Action href={d.url}>Open your product</Action>
-      <Note>{`Next, open your dashboard at ${d.dashboard.replace(/^https:\/\//, "")} to finish going live. Nothing is charged until you choose to.`}</Note>
+    <QuarterEmail preview={`${d.businessName}'s web app is ready. Open Quarter to view it.`} footnote={owns(d.businessName)}>
+      <Title>Your web app is ready.</Title>
+      <Lead>{`We finished building ${d.businessName} with your financial services. Open Quarter to view your product, try it out, and tell us what to change.`}</Lead>
+      <Rows rows={[["Product", d.businessName], ["To go live", `$${d.price} by bank transfer`]]} />
+      <Action href={d.dashboard}>Open Quarter to view your product</Action>
+      <Note>Nothing is charged until you choose to go live.</Note>
     </QuarterEmail>
   );
 }

@@ -139,3 +139,18 @@ export function servicesLine(parts: Part[] | null): string {
   if (on.length === PARTS.length) return "Everything is on";
   return on.length === 0 ? "Accounts, transfers and bills" : `Accounts, transfers, bills, ${on.join(", ")}`;
 }
+
+/**
+ * Which dashboard menus a business owner sees. Operational menus (Inbox, Customers, Money, Set up) stay out of the
+ * way for a new business until its system is ready:
+ *  - Live businesses always see the full menu.
+ *  - Build businesses in test mode see only Home until their web app is built and ready.
+ *  - Launch businesses in test mode see only Home (their setup steps live right there) until live.
+ *  - Embed businesses in test mode see Home and Connect so they can integrate right away.
+ */
+export function dashboardMenusFor(b: { status: string; path: StartPath; productReady: boolean }): "full" | "embed_setup" | "home_only" {
+  if (b.status === "active") return "full";
+  if (b.path === "build") return b.productReady ? "full" : "home_only";
+  if (b.path === "embed") return "embed_setup";
+  return "home_only";
+}

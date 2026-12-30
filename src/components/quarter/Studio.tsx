@@ -200,9 +200,9 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
   const paused = ready?.trial.state === "expired";
   // Building goes one step at a time: say it, save it, build it, try it.
   const title = live ? "What do you need?" : standalone ? nameOfProgram : path === "launch" ? "Launch your app." : path === "embed" ? "Add Quarter to your product."
-    : settling ? "Your product." : shaping && conversing ? "Shaping your product." : approved && !product ? "Your product brief" : writing ? "What are you building?" : ready ? "Your product is ready." : product ? "Building your product." : "Ready to build?";
+    : settling ? "Your product." : shaping && conversing ? "Shaping your product." : approved && !product ? "Your product brief" : writing ? "What are you building?" : ready ? "Your web app is ready." : product ? "Building your product." : "Ready to build?";
   const intro = live ? "Ask about your customers, money or setup." : path === "launch" ? "Three steps, then go live." : path === "embed" ? "Keep your app. Connect only what you came for."
-    : settling ? "Finding where you left off." : shaping && conversing ? "Carry on below, then read and approve your brief." : approved && !product ? "Approved by you. Build when you’re ready." : conversing ? "Type or talk below. Your product takes shape as you go." : connecting ? "One moment." : writing ? "Say it in a sentence or two, then build it." : ready ? "Try it, then go live when you're happy." : product ? "You can keep setting up while you wait." : "Check your idea, then build it.";
+    : settling ? "Finding where you left off." : shaping && conversing ? "Carry on below, then read and approve your brief." : approved && !product ? "Approved by you. Build when you’re ready." : conversing ? "Type or talk below. Your product takes shape as you go." : connecting ? "One moment." : writing ? "Say it in a sentence or two, then build it." : ready ? "Open your product, try it out, then go live when you're happy." : product ? "We'll email you the moment it's ready to view." : "Check your idea, then build it.";
   const stage = golive?.status ?? "none", owes = golive?.invoice && golive.invoice.status === "open" ? golive.invoice : null;
   const mayLaunch = live && ready !== null && !ready.paid && launch?.available === true && !launch.paid;
   const goLabel = stage === "changes" ? "One more thing needed" : stage === "draft" ? "Finish going live" : "Go live";
@@ -210,11 +210,13 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
   const bank = partner.site_slug
     ? { to: "/bank/$slug" as const, params: { slug: partner.site_slug }, search: { ...(view ? { view } : {}) }, target: "_blank", rel: "noreferrer" }
     : null;
+  // Build has no product to view until the build finishes; Launch shows its ready-made app preview immediately.
+  const showPreview = !live && (path === "launch" || (path === "build" && ready !== null));
   const productCard = ready?.url ? (
     <>
       <div className="qs-launch" data-testid="product-ready">
-        <p><b>{paused ? "Preview paused" : building ? "Your product" : "Your product is ready"}</b><small>{ready.paid ? "Launched." : paused ? "Launch it to bring it back." : `${ready.trial.days_left ?? 14} days left to try it.`}</small></p>
-        <a className="qs-live" href={ready.url} target="_blank" rel="noreferrer">{ready.paid || paused ? "Open" : "Try it"}</a>
+        <p><b>{paused ? "Preview paused" : "Your web app is ready"}</b><small>{ready.paid ? "Launched." : paused ? "Launch it to bring it back." : `${ready.trial.days_left ?? 14} days left to try it.`}</small></p>
+        <a className="qs-live" href={ready.url} target="_blank" rel="noreferrer">{ready.paid || paused ? "Open" : "View your product"}</a>
       </div>
       {paused ? null : (
         <div className="qs-tracks" data-testid="launch-tracks">
@@ -225,7 +227,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
     </>
   ) : null;
   return (
-    <section aria-label={live ? "Your assistant" : "Your studio"} className="qs" data-live={live} data-path={path} data-talking={conversing} data-testid="talk-card">
+    <section aria-label={live ? "Your assistant" : "Your studio"} className="qs" data-live={live} data-path={path} data-talking={conversing} data-preview={showPreview} data-testid="talk-card">
       <div className="qs-sky" aria-hidden="true" />
       {live ? <div className="qs-top">
         <span className="qs-label">{live ? "Assistant" : "Studio"}</span>
@@ -388,15 +390,15 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
 
         {live || writing ? null : (
           <div className="qs-go-live">
-            {/* On a phone the preview is one row to tap; beside the desk on a computer it is the phone itself. */}
-            {bank && path !== "launch" ? (
+            {/* On a phone the preview is one row to tap; Build only shows its product once built. */}
+            {bank && path === "embed" ? (
               <Link {...bank} className="qs-chief qs-soft qs-peek" data-testid="preview-row">
                 <i aria-hidden="true"><Smartphone size={18} /></i>
-                <span><b>{path === "embed" ? "See what customers see" : standalone ? "Preview your service" : "Preview your app"}</b><small>As a customer, with practice money</small></span>
+                <span><b>See what customers see</b><small>As a customer, with practice money</small></span>
                 <ArrowUpRight size={18} aria-hidden="true" />
               </Link>
             ) : null}
-            {building ? (
+            {building && ready ? (
               <Link to="/dashboard/settings" search={{ ...scope, tab: "services" as const }} className="qs-chief qs-soft" data-testid="services-row">
                 <i aria-hidden="true"><SlidersHorizontal size={18} /></i>
                 <span><b>Services</b><small>Choose what customers get</small></span>
@@ -433,7 +435,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
         {live && launch && launch.slots_left !== null ? <p className="qs-slots">{launch.customers} of {launch.customers + launch.slots_left} preview accounts used.</p> : null}
       </div>
 
-      {live || path === "embed" ? null : (
+      {showPreview ? (
         <aside className="qs-view" aria-label={standalone ? "Your service preview" : "Your financial app preview"}>
           <div className="qs-preview-head"><span>{standalone ? "Preview your service" : "Try your financial app"}</span>{bank ? <Link {...bank} className="qs-open">Open <ArrowUpRight size={15} aria-hidden="true" /></Link> : null}</div>
           <div className="qs-phone">
@@ -443,7 +445,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
             </div>
           </div>
         </aside>
-      )}
+      ) : null}
       {/* The other two ways to start stay within reach, below everything else, while the business is still testing. */}
       {live ? null : <div className="qs-other">
             <details className="qs-path" data-testid="switch-path">

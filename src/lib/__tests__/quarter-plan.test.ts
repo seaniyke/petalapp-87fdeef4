@@ -92,3 +92,19 @@ describe("connection progress for a business adding Quarter to its product", () 
     expect(servicesLine(["cards"])).toBe("Accounts, transfers, bills, cards");
   });
 });
+
+describe("dashboard menu visibility by business stage", () => {
+  it("hides operational menus for a Build business until its web app is ready or live", async () => {
+    const { dashboardMenusFor } = await import("@/lib/quarter-plan");
+    expect(dashboardMenusFor({ status: "testing", path: "build", productReady: false })).toBe("home_only");
+    expect(dashboardMenusFor({ status: "testing", path: "build", productReady: true })).toBe("full");
+    expect(dashboardMenusFor({ status: "active", path: "build", productReady: false })).toBe("full");
+  });
+  it("keeps Launch focused on Home while testing, and gives Embed Home plus Connect", async () => {
+    const { dashboardMenusFor } = await import("@/lib/quarter-plan");
+    expect(dashboardMenusFor({ status: "testing", path: "launch", productReady: false })).toBe("home_only");
+    expect(dashboardMenusFor({ status: "active", path: "launch", productReady: false })).toBe("full");
+    expect(dashboardMenusFor({ status: "testing", path: "embed", productReady: false })).toBe("embed_setup");
+    expect(dashboardMenusFor({ status: "active", path: "embed", productReady: false })).toBe("full");
+  });
+});

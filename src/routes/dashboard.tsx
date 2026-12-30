@@ -14,7 +14,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Copilot } from "@/components/quarter/Ask";
 import { Cofounder } from "@/components/quarter/Cofounder";
 import { QUARTER_SUPPORT_AGENT, toolNames, type Tell } from "@/lib/guide-bridge";
-import { PARTS, START_PATHS, planFromBrief, programFromBrief, programOf, shows, type Program, type StartPath } from "@/lib/quarter-plan";
+import { PARTS, START_PATHS, dashboardMenusFor, planFromBrief, programFromBrief, programOf, shows, type Program, type StartPath } from "@/lib/quarter-plan";
 import { clearIdea, readIdea } from "@/lib/quarter-idea";
 import { SETUP_PLACE, SETUP_START, cleanSetup, setupUntouched } from "@/lib/saved-progress";
 import { useSavedProgress } from "@/lib/use-saved-progress";
@@ -319,10 +319,17 @@ function DashboardLayout() {
     </section>
   </Centered>;
   if (!partner && !access.admin) return <RegisterBusiness email={user?.email ?? ""} userId={user?.id ?? null} onSignOut={() => { void signOut(); }} />;
+  const menuMode = !tenant ? "admin"
+    : staff ? "staff"
+    : access.admin ? "full"
+    : dashboardMenusFor({ status: tenant.status, path: tenant.path, productReady: c.data.launch?.product_ready === true });
   const menu: Item[] = !tenant ? [OWNER]
     : staff ? [INBOX, CUSTOMERS, ...(roleMay(role, "payments") ? [PAYMENTS] : [])]
+    : menuMode === "home_only" ? [HOME]
+    : menuMode === "embed_setup" ? [HOME, { ...SETUP, label: "Connect", to: "/dashboard/install" }]
     // A business adding Quarter to its own product opens Set up on Connect.
     : [HOME, INBOX, CUSTOMERS, MONEY, tenant.path === "embed" ? { ...SETUP, to: "/dashboard/install" } : SETUP];
+  const showDock = menu.length > 1 || here !== "/dashboard";
   const waiting = c.data.inbox_waiting ?? 0;
   const at = menu.find((m) => m.under.includes(here))?.to ?? (OWNER.under.includes(here) ? OWNER.to : "");
   const hideIdeaMic = business?.path === "build" && business.status === "testing";
@@ -387,7 +394,7 @@ function DashboardLayout() {
           <DeskGuideProvider value={desk}><DeskTalkProvider value={talk}>{offLimits ? null : <Outlet />}</DeskTalkProvider></DeskGuideProvider>
         </main>
       </div>
-      <Menu label="Dashboard" at={at} dock>{links(menu)}</Menu>
+      {showDock ? <Menu label="Dashboard" at={at} dock>{links(menu)}</Menu> : null}
       {tenant && !staff ? <Copilot surface="dashboard" ideas={GUIDE_IDEAS} hint="Say what you want to do and I'll take you there." placeholder="What do you want to do?" miniLabel={askName} assistant={speakTo} control={helper} quiet
         onGo={(go) => { const to = GUIDE_TO[go], part = GUIDE_PART[go]; if (to) void navigate({ to, search: c.scope, ...(part ? { hash: part } : {}) }); }} /> : null}
       {/* One conversation at a time: inside the first screen while it has a place there, beside the page otherwise. */}

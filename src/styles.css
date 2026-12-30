@@ -1686,7 +1686,7 @@ button.qd-step-row:focus-visible { outline: 2px solid var(--ring); outline-offse
 /* Once a business is live the card is only its assistant: one calm column, no preview beside it. */
 @media (min-width: 900px) { .qs[data-live="true"] { grid-template-columns: minmax(0, 1fr); } .qs[data-live="true"] .qs-desk { max-width: 720px; } }
 /* A business adding Quarter to its own product has no app of ours to show beside the steps. */
-@media (min-width: 900px) { .qs[data-path="embed"]:not([data-live="true"]) { grid-template-columns: minmax(0, 1fr); } .qs[data-path="embed"] .qs-desk { max-width: 720px; } .qs[data-path="embed"] .qs-chief.qs-peek { display: grid; } }
+@media (min-width: 900px) { .qs[data-path="embed"]:not([data-live="true"]),.qs[data-preview="false"]:not([data-live="true"]) { grid-template-columns: minmax(0, 1fr); } .qs[data-path="embed"] .qs-desk { max-width: 720px; } .qs[data-path="embed"] .qs-chief.qs-peek { display: grid; } }
 /* While the conversation is open it takes the whole card; the preview waits underneath. */
 @media (min-width: 900px) { .qs[data-talking="true"]:not([data-live="true"]) { grid-template-columns: minmax(0, 1fr); } .qs[data-talking="true"] .qs-view { justify-items: center; } .qs[data-talking="true"] .qs-preview-head { width: 292px; max-width: 100%; } }
 .qs-chief[data-done="true"] i { background: oklch(1 0 0 / .16); color: var(--q-white); }

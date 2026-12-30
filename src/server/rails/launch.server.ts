@@ -35,6 +35,8 @@ export async function launchFacts(sb: any, partner: { id: string; status: string
     paid_at: launch.paid_at,
     /** Whether this business has a built product, which is launched from the studio rather than by domain name. */
     built: Boolean(launch.product),
+    /** Whether the built web app is finished and ready for the owner to view. */
+    product_ready: launch.product?.state === "ready",
     customers,
     slots_left: launch.product && !launch.paid ? Math.max(0, 10 - customers) : previewSlots(partner.status, customers),
   };
