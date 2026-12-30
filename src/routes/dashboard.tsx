@@ -10,10 +10,11 @@ import { quarterActivity, quarterCofounder, quarterCofounderSetup, quarterCredit
 import { isMonth, isPeriod, isService, type When } from "@/lib/quarter-earnings";
 import { customerFigures, customerName, earningsFigures, paymentsFigures, rewardsFigures, type Customer } from "@/lib/quarter-report";
 import { AuthFrame, QuarterSignIn } from "@/components/quarter/SignIn";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Copilot } from "@/components/quarter/Ask";
 import { Cofounder } from "@/components/quarter/Cofounder";
 import { QUARTER_SUPPORT_AGENT, toolNames, type Tell } from "@/lib/guide-bridge";
-import { PARTS, PATH_WORDS, START_PATHS, planFromBrief, programFromBrief, programOf, shows, type Program, type StartPath } from "@/lib/quarter-plan";
+import { PARTS, START_PATHS, planFromBrief, programFromBrief, programOf, shows, type Program, type StartPath } from "@/lib/quarter-plan";
 import { clearIdea, readIdea } from "@/lib/quarter-idea";
 import { isStaff, pathAllowed, roleMay } from "@/lib/quarter-team";
 import { useGuideBridge, type First } from "@/lib/use-guide-bridge";
@@ -403,6 +404,7 @@ function RegisterBusiness({ email, onSignOut }: { email: string; onSignOut: () =
   const [error, setError] = useState<string | null>(null);
 
   const [path, setPath] = useState<StartPath>("launch");
+  const [openPath, setOpenPath] = useState("");
   const [picked, setPicked] = useState(false);
   const [idea, setIdea] = useState("");
   useEffect(() => {
@@ -428,24 +430,43 @@ function RegisterBusiness({ email, onSignOut }: { email: string; onSignOut: () =
 
   return (
     <AuthFrame
-      title="Set up your workspace."
-      sub="Individuals and registered companies are both welcome. You start in test mode until Quarter reviews your account."
+      title="Make it yours."
+      sub="Choose how to start. Try it before you go live."
       foot={<p className="q-auth-signed">Signed in as {email}. <button type="button" className="q-text-link" onClick={onSignOut}>Sign out</button></p>}
     >
       <form onSubmit={(e) => { void submit(e); }} className="q-auth-fields">
-        <fieldset className="q-programs">
-          <legend>How do you want to start?</legend>
-          {START_PATHS.map((id) => <label key={id} className="q-program" data-on={path === id}>
-            <input type="radio" name="start-path" value={id} checked={path === id} onChange={() => { setPath(id); setPicked(true); }} />
-            <span><strong>{PATH_WORDS[id].name}</strong><small>{PATH_WORDS[id].does}</small></span>
-          </label>)}
-          <p className="q-auth-hint">You can switch any time before you go live.</p>
-        </fieldset>
-        <label>Business or project name
+        <Accordion type="single" collapsible value={openPath} className="q-start-choices" aria-label="How to start" onValueChange={(value) => {
+          setOpenPath(value);
+          if (value === "launch" || value === "build" || value === "embed") { setPath(value); setPicked(true); }
+        }}>
+          {START_PATHS.map((id) => <AccordionItem key={id} value={id} className="q-start-choice" data-selected={path === id}>
+            <AccordionTrigger className="q-start-trigger">
+              <span>{id === "launch" ? "Launch a ready-made app" : id === "build" ? "Build a custom product" : "Add to an existing app"}</span>
+              {path === id ? <span className="q-start-selected">Selected</span> : null}
+            </AccordionTrigger>
+            <AccordionContent className="q-start-details">
+              {id === "launch" ? <>
+                <p>Use Quarter’s ready-made financial app with your business name, logo and colours. You don’t need to build a website or write code.</p>
+                <ul><li>Choose what your customers can do: accounts, transfers, bills, cards, crypto and rewards.</li><li>Try the app as a customer with practice money, then apply to go live.</li></ul>
+                <p className="q-start-next">Next: add your brand and try your app.</p>
+              </> : id === "build" ? <>
+                <p>Start with your idea. Talk it through with your business assistant, approve the plan, then ask Quarter to build your website around it.</p>
+                <ul><li>Your website links customers to your own branded financial app for accounts, payments and the other services you choose.</li><li>For ideas such as thrift, a cooperative or a marketplace. The assistant helps you work out what your customers will do.</li></ul>
+                <p className="q-start-next">Next: describe your idea with your assistant.</p>
+              </> : <>
+                <p>Keep the website or app you already run. Add Quarter’s financial services without replacing your product.</p>
+                <ul><li>Choose the same services: accounts, transfers, bills, cards, crypto and rewards. Connect only what you need.</li><li>Use the setup instructions with your developer or AI coding tool. Link to your branded financial app, or connect services inside your product.</li></ul>
+                <p className="q-start-next">Next: choose services and connect your product.</p>
+              </>}
+              <p className="q-start-switch">You can change how you start before going live.</p>
+            </AccordionContent>
+          </AccordionItem>)}
+        </Accordion>
+        <label>Business name
           <input required minLength={2} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
-          <small className="q-auth-hint">Use your brand name, or your own name if you're just starting out.</small>
+          <small className="q-auth-hint">Your brand name or your own name.</small>
         </label>
-        <label className="q-auth-opt"><input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} /><span>Send me Quarter product updates and partner news. Optional; account emails always arrive.</span></label>
+        <label className="q-auth-opt"><input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} /><span>Email me product updates (optional).</span></label>
         {error ? <p role="alert" className="q-auth-error">{error}</p> : null}
         <button type="submit" disabled={busy} className="q-button q-button-white q-auth-wide">{busy ? "Setting up…" : "Continue"}</button>
       </form>

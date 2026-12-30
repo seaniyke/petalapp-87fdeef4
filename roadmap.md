@@ -1,3 +1,7 @@
+# Workspace setup simplicity (30 Dec, 08:46 UTC)
+- [x] Replace radio choices with compact expanding rows and explain each starting flow clearly.
+- [x] Shorten surrounding text; browser checked at 430 and 1280 with a temporary test account: one open choice, switching, keyboard, reduced motion, no sideways scrolling. Registration was not submitted.
+
 # John knows everything, receptionist on public pages (30 Dec)
 - [x] Co-founder guidance version 8: rewards, cashback, referrals, promo codes, key controls, prices, individual accounts only; Rewards and Services tabs and a rewards report. Sent to the four linked businesses and read back.
 - [x] Receptionist: full public knowledge saved in Quarter's own Custard AI workspace and read back; chat button on every public page, off the dashboard, bank, pay and sign-in screens; it can take visitors to sections, product pages and sign-up.

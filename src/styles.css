@@ -2139,6 +2139,24 @@ button.qd-step-row:focus-visible { outline: 2px solid var(--ring); outline-offse
 .q-auth-fields .q-program input { width: 17px; height: 17px; margin: 3px 0 0; accent-color: var(--q-fg); }
 .q-program strong { font-size: 15px; font-weight: 600; }
 .q-program small { display: block; margin-top: 4px; font-size: 13px; font-weight: 400; color: var(--q-soft); line-height: 1.45; }
+.q-start-choices { --q-fg: var(--q-white); --q-soft: oklch(.76 .006 85); --q-rule: oklch(.3 .004 80); display: grid; gap: 8px; }
+.q-start-choice { min-width: 0; border: 1px solid var(--q-rule); border-radius: 8px; transition: border-color .2s; }
+.q-start-choice[data-selected=true] { border-color: var(--q-soft); }
+.q-start-trigger { min-height: 62px; width: 100%; gap: 12px; padding: 16px; color: var(--q-fg); font: 600 15px/1.4 var(--q-font); text-decoration: none !important; }
+.q-start-trigger>span:first-child { flex: 1; min-width: 0; }
+.q-start-trigger>svg { color: var(--q-soft); }
+.q-start-trigger:focus-visible { outline: 2px solid var(--q-fg); outline-offset: 3px; border-radius: 8px; }
+.q-start-selected { flex-shrink: 0; font-size: 10px; font-weight: 400; color: var(--q-soft); }
+.q-start-choice>[data-state=open][role=region] { animation: q-start-open .24s ease-out; }
+.q-start-choice>[data-state=closed][role=region] { animation: q-start-close .2s ease-out; }
+.q-start-details { padding: 0 16px 16px; color: var(--q-soft); font: 400 14px/1.6 var(--q-font); }
+.q-start-details p { margin: 0; }
+.q-start-details ul { display: grid; gap: 10px; margin: 16px 0; padding-left: 18px; list-style: disc; }
+.q-start-details .q-start-next { color: var(--q-fg); }
+.q-start-details .q-start-switch { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--q-rule); font-size: 12px; }
+@keyframes q-start-open { from { height: 0; opacity: 0; } to { height: var(--radix-accordion-content-height); opacity: 1; } }
+@keyframes q-start-close { from { height: var(--radix-accordion-content-height); opacity: 1; } to { height: 0; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .q-start-choice, .q-start-choice *, .q-start-choice>[role=region] { animation: none !important; transition: none !important; } }
 @media (max-width: 760px) {
   .q-crypto-layout { grid-template-columns: 1fr; gap: 32px; }
   .q-crypto-product { padding: 20px; }
