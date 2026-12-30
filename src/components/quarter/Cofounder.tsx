@@ -41,7 +41,7 @@ export function Cofounder({ business, scope, name, shown, wide, onWide, onClose,
 
   if (state.step === "idle") return null;
   const body = state.step === "here" ? (
-    <iframe title="Your product conversation" src={state.url} allow="microphone; autoplay; clipboard-write" referrerPolicy="origin"
+    <iframe aria-label="Your product conversation" src={state.url} allow="microphone; autoplay; clipboard-write" referrerPolicy="origin"
       ref={(el) => { frame.current = el?.contentWindow ?? null; }} />
   ) : state.step === "opening" ? <p role="status" className="qc-note">Connecting</p> : (
     <div className="qc-note" role="alert">

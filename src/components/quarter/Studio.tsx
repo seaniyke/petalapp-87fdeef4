@@ -216,7 +216,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
     </>
   ) : null;
   return (
-    <section aria-label={live ? "Your assistant" : "Your studio"} className="qs" data-live={live} data-path={path} data-testid="talk-card">
+    <section aria-label={live ? "Your assistant" : "Your studio"} className="qs" data-live={live} data-path={path} data-talking={conversing} data-testid="talk-card">
       <div className="qs-sky" aria-hidden="true" />
       {live ? <div className="qs-top">
         <span className="qs-label">{live ? "Assistant" : "Studio"}</span>

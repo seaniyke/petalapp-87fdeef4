@@ -1687,6 +1687,8 @@ button.qd-step-row:focus-visible { outline: 2px solid var(--ring); outline-offse
 @media (min-width: 900px) { .qs[data-live="true"] { grid-template-columns: minmax(0, 1fr); } .qs[data-live="true"] .qs-desk { max-width: 720px; } }
 /* A business adding Quarter to its own product has no app of ours to show beside the steps. */
 @media (min-width: 900px) { .qs[data-path="embed"]:not([data-live="true"]) { grid-template-columns: minmax(0, 1fr); } .qs[data-path="embed"] .qs-desk { max-width: 720px; } .qs[data-path="embed"] .qs-chief.qs-peek { display: grid; } }
+/* While the conversation is open it takes the whole card; the preview waits underneath. */
+@media (min-width: 900px) { .qs[data-talking="true"]:not([data-live="true"]) { grid-template-columns: minmax(0, 1fr); } .qs[data-talking="true"] .qs-view { justify-items: center; } .qs[data-talking="true"] .qs-preview-head { width: 292px; max-width: 100%; } }
 .qs-chief[data-done="true"] i { background: oklch(1 0 0 / .16); color: var(--q-white); }
 .qs-brand { display: grid; gap: 10px; margin-top: 8px; padding: 14px; border: 1px solid oklch(1 0 0 / .1); border-radius: 16px; background: oklch(1 0 0 / .04); }
 .qs-brand-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 44px; }
@@ -2533,7 +2535,8 @@ button.qd-step-row:focus-visible { outline: 2px solid var(--ring); outline-offse
 .qs .q-console { width: 100%; margin: 20px 0; text-align: left; }
 .qs .q-console textarea { min-height: 92px; }
 /* The live conversation, drawn in the first screen itself. */
-.qs-talkbox { height: clamp(440px, 68dvh, 620px); margin: 18px 0 4px; border: 1px solid oklch(1 0 0 / .14); border-radius: 24px; overflow: hidden; background: oklch(.14 .006 264); scroll-margin: 90px; }
+.qs-talkbox { height: clamp(480px, 76dvh, 720px); margin: 18px 0 4px; border: 1px solid oklch(1 0 0 / .14); border-radius: 24px; overflow: hidden; background: oklch(.14 .006 264); scroll-margin: 90px; }
+@media (min-width: 900px) { .qs-talkbox { height: clamp(560px, 80dvh, 860px); } }
 .qc.qc-inline { position: static; inset: auto; width: 100%; height: 100%; grid-template-rows: minmax(0, 1fr); border: 0; border-radius: 0; background: none; backdrop-filter: none; box-shadow: none; transform: none; }
 .qs .q-console .q-console-go:disabled { opacity: .4; cursor: default; }
 .qs-brief { margin: 22px 0; border: 1px solid oklch(1 0 0 / .13); border-radius: 16px; padding: 20px; background: oklch(1 0 0 / .04); }
