@@ -1,4 +1,5 @@
-import { createFileRoute, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
+import { createFileRoute, type ErrorComponentProps } from "@tanstack/react-router";
+import { PageRecovery } from "@/components/PageRecovery";
 import { getBank } from "@/lib/bank.functions";
 import { BankPage } from "@/components/embed/BankPage";
 import { BANK_LINKS } from "@/components/bank/kit";
@@ -35,15 +36,6 @@ function Page() {
   return <BankPage data={data} returned={Boolean(search.verificationSessionId)} tab={search.tab} {...(search.view === "cards" ? { only: "cards" as const } : search.view === "wallet" || search.view === "ramp" ? { only: "crypto" as const } : {})} onTab={(tab) => { void navigate({ to: ".", search: (prev) => ({ ...prev, tab }), replace: true, resetScroll: false }); }} />;
 }
 
-function Failed({ reset }: ErrorComponentProps) {
-  const router = useRouter();
-  return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-5">
-      <div className="max-w-sm text-center">
-        <h1 className="font-display text-xl font-semibold text-foreground">We could not load this page</h1>
-        <p className="mt-3 text-sm text-muted-foreground">Check your connection and try again.</p>
-        <button type="button" className="mt-6 inline-flex h-11 items-center justify-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground" onClick={() => { void router.invalidate().then(() => reset()); }}>Try again</button>
-      </div>
-    </main>
-  );
+function Failed({ error, reset }: ErrorComponentProps) {
+  return <PageRecovery error={error} reset={reset} title="We could not load this page" body="Check your connection and try again." />;
 }

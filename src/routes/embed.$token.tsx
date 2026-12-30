@@ -1,4 +1,5 @@
 import { createFileRoute, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
+import { PageRecovery } from "@/components/PageRecovery";
 import { useEffect, useState } from "react";
 import type { HostedView } from "@/server/rails/verification.server";
 import { getHostedSession } from "@/lib/embed-session.functions";
@@ -61,13 +62,8 @@ function Frame({ title, body, partner, children }: { title: string; body: string
 const primary = "inline-flex h-11 items-center justify-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90";
 const quiet = "inline-flex h-11 items-center justify-center rounded-xl border border-border px-5 text-sm font-medium text-card-foreground transition-colors hover:bg-muted";
 
-function HostedSessionError({ reset }: ErrorComponentProps) {
-  const router = useRouter();
-  return (
-    <Frame title="We could not load this page" body="Check your connection and try again.">
-      <button type="button" className={primary} onClick={() => { void router.invalidate().then(() => reset()); }}>Try again</button>
-    </Frame>
-  );
+function HostedSessionError({ error, reset }: ErrorComponentProps) {
+  return <PageRecovery error={error} reset={reset} title="We could not load this page" body="Check your connection and try again." />;
 }
 
 function HostedSessionPage() {
