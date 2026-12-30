@@ -13,7 +13,7 @@ import { AuthFrame, QuarterSignIn } from "@/components/quarter/SignIn";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Copilot } from "@/components/quarter/Ask";
 import { Cofounder } from "@/components/quarter/Cofounder";
-import { QUARTER_SUPPORT_AGENT, toolNames, type Tell } from "@/lib/guide-bridge";
+import { QUARTER_SUPPORT_AGENT, tabsOpenFor, toolNames, type PartnerTab, type Tell } from "@/lib/guide-bridge";
 import { PARTS, START_PATHS, dashboardMenusFor, planFromBrief, programFromBrief, programOf, shows, type Program, type StartPath } from "@/lib/quarter-plan";
 import { clearIdea, readIdea } from "@/lib/quarter-idea";
 import { SETUP_PLACE, SETUP_START, cleanSetup, setupUntouched } from "@/lib/saved-progress";
@@ -60,7 +60,7 @@ function Centered({ children }: { children: React.ReactNode }) {
   return <main className="qd flex min-h-[100dvh] items-center justify-center bg-background px-4 py-10">{children}</main>;
 }
 
-type To = "/dashboard" | "/dashboard/inbox" | "/dashboard/customers" | "/dashboard/earnings" | "/dashboard/payments" | "/dashboard/cashout" | "/dashboard/connect" | "/dashboard/cards" | "/dashboard/rewards" | "/dashboard/install" | "/dashboard/settings" | "/dashboard/businesses";
+type To = "/dashboard" | "/dashboard/inbox" | "/dashboard/customers" | "/dashboard/earnings" | "/dashboard/payments" | "/dashboard/cashout" | "/dashboard/connect" | "/dashboard/cards" | "/dashboard/rewards" | "/dashboard/install" | "/dashboard/settings" | "/dashboard/businesses" | "/dashboard/credit" | "/dashboard/invoices" | "/dashboard/go-live";
 /** One entry in the menu, and the addresses that belong under it. */
 type Item = { to: To; label: string; icon: LucideIcon; under: readonly string[] };
 const HOME: Item = { to: "/dashboard", label: "Home", icon: House, under: ["/dashboard"] };
@@ -80,12 +80,12 @@ const GUIDE_IDEAS = ["Make a payment link", "Cash out my earnings", "Connect fin
 const GUIDE_TO: Record<string, To> = { earnings: "/dashboard/cashout", getpaid: "/dashboard/connect", customers: "/dashboard/customers", install: "/dashboard/install", settings: "/dashboard/settings", keys: "/dashboard/install" };
 /** The part of a screen an answer leads to, when it is not the top. */
 const GUIDE_PART: Record<string, string> = { keys: "developers" };
-type Place = { to: To; hash?: string; tab?: "services" };
-/** Where the assistant's names for the screens lead. There is no cards screen on the dashboard. */
-const ASSISTANT_TAB: Record<string, Place> = { overview: { to: "/dashboard" }, customers: { to: "/dashboard/customers" }, payouts: { to: "/dashboard/cashout", hash: "payouts-h" }, get_paid: { to: "/dashboard/connect" }, rewards: { to: "/dashboard/rewards" }, services: { to: "/dashboard/settings", tab: "services" }, integration: { to: "/dashboard/install" }, settings: { to: "/dashboard/settings" } };
+type Place = { to: To; hash?: string; tab?: "services" | "prices" | "team" };
+/** Where the assistant's names for the screens lead (`PARTNER_TAB_MEANS`). Cards has no screen of its own to open. */
+const ASSISTANT_TAB: Partial<Record<PartnerTab, Place>> = { overview: { to: "/dashboard" }, inbox: { to: "/dashboard/inbox" }, customers: { to: "/dashboard/customers" }, earnings: { to: "/dashboard/earnings" }, payments: { to: "/dashboard/payments" }, credit: { to: "/dashboard/credit" }, invoices: { to: "/dashboard/invoices" }, prices: { to: "/dashboard/settings", tab: "prices" }, team: { to: "/dashboard/settings", tab: "team" }, go_live: { to: "/dashboard/go-live" }, payouts: { to: "/dashboard/cashout", hash: "payouts-h" }, get_paid: { to: "/dashboard/connect" }, rewards: { to: "/dashboard/rewards" }, services: { to: "/dashboard/settings", tab: "services" }, integration: { to: "/dashboard/install" }, settings: { to: "/dashboard/settings" } };
 const ASSISTANT_STEP: Record<string, Place> = { copy_key: { to: "/dashboard/install", hash: "developers" }, open_custom_domain: { to: "/dashboard/install", hash: "address" }, view_payout: { to: "/dashboard/cashout", hash: "payouts-h" } };
 const ASSISTANT_CHANGE: Record<Proposal["change"], Place> = { update_fee: { to: "/dashboard/settings", hash: "fee-h" }, update_brand_color: { to: "/dashboard/settings", hash: "bank-h" }, request_payout: { to: "/dashboard/cashout", hash: "out-h" }, update_payout_account: { to: "/dashboard/cashout", hash: "acct-h" }, set_part: { to: "/dashboard" }, build_product: { to: "/dashboard" } };
-const SCREEN: Record<string, string> = { "/dashboard": "overview", "/dashboard/customers": "customers", "/dashboard/install": "integration", "/dashboard/settings": "settings", "/dashboard/businesses": "businesses", "/dashboard/earnings": "earnings", "/dashboard/payments": "payments", "/dashboard/credit": "credit", "/dashboard/cashout": "payouts", "/dashboard/connect": "get_paid", "/dashboard/rewards": "rewards" };
+const SCREEN: Record<string, string> = { "/dashboard": "overview", "/dashboard/customers": "customers", "/dashboard/install": "integration", "/dashboard/settings": "settings", "/dashboard/businesses": "businesses", "/dashboard/earnings": "earnings", "/dashboard/payments": "payments", "/dashboard/credit": "credit", "/dashboard/cashout": "payouts", "/dashboard/connect": "get_paid", "/dashboard/rewards": "rewards", "/dashboard/inbox": "inbox", "/dashboard/invoices": "invoices", "/dashboard/go-live": "go_live" };
 function DashboardLayout() {
   const { user } = useAuth();
   const { mode: entryMode } = Route.useSearch();
@@ -221,9 +221,10 @@ function DashboardLayout() {
     await navigate({ to: "/dashboard/credit", search: c.scope });
     return { stage: "shown", figures: { screen: "credit", ...(r.credit ? { credits: r.credit.credits } : {}), ...(r.summary ? { credits_used_month: r.summary.used_month } : {}) } };
   };
+  const reach = tabsOpenFor(!business || c.data?.access.admin ? "full" : dashboardMenusFor({ status: business.status, path: business.path, productReady: c.data?.launch?.product_ready === true }), business?.path ?? "launch");
   const guide = useGuideBridge({
     surface: "partner_dashboard", on: Boolean(business) && !staff, tools: business ? toolNames("partner_dashboard") : [], frame: chief,
-    state: { partner_id: business?.id, environment: business?.status === "active" ? "live" : "test", screen: SCREEN[path.replace(/\/$/, "")] ?? "overview", available_routes: Object.keys(ASSISTANT_TAB), available_reports: ["earnings", "payments", "customer", "credit", "email", "rewards"], service_program: business ? programOf(business.parts) ?? "custom" : undefined, enabled_services: business ? PARTS.filter((part) => shows(business.parts, part)) : [], card_funding: business?.card_float ? "company_float" : "customer_account", onboarding_step: business?.status === "active" ? "connect_and_operate" : "test_then_apply", service_guidance: "Use only enabled services. Identity and approval are required. Do not require a new website for an existing app. Company float funding needs Quarter review. Never claim a payment is complete until confirmed." },
+    state: { partner_id: business?.id, environment: business?.status === "active" ? "live" : "test", screen: SCREEN[path.replace(/\/$/, "")] ?? "overview", available_routes: reach.filter((t) => ASSISTANT_TAB[t]), available_reports: ["earnings", "payments", "customer", "credit", "email", "rewards"], service_program: business ? programOf(business.parts) ?? "custom" : undefined, enabled_services: business ? PARTS.filter((part) => shows(business.parts, part)) : [], card_funding: business?.card_float ? "company_float" : "customer_account", onboarding_step: business?.status === "active" ? "connect_and_operate" : "test_then_apply", service_guidance: "Use only enabled services. Identity and approval are required. Do not require a new website for an existing app. Company float funding needs Quarter review. Never claim a payment is complete until confirmed." },
     run: async (req): Promise<First> => {
       const p = req.params;
       const show = async (place: Place | undefined, screen: string): Promise<First> => {
@@ -232,7 +233,12 @@ function DashboardLayout() {
         else await navigate({ to: place.to, search: c.scope, ...(place.hash ? { hash: place.hash } : {}) });
         return window.location.pathname.replace(/\/$/, "") === place.to ? { stage: "shown", figures: { screen } } : { stage: "rejected", reason: "unavailable" };
       };
-      if (req.tool === "quarter_partner_action") return show(ASSISTANT_TAB[String(p["tab"])], String(p["tab"]));
+      if (req.tool === "quarter_partner_action") {
+        const tab = String(p["tab"]) as PartnerTab;
+        // Only what this owner's own menu shows: a business still shaping its product has Home alone.
+        if (!reach.includes(tab)) return { stage: "rejected", reason: "unavailable", figures: { note: "That screen is not open for this business yet. Home has the next step." } };
+        return show(ASSISTANT_TAB[tab], tab);
+      }
       if (req.tool === "partner_step") return show(ASSISTANT_STEP[String(p["step"])], String(p["step"]));
       if (req.tool === "partner_report") return reportFor(p);
       if (req.tool === "studio_part") {

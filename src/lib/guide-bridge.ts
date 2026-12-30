@@ -35,7 +35,41 @@ const decimal = z.preprocess((v) => (typeof v === "string" && /^\d{1,13}(\.\d{1,
 const need = <T extends z.ZodType>(shape: T) => shape.refine((v) => v !== undefined, "required");
 
 /** The dashboard screens a business's assistant may open by name. Custard AI is sent this same list. */
-export const PARTNER_TABS = ["overview", "customers", "cards", "payouts", "get_paid", "rewards", "services", "integration", "settings"] as const;
+export const PARTNER_TABS = ["overview", "inbox", "customers", "earnings", "payments", "payouts", "get_paid", "rewards", "credit", "invoices", "cards", "services", "prices", "team", "integration", "go_live", "settings"] as const;
+export type PartnerTab = (typeof PARTNER_TABS)[number];
+/**
+ * What each name means, in the owner's words. The assistant is sent exactly this, so a word an owner uses has one
+ * screen it belongs to: with no name for "what the business charges", "commission" was answered with Rewards.
+ */
+export const PARTNER_TAB_MEANS: Record<PartnerTab, string> = {
+  overview: "Home, the next step",
+  inbox: "customer messages",
+  customers: "people and their levels",
+  earnings: "what the business earned",
+  payments: "every single payment",
+  payouts: "cashing out earnings to the business's bank account",
+  get_paid: "payment links, QR codes, sellers and refunds",
+  rewards: "only what the business gives its customers: cashback, referrals, promo codes and the pool that pays them",
+  credit: "Quarter credit and topping it up",
+  invoices: "Quarter's invoices to the business",
+  cards: "the company card float, only where Quarter has approved one",
+  services: "the switch for each service, Cashback and Referrals among them",
+  prices: "what the business charges and keeps on each service: its commission, fee, markup or price",
+  team: "staff and their roles",
+  integration: "Connect: the prompt, keys, alerts and allowed websites",
+  go_live: "applying for real customers",
+  settings: "brand, logo, colour and the owner's account",
+};
+/**
+ * The screens that exist for a business at its stage: the assistant may open only what the owner's own menu shows.
+ * A founder still shaping or building a product has Home alone, so nothing said in that conversation opens a
+ * screen about money.
+ */
+export function tabsOpenFor(menus: "full" | "embed_setup" | "home_only", path: "launch" | "build" | "embed"): readonly PartnerTab[] {
+  if (menus === "full") return PARTNER_TABS;
+  if (menus === "embed_setup") return ["overview", "services", "integration", "go_live"];
+  return path === "launch" ? ["overview", "services", "go_live"] : ["overview"];
+}
 /** The parts of the front page, and the public pages, Quarter's receptionist may bring into view. */
 export const LANDING_TARGETS = ["hero", "ways", "paid", "cards", "crypto", "tour", "prompt", "launch", "build", "embed", "dashboard", "signup"] as const;
 

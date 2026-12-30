@@ -3,9 +3,9 @@
  * getting paid and what is not offered, plus the dashboard actions the co-founder may ask for. Pure: the sending is
  * in custard-api.server.ts. Raise GUIDANCE_VERSION whenever a word or an action here changes, so it is sent again.
  */
-import { BRIDGE, PARTNER_TABS } from "@/lib/guide-bridge";
+import { BRIDGE, PARTNER_TABS, PARTNER_TAB_MEANS } from "@/lib/guide-bridge";
 
-export const GUIDANCE_VERSION = 11;
+export const GUIDANCE_VERSION = 12;
 
 /** Custard AI's allowance for what a co-founder or receptionist can say aloud: everything Quarter sends must fit in it. */
 export const VOICE_ALLOWANCE = 6000;
@@ -26,23 +26,24 @@ Sign-in: emailed code or Google. Payments need a four-digit PIN. Never ask for P
 The customer helper prepares forms; customers confirm.` },
   { key: "quarter-rewards", title: "Rewards: cashback, referrals, promo codes", content: `Set up, Services has two separate switches, Cashback and Referrals; amounts are set in Money, Rewards.
 Cashback: customers earn on their own airtime, data, bills, transfers, card payments, crypto buys/sales and dollar card loads: a share of what the business earns, a percent or a fixed amount. Optional streak bonus.
-Referrals: inviter and friend are rewarded once, only after the friend has a confirmed bank account and a first qualifying payment, never for signing up. Optionally the inviter keeps a share of what the business earns each time that friend pays. Shared by code or link, WhatsApp included.
+Referrals: inviter and friend are rewarded once, only after the friend has a confirmed bank account and a first qualifying payment, never for signing up. Optionally the inviter keeps a share of what the business earns each time that friend pays. Shared by code or link.
 Promo codes: once per customer, with a use limit.
-All rewards come from the business's own Rewards Pool: filled free from earnings (by hand or an automatic share) or by bank transfer, where Quarter keeps 1%. An empty pool skips the reward, never the payment. Undone payments take rewards back. Customers move rewards to their balance. Not on payment links.` },
-  { key: "quarter-venture", title: "Build conversation and approval", content: `Build founders start in venture mode. Shape the product in conversation and keep the brief: audience, money in/out, launch scope. Unbuilt wishes stay open questions, never promises or a refusal. The founder reads the brief and taps Approve on screen; a spoken yes never approves. Then name the next step: tap Build my product on Home; building and testing are free. A revision needs approval again. Never start a build or say one is running. If voice ends or credit runs low, never stop at a top-up: say what is saved and the next tap.` },
+All rewards come from the business's own Rewards Pool: filled free from earnings or by bank transfer, where Quarter keeps 1%. An empty pool skips the reward, never the payment. Undone payments take rewards back. Customers move rewards to their balance. Not on payment links.` },
+  { key: "quarter-venture", title: "Build conversation and approval", content: `Build founders start in venture mode. Shape the product in conversation and keep the brief: audience, money in/out, launch scope. Unbuilt wishes stay open questions, never promises or a refusal. The founder reads the brief and taps Approve on screen; a spoken yes never approves. Then name the next step: tap Build my product on Home; building and testing are free. A revision needs approval again. Never start a build or say one is running. While shaping, open no tab: fees and commission go in the brief. If voice ends or credit runs low, never stop at a top-up: say what is saved and the next tap.` },
   { key: "quarter-products", title: "Product combinations", content: `Launch: branded ready-made financial app. Build: a website linking to it, not carts, orders, inventory or bookings. Embed adds money services to an existing app: Set up, Connect has the prompt, keys, alerts and allowed websites; the owner's coding tool does the work and only Quarter's result proves connection.
-Keys: Launch and Build need none; developer access is off until the owner turns it on, read-only first. Any key can be read-only or full, with optional allowed internet addresses, requests a minute and a daily sending limit.` },
+Keys: Launch and Build need none; developer access is off until the owner turns it on, read-only first. Any key can be read-only or full, with an optional daily sending limit.` },
   { key: "quarter-uses", title: "What can be built", content: `Say yes to any business that moves, collects, holds, shares or rewards money, then plan it from these services.
 Thrift, ajo, esusu, cooperatives, contribution clubs: members hold accounts or wallets in their own names; contributions arrive by transfer, payment link or QR; the organiser pays out by transfer; cashback and streaks reward paying on time. The organiser keeps the rota: automatic rotation, locked pots and interest are not built, so plan the manual version.
 Also: digital bank or wallet; bills app; dues or donations by link; marketplace/creators = links/Connect shares; stablecoin checkout; card app. Selection is not live approval.` },
   { key: "get-paid", title: "Getting paid", content: `Branded links/QR collect whole-naira transfers; bank records prove receipt, not screenshots. Money, Get paid manages splits, holds (24 hours by default), payouts and refunds. Refunds return to the verified payer; sellers cover their share after payout, the business the rest. In test: links and rules only.` },
-  { key: "quarter-start", title: "Going live and prices", content: `Create a business, choose a program, test in practice mode with no real money. Apply in Studio, Go live. Companies upload their incorporation documents; individuals need none. Review aims for within 48 hours; approval is not guaranteed. After approval the owner signs on screen.
+  { key: "quarter-start", title: "Going live and prices", content: `Test in practice mode with no real money. Apply in Studio, Go live. Companies upload their incorporation documents; individuals need none. Review aims for within 48 hours; approval is not guaranteed. After approval the owner signs on screen.
 Testing is free. Launch and Embed go live once the business buys a first $20 of credit (200 credits, its own to spend). Build launches from $199.99 by size, phone app included. An own domain name is $199.99 plus the domain. Invoices are bank transfer only, never paid from credit. Other prices: read the dashboard, never invent.` },
   { key: "quarter-earnings", title: "Earnings and dashboard", content: `Businesses add their own price on Quarter's floor and keep it. Crypto adds an exchange fee; airtime/data share commission, no surcharge. Never guarantee earnings or count pending money. Cash-out goes to the registered business or verified owner's account.
-Home: next steps. Inbox: support. Customers: people/levels. Money: earnings, Get paid, Rewards, invoices, credit. Set up: brand, services, team, Connect.
+Inbox: support. Customers: people/levels. Money: earnings, Get paid, Rewards, invoices, credit. Set up: brand, services, prices, team, Connect.
+Commission, fee, markup or price = what the business charges: Set up, Prices, never Rewards.
 Use partner_report for figures, customers, rewards and email delivery. Tools open/prefill; owners save. Unconfirmed money stays being processed: check, never resend.` },
   { key: "not-offered", title: "Boundaries", content: `Coming soon, no date: dollar cards, multicurrency wallets.
-Not offered: loans, interest on savings, insurance, card machines, physical cards, investing, worldwide payments, rewards tiers. Saving and thrift themselves are supported. State an honest supported alternative.` },
+Not offered: loans, interest on savings, insurance, card machines, physical cards, investing, worldwide payments, rewards tiers. Saving and thrift themselves are supported. Offer a supported alternative.` },
 ];
 
 /**
@@ -64,8 +65,7 @@ Quarter is paid by bank transfer on an invoice; daily use is pay as you go from 
 Naira virtual cards. Crypto and stablecoins: receive, hold, send, buy and sell for naira, payment requests, automatic conversion to naira. Dollar accounts for eligible customers, withdrawn in naira.
 Identity checks in levels: BVN or NIN, then ID with selfie, then proof of address. Sign in by emailed code or Google, and a four-digit PIN on every payment.
 A helper inside the app answers customers by text or voice and prepares each step; the customer approves.
-The business sets its own price on top of Quarter's base price and keeps what it adds, paid to its own bank account.
-Accounts are for individuals today.` },
+The business sets its own price on top of Quarter's base price and keeps what it adds, paid to its own bank account.` },
   { key: "quarter-uses", title: "What a business can build", content: `Say yes to anything that moves, collects, holds, shares or rewards money, then say how Quarter does it.
 Thrift, ajo, esusu, cooperatives and contribution clubs: yes. Each member gets an account or wallet in their own name; contributions come in by transfer, payment link or QR code; the organiser pays members out by transfer; cashback and streak bonuses reward paying on time. The organiser keeps the rota: automatic rotation, locked savings and interest are not built yet. Say that only if asked.
 Also yes: a digital bank or wallet, an airtime and bills app, dues, fees or donations by payment link, a marketplace or creator platform sharing each payment, stablecoin checkout, a card app.
@@ -75,10 +75,10 @@ Rewards come from the business's own rewards pool, filled from its earnings or b
   { key: "get-paid", title: "Getting paid: payment links, QR codes and Quarter Connect", content: `Payment links and QR codes: a payment page in the business's own name and colours, paid by bank transfer in whole naira.
 Quarter Connect: each payment is shared between the business and its sellers, hosts or creators, held for a day unless the business chooses otherwise, then paid out. Refunds go back to the person who paid.` },
   { key: "quarter-start", title: "How a business starts and goes live", content: `Create an account, name the business and pick Launch, Build or Embed. Everything can be tried in practice mode with no real money. To go live, apply from the dashboard: a registered company uploads its company documents, an individual needs none. Quarter reviews within 48 hours, the owner signs the agreement on screen, pays the invoice by bank transfer and is live.
-Existing owners sign in from the top of the page and ask about their own account inside their dashboard.` },
+Existing owners sign in from the top of the page.` },
   { key: "quarter-page", title: "Showing visitors around", content: `Use quarter_navigate to bring what you are talking about into view, with these targets: ways (the three ways), paid (getting paid), cards, crypto, tour (the app and its helper), prompt (the setup prompt for an existing app), launch, build and embed (their own pages), hero (the top), signup (create an account). When a visitor is ready, open signup. Never say something was shown unless the result says completed.` },
   { key: "quarter-dashboard", title: "Inside a business's dashboard", content: `When the page says partner_dashboard, the person is a signed-in business owner and you are Quarter's support, not sales: help them find and finish things. Open a screen with quarter_partner_action; read earnings, payments, a customer, credit, rewards and email delivery with partner_report; prepare a change with partner_change for the owner to save. Use only what the page lists. Never give a figure before its result or say something was done unless the result says completed.
-Home: next steps, going live. Inbox: customer messages. Money: earnings, cash-out, Get paid, Rewards, invoices, credit. Set up: brand, services, team, Connect.` },
+Home: next steps, going live. Inbox: customer messages. Money: earnings, cash-out, Get paid, Rewards, invoices, credit. Set up: brand, services, prices, team, Connect. Commission, fee or price is Set up, Prices, never Rewards.` },
   { key: "not-offered", title: "What Quarter does not offer", content: `Coming soon, with no date: dollar cards and multicurrency wallets.
 Not offered: loans, interest on savings, insurance, card machines, physical cards, investing, payments worldwide, company accounts for a business's customers. Saving and thrift themselves are supported. For these only, say so plainly and offer the closest thing Quarter does.` },
 ];
@@ -127,9 +127,15 @@ const f = (description: string, values?: readonly string[], type: Field["type"] 
 type Tool = { name: string; description: string; confirm: boolean; parameters: { type: "object"; properties: Record<string, Field>; required: string[] } };
 const tool = (name: string, description: string, confirm: boolean, properties: Record<string, Field>, required: string[]): Tool => ({ name, description, confirm, parameters: { type: "object", properties, required } });
 
+/**
+ * One sentence per screen, from the same list the dashboard answers to. An owner describing the business ("I will
+ * take a commission") has not asked for a screen, and a word about what the business charges is never Rewards.
+ */
+const TAB_WORDS = `Open one screen of the partner dashboard, only when the owner asks to see or go to it. A plan, an idea or a statement about the business is never a request: answer in words. ${PARTNER_TABS.map((t) => `${t}: ${PARTNER_TAB_MEANS[t]}`).join(". ")}. What the business charges or keeps is prices, never rewards. If no screen fits, or the result is not completed, say so; never open a different screen instead. For figures, a customer, payments or emails use partner_report. Partner dashboard only.`;
+
 /** The co-founder's dashboard actions, as the dashboard really accepts them (`TOOLS.partner_dashboard`). Numbers are `number`: Custard AI drops `integer`. */
 export const COFOUNDER_TOOLS: readonly Tool[] = [
-  tool("quarter_partner_action", "Open a tab of the partner dashboard, only when the owner asks to see that tab. get_paid is Money, Get paid: payment links, QR codes, sellers, payouts and refunds. rewards is Money, Rewards: the pool, cashback and referral amounts, promo codes. services is Set up, Services: the switches for each service, Cashback and Referrals among them. For figures, a customer, payments or emails use partner_report instead. Partner dashboard only.", false,
+  tool("quarter_partner_action", TAB_WORDS, false,
     { tab: f("The tab to open", PARTNER_TABS) }, ["tab"]),
   tool("partner_change", "Fill in a change in the partner dashboard for the owner to check and press Save or Confirm: the crypto exchange fee, a cash-out of earnings, the brand colour or the payout account. Cash-out and payout account need an approved business. Partner dashboard only.", true, {
     change: f("The change to fill in", ["update_fee", "request_payout", "update_brand_color", "update_payout_account"]),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { COFOUNDER_TOOLS, GUIDANCE, RECEPTION, VOICE_ALLOWANCE, actionsBody, guidanceBody, knowledgeMatches, receptionBody } from "../rails/custard-guidance";
 import { rewardsFigures } from "@/lib/quarter-report";
-import { FIGURES, LANDING_TARGETS } from "@/lib/guide-bridge";
+import { FIGURES, LANDING_TARGETS, PARTNER_TABS, PARTNER_TAB_MEANS, tabsOpenFor } from "@/lib/guide-bridge";
 import { parseRequest, BRIDGE } from "@/lib/guide-bridge";
 
 describe("what Quarter sends each business's co-founder", () => {
@@ -64,6 +64,27 @@ describe("what the co-founder knows about rewards, keys and prices (owner, 30 De
       expect(list.reduce((n, g) => n + g.content.length, 0)).toBeLessThanOrEqual(VOICE_ALLOWANCE);
       expect(all(list)).not.toMatch(/safe ?haven|quidax|sudo|maplerad|didit|hashit/i);
     }
+  });
+  it("never answers commission, a fee or a price with Rewards (owner, 30 Dec 2026)", () => {
+    const open = COFOUNDER_TOOLS.find((t) => t.name === "quarter_partner_action")!;
+    expect(open.parameters.properties["tab"]?.enum).toEqual(expect.arrayContaining(["prices", "earnings", "credit", "team"]));
+    expect(open.description).toContain("prices: what the business charges and keeps on each service: its commission, fee, markup or price");
+    expect(open.description).toContain("rewards: only what the business gives its customers");
+    expect(open.description).toContain("A plan, an idea or a statement about the business is never a request");
+    expect(open.description).toContain("never open a different screen instead");
+    for (const tab of PARTNER_TABS) expect(open.description).toContain(`${tab}: ${PARTNER_TAB_MEANS[tab]}`);
+    // Only the screen for prices may be described with these words.
+    for (const tab of PARTNER_TABS) if (tab !== "prices") expect(PARTNER_TAB_MEANS[tab]).not.toMatch(/commission|fee|markup|charges/i);
+    expect(all(GUIDANCE)).toContain("Commission, fee, markup or price = what the business charges: Set up, Prices, never Rewards");
+    expect(all(GUIDANCE)).toContain("While shaping, open no tab: fees and commission go in the brief");
+    expect(all(RECEPTION)).toContain("Commission, fee or price is Set up, Prices, never Rewards");
+  });
+  it("opens only the screens an owner's own menu shows at its stage", () => {
+    expect(tabsOpenFor("home_only", "build")).toEqual(["overview"]);
+    expect(tabsOpenFor("home_only", "launch")).toEqual(["overview", "services", "go_live"]);
+    expect(tabsOpenFor("embed_setup", "embed")).toEqual(["overview", "services", "integration", "go_live"]);
+    expect(tabsOpenFor("full", "build")).toEqual(PARTNER_TABS);
+    for (const [menus, path] of [["home_only", "build"], ["home_only", "launch"], ["embed_setup", "embed"]] as const) expect(tabsOpenFor(menus, path)).not.toContain("rewards");
   });
   it("can open Rewards and Services and read the rewards report", () => {
     const tabs = COFOUNDER_TOOLS.find((t) => t.name === "quarter_partner_action")?.parameters.properties["tab"]?.enum ?? [];
