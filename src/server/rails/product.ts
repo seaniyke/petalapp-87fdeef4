@@ -10,8 +10,12 @@ import { PARTS, PART_WORDS, programOf, serviceAddress, shows, type Part } from "
 
 /** What a built product pays to go live (owner, 21 Dec 2026), smallest first. The phone app is in every step. */
 export const PRICE_STEPS = ["199.99", "499.99", "999.99", "1999.99"] as const;
-/** The most work, in build credits, that still lands on each step but the last. */
-export const STEP_CEILINGS = [40, 55, 70] as const;
+/**
+ * The most work, in build credits, that still lands on each step but the last. The first step covers every
+ * website around a bank: half of all ordinary builds measured above 40 credits and the largest at 76, so the
+ * old 40/55/70 ceilings priced an ordinary website at $999.99.
+ */
+export const STEP_CEILINGS = [80, 120, 160] as const;
 /** Tries at getting a product written, or put online, before Quarter's owner is called in. Never tries at its design. */
 export const MAX_ATTEMPTS = 3;
 /** New products started across all of Quarter in a day: a ceiling on what building can cost. */
@@ -24,6 +28,16 @@ export function priceFor(credits: unknown): string | null {
   if (!Number.isFinite(work) || work < 0) return null;
   const step = STEP_CEILINGS.findIndex((ceiling) => work <= ceiling);
   return PRICE_STEPS[step === -1 ? PRICE_STEPS.length - 1 : step] ?? PRICE_STEPS[0];
+}
+
+/**
+ * The price a product goes live at is fixed by its first finished build. A correction afterwards, Quarter's own
+ * or one Quarter's owner sends back, mends Quarter's work and never moves the business to a dearer step.
+ */
+export function pricingFor(row: { credits?: unknown; price_usd?: unknown }, work: unknown): { credits: number; price_usd: string } | null {
+  if (typeof row.price_usd === "string" && PRICE_STEPS.some((step) => step === row.price_usd) && priceFor(row.credits) === row.price_usd) return { credits: Number(row.credits), price_usd: row.price_usd };
+  const price = priceFor(work);
+  return price === null ? null : { credits: Number(work), price_usd: price };
 }
 
 /** Where a business's customers open their accounts: its own address once that is live, else Quarter's. */

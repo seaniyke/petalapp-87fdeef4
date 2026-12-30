@@ -11,7 +11,7 @@ import { deliver, sent } from "./credit-email.server";
 import { statementLine } from "./earnings";
 import { rewardsLowKey, addressLiveKey, custardAccountKey, cashOutFailedKey, cashOutFailure, cashOutKey, goLiveKey, keyChangeKey, statementDue, statementFigures, statementKey, statementMonth } from "./owner-notice";
 import { ownerAddress } from "./owner-email.server";
-import { PRICE_STEPS, productReadyKey, productStartedKey, productStuckKey } from "./product";
+import { productReadyKey, productStartedKey, productStuckKey } from "./product";
 import { maskNumber } from "./partner-wallet";
 import { within } from "./time-box";
 
@@ -92,8 +92,7 @@ export async function emailProductReady(sb: any, partnerId: string, url: string)
       if (await sent(sb, reference)) return true;
       const owner = await ownerAddress(sb, partnerId);
       if (!owner) return false;
-      const { data: product } = await sb.from("quarter_products").select("price_usd").eq("partner_id", partnerId).maybeSingle();
-      const data = { businessName: owner.name, url, price: typeof product?.price_usd === "string" ? product.price_usd : PRICE_STEPS[0], dashboard: dashboard("") };
+      const data = { businessName: owner.name, url, dashboard: dashboard("") };
       return await deliver(owner.to, partnerId, reference, productReadySubject(data), React.createElement(QuarterProductReadyEmail, data), "account");
     })(), false);
   } catch (e) { quiet("product ready", e); return false; }

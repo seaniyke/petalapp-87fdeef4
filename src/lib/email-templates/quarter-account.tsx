@@ -36,16 +36,15 @@ export function QuarterProductStartedEmail(d: ProductStarted) {
   );
 }
 
-export type ProductReady = { businessName: string; url: string; price: string; dashboard: string };
+export type ProductReady = { businessName: string; url: string; dashboard: string };
 export const productReadySubject = (d: Pick<ProductReady, "businessName">) => `${d.businessName} is built and ready to view`;
 export function QuarterProductReadyEmail(d: ProductReady) {
   return (
     <QuarterEmail preview={`${d.businessName}'s web app is ready. Open Quarter to view it.`} footnote={owns(d.businessName)}>
       <Title>Your web app is ready.</Title>
       <Lead>{`We finished building ${d.businessName} with your financial services. Open Quarter to view your product, try it out, and tell us what to change.`}</Lead>
-      <Rows rows={[["Product", d.businessName], ["To go live", `$${d.price} by bank transfer`]]} />
+      <Rows rows={[["Product", d.businessName], ["Status", "Ready to view"]]} />
       <Action href={d.dashboard}>Open Quarter to view your product</Action>
-      <Note>Nothing is charged until you choose to go live.</Note>
     </QuarterEmail>
   );
 }

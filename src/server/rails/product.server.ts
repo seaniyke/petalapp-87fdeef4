@@ -8,7 +8,7 @@
  */
 import { cleanParts, ownWords } from "@/lib/quarter-plan";
 import { partitionVerificationDefects } from "@/lib/verification-report";
-import { AUTO_FIXES, DAILY_BUILDS, MAX_ATTEMPTS, fixableFindings, fixesItself, NO_REVIEW, bankAddress, holdNote, leakedWording, nextStep, priceFor, productLook, productPrompt, publicProduct, isHeld, polishPrompt, type Step } from "./product";
+import { AUTO_FIXES, DAILY_BUILDS, MAX_ATTEMPTS, fixableFindings, fixesItself, NO_REVIEW, bankAddress, holdNote, leakedWording, nextStep, priceFor, pricingFor, productLook, productPrompt, publicProduct, isHeld, polishPrompt, type Step } from "./product";
 
 const BUILDER_EMAIL = "builds@usequarter.com";
 const COLS = "id, partner_id, project_id, turn_id, build_id, state, url, brief, credits, price_usd, attempts, note, told_at, created_at, updated_at, paid_at, trial_started_at";
@@ -125,14 +125,13 @@ export async function advance(sb: any, row: any, origin: string): Promise<void> 
   // Every send after the first, and every second try at putting it online, counts towards the limit.
   const retry = step.do === "send" || (step.do === "ship" && row.build_id !== null);
   let pricing: { credits: number; price_usd: string } | null = null;
-  // Effort-based pricing includes all writing runs, including an owner-requested correction.
+  // The price is fixed by the first finished build; a later correction never raises it.
   if (step.do === "ready" || step.do === "hold") {
     // Aggregate every writing run in the database; an unread or absent bill must not become a zero-cost build.
     const { data: work, error } = await sb.rpc("quarter_product_work", { p_project: row.project_id });
     if (error || work === null || work === undefined) return;
-    const credits = Number(work), price = priceFor(credits);
-    if (price === null) return;
-    pricing = { credits, price_usd: price };
+    pricing = pricingFor(row, work);
+    if (pricing === null) return;
   }
   // A held website is corrected by Quarter itself first; only what it cannot fix reaches Quarter's owner.
   const mend = step.do === "hold" && fixesItself(step.findings, await fixesDone(sb, row.partner_id)) ? polishPrompt(fixableFindings(step.findings)) : null;

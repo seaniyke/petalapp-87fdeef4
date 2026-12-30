@@ -978,3 +978,10 @@ Everything discussed 21 Dec, in the order a founder meets it.
 - [x] Published and restarted his website build (writing started 12:44 UTC)
 - [x] Build finished, website online, ready email delivered to him (12:52 UTC)
 - [ ] Not tried on screen: the upload step and the review list (both need a signed-in owner)
+
+## Quarter: custom app builder and price corrections (30 Dec, 20:03)
+- [x] Price removed from the "ready" email
+- [x] Akawo.ng corrected from $999.99 to $199.99; ordinary websites stay on the first step; corrections never raise a price
+- [ ] Owner: confirm the higher price steps (question asked)
+- [ ] Custom app builder for every product type (thrift, marketplaces, dues, creator apps...): plan with the owner, then build in stages
+- [ ] Owner: publish so the live site has all of this
