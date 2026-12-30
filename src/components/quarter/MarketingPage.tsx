@@ -9,6 +9,7 @@ import { BuildStage, EmbedStage, LaunchStage } from "./ProductStages";
 import { CryptoStage } from "./Crypto";
 import { GetPaid } from "./GetPaid";
 import { Wallets } from "./Wallets";
+import { RewardsStage } from "./RewardsStage";
 
 function Lines({ text }: { text: string }) {
   return <>{text.split("\n").map((line, i) => <span key={line}>{i > 0 && <br/>}{line}</span>)}</>;
@@ -93,6 +94,7 @@ export function MarketingPage({ pageKey }: { pageKey: MarketingKey }) {
       <section className="q-detail-hero q-dark"><div className="q-wrap"><p className="q-detail-label">Solutions / {page.name}</p><h1><Lines text={page.title}/></h1><p className="q-lead">{page.lead}</p><Link to="/dashboard" className="q-button q-button-white">Get started<ArrowUpRight size={20}/></Link></div></section>
       {pageKey === "cards" && <Cards ask={null}/>}
       {pageKey === "payments" && <GetPaid/>}
+      {pageKey === "rewards" && <RewardsStage/>}
       {pageKey === "crypto" && <CryptoStage/>}
       {pageKey === "accounts" && <section className="q-band q-paper"><div className="q-wrap"><div className="q-detail-heading"><h2>From receiving<br/>to sending.</h2><p className="q-lead">Watch money arrive in a customer’s own account, then leave only after they check the name and enter their PIN.</p></div><AccountsStage/></div></section>}
       {pageKey === "identity" && <section className="q-band q-paper"><div className="q-wrap"><div className="q-detail-heading"><h2>Every check.<br/>One journey.</h2><p className="q-lead">Follow a customer from signing in to a higher level. Each step is one they finish in your product.</p></div><IdentityStage/></div></section>}

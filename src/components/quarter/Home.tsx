@@ -16,9 +16,10 @@ import { Paths } from "./Paths";
 import { Sectors } from "./Sectors";
 import { Wallets } from "./Wallets";
 import { GetPaid } from "./GetPaid";
+import { RewardsStage } from "./RewardsStage";
 
 export const QUARTER_TITLE = "Quarter | Financial services for your product";
-export const QUARTER_DESCRIPTION = "Launch a ready made financial app, build a new product or embed accounts, payments, bills, cards and crypto into your existing website or app with Quarter.";
+export const QUARTER_DESCRIPTION = "Launch a ready made financial app, build a new product or embed accounts, payments, bills, cards, crypto and rewards into your existing website or app with Quarter.";
 export { QUARTER_LINKS, QUARTER_SHARE_META } from "./brand";
 
 
@@ -62,6 +63,7 @@ const EXTRAS = [
   ["Cards", "Branded naira cards for everyday spending."],
   ["Crypto & stablecoin wallets", "Receive crypto, take payments and convert to naira."],
   ["Dollar accounts", "Receive dollars and withdraw in naira."],
+  ["Rewards", "Cashback on payments and rewards for inviting friends."],
   ["Multicurrency wallets", "More currencies in one place. Coming soon."],
 ] as const;
 
@@ -374,6 +376,8 @@ export function QuarterHome() {
       <CryptoStage ask={coinAsk}/>
 
       <Wallets/>
+
+      <RewardsStage link/>
 
 
       <section className="q-band q-paper" id="tour"><div className="q-wrap">

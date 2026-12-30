@@ -2270,6 +2270,19 @@ button.qd-step-row:focus-visible { outline: 2px solid var(--ring); outline-offse
 .q-detail-heading { display: grid; grid-template-columns: 1.1fr 1fr; gap: 48px; align-items: start; margin-bottom: 48px; }
 .q-detail-heading h2 { font-size: clamp(36px, 4.6vw, 64px); line-height: 1.04; }
 .q-detail-rows { border-top: 1px solid var(--q-rule); }
+.q-reward-story { padding: clamp(24px, 4vw, 48px); background: var(--q-ink); color: var(--q-paper); border-radius: 12px; }
+.q-reward-choices { display: flex; gap: 8px; }
+.q-reward-choices button { border: 1px solid currentColor; border-radius: 6px; padding: 10px 18px; font-size: 16px; }
+.q-reward-choices button[aria-pressed="true"] { background: var(--q-paper); color: var(--q-ink); }
+.q-reward-moment { min-height: 220px; padding-block: 32px; animation: q-reward-enter .3s ease-out; }
+.q-reward-moment p, .q-reward-moment span { font-size: 16px; opacity: .75; }
+.q-reward-moment h3 { max-width: 740px; margin-block: 20px; font-size: clamp(28px, 4vw, 52px); line-height: 1.08; letter-spacing: -.035em; }
+.q-reward-progress { display: flex; gap: 8px; margin-bottom: 24px; }
+.q-reward-progress i { height: 3px; flex: 1; background: currentColor; opacity: .2; transition: opacity .3s; }
+.q-reward-progress i[data-on="true"] { opacity: 1; }
+.q-reward-story .q-button { background: var(--q-paper); color: var(--q-ink); }
+@keyframes q-reward-enter { from { opacity: .4; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .q-reward-moment { animation: none; } .q-reward-progress i { transition: none; } }
 .q-detail-rows .q-everyday-row { padding-block: 26px; }
 .q-detail-rows .q-everyday-row h3 { font-size: 26px; }
 .q-detail-faq { display: grid; grid-template-columns: 1fr 1.1fr; gap: 64px; }

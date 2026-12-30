@@ -1,3 +1,7 @@
+# Rewards public solution (30 Dec)
+- [x] Add Rewards to public navigation, solution page and landing services.
+- [x] Checked at 430 and 1280: cashback and referral walkthrough, FAQ, landing link, solution menu and no sideways scrolling.
+
 # Workspace setup simplicity (30 Dec, 08:46 UTC)
 - [x] Replace radio choices with compact expanding rows and explain each starting flow clearly.
 - [x] Shorten surrounding text; browser checked at 430 and 1280 with a temporary test account: one open choice, switching, keyboard, reduced motion, no sideways scrolling. Registration was not submitted.

@@ -84,6 +84,7 @@ import { Route as SolutionsCardsRouteImport } from './routes/solutions.cards'
 import { Route as SolutionsCryptoRouteImport } from './routes/solutions.crypto'
 import { Route as SolutionsIdentityRouteImport } from './routes/solutions.identity'
 import { Route as SolutionsPaymentsRouteImport } from './routes/solutions.payments'
+import { Route as SolutionsRewardsRouteImport } from './routes/solutions.rewards'
 import { Route as ApiAdminAiProvidersRouteImport } from './routes/api/admin/ai-providers'
 import { Route as ApiAdminCreditsRouteImport } from './routes/api/admin/credits'
 import { Route as ApiAdminDigestsRouteImport } from './routes/api/admin/digests'
@@ -563,6 +564,11 @@ const SolutionsIdentityRoute = SolutionsIdentityRouteImport.update({
 const SolutionsPaymentsRoute = SolutionsPaymentsRouteImport.update({
   id: '/solutions/payments',
   path: '/solutions/payments',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SolutionsRewardsRoute = SolutionsRewardsRouteImport.update({
+  id: '/solutions/rewards',
+  path: '/solutions/rewards',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAdminAiProvidersRoute = ApiAdminAiProvidersRouteImport.update({
@@ -1223,6 +1229,7 @@ export interface FileRoutesByFullPath {
   '/solutions/crypto': typeof SolutionsCryptoRoute
   '/solutions/identity': typeof SolutionsIdentityRoute
   '/solutions/payments': typeof SolutionsPaymentsRoute
+  '/solutions/rewards': typeof SolutionsRewardsRoute
   '/admin/': typeof AdminIndexRoute
   '/bank/': typeof BankIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
@@ -1404,6 +1411,7 @@ export interface FileRoutesByTo {
   '/solutions/crypto': typeof SolutionsCryptoRoute
   '/solutions/identity': typeof SolutionsIdentityRoute
   '/solutions/payments': typeof SolutionsPaymentsRoute
+  '/solutions/rewards': typeof SolutionsRewardsRoute
   '/admin': typeof AdminIndexRoute
   '/bank': typeof BankIndexRoute
   '/dashboard': typeof DashboardIndexRoute
@@ -1587,6 +1595,7 @@ export interface FileRoutesById {
   '/solutions/crypto': typeof SolutionsCryptoRoute
   '/solutions/identity': typeof SolutionsIdentityRoute
   '/solutions/payments': typeof SolutionsPaymentsRoute
+  '/solutions/rewards': typeof SolutionsRewardsRoute
   '/admin/': typeof AdminIndexRoute
   '/bank/': typeof BankIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
@@ -1771,6 +1780,7 @@ export interface FileRouteTypes {
     | '/solutions/crypto'
     | '/solutions/identity'
     | '/solutions/payments'
+    | '/solutions/rewards'
     | '/admin/'
     | '/bank/'
     | '/dashboard/'
@@ -1952,6 +1962,7 @@ export interface FileRouteTypes {
     | '/solutions/crypto'
     | '/solutions/identity'
     | '/solutions/payments'
+    | '/solutions/rewards'
     | '/admin'
     | '/bank'
     | '/dashboard'
@@ -2134,6 +2145,7 @@ export interface FileRouteTypes {
     | '/solutions/crypto'
     | '/solutions/identity'
     | '/solutions/payments'
+    | '/solutions/rewards'
     | '/admin/'
     | '/bank/'
     | '/dashboard/'
@@ -2299,6 +2311,7 @@ export interface RootRouteChildren {
   SolutionsCryptoRoute: typeof SolutionsCryptoRoute
   SolutionsIdentityRoute: typeof SolutionsIdentityRoute
   SolutionsPaymentsRoute: typeof SolutionsPaymentsRoute
+  SolutionsRewardsRoute: typeof SolutionsRewardsRoute
   AdminIndexRoute: typeof AdminIndexRoute
   BankIndexRoute: typeof BankIndexRoute
   ApiAdminAiProvidersRoute: typeof ApiAdminAiProvidersRoute
@@ -2908,6 +2921,13 @@ declare module '@tanstack/react-router' {
       path: '/solutions/payments'
       fullPath: '/solutions/payments'
       preLoaderRoute: typeof SolutionsPaymentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/solutions/rewards': {
+      id: '/solutions/rewards'
+      path: '/solutions/rewards'
+      fullPath: '/solutions/rewards'
+      preLoaderRoute: typeof SolutionsRewardsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/admin/ai-providers': {
@@ -3893,6 +3913,7 @@ const rootRouteChildren: RootRouteChildren = {
   SolutionsCryptoRoute: SolutionsCryptoRoute,
   SolutionsIdentityRoute: SolutionsIdentityRoute,
   SolutionsPaymentsRoute: SolutionsPaymentsRoute,
+  SolutionsRewardsRoute: SolutionsRewardsRoute,
   AdminIndexRoute: AdminIndexRoute,
   BankIndexRoute: BankIndexRoute,
   ApiAdminAiProvidersRoute: ApiAdminAiProvidersRoute,
