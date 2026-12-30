@@ -1,8 +1,17 @@
+# Thrift groups: first custom product type (30 Dec, 20:55 UTC)
+- [x] Customer app: Thrift card, start a group, join code, leave before start, creator starts the rounds, pay a round with the PIN. No pooled money: each payment goes straight from the payer to the member whose turn it is.
+- [x] Switched on per business (on for Queens Savers); a founder's brief that describes thrift switches it on at build.
+- [x] Checked: 13 rule tests, a database self-check of every rule on made-up records (undone), and the Queens Savers practice app on a phone-sized screen (create, start, "your turn" only on its day, skip, pay once, wrong PIN refused).
+- [ ] Not exercised: a real payment between two real customers (needs a live business and the published app).
+- [ ] Thrift screens inside the business's own website at its own address; today the built website still opens the customer app.
+- [ ] Business owner's view of their groups and missed payments.
+- [ ] Remaining product types, in the owner's order: remittances, crypto, neobank, marketplace/escrow, cooperatives, target savings, payroll, rewards. Micro-lending left out for now (owner, 30 Dec).
+
 # Assistants on every build (30 Dec, 19:55 UTC)
 - [x] Removed the misleading "Ready on the web, share it today" line from the ready card.
 - [x] Every built website ships with the business's own assistant and its address is listed with Custard AI at delivery; rule tests pass.
 - [ ] Not exercised: a real build carrying the assistant (needs publishing, then a new build). Queens Savers' current website was built before this.
-- [ ] Owner's Build vision: the built product should hold the financial tools itself (thrift groups, contributions, payouts) instead of linking to the standalone bank. To be discussed and planned before building.
+- [x] Owner's Build vision agreed and started with thrift; see the thrift section above.
 - [ ] A separate receptionist staff member per business (distinct from support) needs Custard AI to create one; today one staff member does both.
 
 # Quarter product positioning (30 Dec, 11:01 UTC)

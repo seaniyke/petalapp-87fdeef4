@@ -199,7 +199,7 @@ function GroupDetail({ group: g, reload, onMoved, onRound, onGone, children }: {
       ) : (
         <>
           <p className="rounded-2xl bg-muted p-4 text-[14.5px] leading-snug text-foreground" data-testid="thrift-next">
-            {n.kind === "due" && n.round ? `Round ${n.round.round} is open: pay ${naira(g.amount, 0)} to ${n.round.to}.`
+            {n.kind === "due" && n.round ? `Round ${n.round.round} is open: pay ${naira(g.amount, 0)} to ${n.round.to.replace(/\.$/, "")}.`
               : n.kind === "processing" ? "Your payment is being processed. Nothing more to do."
               : n.kind === "yours" && n.round ? `It's your turn. ${n.round.paid} of ${others} have paid you so far; each payment goes straight to your balance.`
               : n.kind === "upcoming" && n.round ? (n.round.yours ? `You're up to date. Your turn opens ${day(n.round.due)}.` : `You're up to date. Round ${n.round.round} opens ${day(n.round.due)}.`)
