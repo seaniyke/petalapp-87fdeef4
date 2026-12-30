@@ -99,9 +99,9 @@ export const START_PATHS = ["launch", "build", "embed"] as const;
 export type StartPath = (typeof START_PATHS)[number];
 export const isStartPath = (v: unknown): v is StartPath => typeof v === "string" && (START_PATHS as readonly string[]).includes(v);
 export const PATH_WORDS: Record<StartPath, { name: string; short: string; does: string; idea: string }> = {
-  launch: { name: "Launch a financial app", short: "Launch", does: "A ready-made app under your name with accounts, transfers, bills, and more.", idea: "Launch a ready-made financial app with accounts, transfers, bills, cards, and customer support under my brand." },
-  build: { name: "Build a new product", short: "Build", does: "Start with a website and financial setup shaped around your idea.", idea: "Build a new financial product with a website and financial services shaped around my idea." },
-  embed: { name: "Add to my existing app", short: "Embed", does: "Connect accounts, cards, payments, or crypto to a product you already run.", idea: "Add financial services such as accounts, cards, payments, or crypto to my existing app." },
+  launch: { name: "Use an app that’s already built", short: "Launch", does: "An app with your name on it, where customers can send money and pay bills.", idea: "Launch a ready-made financial app with accounts, transfers, bills, cards, and customer support under my brand." },
+  build: { name: "Create a website for my idea", short: "Build", does: "Talk through your idea, then have Quarter build your website.", idea: "Build a new financial product with a website and financial services shaped around my idea." },
+  embed: { name: "Add services to my website or app", short: "Embed", does: "Let your customers use accounts, payments, cards or crypto in what you already run.", idea: "Add financial services such as accounts, cards, payments, or crypto to my existing app." },
 };
 /** What a business said it is building, in its own words. A path's stock sentence is not an idea. */
 export function ownWords(brief: unknown): string | null {

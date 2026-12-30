@@ -430,8 +430,8 @@ function RegisterBusiness({ email, onSignOut }: { email: string; onSignOut: () =
 
   return (
     <AuthFrame
-      title="Make it yours."
-      sub="Choose how to start. Try it before you go live."
+      title="What would you like to do?"
+      sub="Choose an option to see what you get."
       foot={<p className="q-auth-signed">Signed in as {email}. <button type="button" className="q-text-link" onClick={onSignOut}>Sign out</button></p>}
     >
       <form onSubmit={(e) => { void submit(e); }} className="q-auth-fields">
@@ -441,30 +441,30 @@ function RegisterBusiness({ email, onSignOut }: { email: string; onSignOut: () =
         }}>
           {START_PATHS.map((id) => <AccordionItem key={id} value={id} className="q-start-choice" data-selected={path === id}>
             <AccordionTrigger className="q-start-trigger">
-              <span>{id === "launch" ? "Launch a ready-made app" : id === "build" ? "Build a custom product" : "Add to an existing app"}</span>
+              <span>{id === "launch" ? "Use an app that’s already built" : id === "build" ? "Create a website for my idea" : "Add services to my website or app"}</span>
               {path === id ? <span className="q-start-selected">Selected</span> : null}
             </AccordionTrigger>
             <AccordionContent className="q-start-details">
               {id === "launch" ? <>
-                <p>Use Quarter’s ready-made financial app with your business name, logo and colours. You don’t need to build a website or write code.</p>
-                <ul><li>Choose what your customers can do: accounts, transfers, bills, cards, crypto and rewards.</li><li>Try the app as a customer with practice money, then apply to go live.</li></ul>
-                <p className="q-start-next">Next: add your brand and try your app.</p>
+                <p>Get an app with your name, logo and colours. It’s already built, so you don’t need to make a website or hire someone to build it.</p>
+                <ul><li>Your customers can receive and send money, pay bills, use cards, buy and sell crypto, and earn rewards. You choose what to offer.</li><li>Try it with pretend money first. When you’re happy with it, send your business details for review before customers use real money.</li></ul>
+                <p className="q-start-next">You’ll start by adding your logo and colours, then trying the app.</p>
               </> : id === "build" ? <>
-                <p>Start with your idea. Talk it through with your business assistant, approve the plan, then ask Quarter to build your website around it.</p>
-                <ul><li>Your website links customers to your own branded financial app for accounts, payments and the other services you choose.</li><li>For ideas such as thrift, a cooperative or a marketplace. The assistant helps you work out what your customers will do.</li></ul>
-                <p className="q-start-next">Next: describe your idea with your assistant.</p>
+                <p>Tell us what you want to offer and who it’s for. Your assistant helps you work out the details. You approve the plan before Quarter builds your website.</p>
+                <ul><li>The website explains your business and takes customers to an app with your name on it, where they can use the money services you choose.</li><li>You can talk through an idea for savings, a shop or another business. You’ll know what Quarter will build before you ask it to start.</li></ul>
+                <p className="q-start-next">You’ll start with a conversation about your idea.</p>
               </> : <>
-                <p>Keep the website or app you already run. Add Quarter’s financial services without replacing your product.</p>
-                <ul><li>Choose the same services: accounts, transfers, bills, cards, crypto and rewards. Connect only what you need.</li><li>Use the setup instructions with your developer or AI coding tool. Link to your branded financial app, or connect services inside your product.</li></ul>
-                <p className="q-start-next">Next: choose services and connect your product.</p>
+                <p>Already have a website or app? Let your customers send money, pay bills, use cards or buy crypto without starting again.</p>
+                <ul><li>Choose what to add, including accounts and rewards. You don’t have to offer everything.</li><li>Your team follows Quarter’s instructions to add the services. Customers can use them in your app or open a separate app with your business name on it.</li></ul>
+                <p className="q-start-next">You’ll start by choosing what your customers need.</p>
               </>}
-              <p className="q-start-switch">You can change how you start before going live.</p>
+              <p className="q-start-switch">You can choose a different option while you’re trying it out.</p>
             </AccordionContent>
           </AccordionItem>)}
         </Accordion>
         <label>Business name
           <input required minLength={2} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
-          <small className="q-auth-hint">Your brand name or your own name.</small>
+          <small className="q-auth-hint">The name your customers will see. You can use your own name.</small>
         </label>
         <label className="q-auth-opt"><input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} /><span>Email me product updates (optional).</span></label>
         {error ? <p role="alert" className="q-auth-error">{error}</p> : null}
