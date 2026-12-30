@@ -6,13 +6,15 @@ import { ArrowUpRight, Check, Copy } from "lucide-react";
 import { quarterInvoiceOpen, quarterSaveAddress, quarterSiteHostCheck } from "@/lib/quarter-console.functions";
 import { toast } from "@/lib/notify";
 import { domainRecord } from "@/lib/quarter-address";
-import { serviceAddress, type Part } from "@/lib/quarter-plan";
+import { ownProduct, serviceAddress, type Part } from "@/lib/quarter-plan";
 import { field, heading, hint, panel, primaryBtn, quietBtn } from "./use-console";
 
 type Scope = { partner?: string };
 type Business = {
   id: string; status: string; site_slug: string | null; site_host: string | null; site_host_status: string | null; web_host?: string | null; web_host_status?: string | null; launch_paid_at: string | null;
   parts?: Part[] | null;
+  path?: string;
+  product_type?: string | null;
 };
 /** What the one-time charge for an own domain name is, as the server worked it out. */
 type Launch = { fee_usd: string | null; available: boolean; built?: boolean };
@@ -87,7 +89,8 @@ export function BankAddress({ partner, scope, facts, launch, free }: { partner: 
   const [error, setError] = useState<string | null>(null);
   const [since, setSince] = useState(() => Date.now());
   const approved = partner.status === "active";
-  const parts = partner.parts ?? null;
+  // A business with a product of its own opens on that product, never on one service.
+  const parts = ownProduct(partner) ? null : partner.parts ?? null;
   const host = partner.site_host;
   // A business with a built website has two addresses on its domain name: the website, and its app beside it.
   const web = host ? partner.web_host ?? null : null;

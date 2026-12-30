@@ -47,3 +47,37 @@ describe("one saved choice throughout the program", () => {
     expect(prompt).toContain("never resend a money movement");
   });
 });
+
+describe("a business is named by the product it built, never by one service (owner, 30 Dec 2026)", () => {
+  it("never calls a built or thrift product a card or wallet program", async () => {
+    const { ownProduct, standaloneOf, programGuide } = await import("../quarter-plan");
+    expect(ownProduct({ path: "build", product_type: null })).toBe(true);
+    expect(ownProduct({ path: "launch", product_type: "thrift" })).toBe(true);
+    expect(ownProduct({ path: "embed", product_type: null })).toBe(false);
+    expect(standaloneOf(["cards"])).toBe("cards");
+    expect(standaloneOf(["crypto"])).toBe("wallet");
+    expect(standaloneOf(["cards"], true)).toBeNull();
+    expect(programGuide(["cards"], false, true)).not.toMatch(/card program/i);
+  });
+  it("opens a built product on its own app, not on one service inside it", () => {
+    expect(serviceAddress(bank, ["cards"], true)).toBe(bank);
+    expect(serviceAddress(bank, ["crypto"], true)).toBe(bank);
+  });
+  it("keeps bills in every product and adds thrift groups to a thrift one", async () => {
+    const { FOUNDATION, includedLine } = await import("../quarter-archetypes");
+    expect(FOUNDATION).toContain("bills");
+    expect(includedLine({})).toBe("Sign in, identity checks, accounts, transfers, bills, payment links and customer support.");
+    expect(includedLine({ thrift: true })).toBe("Sign in, identity checks, accounts, transfers, bills, thrift groups, payment links and customer support.");
+  });
+  it("names a product from the owner's own words, most specific kind first, and asks when they name none", async () => {
+    const { archetypeOf, ARCHETYPES } = await import("../quarter-archetypes");
+    expect(archetypeOf("A thrift app where members can also spend with cards")?.key).toBe("thrift");
+    expect(archetypeOf("Send money home from the diaspora, paid in dollars")?.key).toBe("remittance");
+    expect(archetypeOf("An esusu wallet for market women")?.key).toBe("thrift");
+    expect(archetypeOf("Pay salaries to my staff every month")?.key).toBe("payroll");
+    expect(archetypeOf("Something for my customers")).toBeNull();
+    // Lending was left out by the owner; it is never a kind.
+    expect(ARCHETYPES.some((a) => /lend|loan/i.test(a.name))).toBe(false);
+    expect(ARCHETYPES.filter((a) => a.built).map((a) => a.key)).toEqual(["thrift"]);
+  });
+});

@@ -148,7 +148,7 @@ describe("everything Quarter can power is a yes (owner, 30 Dec 2026)", () => {
       for (const w of ["Thrift", "ajo", "esusu", "cooperatives", "payment link", "streak"]) expect(uses).toContain(w);
       expect(uses).toMatch(/^Say yes to any/);
       // What is not built is said as it is, never as a refusal of the business.
-      expect(uses).toContain("automatic rotation");
+      expect(uses).toMatch(/pooled or locked/);
       const no = list.find((g) => g.key === "not-offered")!.content;
       expect(no).toContain("interest on savings");
       expect(no).not.toMatch(/savings interest|thrift,|, saving,/i);

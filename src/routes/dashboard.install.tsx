@@ -7,7 +7,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { quarterCreateKey, quarterDeveloperAccess, quarterInstall, quarterKeys, quarterRevokeKey, quarterSaveSettings, quarterUpdateKey } from "@/lib/quarter-console.functions";
 import { DEFAULT_RATE_PER_MINUTE, MAX_RATE_PER_MINUTE, defaultScope, splitIps, type KeyScope } from "@/lib/quarter-keys";
 import { toast } from "@/lib/notify";
-import { PROGRAM_WORDS, connectionOf, programGuide, programOf, serviceAddress, serviceCapabilities } from "@/lib/quarter-plan";
+import { PROGRAM_WORDS, connectionOf, ownProduct, programGuide, serviceAddress, serviceCapabilities, standaloneOf } from "@/lib/quarter-plan";
 import { StoreGuide } from "@/components/quarter/StoreGuide";
 import { BankAddress } from "@/components/quarter/BankAddress";
 import { Code, CopyButton, More } from "@/components/quarter/console-ui";
@@ -51,9 +51,10 @@ function ConnectPage() {
 
   const f: Facts = facts.data;
   const rawBank = f.own_url ?? f.short_url;
-  const bank = rawBank ? serviceAddress(rawBank, partner.parts) : null;
-  const program = programOf(partner.parts);
-  const standalone = program === "cards" || program === "wallet";
+  const own = ownProduct(partner);
+  const bank = rawBank ? serviceAddress(rawBank, partner.parts, own) : null;
+  const program = standaloneOf(partner.parts, own);
+  const standalone = program !== null;
   const live = partner.status === "active";
   // Only a business adding Quarter to its own product leads with the prompt and its developer parts.
   const embed = partner.path === "embed";
@@ -71,9 +72,9 @@ function ConnectPage() {
         <p className="mt-2 text-sm text-muted-foreground">{live ? "Manage your services and domain here." : "Try your product, then finish going live from Home."}</p>
         {productUrl ? <a href={productUrl} target="_blank" rel="noreferrer" className={`${primaryBtn} mt-5`}>Open your product</a> : null}
       </section>}
-      {standalone ? <section className={panel} aria-label="Your service connection">
+      {program ? <section className={panel} aria-label="Your service connection">
         <h2 className={heading}>{PROGRAM_WORDS[program].name}</h2>
-        <p className="mt-2 text-sm text-muted-foreground">{programGuide(partner.parts, partner.card_float)}</p>
+        <p className="mt-2 text-sm text-muted-foreground">{programGuide(partner.parts, partner.card_float, own)}</p>
         <p className="mt-3 text-sm text-muted-foreground">{live ? "Your services connect to the app you already have." : "Prepare your connection in test mode, then apply from Home. Sign your agreement after approval. Only a built product or an own domain name needs a launch invoice."}</p>
       </section> : null}
       {embed ? <Checklist onOpen={open} scope={c.scope} live={live} asked={(c.data?.golive?.status ?? "none") !== "none"} rows={(() => {

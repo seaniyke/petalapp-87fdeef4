@@ -38,12 +38,23 @@ export function programOf(parts: Part[] | null): Program | null {
   if (parts.length === 1 && parts[0] === "crypto") return "wallet";
   return null;
 }
+/**
+ * A business that built its own product, or whose customers' app leads with a product of its own (thrift), is
+ * that product. It is never called "Cards only" or a wallet program, and its links never open on one service,
+ * whatever single service it has switched on.
+ */
+export const ownProduct = (b: { path?: unknown; product_type?: unknown } | null | undefined): boolean => b?.path === "build" || (typeof b?.product_type === "string" && b.product_type.length > 0);
+/** The one service a business came for, when that is all it is: cards or a wallet inside an app it already has. */
+export function standaloneOf(parts: Part[] | null, own = false): "cards" | "wallet" | null {
+  const program = own ? null : programOf(parts);
+  return program === "cards" || program === "wallet" ? program : null;
+}
 export function programFromBrief(text: string): Program {
   const plan = planFromBrief(text);
   return programOf(cleanParts(plan.parts)) ?? "bank";
 }
-export function programGuide(parts: Part[] | null, float = false): string {
-  const program = programOf(parts);
+export function programGuide(parts: Part[] | null, float = false, own = false): string {
+  const program = standaloneOf(parts, own);
   if (program === "cards") return float
     ? "Your card program uses a company float. Fund it, then load and manage your customers’ cards. Keep your existing app."
     : "Your card program is ready to connect to your app. Customer identity and funding are still required. If you bank elsewhere, Quarter reviews company float funding before switching it on.";
@@ -51,9 +62,9 @@ export function programGuide(parts: Part[] | null, float = false): string {
   return "Connect the services you chose to your app, or use your ready made app. Add more whenever you need them.";
 }
 /** One safe link into the same signed-in bank, focused on the selected service. */
-export function serviceAddress(bank: string, parts: Part[] | null): string {
-  const program = programOf(parts);
-  if (program !== "cards" && program !== "wallet") return bank;
+export function serviceAddress(bank: string, parts: Part[] | null, own = false): string {
+  const program = standaloneOf(parts, own);
+  if (!program) return bank;
   const url = new URL(bank);
   // Own-domain roots redirect to /bank without query parameters; link there directly.
   if (url.pathname === "/") url.pathname = "/bank";

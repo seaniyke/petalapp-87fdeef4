@@ -75,7 +75,8 @@ export function productLook(parts: Part[] | null): { look: "vivid" | "obsidian";
  */
 export function productPrompt(b: { name: string; brief: string; parts: Part[] | null; bank: string; thrift?: boolean }): string {
   const on = PARTS.filter((p) => shows(b.parts, p)), off = PARTS.filter((p) => !shows(b.parts, p));
-  const address = serviceAddress(b.bank, b.parts);
+  // A built product is its own product: its buttons open its app, never one service inside it.
+  const address = serviceAddress(b.bank, b.parts, true);
   return [
     `Build the complete public website for "${clean(b.name, 80)}", a business offering financial services to people in Nigeria.`,
     `The product name and browser tab title are exactly "${clean(b.name, 80)}". Do not replace the business name with a description of the website.`,

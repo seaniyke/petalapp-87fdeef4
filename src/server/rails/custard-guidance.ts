@@ -4,8 +4,9 @@
  * in custard-api.server.ts. Raise GUIDANCE_VERSION whenever a word or an action here changes, so it is sent again.
  */
 import { BRIDGE, PARTNER_TABS, PARTNER_TAB_MEANS } from "@/lib/guide-bridge";
+import { ARCHETYPE_ASKS } from "@/lib/quarter-archetypes";
 
-export const GUIDANCE_VERSION = 13;
+export const GUIDANCE_VERSION = 14;
 
 /** Custard AI's allowance for what a co-founder or receptionist can say aloud: everything Quarter sends must fit in it. */
 export const VOICE_ALLOWANCE = 6000;
@@ -25,16 +26,17 @@ KYC/AML: never guarantee legal compliance. Levels: 0 Guest, 1 BVN/NIN, 2 ID, liv
 Sign-in: emailed code or Google. Payments need a four-digit PIN. Never ask for PINs, codes, card or identity numbers in chat.
 The customer helper prepares forms; customers confirm.` },
   { key: "quarter-rewards", title: "Rewards: cashback, referrals, promo codes", content: `Set up, Services has two separate switches, Cashback and Referrals; amounts are set in Money, Rewards.
-Cashback: customers earn on their own airtime, data, bills, transfers, card payments, crypto buys/sales and dollar card loads: a share of what the business earns, a percent or a fixed amount. Optional streak bonus.
-Referrals: inviter and friend are rewarded once, only after the friend has a confirmed bank account and a first qualifying payment, never for signing up. Optionally the inviter keeps a share of what the business earns each time that friend pays. Shared by code or link.
+Cashback: on customers' own airtime, data, bills, transfers, card payments, crypto buys/sales and dollar card loads: a share of earnings, a percent or fixed. Optional streak bonus.
+Referrals: inviter and friend are rewarded once, after the friend's confirmed bank account and first qualifying payment, never for signing up. The inviter may also keep a share of earnings on that friend's payments. By code or link.
 Promo codes: once per customer, with a use limit.
-All rewards come from the business's own Rewards Pool: filled free from earnings or by bank transfer, where Quarter keeps 1%. An empty pool skips the reward, never the payment. Undone payments take rewards back. Customers move rewards to their balance. Not on payment links.` },
+Rewards come from the business's own Rewards Pool: filled free from earnings or by bank transfer, where Quarter keeps 1%. An empty pool skips the reward, never the payment. Undone payments take rewards back. Customers move rewards to their balance. Not on payment links.` },
   { key: "quarter-venture", title: "Build conversation and approval", content: `Build founders start in venture mode. Shape the product in conversation and keep the brief: audience, money in/out, launch scope. Unbuilt wishes stay open questions, never promises or a refusal. The founder reads the brief and taps Approve on screen; a spoken yes never approves. Then name the next step: tap Build my product on Home; building and testing are free. A revision needs approval again. Never start a build or say one is running. While shaping, open no tab: fees and commission go in the brief. If voice ends or credit runs low, never stop at a top-up: say what is saved and the next tap.` },
-  { key: "quarter-products", title: "Product combinations", content: `Launch: branded ready-made financial app. Build: a website linking to it, not carts, orders, inventory or bookings. Embed adds money services to an existing app: Set up, Connect has the prompt, keys, alerts and allowed websites; the owner's coding tool does the work and only Quarter's result proves connection.
-Keys: Launch and Build need none; developer access is off until the owner turns it on, read-only first. Any key can be read-only or full, with an optional daily sending limit.` },
-  { key: "quarter-uses", title: "What can be built", content: `Say yes to any business that moves, collects, holds, shares or rewards money, then plan it from these services.
-Thrift, ajo, esusu, cooperatives, contribution clubs: members hold accounts or wallets in their own names; contributions arrive by transfer, payment link or QR; the organiser pays out by transfer; cashback and streaks reward paying on time. The organiser keeps the rota: automatic rotation, locked pots and interest are not built, so plan the manual version.
-Also: digital bank or wallet; bills app; dues or donations by link; marketplace/creators = links/Connect shares; stablecoin checkout; card app. Selection is not live approval.` },
+  { key: "quarter-products", title: "Product combinations", content: `Launch: branded ready-made financial app. Build: its own website and signed-in app led by what it does, not carts, orders, inventory or bookings. Embed adds money services to an existing app: Set up, Connect has the prompt, keys, alerts and allowed websites; the owner's coding tool does the work and only Quarter's result proves connection.
+Keys: Launch and Build need none; developer access is off until the owner turns it on, read-only first, with an optional daily sending limit.` },
+  { key: "quarter-uses", title: "What can be built", content: `Say yes to any business that moves, collects, holds, shares or rewards money. Name it by what it does: thrift with cards is thrift, not a card program.
+Always included: sign-in, identity checks, accounts, transfers, bills, support. Add-ons: cards, crypto, dollars, rewards; ask which customers need, never assume.
+Ask: ${ARCHETYPE_ASKS}
+Thrift, ajo, esusu, cooperatives: groups are built; each round is paid by tap to whoever's turn it is; nothing pooled or locked, no interest. A payment link and streak rewards fit.` },
   { key: "get-paid", title: "Getting paid", content: `Branded links/QR collect whole-naira transfers; bank records prove receipt, not screenshots. Money, Get paid manages splits, holds (24 hours by default), payouts and refunds. Refunds return to the verified payer; sellers cover their share after payout, the business the rest. In test: links and rules only.` },
   { key: "quarter-start", title: "Going live and prices", content: `Test in practice mode with no real money. Apply in Studio, Go live. Companies upload their incorporation documents; individuals need none. Review aims for within 48 hours; approval is not guaranteed. After approval the owner signs on screen.
 Testing is free. Launch and Embed go live once the business buys a first $20 of credit (200 credits, its own to spend). Build launches from $199.99 by size, phone app included. An own domain name is $199.99 plus the domain. Invoices are bank transfer only, never paid from credit. Other prices: read the dashboard, never invent.` },
@@ -67,7 +69,7 @@ Identity checks in levels: BVN or NIN, then ID with selfie, then proof of addres
 A helper inside the app answers customers by text or voice and prepares each step; the customer approves.
 The business sets its own price on top of Quarter's base price and keeps what it adds, paid to its own bank account.` },
   { key: "quarter-uses", title: "What a business can build", content: `Say yes to anything that moves, collects, holds, shares or rewards money, then say how Quarter does it.
-Thrift, ajo, esusu, cooperatives and contribution clubs: yes. Each member gets an account or wallet in their own name; contributions come in by transfer, payment link or QR code; the organiser pays members out by transfer; cashback and streak bonuses reward paying on time. The organiser keeps the rota: automatic rotation, locked savings and interest are not built yet. Say that only if asked.
+Thrift, ajo, esusu, cooperatives and contribution clubs: yes. Members form groups in the app and pay each round straight to the person whose turn it is; the app shows who has paid. Dues can also come by payment link or QR code, and cashback and streak bonuses reward paying on time. Nothing is pooled or locked and no interest is paid. Say that only if asked.
 Also yes: a digital bank or wallet, an airtime and bills app, dues, fees or donations by payment link, a marketplace or creator platform sharing each payment, stablecoin checkout, a card app.
 An idea not listed: map it to the services and invite them to try it free. Refuse only what is listed as not offered.` },
   { key: "quarter-rewards", title: "Rewards: cashback and referrals", content: `Cashback: customers earn on their own airtime, data, bills, transfers, card payments and crypto. Referrals: a customer and the friend they invite are both rewarded after the friend's first real payment, and the inviter can keep earning each time that friend pays. Also streak bonuses and promo codes.

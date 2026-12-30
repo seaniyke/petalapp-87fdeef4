@@ -408,11 +408,10 @@ function Home({ wallet, onOpen, onAct, onRefresh, refreshing, canLink }: { walle
             <button type="button" onClick={() => onOpen({ kind: "send" })} className="qb-press qb-act qb-act-ink"><ArrowUpRight className="h-5 w-5" strokeWidth={2.4} />Send</button>
             <button type="button" onClick={() => onOpen({ kind: "add" })} className="qb-press qb-act"><Plus className="h-5 w-5" strokeWidth={2.4} />Add money</button>
           </div>
-          {lead ? null : (
-            <div className="qb-bills">
-              {bills.map((q) => <button key={q.label} type="button" onClick={q.on}><span className="qb-ico">{q.icon}</span>{q.label}</button>)}
-            </div>
-          )}
+          {/* Bills are part of every product, a thrift one included: a payout is spent on airtime and light too. */}
+          <div className="qb-bills">
+            {bills.map((q) => <button key={q.label} type="button" onClick={q.on}><span className="qb-ico">{q.icon}</span>{q.label}</button>)}
+          </div>
         </section>
       ) : null}
 

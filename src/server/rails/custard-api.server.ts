@@ -6,6 +6,7 @@
 import { chiefUrl, cofounderName, helperActivity, openingRequest, readOpening, OPENING_RETRY_MINUTES, OPENING_WAIT_HOURS, type HelperActivity } from "./custard";
 import { GUIDANCE_VERSION, actionsBody, guidanceBody, knowledgeMatches, receptionBody } from "./custard-guidance";
 import { PATH_WORDS, cleanParts, ownWords, programGuide, programOf, startPathOf } from "@/lib/quarter-plan";
+import { archetypeOf } from "@/lib/quarter-archetypes";
 
 const BASE = "https://custardai.dev/api/public/v1";
 // Redirects are never followed: "manual", not "error", which the live server refuses outright and so reached nothing.
@@ -187,7 +188,12 @@ export async function openBusiness(sb: any, partnerId: string, refresh = false):
     // The owner's own words when there are any. Launch and Embed need none, so their path's description stands in;
     // a business building something new waits until it has said what.
     const lead = ownWords(p.brief) ?? (path === "build" ? null : PATH_WORDS[path].idea);
-    const brief = lead ? `${lead.slice(0, 600)}\nSelected program: ${programOf(parts) ?? "custom"}. ${programGuide(parts, p.card_funding === "float")} Only use the services selected in Quarter. No new website is required to connect an existing app. Business approval, identity checks and payment security remain required.` : null;
+    // A business building its own product is named by what it builds, never by a service: its kind when its words
+    // name one, otherwise the conversation settles it.
+    const kind = path === "build" && lead ? archetypeOf(lead) : null;
+    const brief = !lead ? null : path === "build"
+      ? `${lead.slice(0, 600)}\nProduct type: ${kind ? `${kind.name}. Find out: ${kind.ask}` : "not settled yet, ask what it does"}. Every product includes sign-in, identity checks, accounts, transfers, bills and support; ask which of cards, crypto, dollars and rewards its customers need. Business approval, identity checks and payment security remain required.`
+      : `${lead.slice(0, 600)}\nSelected program: ${programOf(parts) ?? "custom"}. ${programGuide(parts, p.card_funding === "float")} Only use the services selected in Quarter. No new website is required to connect an existing app. Business approval, identity checks and payment security remain required.`;
     const body = openingRequest({ id: p.id, name: p.name, brief, email: user?.email, emailConfirmed: Boolean(user?.email_confirmed_at), ownerName: meta["full_name"] ?? meta["name"], ...(path === "build" || p.custard_workspace_id ? { mode } : {}) });
     if (!body) return { state: "none" };
     if (p.custard_workspace_id) {

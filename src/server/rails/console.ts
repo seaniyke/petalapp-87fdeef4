@@ -236,6 +236,8 @@ export function publicConsolePartner(p: any) {
     card_float: p?.card_funding === "float",
     // Its customers save together in thrift groups, so its dashboard shows how those groups stand.
     thrift: p?.thrift === true,
+    // What kind of product it built, which names it everywhere: never the one service it happens to have on.
+    product_type: typeof p?.product_type === "string" && p.product_type ? p.product_type : null,
     // Whether this business has paid to put its bank on its own web address.
     launch_paid_at: typeof p?.launch_paid_at === "string" ? p.launch_paid_at : null,
   };

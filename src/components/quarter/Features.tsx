@@ -2,13 +2,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { quarterRewards, quarterRewardsDo, quarterStudioSave } from "@/lib/quarter-console.functions";
-import { PARTS, PART_WORDS, programOf, shows, type Part } from "@/lib/quarter-plan";
+import { PARTS, PART_WORDS, shows, type Part } from "@/lib/quarter-plan";
+import { includedLine } from "@/lib/quarter-archetypes";
 import { toast } from "@/lib/notify";
 import { Toggle } from "./console-ui";
 import { useDeskTalk } from "./desk-guide";
 import { heading, hint, panel } from "./use-console";
 
-type Business = { parts: Part[] | null; assistant_enabled: boolean };
+type Business = { parts: Part[] | null; assistant_enabled: boolean; thrift?: boolean };
 const PART_SHORT: Record<Part, string> = { cards: "Pay by card", crypto: "Buy, hold and send", dollars: "Receive and hold" };
 
 /** The one place a business chooses what its customers get. Each switch saves as it is flipped. */
@@ -37,8 +38,8 @@ export function Features({ partner, scope }: { partner: Business; scope: { partn
   return (
     <section aria-labelledby="features-h" className={panel} data-testid="features">
         <h2 id="features-h" className={heading}>What customers get</h2>
-      <p className={hint}>Only your chosen services are shown. Identity and payment security stay included.</p>
-      {!programOf(partner.parts) || programOf(partner.parts) === "bank" ? <p className="mt-3 text-sm text-muted-foreground"><span className="font-medium text-foreground">Included by default:</span> Sign in, identity checks, accounts, transfers, bills and payment links.</p> : null}
+      <p className={hint}>Everything below is yours to add or remove. What is always included stays on.</p>
+      <p className="mt-3 text-sm text-muted-foreground" data-testid="included"><span className="font-medium text-foreground">Always included:</span> {includedLine(partner)}</p>
       <div className="mt-3 divide-y divide-border border-t border-border">
         {PARTS.filter((p) => shows(partner.parts, p)).map((p) => <Toggle key={p} label={p === "crypto" ? "Crypto & stablecoin wallet" : PART_WORDS[p].name} hint={PART_SHORT[p]} checked onChange={(on) => flip(p, on)} />)}
         <Toggle label="Customer helper" hint={talks} checked={partner.assistant_enabled} onChange={(on) => { if (!save.isPending) save.mutate({ helper: on }); }} />

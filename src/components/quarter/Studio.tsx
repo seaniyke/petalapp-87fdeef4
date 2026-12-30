@@ -9,7 +9,7 @@ import { clearIdea, readIdea } from "@/lib/quarter-idea";
 import { useAuth } from "@/lib/auth";
 import { cleanText, textUntouched, type TextProgress } from "@/lib/saved-progress";
 import { useSavedProgress } from "@/lib/use-saved-progress";
-import { BRIEF_MAX, PARTS, PART_WORDS, PATH_WORDS, PROGRAM_WORDS, START_PATHS, connectionOf, programGuide, programOf, serviceAddress, servicesLine, shows, type Part, type StartPath } from "@/lib/quarter-plan";
+import { BRIEF_MAX, PARTS, PART_WORDS, PATH_WORDS, PROGRAM_WORDS, START_PATHS, connectionOf, ownProduct, programGuide, programOf, serviceAddress, standaloneOf, servicesLine, shows, type Part, type StartPath } from "@/lib/quarter-plan";
 import { toast } from "@/lib/notify";
 import { readPractice } from "@/lib/bank-practice";
 import { BrandStep } from "./BrandStep";
@@ -52,9 +52,11 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
   // The launch price stays out of sight until the owner asks for it.
   const [pricing, setPricing] = useState(false);
   const live = partner.status === "active";
-  const program = programOf(partner.parts);
-  const standalone = program === "cards" || program === "wallet";
-  const view = standalone ? program : undefined;
+  // What it built is what it is: a thrift app with cards switched on is never "Cards only".
+  const own = ownProduct(partner);
+  const program = own ? null : programOf(partner.parts);
+  const view = standaloneOf(partner.parts, own) ?? undefined;
+  const standalone = view !== undefined;
   const nameOfProgram = program ? PROGRAM_WORDS[program].name : "Your services";
   // The bank beside the box is drawn again after each change, so it always shows what was just saved.
   const [stamp, setStamp] = useState(0);
@@ -262,7 +264,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
         <h2>{title}</h2>
         <p className="qs-intro">{intro}</p>
         {building ? productCard : null}
-        {!live && standalone ? <p className="qs-said" data-testid="program-guide"><span>How it works</span>{programGuide(partner.parts, partner.card_float)}</p> : null}
+        {!live && standalone ? <p className="qs-said" data-testid="program-guide"><span>How it works</span>{programGuide(partner.parts, partner.card_float, own)}</p> : null}
         {building && partner.brief && !approved && !writing && !product ? (
           <p className="qs-said" data-testid="kept-idea"><span>Your idea</span>{partner.brief} <button type="button" onClick={() => { setRewrite(true); setText(partner.brief ?? ""); }}>Change</button></p>
         ) : null}
@@ -457,7 +459,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
           <div className="qs-preview-head"><span>{standalone ? "Preview your service" : "Try your financial app"}</span>{bank ? <Link {...bank} className="qs-open">Open <ArrowUpRight size={15} aria-hidden="true" /></Link> : null}</div>
           <div className="qs-phone">
             <div className="qs-screen">
-              {partner.site_slug ? <iframe key={stamp} title={`${partner.name} as your customers see it`} src={serviceAddress(`http://localhost/bank/${partner.site_slug}`, partner.parts).replace("http://localhost", "")} loading="lazy" />
+              {partner.site_slug ? <iframe key={stamp} title={`${partner.name} as your customers see it`} src={serviceAddress(`http://localhost/bank/${partner.site_slug}`, partner.parts, own).replace("http://localhost", "")} loading="lazy" />
                 : <p role="status">Getting your preview ready</p>}
             </div>
           </div>

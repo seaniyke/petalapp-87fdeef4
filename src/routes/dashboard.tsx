@@ -14,7 +14,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Copilot } from "@/components/quarter/Ask";
 import { Cofounder } from "@/components/quarter/Cofounder";
 import { GUIDE_GO_TAB, QUARTER_SUPPORT_AGENT, landsOn, tabsOpenFor, toolNames, type PartnerTab, type Tell } from "@/lib/guide-bridge";
-import { PARTS, START_PATHS, dashboardMenusFor, planFromBrief, programFromBrief, programOf, shows, type Program, type StartPath } from "@/lib/quarter-plan";
+import { PARTS, START_PATHS, dashboardMenusFor, ownProduct, planFromBrief, programFromBrief, programOf, shows, type Program, type StartPath } from "@/lib/quarter-plan";
 import { clearIdea, readIdea } from "@/lib/quarter-idea";
 import { SETUP_PLACE, SETUP_START, cleanSetup, setupUntouched } from "@/lib/saved-progress";
 import { useSavedProgress } from "@/lib/use-saved-progress";
@@ -224,7 +224,7 @@ function DashboardLayout() {
   const reach = tabsOpenFor(!business || c.data?.access.admin ? "full" : dashboardMenusFor({ status: business.status, path: business.path, productReady: c.data?.launch?.product_ready === true }), business?.path ?? "launch");
   const guide = useGuideBridge({
     surface: "partner_dashboard", on: Boolean(business) && !staff, tools: business ? toolNames("partner_dashboard") : [], frame: chief,
-    state: { partner_id: business?.id, environment: business?.status === "active" ? "live" : "test", screen: SCREEN[path.replace(/\/$/, "")] ?? "overview", available_routes: reach.filter((t) => ASSISTANT_TAB[t]), available_reports: ["earnings", "payments", "customer", "credit", "email", "rewards"], service_program: business ? programOf(business.parts) ?? "custom" : undefined, enabled_services: business ? PARTS.filter((part) => shows(business.parts, part)) : [], card_funding: business?.card_float ? "company_float" : "customer_account", onboarding_step: business?.status === "active" ? "connect_and_operate" : "test_then_apply", service_guidance: "Use only enabled services. Identity and approval are required. Do not require a new website for an existing app. Company float funding needs Quarter review. Never claim a payment is complete until confirmed." },
+    state: { partner_id: business?.id, environment: business?.status === "active" ? "live" : "test", screen: SCREEN[path.replace(/\/$/, "")] ?? "overview", available_routes: reach.filter((t) => ASSISTANT_TAB[t]), available_reports: ["earnings", "payments", "customer", "credit", "email", "rewards"], service_program: business ? business.product_type ?? (ownProduct(business) ? "custom" : programOf(business.parts) ?? "custom") : undefined, enabled_services: business ? PARTS.filter((part) => shows(business.parts, part)) : [], card_funding: business?.card_float ? "company_float" : "customer_account", onboarding_step: business?.status === "active" ? "connect_and_operate" : "test_then_apply", service_guidance: "Use only enabled services. Identity and approval are required. Do not require a new website for an existing app. Company float funding needs Quarter review. Never claim a payment is complete until confirmed." },
     run: async (req): Promise<First> => {
       const p = req.params;
       const show = async (place: Place | undefined, screen: string): Promise<First> => {
