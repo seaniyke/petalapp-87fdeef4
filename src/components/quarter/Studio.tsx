@@ -256,7 +256,8 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
           {ventureFacts?.revising ? <p role="status">A new version is being shaped. This approved version still stands.</p> : null}
           <p className="qs-slots">Version {approved.version}. Approval describes your idea; Quarter builds only its supported website and financial services.</p>
         </div> : null}
-        {live ? <form className="qs-box" onSubmit={(e) => { void send(e); }}>
+        {/* A business with its own conversation asks there, typed or spoken; this box is only for one without it. */}
+        {live && !cofounder ? <form className="qs-box" onSubmit={(e) => { void send(e); }}>
           <label className="sr-only" htmlFor="qs-say">{writing ? "Describe what you want to build" : "Ask Quarter"}</label>
           <textarea id="qs-say" rows={writing ? 3 : 2} value={text} maxLength={BRIEF_MAX} autoComplete="off" enterKeyHint={writing ? "done" : "send"} placeholder={writing ? "A savings app for market traders, with cards and bill payments" : "Ask Quarter anything"}
             onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
@@ -350,8 +351,8 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
         ) : null}
         {cofounder && !writing ? (
           <button type="button" className={stepping ? "qs-chief qs-soft" : "qs-chief"} onClick={cofounder.open} data-testid="open-cofounder">
-            <i aria-hidden="true">{cofounder.name.slice(0, 1)}</i>
-            <span><b>Talk to {cofounder.name}</b><small>Business intelligence</small></span>
+            <i aria-hidden="true"><Mic size={18} /></i>
+            <span><b>Ask or talk</b><small>{cofounder.name}, your business intelligence</small></span>
             <ArrowUpRight size={18} aria-hidden="true" />
           </button>
         ) : null}

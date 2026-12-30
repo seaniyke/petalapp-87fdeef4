@@ -302,7 +302,8 @@ function DashboardLayout() {
   const waiting = c.data.inbox_waiting ?? 0;
   const at = menu.find((m) => m.under.includes(here))?.to ?? (OWNER.under.includes(here) ? OWNER.to : "");
   const hideIdeaMic = business?.path === "build" && business.status === "testing";
-  const askName = cofounder ? `Ask ${cofounder.name}` : "Ask Quarter";
+  // Said plainly: nobody arriving here knows a name yet.
+  const askName = cofounder ? "Ask or talk" : "Ask Quarter";
   const name = access.admin ? (
     <label>
       <span className="sr-only">Workspace</span>
