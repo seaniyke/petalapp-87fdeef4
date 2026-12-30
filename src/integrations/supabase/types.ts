@@ -10955,6 +10955,7 @@ export type Database = {
         Args: { p_amount?: number; p_kind: string; p_partner: string }
         Returns: Json
       }
+      quarter_product_price_ok: { Args: { p_price: string }; Returns: boolean }
       quarter_product_work: { Args: { p_project: string }; Returns: number }
       quarter_reserve_app_build: {
         Args: {

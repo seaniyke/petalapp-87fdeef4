@@ -985,3 +985,5 @@ Everything discussed 21 Dec, in the order a founder meets it.
 - [ ] Owner: confirm the higher price steps (question asked)
 - [ ] Custom app builder for every product type (thrift, marketplaces, dues, creator apps...): plan with the owner, then build in stages
 - [ ] Owner: publish so the live site has all of this
+- [x] Go-live price now rises with the work: $199.99 start, $3 per unit beyond 40, capped at $2,999.99; Akawo.ng set to $249.99
+- [x] Built websites keep to five pages unless the founder names more

@@ -6,6 +6,7 @@
  * REVIEW_HOURS while the business keeps testing. On approval a ready-made bank goes live free, and a built
  * product gets an invoice and goes live the moment it is paid (owner decisions, 22 Dec 2026).
  */
+import { isProductPrice } from "./quarter-product-price";
 import { z } from "zod";
 import { missingDocs } from "./quarter-documents";
 
@@ -98,13 +99,11 @@ export function firstOpen(draft: Draft, docs: ReadonlyArray<string> = []): Quest
   return questionsFor(draft.party).find((q) => !answered(q.id, draft, docs))?.id ?? null;
 }
 
-export const PRODUCT_PRICES = ["199.99", "499.99", "999.99", "1999.99"] as const;
 /**
  * What approving a business leads to. A business with no built product signs and goes live once its first credits are paid (`free` here means no launch invoice); a built product that is ready and not
  * yet paid is invoiced at its own price; one still being built cannot be approved yet.
  */
 export function approvalOutcome(product: { state?: unknown; price_usd?: unknown; paid_at?: unknown } | null | undefined): { kind: "free" } | { kind: "invoice"; amount: string } | { kind: "wait" } {
   if (!product || (typeof product.paid_at === "string" && product.paid_at)) return { kind: "free" };
-  const price = PRODUCT_PRICES.find((p) => p === product.price_usd);
-  return product.state === "ready" && price ? { kind: "invoice", amount: price } : { kind: "wait" };
+  return product.state === "ready" && isProductPrice(product.price_usd) ? { kind: "invoice", amount: product.price_usd } : { kind: "wait" };
 }

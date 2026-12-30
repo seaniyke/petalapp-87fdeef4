@@ -7,7 +7,7 @@
 import { launchFeeFor, previewSlots } from "./launch";
 
 /**
- * The fee this business pays: its built product's price step when it has one ready, else the own-address fee.
+ * The fee this business pays: its built product's own price when it has one ready, else the own-address fee.
  * Null when the product could not be read: a built product must never slip through at the smaller fee.
  */
 async function launchOf(sb: any, partner: { id: string; launch_paid_at?: string | null }) {

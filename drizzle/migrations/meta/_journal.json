@@ -813,6 +813,13 @@
       "when": 1798660948067,
       "tag": "0115_owner_actions_allow_product_steps",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1798661983872,
+      "tag": "0116_product_price_by_work",
+      "breakpoints": true
     }
   ]
 }

@@ -71,6 +71,8 @@ describe("invoices paid by bank transfer, in PostgreSQL", () => {
     await db.exec(readFileSync("drizzle/migrations/0070_quarter_product_launch_safety.sql", "utf8"));
     await db.exec(readFileSync("drizzle/migrations/0077_quarter_domain_price_and_helper_default.sql", "utf8"));
     await db.exec(readFileSync("drizzle/migrations/0079_quarter_invoices_one_payment_path.sql", "utf8"));
+    // The price rule that replaced the four fixed amounts; this database holds one of the three functions it rewrites.
+    await db.exec(readFileSync("drizzle/migrations/0116_product_price_by_work.sql", "utf8").replace("if v_seen <> 3", "if v_seen < 1"));
   }, 60000);
   afterAll(async () => { await db?.close(); });
   beforeEach(async () => {
@@ -129,20 +131,20 @@ describe("invoices paid by bank transfer, in PostgreSQL", () => {
     expect(await credit()).toBe("0");
   });
   it("invoices a ready product at its own price, and refuses one that is unfinished, unpriced or still in test mode", async () => {
-    for (const [state, price] of [["building", "199.99"], ["failed", "199.99"], ["ready", null], ["ready", "39.99"]] as const) {
+    for (const [state, price] of [["building", "199.99"], ["failed", "199.99"], ["ready", null], ["ready", "39.99"], ["ready", "250.00"], ["ready", "3009.99"], ["ready", "189.99"]] as const) {
       await db.exec("delete from quarter_products");
       await product(state, price);
       expect((await open("launch")).status).toBe("not_ready");
     }
     await db.exec("delete from quarter_products");
-    await product("ready", "499.99");
+    await product("ready", "249.99");
     // A product comes with its domain name, so there is no separate domain invoice.
     expect((await open("domain")).status).toBe("built");
     await db.exec("update rails_partners set status='testing'");
     expect((await open("launch")).status).toBe("apply_first");
     await db.exec("update rails_partners set status='active'");
     const inv = (await open("launch")).invoice_id as string;
-    expect(await invoice(inv)).toMatchObject({ amount_usd: "499.99", kind: "launch" });
+    expect(await invoice(inv)).toMatchObject({ amount_usd: "249.99", kind: "launch" });
     expect(await transfer(inv)).toMatchObject({ status: "paid" });
     expect((await db.query<{ paid: boolean }>("select paid_at is not null as paid from quarter_products")).rows[0]?.paid).toBe(true);
     expect((await open("launch")).status).toBe("already");

@@ -6,22 +6,22 @@
  * Putting it on the business's own address is invoiced and paid by bank transfer, and the domain's own price is always separate — never
  * one flat price that quietly includes the domain.
  */
-import { PRICE_STEPS } from "./product";
+import { PRICE_FLOOR, isProductPrice } from "@/lib/quarter-product-price";
 
 /**
  * What Quarter charges, by invoice, to put a ready-made bank on the business's own domain name: the starting
- * price, the same as a built product's first step (owner, 22 Dec 2026, replacing $39.99). The database's
+ * price, the same as a built product's starting price (owner, 22 Dec 2026, replacing $39.99). The database's
  * `quarter_open_invoice` holds the same figure.
  */
-export const LAUNCH_FEE_USD: string = PRICE_STEPS[0];
+export const LAUNCH_FEE_USD: string = PRICE_FLOOR;
 
 /**
  * What going live costs this business: the ready-made bank pays the own-address fee, and a business whose own
- * product was built pays that product's price step instead (fixed when it became ready), never both.
+ * product was built pays that product's own price instead (fixed when it became ready), never both.
  */
 export function launchFeeFor(product: { state?: unknown; price_usd?: unknown } | null | undefined): string | null {
   if (!product) return LAUNCH_FEE_USD;
-  return product.state === "ready" && PRICE_STEPS.some((price) => price === product.price_usd) ? String(product.price_usd) : null;
+  return product.state === "ready" && isProductPrice(product.price_usd) ? product.price_usd : null;
 }
 
 /** Customer accounts a business's bank may open while it is still a preview on Quarter's own address. */
