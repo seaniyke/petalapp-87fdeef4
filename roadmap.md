@@ -1,3 +1,10 @@
+# Assistants on every build (30 Dec, 19:55 UTC)
+- [x] Removed the misleading "Ready on the web, share it today" line from the ready card.
+- [x] Every built website ships with the business's own assistant and its address is listed with Custard AI at delivery; rule tests pass.
+- [ ] Not exercised: a real build carrying the assistant (needs publishing, then a new build). Queens Savers' current website was built before this.
+- [ ] Owner's Build vision: the built product should hold the financial tools itself (thrift groups, contributions, payouts) instead of linking to the standalone bank. To be discussed and planned before building.
+- [ ] A separate receptionist staff member per business (distinct from support) needs Custard AI to create one; today one staff member does both.
+
 # Quarter product positioning (30 Dec, 11:01 UTC)
 - [x] Apply the approved mature tone to setup, path switcher, public product pages and search descriptions.
 - [x] Checked all three expanded setup choices with a temporary test account, landing panels, product pages and search titles at 430 and 1280. Rewards stays last. Registration and live delivery were not submitted; behavior unchanged.

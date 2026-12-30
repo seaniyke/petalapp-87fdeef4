@@ -32,6 +32,28 @@ export function bankAddress(b: { site_slug?: unknown; site_host?: unknown; site_
   return typeof b.site_slug === "string" && /^[a-z0-9-]{2,}$/.test(b.site_slug) ? `${quarter.replace(/\/+$/, "")}/bank/${b.site_slug}` : null;
 }
 
+const STAFF = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/**
+ * The assistant that greets visitors on a business's built website: its own staff member, the same one that
+ * helps its signed-in customers. None when the business has no assistant yet or its owner switched the helper off.
+ */
+export function receptionStaff(b: { support_agent_id?: unknown; assistant_enabled?: unknown } | null | undefined): string | null {
+  if (!b || b.assistant_enabled === false) return null;
+  return typeof b.support_agent_id === "string" && STAFF.test(b.support_agent_id) ? b.support_agent_id.toLowerCase() : null;
+}
+/**
+ * The web addresses a built website answers on: the one this build was given and the lasting one behind it.
+ * Only the builder's own hosting is ever named, so nothing else can be listed for a business's assistant.
+ */
+export function productHosts(url: unknown): string[] {
+  if (typeof url !== "string") return [];
+  let host: string;
+  try { const u = new URL(url); if (u.protocol !== "https:") return []; host = u.hostname.toLowerCase(); } catch { return []; }
+  const m = /^(?:([0-9a-f]{6,12})\.)?(petal-[0-9a-f]{6,32}\.pages\.dev)$/.exec(host);
+  if (!m || !m[2]) return [];
+  return m[1] ? [host, m[2]] : [m[2]];
+}
+
 const clean = (v: string, max: number) => v.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
 /**

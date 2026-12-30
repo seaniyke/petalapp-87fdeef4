@@ -128,6 +128,8 @@ export async function advance(sb: any, row: any, origin: string): Promise<void> 
   const { data: mine } = await sb.from("quarter_products").update({ ...change, updated_at: new Date().toISOString() }).eq("id", row.id).eq("updated_at", row.updated_at).select("id").maybeSingle();
   if (!mine) return;
   if (step.do === "ready") {
+    // The website's assistant is allowed on the new address before its owner is told it is ready.
+    await (await import("./custard-api.server")).syncProductAddress(sb, row.partner_id, row.url, step.url);
     const notice = await import("./owner-notice.server");
     if (await notice.emailProductReady(sb, row.partner_id, step.url)) await sb.from("quarter_products").update({ told_at: new Date().toISOString() }).eq("id", row.id);
     return;
@@ -253,6 +255,7 @@ export async function reviewProduct(sb: any, actor: string, partnerId: string, a
   if (error || !claimed) return { ok: false as const, message: "This review changed a moment ago. Refresh and try again." };
   await sb.from("quarter_owner_actions").insert({ actor_user_id: actor, partner_id: partnerId, action: `product_${action}`, detail: { product_id: row.id, build_id: row.build_id, findings } });
   if (action === "deliver") {
+    await (await import("./custard-api.server")).syncProductAddress(sb, partnerId, null, row.url);
     if (await (await import("./owner-notice.server")).emailProductReady(sb, partnerId, row.url)) await sb.from("quarter_products").update({ told_at: new Date().toISOString() }).eq("id", row.id);
   } else {
     await fund(sb, project.owner_id);

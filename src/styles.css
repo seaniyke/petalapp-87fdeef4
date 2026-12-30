@@ -1804,7 +1804,6 @@ button.qd-step-row:focus-visible { outline: 2px solid var(--ring); outline-offse
 .qs-launch b { font-size: 14px; font-weight: 650; color: oklch(1 0 0 / .9); }
 .qs-launch small { font-size: 12.5px; line-height: 1.35; color: oklch(1 0 0 / .5); }
 .qs-tracks { display: grid; gap: 8px; margin-top: 8px; }
-@media (min-width: 560px) { .qs-tracks { grid-template-columns: 1fr 1fr; } }
 .qs-tracks p { display: grid; gap: 3px; min-width: 0; padding: 12px 14px; border: 1px solid oklch(1 0 0 / .09); border-radius: 15px; }
 .qs-tracks b { font-size: 13px; font-weight: 650; color: oklch(1 0 0 / .85); }
 .qs-tracks small { font-size: 12px; line-height: 1.4; color: oklch(1 0 0 / .48); }

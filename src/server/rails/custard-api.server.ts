@@ -89,6 +89,31 @@ export async function syncBankAddress(sb: any, partnerId: string, before: string
 }
 
 /**
+ * Tells Custard AI where a business's built website lives, so its assistant may greet visitors there, and takes
+ * the last build's own address off. True when every address was accepted. Never stops a delivery: a miss is
+ * logged and the next build of the website asks again.
+ */
+export async function syncProductAddress(sb: any, partnerId: string, before: unknown, after: unknown): Promise<boolean> {
+  try {
+    const { productHosts, receptionStaff } = await import("./product");
+    const now = productHosts(after);
+    if (!now.length) return false;
+    const { data } = await sb.from("rails_partners").select("custard_workspace_id, support_agent_id, assistant_enabled").eq("id", partnerId).maybeSingle();
+    const workspace = typeof data?.custard_workspace_id === "string" && UUID.test(data.custard_workspace_id) ? data.custard_workspace_id : null;
+    const staff = receptionStaff(data);
+    if (!workspace || !staff) return false;
+    const gone = productHosts(before).filter((h) => !now.includes(h));
+    const [added] = await Promise.all([
+      Promise.all(now.map((host) => call("POST", `/partners/${workspace}/websites`, { host, staff_id: staff }, 4000))),
+      ...gone.map((host) => call("DELETE", `/partners/${workspace}/websites`, { host }, 4000)),
+    ]);
+    const ok = added.every((r) => r !== null && r.status < 400);
+    if (!ok) console.error("custard product address not added", added.map((r) => r?.status ?? "unreached").join(","));
+    return ok;
+  } catch { console.error("custard product address not synced"); return false; }
+}
+
+/**
  * Sends a linked business's co-founder Quarter's guidance and its dashboard actions, once per version. The business
  * is claimed before Custard AI is asked, so two open screens send once; a miss gives the claim back and is tried
  * again the next time the dashboard opens. Never fails the owner's page.

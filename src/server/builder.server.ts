@@ -14,7 +14,7 @@ import { ensureNativeFeel } from "@/server/native-feel.server";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { ProjectFile } from "@/server/generate.server";
 import { injectPetalBadge } from "@/server/petal-badge.server";
-import { injectCustardWidget } from "@/server/custard-widget.server";
+import { custardWidgetTagForAgent, injectCustardWidget } from "@/server/custard-widget.server";
 import { fixSourceEscapes } from "@/server/source-escape-fixer.server";
 import { fixImportSyntax } from "@/server/import-syntax-fixer.server";
 import { fixJsxAttrLiterals } from "@/server/jsx-attr-literal-fixer.server";
@@ -153,7 +153,7 @@ export async function postBuildToRailway(args: {
   const guarded = pinLooseDeps(injectPreviewGuard(ensureNativeFeel(brandWired.files), { projectId: args.projectId }).files);
   // Quarter products have a server-enforced Pages gate, including immutable deployment URLs.
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data: quarterProduct, error: quarterRead } = await supabaseAdmin.from("quarter_products").select("id").eq("project_id", args.projectId).maybeSingle();
+  const { data: quarterProduct, error: quarterRead } = await supabaseAdmin.from("quarter_products").select("id, partner_id").eq("project_id", args.projectId).maybeSingle();
   if (quarterRead) throw new Error("Quarter product delivery state could not be checked");
   let delivery = guarded;
   if (quarterProduct) {
@@ -163,7 +163,14 @@ export async function postBuildToRailway(args: {
       { path: "public/_routes.json", content: JSON.stringify({ version: 1, include: ["/*"], exclude: [] }) }];
   }
   const badged = quarterProduct || args.hideBadge ? delivery : injectPetalBadge(delivery);
-  const filesToShip = args.custardWidget ? injectCustardWidget(badged, args.custardWidgetTag) : badged;
+  // Every Quarter product greets its visitors with the business's own assistant, unless its owner switched it off.
+  let reception: string | null = null;
+  if (quarterProduct) {
+    const { data: business } = await supabaseAdmin.from("rails_partners").select("support_agent_id, assistant_enabled").eq("id", quarterProduct.partner_id).maybeSingle();
+    const staff = (await import("./rails/product")).receptionStaff(business);
+    reception = staff ? custardWidgetTagForAgent(staff) : null;
+  }
+  const filesToShip = reception ? injectCustardWidget(badged, reception) : args.custardWidget ? injectCustardWidget(badged, args.custardWidgetTag) : badged;
 
   const body = JSON.stringify({
     projectId: args.projectId,

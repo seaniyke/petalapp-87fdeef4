@@ -4,7 +4,7 @@ import { launchFeeFor, LAUNCH_FEE_USD } from "@/server/rails/launch";
 import { AUTO_FIXES, fixableFindings, fixesItself, MAX_ATTEMPTS, RESEND_MINUTES, REVIEW_WAIT_MINUTES, NO_REVIEW, isHeld, leakedWording, productLook, bankAddress, nextStep, polishPrompt, priceFor, productPrompt, publicProduct, type ProductRow } from "@/server/rails/product";
 import { render } from "@react-email/render";
 import * as React from "react";
-import { productReadyKey, productStartedKey } from "@/server/rails/product";
+import { productHosts, productReadyKey, productStartedKey, receptionStaff } from "@/server/rails/product";
 import { QuarterProductStartedEmail, productStartedSubject } from "@/lib/email-templates/quarter-account";
 
 const at = Date.parse("2026-12-22T10:00:00Z");
@@ -272,5 +272,33 @@ describe("the email sent when a build starts", () => {
     expect(text).toContain("Free");
     expect(text).toContain("There is nothing you need to do.");
     expect(text).not.toMatch(/\$|top up|credit/i);
+  });
+});
+
+describe("the assistant on a built website", () => {
+  const staff = "74096a80-0d08-4067-be43-b19ac91b52b8";
+  it("is the business's own staff member, unless the owner switched the helper off", async () => {
+    expect(receptionStaff({ support_agent_id: staff, assistant_enabled: true })).toBe(staff);
+    expect(receptionStaff({ support_agent_id: staff.toUpperCase() })).toBe(staff);
+    expect(receptionStaff({ support_agent_id: staff, assistant_enabled: false })).toBeNull();
+    expect(receptionStaff({ support_agent_id: null, assistant_enabled: true })).toBeNull();
+    expect(receptionStaff({ support_agent_id: '"><script>', assistant_enabled: true })).toBeNull();
+    expect(receptionStaff(null)).toBeNull();
+  });
+  it("is put on the page once, carrying that staff member", async () => {
+    const { custardWidgetTagForAgent, injectCustardWidget } = await import("@/server/custard-widget.server");
+    const tag = custardWidgetTagForAgent(staff)!;
+    const page = [{ path: "index.html", content: "<html><body><div id=\"root\"></div></body></html>" }];
+    const once = injectCustardWidget(page, tag), twice = injectCustardWidget(once, tag);
+    expect(once[0]!.content).toContain(`data-agent="${staff}"`);
+    expect(twice[0]!.content.match(/custardai\.dev\/widget\.js/g)).toHaveLength(1);
+  });
+  it("is allowed only on the builder's own addresses for that website", () => {
+    expect(productHosts("https://100e8164.petal-e2c3b2b16180.pages.dev")).toEqual(["100e8164.petal-e2c3b2b16180.pages.dev", "petal-e2c3b2b16180.pages.dev"]);
+    expect(productHosts("https://petal-e2c3b2b16180.pages.dev/")).toEqual(["petal-e2c3b2b16180.pages.dev"]);
+    expect(productHosts("http://petal-e2c3b2b16180.pages.dev")).toEqual([]);
+    expect(productHosts("https://evil.example.com")).toEqual([]);
+    expect(productHosts("https://petal-e2c3b2b16180.pages.dev.evil.com")).toEqual([]);
+    expect(productHosts(null)).toEqual([]);
   });
 });

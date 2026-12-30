@@ -240,7 +240,6 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
       </div>
       {paused ? null : (
         <div className="qs-tracks" data-testid="launch-tracks">
-          <p><b>Ready on the web</b><small>No store approval needed. Share it today.</small></p>
           <p><b>Your phone app</b><small>Optional. Same customer accounts. <Link to="/dashboard/install" hash="phone-app">Prepare app</Link></small></p>
         </div>
       )}
