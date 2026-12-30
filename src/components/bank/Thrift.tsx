@@ -207,7 +207,7 @@ function GroupDetail({ group: g, reload, onMoved, onRound, onGone, children }: {
           </p>
           <Group title="Rounds">
             {rounds.slice.map((r) => <Row key={r.round} icon={<HandCoins className="h-5 w-5" />} title={`Round ${r.round} · ${r.yours ? "You" : r.to}`} sub={`${day(r.due)} · ${r.paid} of ${others} paid`} chevron onClick={() => onRound(r.round)}
-              right={<span className="qb-chip" data-state={r.state}>{STATE[r.state]}</span>} tone={r.state === "due" ? "brand" : "plain"} />)}
+              right={<span className="qb-chip" data-state={r.state === "yours" && !r.open ? "upcoming" : r.state}>{r.state === "yours" && !r.open ? STATE.upcoming : STATE[r.state]}</span>} tone={r.state === "due" ? "brand" : "plain"} />)}
             <WindowPager of={rounds} label="Round pages" className="px-4 py-2.5" />
           </Group>
           {problem ? <Notice e={problem} /> : null}
