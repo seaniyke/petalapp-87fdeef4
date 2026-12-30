@@ -10,7 +10,7 @@ import type { HostedLine } from "@/server/rails/hosted";
 import { CryptoTab, DollarsTab } from "@/components/bank/Assets";
 import { CardsTab } from "@/components/bank/Cards";
 import { Rewards, useCashback } from "@/components/bank/Rewards";
-import { Thrift } from "@/components/bank/Thrift";
+import { Thrift, ThriftLead } from "@/components/bank/Thrift";
 import { HelpSheet } from "@/components/bank/Help";
 import { BillSheet, PinSheet, SendSheet, type BillKind, type Prefill } from "@/components/bank/Pay";
 import { heardText, speechListener, type Listener } from "@/lib/speech";
@@ -361,9 +361,25 @@ function Home({ wallet, onOpen, onAct, onRefresh, refreshing, canLink }: { walle
   // The kobo sit small beside the naira, and a long balance is set smaller so it never runs off the card.
   const figure = (n: number) => { const [whole = "", part] = naira(n).split("."); return <>{whole}{part ? <span className="qb-kobo">.{part}</span> : null}</>; };
   const length = naira(account ? Number(account.balance) : 0).length;
+  // A thrift product opens on the customer's groups; the balance and moving money sit quietly under them.
+  const lead = wallet.lead === "thrift";
   return (
     <>
-      {account !== undefined ? (
+      {lead ? <ThriftLead stamp={wallet.activity} onMoved={onRefresh} /> : null}
+      {account !== undefined && lead ? (
+        <section aria-label="Balance" className="qb-rise rounded-[22px] bg-card p-4 shadow-(--qb-shadow)" style={{ animationDelay: "100ms" }}>
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+            <p className="inline-flex items-center gap-1 text-[13.5px] font-semibold text-muted-foreground">Available balance
+              <button type="button" aria-label={hidden ? "Show balance" : "Hide balance"} aria-pressed={hidden} onClick={toggle} className="qb-press -my-2 flex h-9 w-9 items-center justify-center rounded-lg">{hidden ? <EyeOff className="h-[17px] w-[17px]" /> : <Eye className="h-[17px] w-[17px]" />}</button>
+            </p>
+            <button type="button" aria-label="Refresh" disabled={refreshing} onClick={onRefresh} className="qb-press -my-2 flex h-9 w-9 items-center justify-center rounded-lg bg-muted text-foreground" data-busy={refreshing ? "true" : undefined}><RefreshCw className={cx("h-4 w-4", refreshing && "animate-spin")} strokeWidth={2.3} /></button>
+          </div>
+          <p className="mt-1 text-[28px] font-extrabold leading-tight tracking-[-0.045em] text-foreground">
+            {hidden ? <span aria-label="Balance hidden">₦ ••••••</span> : account ? <CountUp value={Number(account.balance)} format={figure} /> : wallet.has_bank ? "—" : figure(0)}
+          </p>
+          <p className="mt-1 text-[13px] leading-snug text-muted-foreground">{account?.account_number ? "Payments to your groups come from this balance." : !wallet.has_bank ? "Your bank account opens once your BVN or NIN is confirmed." : "Your balance can't be shown right now. Reopen this page to try again."}</p>
+        </section>
+      ) : account !== undefined ? (
         <section aria-label="Balance" className="qb-hero qb-rise">
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
             <p className="inline-flex items-center gap-1 text-[14px] font-semibold"><span className="opacity-75">Available balance</span>
@@ -392,13 +408,15 @@ function Home({ wallet, onOpen, onAct, onRefresh, refreshing, canLink }: { walle
             <button type="button" onClick={() => onOpen({ kind: "send" })} className="qb-press qb-act qb-act-ink"><ArrowUpRight className="h-5 w-5" strokeWidth={2.4} />Send</button>
             <button type="button" onClick={() => onOpen({ kind: "add" })} className="qb-press qb-act"><Plus className="h-5 w-5" strokeWidth={2.4} />Add money</button>
           </div>
-          <div className="qb-bills">
-            {bills.map((q) => <button key={q.label} type="button" onClick={q.on}><span className="qb-ico">{q.icon}</span>{q.label}</button>)}
-          </div>
+          {lead ? null : (
+            <div className="qb-bills">
+              {bills.map((q) => <button key={q.label} type="button" onClick={q.on}><span className="qb-ico">{q.icon}</span>{q.label}</button>)}
+            </div>
+          )}
         </section>
       ) : null}
 
-      <Thrift stamp={wallet.activity} onMoved={onRefresh} />
+      {lead ? null : <Thrift stamp={wallet.activity} onMoved={onRefresh} />}
 
       <Rewards stamp={wallet.activity} business={wallet.partner.name ?? "this app"} canLink={canLink} onMoved={onRefresh} />
 

@@ -103,3 +103,44 @@ describe("thrift in practice mode", () => {
     expect(refused.state.account!.naira).toBe(260_000);
   });
 });
+
+import { deskRoundLine, deskState, leadOf } from "@/lib/quarter-thrift";
+import { consoleRouteAllowed, testRouteAllowed } from "@/server/rails/console";
+import { pathAllowed } from "@/lib/quarter-team";
+
+describe("a thrift product", () => {
+  it("leads with thrift only while thrift is really switched on", () => {
+    expect(leadOf({ thrift: true, product_type: "thrift" })).toBe("thrift");
+    expect(leadOf({ thrift: false, product_type: "thrift" })).toBeNull();
+    expect(leadOf({ thrift: true, product_type: null })).toBeNull();
+    expect(leadOf(null)).toBeNull();
+  });
+});
+
+describe("the owner's view of thrift groups", () => {
+  it("puts overdue payments before everything else", () => {
+    expect(deskState({ status: "open", missed: 0, done: false })).toEqual({ label: "Not started", tone: "quiet" });
+    expect(deskState({ status: "running", missed: 2, done: false })).toEqual({ label: "2 overdue", tone: "late" });
+    expect(deskState({ status: "running", missed: 0, done: false })).toEqual({ label: "On track", tone: "good" });
+    expect(deskState({ status: "running", missed: 0, done: true })).toEqual({ label: "Finished", tone: "quiet" });
+  });
+  it("says who has not paid a round, and calls it overdue only after its day", () => {
+    const round = { round: 1, due: "2026-12-30", open: true, late: false, to: "Ada Obi", to_id: "a", paid: 1, processing: 0, unpaid: [{ id: "b", name: "Tunde Bello" }, { id: "c", name: "Chi Eze" }, { id: "d", name: "Bola Ade" }] };
+    expect(deskRoundLine(round, 5)).toBe("1 of 4 paid · Waiting for: Tunde Bello, Chi Eze and 1 more");
+    expect(deskRoundLine({ ...round, late: true }, 5)).toBe("1 of 4 paid · Overdue: Tunde Bello, Chi Eze and 1 more");
+    expect(deskRoundLine({ ...round, paid: 4, unpaid: [] }, 5)).toBe("All 4 paid");
+    expect(deskRoundLine({ ...round, open: false, unpaid: [] }, 5)).toBe("Not open yet");
+  });
+  it("is read only from the dashboard, in test mode too", () => {
+    for (const allowed of [consoleRouteAllowed, testRouteAllowed]) {
+      expect(allowed("GET", ["thrift", "groups"])).toBe(true);
+      expect(allowed("GET", ["thrift", "groups", "x"])).toBe(true);
+      expect(allowed("POST", ["thrift", "groups"])).toBe(false);
+      expect(allowed("POST", ["customers", "x", "thrift", "y", "pay"])).toBe(false);
+    }
+  });
+  it("opens for the team members who may see customers", () => {
+    expect(pathAllowed("support", "/dashboard/groups")).toBe(true);
+    expect(pathAllowed("support", "/dashboard/earnings")).toBe(false);
+  });
+});

@@ -203,7 +203,8 @@ export async function startProduct(sb: any, partnerId: string, origin: string): 
   if (failed || !project) return no("unavailable", "Building could not start just now. Try again in a moment.");
   // A founder who describes a thrift product gets thrift groups in the app their website opens.
   const thrift = wantsThrift(`${String(p.name)} ${brief}`);
-  if (thrift) await sb.from("rails_partners").update({ thrift: true }).eq("id", p.id);
+  // Its customers' app then opens on their groups, not on a general banking home.
+  if (thrift) await sb.from("rails_partners").update({ thrift: true, product_type: "thrift" }).eq("id", p.id);
   const prompt = productPrompt({ name: String(p.name), brief, parts: cleanParts(p.parts), bank, thrift });
   const { data: row, error: taken } = await sb.from("quarter_products").insert({ partner_id: p.id, project_id: project.id, brief: prompt }).select(COLS).single();
   if (taken || !row) {

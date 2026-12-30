@@ -471,6 +471,7 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
   if (seg[0] === "crypto" && seg[1] === "checkouts") return (await import("./crypto-ramp.server")).handleCryptoCheckouts(req, m, seg, p, rampDeps);
 
   // Thrift groups: members, turns and each round's payment, which is an ordinary in-app transfer.
+  if (seg[0] === "thrift" && seg[1] === "groups") return (await import("./thrift.server")).handleThriftDesk(req, m, seg, p, { json, err, db });
   if (seg[0] === "customers" && seg[2] === "thrift") return (await import("./thrift.server")).handleThrift(req, m, seg, p, { json, err, db, customerOf: (id: string) => customerOf(p, id), transfer: transferOutcome, forward: forwardToPartner });
   // Rewards: the business's pool and rules, and a customer's rewards, invite and move to their balance.
   const rewards = await (await import("./rewards.server")).handleRewards(req, m, seg, p, rewardDeps);

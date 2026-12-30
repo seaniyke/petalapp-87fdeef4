@@ -42,6 +42,8 @@ const CONSOLE_ROUTES: readonly [string, readonly string[]][] = [
   ["GET", ["rewards", "promos"]], ["POST", ["rewards", "promos"]], ["POST", ["rewards", "promos", "*", "off"]],
   ["POST", ["rewards", "fundings"]], ["GET", ["rewards", "fundings", "*"]], ["POST", ["rewards", "fundings", "*", "dismiss"]],
   ["GET", ["customers", "*", "rewards"]],
+  // Thrift groups are run by their members; the business only reads how they stand.
+  ["GET", ["thrift", "groups"]], ["GET", ["thrift", "groups", "*"]],
 ];
 export function consoleRouteAllowed(method: string, seg: readonly string[]): boolean {
   return CONSOLE_ROUTES.some(([m, parts]) => m === method && parts.length === seg.length && parts.every((x, i) => x === "*" || x === seg[i]));
@@ -64,6 +66,7 @@ const TEST_ROUTES: readonly [string, readonly string[]][] = [
   // Reward rules can be set and looked at while testing; the pool takes money only once the business is live.
   ["GET", ["rewards"]], ["PUT", ["rewards", "program"]], ["PUT", ["rewards", "switches"]], ["GET", ["rewards", "activity"]],
   ["GET", ["rewards", "promos"]], ["POST", ["rewards", "promos"]], ["POST", ["rewards", "promos", "*", "off"]],
+  ["GET", ["thrift", "groups"]], ["GET", ["thrift", "groups", "*"]],
 ];
 export function testRouteAllowed(method: string, seg: readonly string[]): boolean {
   return TEST_ROUTES.some(([m, parts]) => m === method && parts.length === seg.length && parts.every((x, i) => x === "*" || x === seg[i]));
@@ -230,6 +233,8 @@ export function publicConsolePartner(p: any) {
     asked_live_at: typeof p?.go_live_requested_at === "string" ? p.go_live_requested_at : null,
     // Its cards spend from a company float it funds, rather than from each customer's own bank account.
     card_float: p?.card_funding === "float",
+    // Its customers save together in thrift groups, so its dashboard shows how those groups stand.
+    thrift: p?.thrift === true,
     // Whether this business has paid to put its bank on its own web address.
     launch_paid_at: typeof p?.launch_paid_at === "string" ? p.launch_paid_at : null,
   };

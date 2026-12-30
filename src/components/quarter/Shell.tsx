@@ -62,6 +62,20 @@ export function MoneyTabs({ scope, on }: { scope: Scope; on: MoneyTab }) {
   );
 }
 
+/** A business whose customers save in thrift groups sees those groups beside its customers; nobody else gets the tabs. */
+export function CustomerTabs({ scope, on }: { scope: Scope; on: "customers" | "groups" }) {
+  const ref = useSlider<HTMLElement>(on);
+  const thrift = useQuarterConsole().data?.partner?.thrift === true;
+  if (!thrift) return null;
+  const mark = (id: "customers" | "groups") => ({ "data-on": on === id, ...(on === id ? { "aria-current": "page" as const } : {}) });
+  return (
+    <nav aria-label="Customers" className="qd-seg" ref={ref}>
+      <Link to="/dashboard/customers" search={scope} {...mark("customers")}>People</Link>
+      <Link to="/dashboard/groups" search={scope} {...mark("groups")}>Groups</Link>
+    </nav>
+  );
+}
+
 export const SETUP_TABS = ["brand", "services", "prices", "team", "account"] as const;
 export type SetupTab = (typeof SETUP_TABS)[number];
 export const isSetupTab = (v: unknown): v is SetupTab => typeof v === "string" && (SETUP_TABS as readonly string[]).includes(v);

@@ -2,6 +2,7 @@
  * The hosted wallet page: what a live session link shows its customer, and the level upgrade they can start from
  * it. Everything is read for the session's own customer only. Payments from the page live in bank.server.ts.
  */
+import { leadOf, type Lead } from "@/lib/quarter-thrift";
 import { LIST_PAGE } from "@/lib/paging";
 import { publicBalance, publicStatement } from "./banking";
 import { publicCard } from "./cards";
@@ -41,6 +42,8 @@ export type HostedWallet = {
   assistant: boolean;
   /** Which further screens this page may show. */
   sections: { crypto: boolean; dollars: boolean };
+  /** What the business's product is built around: the home screen opens on it. Absent or null = the general app. */
+  lead?: Lead | null;
   /** True when the customer signed in themselves on the business's banking address (so they can sign out). */
   signed_in: boolean;
   /** The customer may write to the business's own team here; `unread` is an answer they have not opened. */
@@ -56,7 +59,7 @@ export async function hostedPage(token: string, sb: any, forward: Forward): Prom
   if (!s || !showsWallet(s.capabilities)) return { kind: "identity", view: await hostedSession(token, sb, forward) };
   void sb.from("rails_sessions").update({ last_seen_at: new Date().toISOString() }).eq("id", s.id).then(() => undefined, () => undefined);
 
-  const { data: partner } = await sb.from("rails_partners").select("name, status, brand_color, logo_url, support_agent_id, assistant_enabled").eq("id", s.partner_id).maybeSingle();
+  const { data: partner } = await sb.from("rails_partners").select("name, status, brand_color, logo_url, support_agent_id, assistant_enabled, thrift, product_type").eq("id", s.partner_id).maybeSingle();
   let v = await latest(sb, s.customer_id);
   if (v && (v.status === "pending" || v.status === "in_review")) v = (await syncVerification(sb, v, forward)).row;
   const held = await levelState(sb, s.customer_id);
@@ -71,7 +74,7 @@ export async function hostedPage(token: string, sb: any, forward: Forward): Prom
     upgrade: { state, verify_url: state === "in_progress" && typeof open?.provider_url === "string" && open.provider_url.startsWith("https://") ? open.provider_url : null },
     support: has(s, "support") && supportAgent(partner?.support_agent_id) ? { agent: supportAgent(partner?.support_agent_id)! } : null,
     payments: has(s, "payments") && held ? await pinState(sb, c) : null,
-    insights: [], sections: { crypto: has(s, "crypto"), dollars: has(s, "usd") }, assistant: has(s, "assistant") && partner?.assistant_enabled === true, signed_in: s.opened_by === "customer",
+    insights: [], sections: { crypto: has(s, "crypto"), dollars: has(s, "usd") }, lead: leadOf(partner), assistant: has(s, "assistant") && partner?.assistant_enabled === true, signed_in: s.opened_by === "customer",
   };
 
   if (has(s, "account") && held) {

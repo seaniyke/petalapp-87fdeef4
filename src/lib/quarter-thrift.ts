@@ -44,6 +44,11 @@ export const ThriftJoinInput = z.object({ code: z.string().trim().toUpperCase().
 /** Whether someone's own words describe a thrift product: saving in a group and taking turns. */
 export const wantsThrift = (text: string): boolean => /\b(thrift|ajo|adashe|esusu|susu|osusu|rotating savings?|contribution (club|group|circle)s?|savings? (club|circle|group)s?)\b/i.test(text);
 
+/** What a business's product is built around, which decides the screen its customers' app opens on. */
+export type Lead = "thrift";
+/** A thrift product leads with thrift only while thrift is really switched on for the business. */
+export const leadOf = (p: { thrift?: unknown; product_type?: unknown } | null | undefined): Lead | null => (p?.thrift === true && p.product_type === "thrift" ? "thrift" : null);
+
 /** Today in Lagos as YYYY-MM-DD: the day a round falls due is a Lagos day. */
 export const lagosToday = (nowMs: number): string => new Date(nowMs + 3_600_000).toISOString().slice(0, 10);
 
@@ -72,6 +77,34 @@ export function nextUp(g: ThriftGroup): { kind: "due" | "processing" | "yours" |
   if (mine) return { kind: "yours", round: mine };
   const later = g.rounds.find((r) => !r.open);
   return later ? { kind: "upcoming", round: later } : { kind: "done" };
+}
+
+// ───── The business owner's view: every group, and who is behind ─────
+export type DeskGroup = {
+  id: string; name: string; amount: string; frequency: Frequency; slots: number; status: "open" | "running";
+  members: number; /** Payments whose round's day has passed without being paid. */ missed: number;
+  /** How many rounds' days have arrived; null before the group starts. */ round: number | null;
+  next_due: string | null; starts_on: string | null; created_at: string; /** Every round's day has come and everyone has paid. */ done: boolean;
+};
+export type DeskSummary = { total: number; running: number; people: number; missed: number; groups: DeskGroup[] };
+export type DeskGroupDetail = {
+  id: string; name: string; amount: string; frequency: Frequency; slots: number; status: "open" | "running" | "closed"; order: "joined" | "random"; starts_on: string | null; created_at: string;
+  members: Array<{ id: string; name: string; position: number | null; owner: boolean; missed: number }>;
+  rounds: Array<{ round: number; due: string; open: boolean; late: boolean; to: string; to_id: string; paid: number; processing: number; unpaid: Array<{ id: string; name: string }> }>;
+};
+/** How a group stands, in the words its owner reads. Overdue comes first: it is the one thing that needs them. */
+export function deskState(g: Pick<DeskGroup, "status" | "missed" | "done">): { label: string; tone: "late" | "good" | "quiet" } {
+  if (g.status === "open") return { label: "Not started", tone: "quiet" };
+  if (g.missed > 0) return { label: `${g.missed} overdue`, tone: "late" };
+  return g.done ? { label: "Finished", tone: "quiet" } : { label: "On track", tone: "good" };
+}
+/** One line on where a round stands for the owner: everyone paid, who is still to pay, or that its day has not come. */
+export function deskRoundLine(r: DeskGroupDetail["rounds"][number], members: number): string {
+  const others = Math.max(0, members - 1);
+  if (!r.open) return "Not open yet";
+  if (r.unpaid.length === 0) return `All ${others} paid`;
+  const names = r.unpaid.slice(0, 2).map((u) => u.name).join(", ") + (r.unpaid.length > 2 ? ` and ${r.unpaid.length - 2} more` : "");
+  return `${r.paid} of ${others} paid · ${r.late ? "Overdue" : "Waiting for"}: ${names}`;
 }
 
 // ───── Practice mode: the same screens, answered in the browser with made-up members and no money ─────

@@ -7,7 +7,7 @@
 import { airtimeAmountAllowed, AIRTIME_MIN_MESSAGE } from "./airtime";
 import { HISTORY_PAGE } from "./bank-history";
 import { LIST_PAGE } from "./paging";
-import { practiceThrift, type PracticeThrift } from "./quarter-thrift";
+import { practiceThrift, type Lead, type PracticeThrift } from "./quarter-thrift";
 import { cashbackFor, type Cashback, type PublicProgram, type RewardGroup } from "./quarter-rewards";
 
 export const PRACTICE_CODE = "123456";
@@ -23,7 +23,7 @@ const SEND_FEE: Record<string, number> = { usdt: 1, btc: 0.0001, eth: 0.001 };
 
 export type Rung = { level: number; name: string; unlocks: string[]; limits: { single_transfer: string | null; daily_transfer: string | null; max_balance: string | null; currency: string }; requires: string[] };
 /** What the server tells a testing business's page: the real levels and which parts the business switched on. */
-export type PracticeSetup = { levels: Rung[]; parts: { cards: boolean; crypto: boolean; dollars: boolean }; /** The business's own reward rules, so its practice app earns the way its real one will. */ rewards?: PublicProgram | null; /** Whether the business offers thrift groups. */ thrift?: boolean };
+export type PracticeSetup = { levels: Rung[]; parts: { cards: boolean; crypto: boolean; dollars: boolean }; /** The business's own reward rules, so its practice app earns the way its real one will. */ rewards?: PublicProgram | null; /** Whether the business offers thrift groups. */ thrift?: boolean; /** What the business's product is built around; see `leadOf`. */ lead?: Lead | null };
 
 type Line = { direction: "credit" | "debit"; amount: string; narration: string; at: string };
 type Card = { id: string; currency: string; brand: string | null; last4: string | null; name: string | null; expiry: string | null; status: string; channels: { atm: boolean; pos: boolean; web: boolean; mobile: boolean }; daily: string; monthly: string };
@@ -103,7 +103,7 @@ export function practiceWallet(a: PracticeAccount, site: { id: string; name: str
     ...(setup.parts.cards ? { cards: [] } : {}),
     support: null,
     payments: { has_pin: a.pin !== null, locked_minutes: 0, email_hint: `${a.email}. In practice mode the code is ${PRACTICE_CODE}`, first_pin: a.firstPin },
-    insights: [], assistant: false, sections: { crypto: setup.parts.crypto, dollars: setup.parts.dollars }, signed_in: true, help: { unread: false },
+    insights: [], assistant: false, sections: { crypto: setup.parts.crypto, dollars: setup.parts.dollars }, lead: setup.lead ?? null, signed_in: true, help: { unread: false },
   };
 }
 

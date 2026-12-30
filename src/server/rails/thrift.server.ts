@@ -6,6 +6,7 @@
 import { ThriftCreateInput, ThriftJoinInput, lagosToday } from "@/lib/quarter-thrift";
 import { fromUnits, markupOf, type FeeSchedule } from "./economics";
 import { z } from "zod";
+import { pageLimit } from "@/lib/paging";
 
 type Partner = { id: string; fee_schedule: FeeSchedule };
 export type ThriftDeps = {
@@ -82,4 +83,24 @@ export async function handleThrift(req: Request, m: string, seg: string[], p: Pa
   // Unreadable answers are never called a refusal: the round shows as it really is on the next read.
   if (!out || res.status >= 500) return d.json({ error: out?.error ?? "payment_unconfirmed" }, res.status >= 500 ? res.status : 503);
   return d.json({ ...out, error: out.error ?? "payment_failed" }, res.status === 200 ? 422 : res.status);
+}
+
+/**
+ * The business's own view of its groups: `GET /thrift/groups` (a page at a time, most overdue first) and
+ * `GET /thrift/groups/:id` (members, rounds and who has not paid). Read only: a group is run by its members.
+ */
+export async function handleThriftDesk(req: Request, m: string, seg: string[], p: { id: string }, d: Pick<ThriftDeps, "json" | "err" | "db">): Promise<Response> {
+  if (m !== "GET" || seg.length > 3) return d.err(404, "not_found");
+  const sb = await d.db(), today = lagosToday(Date.now());
+  if (seg.length === 2) {
+    const q = new URL(req.url).searchParams, limit = pageLimit(q.get("limit")), offset = Math.max(0, Math.min(1_000_000, Math.trunc(Number(q.get("offset")) || 0)));
+    const { data, error } = await sb.rpc("rails_thrift_partner_groups", { p_partner: p.id, p_today: today, p_offset: offset, p_limit: limit });
+    if (error || !data || !Array.isArray(data.groups)) return d.err(503, "thrift_unavailable");
+    return d.json({ ...data, limit, offset });
+  }
+  const group = seg[2] ?? "";
+  if (!UUID.test(group)) return d.err(404, "not_found");
+  const { data, error } = await sb.rpc("rails_thrift_partner_group", { p_partner: p.id, p_group: group, p_today: today });
+  if (error) return d.err(503, "thrift_unavailable");
+  return data ? d.json(data) : d.err(404, "no_such_group");
 }

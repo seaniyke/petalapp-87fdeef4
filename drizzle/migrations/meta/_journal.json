@@ -834,6 +834,20 @@
       "when": 1798663671498,
       "tag": "0118_rails_thrift_view_open_rounds",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1798664603364,
+      "tag": "0119_rails_thrift_lead_and_owner_view",
+      "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1798664799063,
+      "tag": "0120_rails_thrift_owner_view_finished",
+      "breakpoints": true
     }
   ]
 }

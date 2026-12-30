@@ -7653,6 +7653,7 @@ export type Database = {
           owner_verified_at: string | null
           owner_verified_name: string | null
           parts: string[] | null
+          product_type: string | null
           reply_to_email: string | null
           revenue_share_pct: number
           sender_name: string | null
@@ -7715,6 +7716,7 @@ export type Database = {
           owner_verified_at?: string | null
           owner_verified_name?: string | null
           parts?: string[] | null
+          product_type?: string | null
           reply_to_email?: string | null
           revenue_share_pct?: number
           sender_name?: string | null
@@ -7776,6 +7778,7 @@ export type Database = {
           owner_verified_at?: string | null
           owner_verified_name?: string | null
           parts?: string[] | null
+          product_type?: string | null
           reply_to_email?: string | null
           revenue_share_pct?: number
           sender_name?: string | null
@@ -11861,6 +11864,19 @@ export type Database = {
       }
       rails_thrift_mine: {
         Args: { p_customer: string; p_partner: string; p_today: string }
+        Returns: Json
+      }
+      rails_thrift_partner_group: {
+        Args: { p_group: string; p_partner: string; p_today: string }
+        Returns: Json
+      }
+      rails_thrift_partner_groups: {
+        Args: {
+          p_limit: number
+          p_offset: number
+          p_partner: string
+          p_today: string
+        }
         Returns: Json
       }
       rails_thrift_start: {

@@ -33,5 +33,6 @@ export const AREA_PATH: Record<Area, "/dashboard/inbox" | "/dashboard/customers"
 export function pathAllowed(role: unknown, pathname: string): boolean {
   if (!isStaff(role)) return true;
   const path = pathname.replace(/\/+$/, "");
-  return STAFF_AREAS[role].some((a) => path === AREA_PATH[a]);
+  // A business's thrift groups are part of Customers.
+  return STAFF_AREAS[role].some((a) => path === AREA_PATH[a] || (a === "customers" && path === "/dashboard/groups"));
 }

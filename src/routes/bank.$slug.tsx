@@ -4,9 +4,9 @@ import { getBank } from "@/lib/bank.functions";
 import { BankPage } from "@/components/embed/BankPage";
 import { BANK_LINKS } from "@/components/bank/kit";
 
-const meta = (name: string | null) => {
+const meta = (name: string | null, thrift = false) => {
   const title = name ? `Your ${name} account` : "Your account";
-  const description = name ? `Open or sign in to your ${name} account: send money, pay bills and use cards, crypto and dollars.` : "Sign in to see your balance, send money and buy airtime.";
+  const description = name && thrift ? `Open or sign in to your ${name} account: save with your group, pay each round and take your turn.` : name ? `Open or sign in to your ${name} account: send money, pay bills and use cards, crypto and dollars.` : "Sign in to see your balance, send money and buy airtime.";
   return [
     { title }, { name: "description", content: description }, { property: "og:title", content: title }, { property: "og:description", content: description },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }, { name: "robots", content: "noindex, nofollow" }, { name: "referrer", content: "no-referrer" },
@@ -24,7 +24,7 @@ export const Route = createFileRoute("/bank/$slug")({
     ...(typeof s["tab"] === "string" && /^[a-z]{2,10}$/.test(s["tab"]) ? { tab: s["tab"] } : {}),
   }),
   loader: ({ params }) => getBank({ data: { slug: params.slug } }),
-  head: ({ loaderData }) => ({ links: BANK_LINKS, meta: meta(loaderData?.site?.name ?? null) }),
+  head: ({ loaderData }) => ({ links: BANK_LINKS, meta: meta(loaderData?.site?.name ?? null, loaderData?.site?.lead === "thrift") }),
   component: Page,
   errorComponent: Failed,
   notFoundComponent: () => <BankPage data={{ site: null, wallet: null }} returned={false} />,

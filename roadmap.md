@@ -3,8 +3,9 @@
 - [x] Switched on per business (on for Queens Savers); a founder's brief that describes thrift switches it on at build.
 - [x] Checked: 13 rule tests, a database self-check of every rule on made-up records (undone), and the Queens Savers practice app on a phone-sized screen (create, start, "your turn" only on its day, skip, pay once, wrong PIN refused).
 - [ ] Not exercised: a real payment between two real customers (needs a live business and the published app).
-- [ ] Thrift screens inside the business's own website at its own address; today the built website still opens the customer app.
-- [ ] Business owner's view of their groups and missed payments.
+- [x] A thrift product's customer app opens on thrift (what to pay now, your groups, new group, join), with the balance under it and no bills row (30 Dec, 21:10 UTC).
+- [x] Business owner's view: Customers, Groups (how each group stands, overdue first, rounds and who has not paid). Read only.
+- [ ] Own domain name (owner, 30 Dec 21:08 UTC): website at theirname.com, signed-in app at app.theirname.com. Not built.
 - [ ] Remaining product types, in the owner's order: remittances, crypto, neobank, marketplace/escrow, cooperatives, target savings, payroll, rewards. Micro-lending left out for now (owner, 30 Dec).
 
 # Assistants on every build (30 Dec, 19:55 UTC)

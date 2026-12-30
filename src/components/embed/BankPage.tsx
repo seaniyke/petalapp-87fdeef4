@@ -14,7 +14,7 @@ import { PRACTICE_CODE, emptyPractice, practiceAnswer, practiceWallet, readPract
 import { inviteCode } from "@/lib/quarter-rewards";
 import { HostedWallet, type BankTab } from "./HostedWallet";
 
-export type BankData = { site: { id: string; live: boolean; name: string; color: string | null; on_color: string | null; logo: string | null; signup: boolean; agent: string | null } | null; wallet: Wallet | null;
+export type BankData = { site: { id: string; live: boolean; name: string; color: string | null; on_color: string | null; logo: string | null; signup: boolean; agent: string | null; lead?: "thrift" | null } | null; wallet: Wallet | null;
   /** Set only while the business is still testing: its app then runs in practice mode, with no real customers or money. */
   practice?: PracticeSetup | null;
   /** Whether this business rewards invites, so the sign-up asks for a friend's code. */
@@ -262,7 +262,7 @@ function Welcome({ site, slug, practice, invites = false }: { site: Site; slug?:
     details: "Open your account", bank_code: "Enter the code from your bank",
   };
   const sub: Record<Step, string> = {
-    email: site.signup ? "Sign in, or open an account in about two minutes." : "Use the email or username on your account.",
+    email: site.signup ? (site.lead === "thrift" ? "Sign in, or open an account to save with your group." : "Sign in, or open an account in about two minutes.") : "Use the email or username on your account.",
     code: `We've sent a 6-digit code to ${id?.kind === "email" ? id.email : "the email on your account"}. It lasts 10 minutes.`,
     details: "Your email is confirmed. Your account opens as soon as your BVN or NIN is checked.",
     bank_code: `Your bank has texted a code to the phone number linked to your ${idType}.`,

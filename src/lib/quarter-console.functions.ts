@@ -1,3 +1,4 @@
+import type { DeskGroupDetail, DeskSummary } from "@/lib/quarter-thrift";
 import type { Program, PublicFunding, PublicPromo, RewardActivity, RewardsDesk } from "@/lib/quarter-rewards";
 import { LIST_PAGE, LIST_PAGE_MAX } from "@/lib/paging";
 import { createServerFn } from "@tanstack/react-start";
@@ -135,6 +136,22 @@ export const quarterCustomers = createServerFn({ method: "POST" })
     const r = await asPartner(partner.id, "GET", `/customers?limit=${LIST_PAGE}&offset=${data.offset}&q=${encodeURIComponent(data.q)}${data.level === undefined ? "" : `&level=${data.level}`}`);
     if (r.status !== 200) return { ok: false as const, rows: [], total: null, limit: LIST_PAGE, offset: data.offset };
     return { ok: true as const, rows: Array.isArray(r.data?.data) ? r.data.data : [], total: typeof r.data?.total === "number" ? r.data.total : null, limit: LIST_PAGE, offset: data.offset };
+  });
+
+/** A business's thrift groups, a page at a time, or one group with its members and rounds. Read only. */
+export const quarterThrift = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ offset: z.number().int().min(0).max(1_000_000).default(0), group: z.string().uuid().optional() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { partner } = await open(context.userId, data.partner, "customers");
+    if (!partner) return { ok: false as const, summary: null, group: null };
+    const { asPartner } = await import("@/server/rails/console.server");
+    if (data.group) {
+      const r = await asPartner(partner.id, "GET", `/thrift/groups/${data.group}`);
+      return r.status === 200 && r.data?.id ? { ok: true as const, summary: null, group: r.data as DeskGroupDetail } : { ok: false as const, summary: null, group: null };
+    }
+    const r = await asPartner(partner.id, "GET", `/thrift/groups?limit=${LIST_PAGE}&offset=${data.offset}`);
+    return r.status === 200 && Array.isArray(r.data?.groups) ? { ok: true as const, summary: r.data as DeskSummary, group: null } : { ok: false as const, summary: null, group: null };
   });
 
 /** Opens a hosted page for one customer and returns its link (shown once). */

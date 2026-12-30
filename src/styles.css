@@ -672,6 +672,8 @@ label:focus-within > .qb-float { color: var(--qb-ink); }
 .qb-streak-dot { height: 8px; flex: 1 1 0; min-width: 0; border-radius: 4px; background: var(--muted); transition: background-color .4s ease; }
 .qb-streak-dot[data-on="true"] { background: var(--qb-good); }
 /* Refresh: a quiet round button on the balance, and the mark that follows a pull down the home screen. */
+.qb-hero-cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 52px; padding: 0 20px; border-radius: 16px; font-size: 16px; font-weight: 700; background: var(--qb-on-brand); color: var(--qb-brand); box-shadow: 0 14px 24px -18px oklch(0 0 0 / 0.55); }
+.qb-hero-cta[data-tone="quiet"] { background: color-mix(in oklab, var(--qb-on-brand) 16%, transparent); color: inherit; box-shadow: none; }
 .qb-hero-btn { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 10px; color: inherit; background: color-mix(in oklab, var(--qb-on-brand) 14%, transparent); }
 .qb-hero-btn[data-busy] svg, .qb-pull[data-busy] svg { animation: qb-turn .8s linear infinite; }
 .qb-pull { position: fixed; z-index: 45; left: 50%; top: calc(env(safe-area-inset-top) - 44px); display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: var(--card); color: var(--muted-foreground); box-shadow: var(--qb-shadow); pointer-events: none; transition: color .2s; }

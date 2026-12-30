@@ -21,17 +21,27 @@ function pitch(groups: ThriftGroup[]): string {
   return groups.length ? "Waiting for your group to start" : "Save together and take turns";
 }
 
-/** Thrift on the home screen with its own sheet. Shows nothing when the business does not offer it. */
-export function Thrift({ stamp, onMoved }: { stamp: unknown; onMoved: () => void }) {
+type View = { at: "list" } | { at: "create" } | { at: "join" } | { at: "group"; id: string } | { at: "round"; id: string; round: number };
+type Problem = Explained | null;
+const asProblem = (r: any, title: string): Explained => (r?.explained ? (r.explained as Explained) : { title, body: "Nothing was changed. Please try again in a moment.", nothingMoved: true, actions: [] });
+
+/** The customer's groups: `undefined` while they are being read, `null` when the business does not offer thrift. */
+function useThrift(stamp: unknown) {
   const act = useAct();
-  const [groups, setGroups] = useState<ThriftGroup[] | null>(null);
-  const [open, setOpen] = useState(false);
+  const [groups, setGroups] = useState<ThriftGroup[] | null | undefined>(undefined);
   const run = useRef(0);
   const reload = useCallback(() => {
     const id = ++run.current;
-    return act("thrift.home").then((d) => { if (id === run.current) setGroups(d?.ok && Array.isArray(d.groups) ? (d.groups as ThriftGroup[]) : null); }, () => undefined);
+    return act("thrift.home").then((d) => { if (id === run.current) setGroups(d?.ok && Array.isArray(d.groups) ? (d.groups as ThriftGroup[]) : null); }, () => { if (id === run.current) setGroups((was) => was ?? null); });
   }, [act]);
   useEffect(() => { void reload(); }, [reload, stamp]);
+  return { groups, reload };
+}
+
+/** Thrift on the home screen with its own sheet. Shows nothing when the business does not offer it. */
+export function Thrift({ stamp, onMoved }: { stamp: unknown; onMoved: () => void }) {
+  const { groups, reload } = useThrift(stamp);
+  const [open, setOpen] = useState(false), [view, setView] = useState<View>({ at: "list" });
   if (!groups) return null;
   const due = groups.some((g) => nextUp(g).kind === "due");
   return (
@@ -44,17 +54,68 @@ export function Thrift({ stamp, onMoved }: { stamp: unknown; onMoved: () => void
         </span>
         <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" />
       </button>
-      <ThriftSheet open={open} onClose={() => setOpen(false)} groups={groups} reload={reload} onMoved={onMoved} />
+      <ThriftSheet open={open} onClose={() => setOpen(false)} view={view} setView={setView} groups={groups} reload={reload} onMoved={onMoved} />
     </>
   );
 }
 
-type View = { at: "list" } | { at: "create" } | { at: "join" } | { at: "group"; id: string } | { at: "round"; id: string; round: number };
-type Problem = Explained | null;
-const asProblem = (r: any, title: string): Explained => (r?.explained ? (r.explained as Explained) : { title, body: "Nothing was changed. Please try again in a moment.", nothingMoved: true, actions: [] });
+/** The one thing to show first across every group: what to pay, then a payment in flight, a turn, the next date. */
+function first(groups: ThriftGroup[]): { g: ThriftGroup; n: ReturnType<typeof nextUp> } | null {
+  const all = groups.map((g) => ({ g, n: nextUp(g) }));
+  for (const kind of ["due", "processing", "yours", "upcoming", "waiting", "done"] as const) { const hit = all.find((x) => x.n.kind === kind); if (hit) return hit; }
+  return null;
+}
 
-function ThriftSheet({ open, onClose, groups, reload, onMoved }: { open: boolean; onClose: () => void; groups: ThriftGroup[]; reload: () => Promise<unknown>; onMoved: () => void }) {
-  const [view, setView] = useState<View>({ at: "list" });
+/**
+ * The home screen of a thrift product: what needs doing now, then the customer's groups, on the page itself.
+ * The same sheets as everywhere else do the work, so every rule stays in one place.
+ */
+export function ThriftLead({ stamp, onMoved }: { stamp: unknown; onMoved: () => void }) {
+  const { groups, reload } = useThrift(stamp);
+  const [open, setOpen] = useState(false), [view, setView] = useState<View>({ at: "list" });
+  const list = useWindow(groups ?? []);
+  const show = (to: View) => { setView(to); setOpen(true); };
+  // Until the groups are known the panel holds its place with no words, so nothing is shown and then swapped.
+  if (groups === undefined) return <section aria-busy="true" aria-label="Thrift" className="qb-hero qb-rise min-h-[188px]" data-testid="thrift-lead" />;
+  if (groups === null) return null;
+  const top = first(groups), g = top?.g, n = top?.n, r = n?.round, others = g ? g.members.length - 1 : 0;
+  const say: { eyebrow: string; figure: string; line: string; action: string; to: View } =
+    !g || !n ? { eyebrow: "Thrift", figure: "Save together", line: "Everyone pays the same amount on a schedule, and each person takes a turn receiving it.", action: "Start a group", to: { at: "create" } }
+    : n.kind === "due" && r ? { eyebrow: "To pay now", figure: naira(g.amount, 0), line: `To ${r.to.replace(/\.$/, "")} · ${g.name} · Round ${r.round}`, action: "Pay now", to: { at: "round", id: g.id, round: r.round } }
+    : n.kind === "processing" ? { eyebrow: "Being processed", figure: naira(g.amount, 0), line: `Your payment in ${g.name}. Nothing more to do.`, action: "Open group", to: { at: "group", id: g.id } }
+    : n.kind === "yours" && r ? { eyebrow: "Your turn", figure: naira(potOf(g), 0), line: `${r.paid} of ${others} have paid you · ${g.name}`, action: "See who has paid", to: { at: "round", id: g.id, round: r.round } }
+    : n.kind === "upcoming" && r ? { eyebrow: r.yours ? "Your turn opens" : "Next payment", figure: day(r.due), line: r.yours ? `You receive ${naira(potOf(g), 0)} · ${g.name}` : `${naira(g.amount, 0)} to ${r.to.replace(/\.$/, "")} · ${g.name}`, action: "Open group", to: { at: "group", id: g.id } }
+    : n.kind === "waiting" ? { eyebrow: "Not started yet", figure: g.name, line: `${g.members.length} of ${g.slots} people have joined · ${every(g)}`, action: g.mine ? "Invite or start" : "Open group", to: { at: "group", id: g.id } }
+    : { eyebrow: "All rounds done", figure: g.name, line: "Start a new group whenever you like.", action: "Start a group", to: { at: "create" } };
+  return (
+    <>
+      <section aria-label="Thrift" className="qb-hero qb-rise" data-testid="thrift-lead" data-kind={n?.kind ?? "none"}>
+        <p className="text-[14px] font-semibold opacity-75">{say.eyebrow}</p>
+        <p className={`mt-2.5 text-balance font-extrabold leading-[1.05] tracking-[-0.045em] ${say.figure.length > 14 ? "text-[30px]" : "text-[40px]"}`} data-testid="thrift-lead-figure">{say.figure}</p>
+        <p className="mt-2.5 text-[14.5px] leading-snug opacity-90">{say.line}</p>
+        <div className="mt-6 grid grid-cols-[minmax(0,1fr)_auto] gap-2.5">
+          <button type="button" onClick={() => show(say.to)} className="qb-press qb-hero-cta" data-testid="thrift-lead-action">{say.action}</button>
+          {groups.length === 0 ? <button type="button" onClick={() => show({ at: "join" })} className="qb-press qb-hero-cta" data-tone="quiet"><Ticket className="h-4 w-4" /> Join</button> : null}
+        </div>
+      </section>
+      {groups.length ? (
+        <div className="qb-rise flex flex-col gap-3" style={{ animationDelay: "60ms" }}>
+          <Group title="Your groups">
+            {list.slice.map((x) => <GroupRow key={x.id} g={x} onOpen={() => show({ at: "group", id: x.id })} />)}
+            <WindowPager of={list} label="Group pages" className="px-4 py-2.5" />
+          </Group>
+          <div className="grid grid-cols-2 gap-3">
+            <button type="button" onClick={() => show({ at: "create" })} className="qb-press qb-act" data-testid="thrift-create"><Plus className="h-5 w-5" strokeWidth={2.4} />New group</button>
+            <button type="button" onClick={() => show({ at: "join" })} className="qb-press qb-act"><Ticket className="h-5 w-5" strokeWidth={2.2} />Join with code</button>
+          </div>
+        </div>
+      ) : null}
+      <ThriftSheet open={open} onClose={() => setOpen(false)} view={view} setView={setView} groups={groups} reload={reload} onMoved={onMoved} />
+    </>
+  );
+}
+
+function ThriftSheet({ open, onClose, view, setView, groups, reload, onMoved }: { open: boolean; onClose: () => void; view: View; setView: (v: View) => void; groups: ThriftGroup[]; reload: () => Promise<unknown>; onMoved: () => void }) {
   const group = view.at === "group" || view.at === "round" ? groups.find((g) => g.id === view.id) ?? null : null;
   const round = view.at === "round" && group ? group.rounds.find((r) => r.round === view.round) ?? null : null;
   const title = view.at === "create" ? "Start a group" : view.at === "join" ? "Join a group" : round ? `Round ${round.round}` : group ? group.name : "Thrift";
@@ -70,17 +131,19 @@ function ThriftSheet({ open, onClose, groups, reload, onMoved }: { open: boolean
   );
 }
 
+function GroupRow({ g, onOpen }: { g: ThriftGroup; onOpen: () => void }) {
+  const n = nextUp(g);
+  return <Row icon={<Users className="h-5 w-5" />} title={g.name} sub={`${every(g)} · ${g.members.length} ${g.members.length === 1 ? "person" : "people"}`} chevron onClick={onOpen}
+    right={<span className="qb-chip" data-testid="thrift-state">{g.status === "open" ? "Not started" : n.kind === "due" ? "Pay now" : n.kind === "processing" ? "Processing" : n.kind === "yours" ? "Your turn" : n.kind === "done" ? "Finished" : "Up to date"}</span>} />;
+}
+
 function GroupList({ groups, onOpen, onCreate, onJoin }: { groups: ThriftGroup[]; onOpen: (id: string) => void; onCreate: () => void; onJoin: () => void }) {
   const list = useWindow(groups);
   return (
     <div className="flex flex-col gap-5">
       {groups.length ? (
         <Group title="Your groups">
-          {list.slice.map((g) => {
-            const n = nextUp(g);
-            return <Row key={g.id} icon={<Users className="h-5 w-5" />} title={g.name} sub={`${every(g)} · ${g.members.length} ${g.members.length === 1 ? "person" : "people"}`} chevron onClick={() => onOpen(g.id)}
-              right={<span className="qb-chip" data-testid="thrift-state">{g.status === "open" ? "Not started" : n.kind === "due" ? "Pay now" : n.kind === "processing" ? "Processing" : n.kind === "yours" ? "Your turn" : n.kind === "done" ? "Finished" : "Up to date"}</span>} />;
-          })}
+          {list.slice.map((g) => <GroupRow key={g.id} g={g} onOpen={() => onOpen(g.id)} />)}
           <WindowPager of={list} label="Group pages" className="px-4 py-2.5" />
         </Group>
       ) : (

@@ -8,7 +8,7 @@ import { quarterCustomer, quarterCustomers, quarterOpenSession } from "@/lib/qua
 import { kindName } from "@/lib/quarter-earnings";
 import { isStaff } from "@/lib/quarter-team";
 import { toast } from "@/lib/notify";
-import { Choices, Empty, PageHead } from "@/components/quarter/Shell";
+import { Choices, CustomerTabs, Empty, PageHead } from "@/components/quarter/Shell";
 import { field, naira, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 
 export const Route = createFileRoute("/dashboard/customers")({
@@ -57,6 +57,7 @@ function CustomersPage() {
   return (
     <div>
       <PageHead title="Customers" {...(total !== null && total > 0 ? { sub: `${total.toLocaleString("en-NG")} ${search.q || level !== null ? "found" : "so far"}` } : {})} />
+      <CustomerTabs scope={c.scope} on="customers" />
       <div className="space-y-4">
       <form onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
         <label className="min-w-0"><span className="sr-only">Search customers</span>
