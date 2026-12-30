@@ -22,16 +22,19 @@ const fail = (code: string, message: string): Fail => ({ ok: false, code, messag
  * all of them for the platform owner. Each carries what the person is there (`role`); a team member is never an owner.
  */
 export async function consoleAccess(sb: any, userId: string): Promise<ConsoleAccess> {
-  const { data: isAdmin } = await sb.rpc("has_role", { _user_id: userId, _role: "admin" });
+  const { data: isAdmin, error: roleError } = await sb.rpc("has_role", { _user_id: userId, _role: "admin" });
+  if (roleError) throw new Error("We could not check your business access. Try again.");
   let q = sb.from("rails_partners").select("id, name, status").order("created_at", { ascending: true }).limit(500);
   if (!isAdmin) q = q.eq("owner_user_id", userId);
-  const { data } = await q;
+  const { data, error: accessError } = await q;
+  if (accessError) throw new Error("We could not load your businesses. Try again.");
   const partners: ConsoleAccess["partners"] = (data ?? []).map((p: any) => ({ id: String(p.id), name: String(p.name), status: String(p.status), role: isAdmin ? ("admin" as const) : ("owner" as const) }));
   if (!isAdmin) {
     const { memberships } = await import("./team.server");
     const staff = (await memberships(sb, userId)).filter((m) => !partners.some((p) => p.id === m.partner_id));
     if (staff.length) {
-      const { data: theirs } = await sb.from("rails_partners").select("id, name, status").in("id", staff.map((m) => m.partner_id)).order("created_at", { ascending: true });
+      const { data: theirs, error: staffError } = await sb.from("rails_partners").select("id, name, status").in("id", staff.map((m) => m.partner_id)).order("created_at", { ascending: true });
+      if (staffError) throw new Error("We could not load your team businesses. Try again.");
       for (const p of theirs ?? []) {
         const role = staff.find((m) => m.partner_id === String(p.id))?.role;
         if (role) partners.push({ id: String(p.id), name: String(p.name), status: String(p.status), role });
@@ -49,7 +52,8 @@ export async function consolePartner(sb: any, userId: string, wanted: string | n
   if (!id) return { access, partner: null, role: null };
   const role: ConsoleRole | null = access.admin ? "admin" : access.partners.find((p) => p.id === id)?.role ?? null;
   if (!role) return { access, partner: null, role: null };
-  const { data } = await sb.from("rails_partners").select(PARTNER).eq("id", id).maybeSingle();
+  const { data, error } = await sb.from("rails_partners").select(PARTNER).eq("id", id).maybeSingle();
+  if (error || !data) throw new Error("We could not open your business. Try again.");
   return { access, partner: data ? publicConsolePartner(data) : null, role: data ? role : null };
 }
 

@@ -29,10 +29,10 @@ export function publicMember(m: any) {
 }
 export type TeamMember = ReturnType<typeof publicMember>;
 
-/** The businesses this person works for, and as what. Nothing when it cannot be read. */
+/** The businesses this person works for; a failed lookup must not look like a new account. */
 export async function memberships(sb: any, userId: string): Promise<{ partner_id: string; role: StaffRole }[]> {
   const { data, error } = await sb.from("rails_partner_members").select("partner_id, role").eq("user_id", userId).limit(50);
-  if (error) return [];
+  if (error) throw new Error("We could not load your team access. Try again.");
   return (data ?? []).filter((r: any) => isStaff(r.role)).map((r: any) => ({ partner_id: String(r.partner_id), role: r.role as StaffRole }));
 }
 

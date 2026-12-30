@@ -310,6 +310,14 @@ function DashboardLayout() {
   const quarter = access.admin && OWNER.under.includes(here);
   const tenant = quarter ? null : partner;
   // The platform owner with no business yet still reaches the Businesses screen to add the first one.
+  if (!partner && !access.admin && (c.scope.partner || access.partners.length > 0)) return <Centered>
+    <section className="w-full max-w-md rounded-[14px] bg-card p-8 text-center">
+      <h1 className="font-display text-3xl font-extrabold">Open your business</h1>
+      <p className="mt-3 text-muted-foreground">This business link is no longer available to your account. Return to your dashboard to continue.</p>
+      <Link to="/dashboard" search={{}} className={`${primaryBtn} mt-6`}>Open my dashboard</Link>
+      <button type="button" className="q-text-link mt-4 block mx-auto" onClick={() => { void signOut(); }}>Sign out</button>
+    </section>
+  </Centered>;
   if (!partner && !access.admin) return <RegisterBusiness email={user?.email ?? ""} userId={user?.id ?? null} onSignOut={() => { void signOut(); }} />;
   const menu: Item[] = !tenant ? [OWNER]
     : staff ? [INBOX, CUSTOMERS, ...(roleMay(role, "payments") ? [PAYMENTS] : [])]
@@ -400,6 +408,7 @@ function Menu({ label, at, dock = false, children }: { label: string; at: string
 function RegisterBusiness({ email, userId, onSignOut }: { email: string; userId: string | null; onSignOut: () => void }) {
   const queryClient = useQueryClient();
   const register = useServerFn(quarterSignUp);
+  const navigate = Route.useNavigate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -425,7 +434,11 @@ function RegisterBusiness({ email, userId, onSignOut }: { email: string; userId:
       const program: Program = typed && !picked ? programFromBrief(idea) : "bank";
       const r = await register({ data: { name, marketing, program, path, ...(typed ? { brief: idea } : {}) } });
       if (r.ok) { clearIdea(); kept.forget(); await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); }
-      else setError(r.message);
+      else if (r.code === "already_registered") {
+        // An old setup tab must recover, never ask the owner to register a second business.
+        await queryClient.invalidateQueries({ queryKey: ["quarter-console"] });
+        await navigate({ to: "/dashboard", search: {} });
+      } else setError(r.message);
     } catch { setError("Your business could not be registered. Try again."); }
     setBusy(false);
   }

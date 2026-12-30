@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AddBusinessInput, ConsoleSettingsInput, SignUpInput, claimableEmail, consoleBlockedOn, inviteEmail, isQuarterHost, publicConsolePartner, consoleRouteAllowed, customerSearchTerm, hostedOnlyHosts, mayCall, payoutNameMatches, personNameMatches, pickPartner, publicKey, safeWebhookUrl, settingsPatch, testRouteAllowed, verifiedOwnerName } from "../rails/console";
 import { MAX_LOGO_BYTES, logoKind } from "../rails/hosted";
 
@@ -177,5 +177,27 @@ describe("a change to only the bank's name or address", () => {
     expect(BankAddressInput.parse({ site_host: "banking.getmonex.app" })).toEqual({ site_host: "banking.getmonex.app" });
     expect(BankAddressInput.parse({ site_slug: "monex" })).toEqual({ site_slug: "monex" });
     expect(BankAddressInput.safeParse({ site_host: "not an address" }).success).toBe(false);
+  });
+});
+
+// A failed read is never evidence that this owner needs to register again.
+describe("business lookup recovery", () => {
+  it("does not turn an access-check failure into an empty account", async () => {
+    const { consoleAccess } = await import("../rails/console.server");
+    const from = vi.fn();
+    await expect(consoleAccess({ rpc: async () => ({ error: { message: "unavailable" } }), from }, "owner")).rejects.toThrow("check your business access");
+    expect(from).not.toHaveBeenCalled();
+  });
+  it("does not turn a failed business list into setup", async () => {
+    const { consoleAccess } = await import("../rails/console.server");
+    const q: any = { select: () => q, order: () => q, limit: () => q, eq: async () => ({ data: null, error: { message: "unavailable" } }) };
+    await expect(consoleAccess({ rpc: async () => ({ data: false }), from: () => q }, "owner")).rejects.toThrow("load your businesses");
+  });
+  it("does not turn a failed existing business read into setup", async () => {
+    const { consolePartner } = await import("../rails/console.server");
+    const q: any = { select: () => q, order: () => q, limit: () => q, eq: async () => ({ data: [{ id: "owned", name: "Existing", status: "testing" }], error: null }) };
+    const detail: any = { select: () => detail, eq: () => detail, maybeSingle: async () => ({ data: null, error: { message: "unavailable" } }) };
+    const sb = { rpc: async () => ({ data: false }), from: vi.fn().mockReturnValueOnce(q).mockReturnValueOnce({ select: () => ({ eq: () => ({ limit: async () => ({ data: [], error: null }) }) }) }).mockReturnValueOnce(detail) };
+    await expect(consolePartner(sb, "owner", null)).rejects.toThrow("open your business");
   });
 });
