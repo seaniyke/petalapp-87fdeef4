@@ -189,3 +189,48 @@ export function readOpening(status: number | null, data: unknown, partnerId: str
   const staff = (Array.isArray(d["staff"]) ? d["staff"] : []).find((s) => isRecord(s) && s["role"] === "receptionist" && typeof s["id"] === "string" && UUID_RE.test(s["id"]));
   return { kind: "opened", workspace, staff: isRecord(staff) ? String(staff["id"]).toLowerCase() : null, ...(p["mode"] === "venture" || p["mode"] === "default" ? { mode: p["mode"] } : {}) };
 }
+
+/**
+ * What Quarter sends Custard AI to ask an owner who already has a Custard AI account to link their business
+ * (Custard AI's link requests). Asking links nothing: the owner answers with their own tap in Custard AI. Null
+ * for anything but a business of ours with an owner email the sign-in service confirmed.
+ */
+export function linkRequestBody(b: { id: string; email: unknown; emailConfirmed: boolean }): Record<string, unknown> | null {
+  const email = typeof b.email === "string" ? b.email.trim().toLowerCase() : "";
+  if (!UUID_RE.test(b.id) || !b.emailConfirmed || !/^[^\s@]{1,64}@[^\s@]{1,180}\.[^\s@]{2,}$/.test(email)) return null;
+  return { owner: { email }, external_id: b.id, websites: ["usequarter.com"], reserve: true };
+}
+
+export type LinkAsk =
+  /** The owner has been asked (now or earlier) and has not answered yet. */
+  | { kind: "asked" }
+  /** Custard AI says every business this owner has is already linked to Quarter: read the list. */
+  | { kind: "linked" }
+  /** Not asked this time (said no lately, not switched on, busy): ask again later. */
+  | { kind: "later"; code: string };
+
+/** Reads Custard AI's answer to a link request. Nothing here ever names a business: only the list does. */
+export function readLinkAsk(status: number | null, data: unknown): LinkAsk {
+  const d = isRecord(data) ? data : {};
+  const code = typeof d["error"] === "string" ? d["error"].replace(/[^a-z_]/g, "").slice(0, 40) : "";
+  if (status === 409 && code === "already_linked") return { kind: "linked" };
+  const request = isRecord(d["request"]) ? d["request"] : {};
+  if ((status === 200 || status === 201) && d["ok"] === true && request["status"] === "pending") return { kind: "asked" };
+  return { kind: "later", code: code || (status === null ? "unreached" : `status_${status}`) };
+}
+
+/**
+ * The Custard AI business linked to this Quarter business, read from Custard AI's own list of Quarter's linked
+ * businesses: counted only when exactly one entry carries this very business's id as its reference and a
+ * well-formed workspace. The helper is its receptionist, else its first customer-facing staff member.
+ */
+export function linkedPartner(list: unknown, partnerId: string): { workspace: string; staff: string | null; mode: "venture" | "default" | null } | null {
+  const rows = isRecord(list) && Array.isArray(list["partners"]) ? list["partners"].filter(isRecord) : [];
+  const mine = rows.filter((r) => r["external_id"] === partnerId);
+  const one = mine.length === 1 ? mine[0] : undefined;
+  const workspace = one && typeof one["workspace_id"] === "string" && UUID_RE.test(one["workspace_id"]) ? one["workspace_id"].toLowerCase() : null;
+  if (!one || !workspace) return null;
+  const staff = (Array.isArray(one["staff"]) ? one["staff"] : []).filter((x): x is Record<string, unknown> => isRecord(x) && typeof x["id"] === "string" && UUID_RE.test(x["id"]));
+  const helper = staff.find((x) => x["role"] === "receptionist") ?? staff[0];
+  return { workspace, staff: helper ? String(helper["id"]).toLowerCase() : null, mode: one["mode"] === "venture" || one["mode"] === "default" ? one["mode"] : null };
+}

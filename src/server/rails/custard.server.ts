@@ -58,6 +58,14 @@ export async function handleCustardNotice(request: Request, sb: any): Promise<Re
     const out = await acceptVentureNotice(sb, raw);
     return json(out.body, out.status);
   }
+  // An owner said yes to linking their own Custard AI business: the notice only prompts a read of Custard AI's list.
+  if (typeof raw === "object" && raw !== null && "event" in raw && raw.event === "custard.partner.linked") {
+    const ref = "external_id" in raw && typeof raw.external_id === "string" ? raw.external_id : "";
+    const { adoptLink } = await import("./custard-api.server");
+    // A link that cannot be read or saved yet is answered as a failure so the notice is sent again.
+    // Only a reference shaped like one of Quarter's own businesses is looked up.
+    return AGENT.test(ref) && !(await adoptLink(sb, ref, true)) ? json({ error: "not_saved" }, 500) : json({ ok: true }, 200);
+  }
   const notice = readNotice(raw, await sha256Hex(body));
   if (!notice) return json({ error: "invalid_body" }, 400);
 

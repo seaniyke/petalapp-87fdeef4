@@ -348,7 +348,7 @@ function Service() {
   const load = useServerFn(quarterOverseeService);
   const decide = useServerFn(quarterOwnerProductReview);
   const cache = useQueryClient();
-  const [confirm, setConfirm] = useState<{ partner: string; action: "deliver" | "repair" } | null>(null);
+  const [confirm, setConfirm] = useState<{ partner: string; action: "deliver" | "repair" | "rebuild" } | null>(null);
   const review = useMutation({ mutationFn: decide, onSuccess: (result) => {
     if (result.ok) { setConfirm(null); void cache.invalidateQueries({ queryKey: ["quarter-oversee-service"] }); }
     else toast.error(result.message);
@@ -361,7 +361,7 @@ function Service() {
   const products = board.data.products as { partner_id: string; business: string; state: string; url: string | null; price_usd: string | null; note: string | null; created_at: string }[];
   return <div className="space-y-5">
     {confirm ? <section className={panel} aria-label="Confirm website review">
-      <p>{confirm.action === "deliver" ? "Deliver this website despite the review findings?" : "Send this website back with the findings? This uses Quarter’s building account."}</p>
+      <p>{confirm.action === "deliver" ? "Deliver this website despite the review findings?" : confirm.action === "rebuild" ? "Build this product again from the start? The website online stays up until the new one is ready. This uses Quarter’s building account." : "Send this website back with the findings? This uses Quarter’s building account."}</p>
       <div className="mt-3 flex gap-2"><button className={primaryBtn} disabled={review.isPending} onClick={() => review.mutate({ data: confirm })}>Confirm</button><button className={quietBtn} disabled={review.isPending} onClick={() => setConfirm(null)}>Cancel</button></div>
       {review.isError ? <p role="alert">The decision could not be saved. Try again.</p> : null}
     </section> : null}
@@ -390,7 +390,10 @@ function Service() {
             <p className="mt-1 break-words text-sm text-muted-foreground">{[p.price_usd ? `$${p.price_usd} to launch` : null, p.note, `Started ${when(p.created_at)}`].filter(Boolean).join(" · ")}</p>
           </div>
           {p.state === "failed" && p.note?.startsWith("Held for your review") && p.url ? <div className="flex flex-wrap gap-2"><button className={quietBtn} onClick={() => setConfirm({ partner: p.partner_id, action: "repair" })}>Send back</button><button className={quietBtn} onClick={() => setConfirm({ partner: p.partner_id, action: "deliver" })}>Deliver</button></div> : null}
-          {p.url ? <a href={p.url} target="_blank" rel="noreferrer" className={`${quietBtn} shrink-0`}>Open</a> : <Link to="/dashboard" search={{ partner: p.partner_id }} className={`${quietBtn} shrink-0`}>Open</Link>}
+          <div className="flex flex-wrap justify-end gap-2">
+            {p.state === "ready" ? <button className={quietBtn} onClick={() => setConfirm({ partner: p.partner_id, action: "rebuild" })}>Build again</button> : null}
+            {p.url ? <a href={p.url} target="_blank" rel="noreferrer" className={`${quietBtn} shrink-0`}>Open</a> : <Link to="/dashboard" search={{ partner: p.partner_id }} className={`${quietBtn} shrink-0`}>Open</Link>}
+          </div>
         </li>
       ))}</PagedList>}
     </section>

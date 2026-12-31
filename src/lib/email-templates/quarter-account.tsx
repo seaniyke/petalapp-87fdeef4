@@ -145,7 +145,7 @@ export function QuarterCustardAccountEmail(d: CustardAccount) {
   return (
     <QuarterEmail preview={`${d.businessName}'s owner already has a Custard AI account.`} footnote={owns(d.businessName)}>
       <Title>{d.businessName} needs its business intelligence linked.</Title>
-      <Lead>{`The owner of ${d.businessName} already has their own Custard AI account, so Custard AI did not open a new one. Pass these details to Custard AI and they will link it with the owner's agreement.`}</Lead>
+      <Lead>{`The owner of ${d.businessName} already has their own Custard AI account, so Custard AI did not open a new one. The owner has been asked, in their own Custard AI, to link that business. It links by itself the moment they agree; nothing is needed from you.`}</Lead>
       <Rows rows={[["Business", d.businessName], ["Owner", d.ownerEmail], ["Quarter reference", d.businessId]]} />
       <Action href={d.url}>Open Businesses</Action>
       <Note>Their dashboard keeps working with Quarter's own assistant until the link is made.</Note>

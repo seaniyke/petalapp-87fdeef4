@@ -12,6 +12,7 @@ import { wantsRemit } from "@/lib/quarter-remit";
 import { wantsNeobank } from "@/lib/quarter-neobank";
 import { wantsCrypto } from "@/lib/quarter-crypto";
 import { cleanDesign, designFor } from "@/lib/quarter-app-design";
+import { archetype } from "@/lib/quarter-archetypes";
 import { cleanParts, ownWords } from "@/lib/quarter-plan";
 import { partitionVerificationDefects } from "@/lib/verification-report";
 import { AUTO_FIXES, DAILY_BUILDS, MAX_ATTEMPTS, fixableFindings, fixesItself, NO_REVIEW, bankAddress, holdNote, leakedWording, nextStep, priceFor, pricingFor, productLook, productPrompt, publicProduct, isHeld, polishPrompt, type Step } from "./product";
@@ -181,6 +182,50 @@ export const startedLately = (createdAt: unknown, now = Date.now()) => { const a
 
 type Started = { ok: true; product: ReturnType<typeof publicProduct> } | { ok: false; code: string; message: string };
 /** Starts building a business's product from what its owner said. One per business; a second ask returns the first. */
+/**
+ * What the builder is told for this business: its kind (from the founder's words, or the kind it already is when
+ * `keep` says a product is being built again), the switches that kind needs, the app's own design, and the brief.
+ */
+async function promptFor(sb: any, p: any, brief: string, bank: string, keep: boolean): Promise<string> {
+  const set = keep && typeof p.product_type === "string" && p.product_type ? String(p.product_type) : null;
+  // A founder who describes a thrift product gets thrift groups in the app their website opens.
+  const thrift = set ? set === "thrift" : wantsThrift(`${String(p.name)} ${brief}`);
+  // Its customers' app then opens on their groups, not on a general banking home.
+  if (thrift) await sb.from("rails_partners").update({ thrift: true, product_type: "thrift" }).eq("id", p.id);
+  // A founder who describes money sent home from abroad gets an app that opens on its links. Thrift, when both are named, leads.
+  const remit = set ? set === "remittance" : !thrift && wantsRemit(`${String(p.name)} ${brief}`);
+  if (remit) await sb.from("rails_partners").update({ product_type: "remittance" }).eq("id", p.id).is("product_type", null);
+  // A founder who describes a crypto exchange gets an app that opens on the wallet, with crypto switched on: it is the product, not an add-on.
+  const crypto = set ? set === "crypto" : !thrift && !remit && wantsCrypto(`${String(p.name)} ${brief}`);
+  let parts = cleanParts(p.parts);
+  if (crypto) {
+    if (parts && !parts.includes("crypto")) { parts = cleanParts([...parts, "crypto"]); await sb.from("rails_partners").update({ parts: parts ?? ["cards", "crypto", "dollars"] }).eq("id", p.id); }
+    await sb.from("rails_partners").update({ product_type: "crypto" }).eq("id", p.id).is("product_type", null);
+  }
+  // A founder who describes Akawo, a set amount saved every day with one day kept, gets an app that opens on the saver's card.
+  const akawo = set ? set === "akawo" : !thrift && !remit && !crypto && wantsAkawo(`${String(p.name)} ${brief}`);
+  if (akawo) {
+    await sb.from("rails_partners").update({ akawo: true }).eq("id", p.id);
+    await sb.from("rails_partners").update({ product_type: "akawo" }).eq("id", p.id).is("product_type", null);
+  }
+  // A founder who describes saving towards a goal gets an app that opens on its customers' goals, with savings switched on.
+  const savings = set ? set === "savings" : !thrift && !remit && !crypto && !akawo && wantsSavings(`${String(p.name)} ${brief}`);
+  if (savings) {
+    await sb.from("rails_partners").update({ savings: true }).eq("id", p.id);
+    await sb.from("rails_partners").update({ product_type: "savings" }).eq("id", p.id).is("product_type", null);
+  }
+  const wallet = set ? set === "wallet" : !thrift && !remit && !crypto && !akawo && !savings && wantsNeobank(`${String(p.name)} ${brief}`);
+  if (wallet) await sb.from("rails_partners").update({ product_type: "wallet" }).eq("id", p.id).is("product_type", null);
+  // The app gets a design of its own, from the business and the founder's words about how it should feel. One the owner already has stands.
+  const kind = thrift ? "thrift" : remit ? "remittance" : crypto ? "crypto" : akawo ? "akawo" : savings ? "savings" : wallet ? "wallet" : typeof p.product_type === "string" ? p.product_type : null;
+  let design = cleanDesign(p.app_design);
+  if (!design) {
+    design = designFor(String(p.id), brief, kind);
+    await sb.from("rails_partners").update({ app_design: design }).eq("id", p.id).is("app_design", null);
+  }
+  return productPrompt({ name: String(p.name), brief, parts, bank, thrift, remit, wallet, crypto, savings, akawo, design });
+}
+
 export async function startProduct(sb: any, partnerId: string, origin: string): Promise<Started> {
   const no = (code: string, message: string) => ({ ok: false as const, code, message });
   const { durableAgentEnabled } = await import("@/server/durable-agent.server");
@@ -206,42 +251,7 @@ export async function startProduct(sb: any, partnerId: string, origin: string): 
   await fund(sb, userId);
   const { data: project, error: failed } = await sb.from("projects").insert({ owner_id: userId, title: String(p.name).slice(0, 120), slug: "", external_user_id: `quarter:${p.id}` }).select("id").single();
   if (failed || !project) return no("unavailable", "Building could not start just now. Try again in a moment.");
-  // A founder who describes a thrift product gets thrift groups in the app their website opens.
-  const thrift = wantsThrift(`${String(p.name)} ${brief}`);
-  // Its customers' app then opens on their groups, not on a general banking home.
-  if (thrift) await sb.from("rails_partners").update({ thrift: true, product_type: "thrift" }).eq("id", p.id);
-  // A founder who describes money sent home from abroad gets an app that opens on its links. Thrift, when both are named, leads.
-  const remit = !thrift && wantsRemit(`${String(p.name)} ${brief}`);
-  if (remit) await sb.from("rails_partners").update({ product_type: "remittance" }).eq("id", p.id).is("product_type", null);
-  // A founder who describes a crypto exchange gets an app that opens on the wallet, with crypto switched on: it is the product, not an add-on.
-  const crypto = !thrift && !remit && wantsCrypto(`${String(p.name)} ${brief}`);
-  let parts = cleanParts(p.parts);
-  if (crypto) {
-    if (parts && !parts.includes("crypto")) { parts = cleanParts([...parts, "crypto"]); await sb.from("rails_partners").update({ parts: parts ?? ["cards", "crypto", "dollars"] }).eq("id", p.id); }
-    await sb.from("rails_partners").update({ product_type: "crypto" }).eq("id", p.id).is("product_type", null);
-  }
-  // A founder who describes Akawo, a set amount saved every day with one day kept, gets an app that opens on the saver's card.
-  const akawo = !thrift && !remit && !crypto && wantsAkawo(`${String(p.name)} ${brief}`);
-  if (akawo) {
-    await sb.from("rails_partners").update({ akawo: true }).eq("id", p.id);
-    await sb.from("rails_partners").update({ product_type: "akawo" }).eq("id", p.id).is("product_type", null);
-  }
-  // A founder who describes saving towards a goal gets an app that opens on its customers' goals, with savings switched on.
-  const savings = !thrift && !remit && !crypto && !akawo && wantsSavings(`${String(p.name)} ${brief}`);
-  if (savings) {
-    await sb.from("rails_partners").update({ savings: true }).eq("id", p.id);
-    await sb.from("rails_partners").update({ product_type: "savings" }).eq("id", p.id).is("product_type", null);
-  }
-  const wallet = !thrift && !remit && !crypto && !akawo && !savings && wantsNeobank(`${String(p.name)} ${brief}`);
-  if (wallet) await sb.from("rails_partners").update({ product_type: "wallet" }).eq("id", p.id).is("product_type", null);
-  // The app gets a design of its own, from the business and the founder's words about how it should feel. One the owner already has stands.
-  const kind = thrift ? "thrift" : remit ? "remittance" : crypto ? "crypto" : akawo ? "akawo" : savings ? "savings" : wallet ? "wallet" : typeof p.product_type === "string" ? p.product_type : null;
-  let design = cleanDesign(p.app_design);
-  if (!design) {
-    design = designFor(String(p.id), brief, kind);
-    await sb.from("rails_partners").update({ app_design: design }).eq("id", p.id).is("app_design", null);
-  }
-  const prompt = productPrompt({ name: String(p.name), brief, parts, bank, thrift, remit, wallet, crypto, savings, akawo, design });
+  const prompt = await promptFor(sb, p, brief, bank, false);
   const { data: row, error: taken } = await sb.from("quarter_products").insert({ partner_id: p.id, project_id: project.id, brief: prompt }).select(COLS).single();
   if (taken || !row) {
     // Someone else started it a moment ago: theirs stands and this project is not needed.
@@ -315,4 +325,47 @@ export async function reviewProduct(sb: any, actor: string, partnerId: string, a
     await send(sb, { ...row, brief: patch.brief }, project.owner_id, origin);
   }
   return { ok: true as const, message: action === "deliver" ? "Website delivered." : "Website sent back with the review findings." };
+}
+
+/**
+ * Builds a business's product again from nothing, as the kind of product it now is and with the builder's current
+ * instructions: Quarter's owner asks for it when a product was built before its kind or the design work existed.
+ * The website already online stays up until the new one is ready, the app gets a design of its own when it has
+ * none, and the price and trial the first build fixed are kept. Callers must authorize with consoleAccess first.
+ */
+export async function rebuildProduct(sb: any, actor: string, partnerId: string, origin: string) {
+  const no = (message: string) => ({ ok: false as const, message });
+  const { data: row } = await sb.from("quarter_products").select(COLS).eq("partner_id", partnerId).maybeSingle();
+  if (!row) return no("This business has no built product yet.");
+  if (row.state !== "ready" && !isHeld(row)) return no("This product is still being built. Wait until it has finished.");
+  const { durableAgentEnabled } = await import("@/server/durable-agent.server");
+  if (!durableAgentEnabled() || !process.env["BUILDER_SHARED_SECRET"]) return no("Building runs on Quarter's live site. Open the dashboard at usequarter.com and start it there.");
+  const { data: p } = await sb.from("rails_partners").select("id, name, status, brief, parts, site_slug, site_host, site_host_status, product_type, app_design").eq("id", partnerId).maybeSingle();
+  if (!p || (p.status !== "testing" && p.status !== "active")) return no("This business cannot build just now.");
+  let facts;
+  try { facts = await (await import("./custard-api.server")).readProductBrief(sb, partnerId); } catch { return no("Its approved brief could not be checked. Try again."); }
+  const { buildBrief } = await import("@/lib/quarter-venture");
+  // The founder's approved brief, else their own words, else what its kind of product is: never an invented idea.
+  const kind = archetype(p.product_type);
+  const brief = facts.approved ? buildBrief(facts.approved) : ownWords(p.brief) ?? (kind ? `${kind.name}. ${kind.core}` : "");
+  if (brief.length < 12) return no("This business has not said what it is building.");
+  const bank = bankAddress(p, process.env["QUARTER_DASHBOARD_ORIGIN"] || "https://usequarter.com");
+  if (!bank) return no("Its financial services are still being set up.");
+  const userId = await builder(sb);
+  if (!userId) return no("Building could not start just now. Try again in a moment.");
+  const prompt = await promptFor(sb, p, brief, bank, true);
+  const { data: project, error: failed } = await sb.from("projects").insert({ owner_id: userId, title: String(p.name).slice(0, 120), slug: "", external_user_id: `quarter:${p.id}` }).select("id").single();
+  if (failed || !project) return no("Building could not start just now. Try again in a moment.");
+  // One mover at a time: the row is claimed as it was read. The address stays, so the old website is still what is online.
+  const { data: mine, error } = await sb.from("quarter_products").update({ project_id: project.id, brief: prompt, state: "building", turn_id: null, build_id: null, attempts: 0, note: null, updated_at: new Date().toISOString() })
+    .eq("id", row.id).eq("updated_at", row.updated_at).select(COLS).maybeSingle();
+  if (error || !mine) {
+    await sb.from("projects").delete().eq("id", project.id);
+    return no("This product changed a moment ago. Refresh and try again.");
+  }
+  await sb.from("quarter_owner_actions").insert({ actor_user_id: actor, partner_id: partnerId, action: "product_rebuild", detail: { product_id: row.id, from_project: row.project_id, to_project: project.id } });
+  await fund(sb, userId);
+  // A send that is not accepted is sent again by the next look.
+  await send(sb, mine, userId, origin);
+  return { ok: true as const, message: "The product is being built again." };
 }

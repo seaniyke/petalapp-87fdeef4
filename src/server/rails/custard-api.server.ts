@@ -3,7 +3,7 @@
  * customers' helper has been doing, and telling Custard AI a bank's own web address. Quarter's key stays here and is
  * never logged or returned. A business Custard AI has not linked to Quarter has no co-founder; nothing is made up.
  */
-import { chiefUrl, cofounderName, helperActivity, openingRequest, readOpening, OPENING_RETRY_MINUTES, OPENING_WAIT_HOURS, type HelperActivity } from "./custard";
+import { chiefUrl, cofounderName, helperActivity, linkRequestBody, linkedPartner, openingRequest, readLinkAsk, readOpening, OPENING_RETRY_MINUTES, OPENING_WAIT_HOURS, type HelperActivity } from "./custard";
 import { GUIDANCE_VERSION, actionsBody, guidanceBody, knowledgeMatches, receptionBody } from "./custard-guidance";
 import { PATH_WORDS, cleanParts, ownWords, programGuide, programOf, startPathOf } from "@/lib/quarter-plan";
 import { archetypeOf } from "@/lib/quarter-archetypes";
@@ -182,6 +182,8 @@ export async function openBusiness(sb: any, partnerId: string, refresh = false):
     if (p.custard_workspace_id && (p.custard_mode === mode || (mode === "default" && p.custard_mode !== "venture")) && !refresh) { await sendGuidance(sb, p.id, p.custard_workspace_id, p.custard_guidance_version); return { state: "linked" }; }
     const held: CofounderSetup = { state: p.custard_link_state === "owner_has_account" ? "connecting" : "waiting" };
     if (!p.owner_user_id || (p.status !== "testing" && p.status !== "active")) return { state: "none" };
+    // An owner who was asked to link their own Custard AI business may have said yes since the last look.
+    if (!p.custard_workspace_id && p.custard_link_state === "owner_has_account" && await adoptLink(sb, p.id)) return { state: "linked" };
     const { data: account } = await sb.auth.admin.getUserById(p.owner_user_id);
     const user = account?.user, meta = (user?.user_metadata ?? {}) as Record<string, unknown>;
     const parts = cleanParts(p.parts);
@@ -199,6 +201,8 @@ export async function openBusiness(sb: any, partnerId: string, refresh = false):
     if (p.custard_workspace_id) {
       const r = await call("POST", "/partners", body);
       const answer = readOpening(r?.status ?? null, r?.data, p.id);
+      // A business its owner linked from an account of their own keeps the mode it has there: Quarter cannot change it.
+      if (answer.kind === "has_account") { await sendGuidance(sb, p.id, p.custard_workspace_id, p.custard_guidance_version); return { state: "linked" }; }
       if (answer.kind !== "opened" || answer.workspace !== p.custard_workspace_id || (answer.mode !== mode && !(mode === "default" && !answer.mode))) return { state: "waiting" };
       const { error } = await sb.from("rails_partners").update({ custard_mode: mode }).eq("id", p.id).eq("custard_workspace_id", answer.workspace);
       if (error) return { state: "waiting" };
@@ -215,7 +219,10 @@ export async function openBusiness(sb: any, partnerId: string, refresh = false):
     const answer = readOpening(r?.status ?? null, r?.data, p.id);
     if (answer.kind === "has_account") {
       await sb.from("rails_partners").update({ custard_link_state: "owner_has_account" }).eq("id", p.id).is("custard_workspace_id", null);
-      // Custard AI links an existing account itself, with its owner's agreement, once Quarter tells it.
+      // The owner is asked, in their own Custard AI, to link the business they already have. Asking links nothing;
+      // their yes does, and Quarter then reads the link from Custard AI's list (adoptLink).
+      const asked = await askLink(p.id, user?.email, Boolean(user?.email_confirmed_at));
+      if (asked === "linked" && await adoptLink(sb, p.id, true)) return { state: "linked" };
       await (await import("./owner-notice.server")).emailCustardAccount(sb, p.id);
       return { state: "connecting" };
     }
@@ -228,6 +235,44 @@ export async function openBusiness(sb: any, partnerId: string, refresh = false):
     if (saved) { listed = null; await sendGuidance(sb, p.id, answer.workspace, null); }
     return { state: "linked" };
   } catch (e) { console.error("custard business not opened", e instanceof Error ? e.name : "unknown"); return { state: "none" }; }
+}
+
+/**
+ * Asks the owner of an existing Custard AI account to link their business to this Quarter business. Safe to
+ * repeat: Custard AI keeps one open request per owner and answers the same one again.
+ */
+export async function askLink(partnerId: string, email: unknown, emailConfirmed: boolean): Promise<"asked" | "linked" | "later"> {
+  const body = linkRequestBody({ id: partnerId, email, emailConfirmed });
+  if (!body) return "later";
+  const r = await call("POST", "/partners/link-requests", body, 12_000);
+  const answer = readLinkAsk(r?.status ?? null, r?.data);
+  if (answer.kind === "later") console.error("custard link not asked", answer.code);
+  return answer.kind;
+}
+
+/**
+ * Saves the Custard AI business its owner linked to this Quarter business. The link is read from Custard AI's
+ * own list and counted only when it names this very business; a notice or a page only prompts the read. A
+ * business that already has a workspace is never changed. True when the business is linked afterwards.
+ */
+export async function adoptLink(sb: any, partnerId: string, fresh = false): Promise<boolean> {
+  try {
+    if (!UUID.test(partnerId)) return false;
+    if (fresh) listed = null;
+    const found = linkedPartner(await linked(), partnerId);
+    if (!found) return false;
+    const { data: p } = await sb.from("rails_partners").select("id, custard_workspace_id, support_agent_id").eq("id", partnerId).maybeSingle();
+    if (!p) return false;
+    if (p.custard_workspace_id) return String(p.custard_workspace_id).toLowerCase() === found.workspace;
+    const { data: saved, error } = await sb.from("rails_partners").update({
+      custard_workspace_id: found.workspace, custard_mode: found.mode, custard_link_state: null, updated_at: new Date().toISOString(),
+      // Its own helper replaces nothing but an empty or unusable entry.
+      ...(found.staff && !UUID.test(String(p.support_agent_id ?? "")) ? { support_agent_id: found.staff } : {}),
+    }).eq("id", partnerId).is("custard_workspace_id", null).select("id").maybeSingle();
+    if (error) { console.error("custard link not saved", String(error.code ?? "unknown")); return false; }
+    if (saved) await sendGuidance(sb, partnerId, found.workspace, null);
+    return true;
+  } catch (e) { console.error("custard link not saved", e instanceof Error ? e.name : "unknown"); return false; }
 }
 
 /** Reads only the approved brief from this partner's already-bound workspace. */

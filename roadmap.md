@@ -1,3 +1,12 @@
+# Akawo.ng's Custard AI link and two rebuilds (31 Dec, 10:20 UTC)
+- [x] Why the link never happened: Custard AI refuses to attach an existing account on Quarter's word, and Quarter only emailed its own owner. Quarter now asks the owner, in their own Custard AI, to link their business, and saves the link by itself once they agree (on Custard AI's notice or the next dashboard visit). Rule tests pass.
+- [x] Request sent to miracleyoungonuoha@gmail.com on 31 Dec, 10:14 UTC (open until 14 Jan).
+- [ ] Waits on her: opening Custard AI and agreeing to link "Mira Beauty". Until then Custard AI answers "no active link" and nothing can be saved on Quarter.
+- [ ] Waits on Custard AI (other project): renaming that workspace to Akawo and replacing its business information. Quarter has no way to rename a workspace there; once linked, Quarter sends its own guidance by itself.
+- [x] "Build again" for Quarter's owner (Businesses, Built products): a new build from nothing as the kind of product the business now is; the website online stays up until the new one is ready; price and trial kept; recorded as an owner action.
+- [x] Queens Savers (thrift) and Akawo.ng (Akawo) started building again at 10:18 UTC; each app now has a design of its own.
+- [ ] Not seen yet: either finished website, and "Build again" on screen signed in. Akawo.ng's website is written from her saved first words (a general financial app) plus the Akawo service; she has not described Akawo in her own words.
+
 # Akawo and the remaining items (31 Dec, 09:50 UTC)
 - [x] Akawo daily savings card: marked each day in the app with the PIN (owner confirmed 09:29 UTC), one day's amount kept by the business when the card closes, early or on its day; customer screen, practice, owner view (Customers, Cards), builder, both assistants (version 17); Akawo.ng's test business switched to it.
 - [x] A crypto exchange's customers make payment links ("Get paid in crypto") that settle in naira.

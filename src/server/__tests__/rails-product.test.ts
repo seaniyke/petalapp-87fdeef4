@@ -348,3 +348,23 @@ describe("the assistant on a built website", () => {
     expect(productHosts(null)).toEqual([]);
   });
 });
+
+describe("building a product again", () => {
+  it("refuses a business with no product and one that is still being built, changing nothing", async () => {
+    const { rebuildProduct } = await import("@/server/rails/product.server");
+    const fixture = (row: Record<string, unknown> | null) => {
+      const writes: string[] = [];
+      return { writes, sb: { from: (table: string) => {
+        const q: any = { select: () => q, eq: () => q, update: () => { writes.push(table); return q; }, insert: () => { writes.push(table); return q; }, single: async () => ({ data: null, error: null }), maybeSingle: async () => ({ data: table === "quarter_products" ? row : null, error: null }) };
+        return q;
+      } } };
+    };
+    const none = fixture(null);
+    expect(await rebuildProduct(none.sb, "owner", "partner", "https://usequarter.com")).toMatchObject({ ok: false, message: "This business has no built product yet." });
+    const busy = fixture({ id: "p", partner_id: "partner", project_id: "project", state: "building", url: null, note: null, updated_at: ago(1) });
+    expect((await rebuildProduct(busy.sb, "owner", "partner", "https://usequarter.com")).ok).toBe(false);
+    const failed = fixture({ id: "p", partner_id: "partner", project_id: "project", state: "failed", url: null, note: "never_started", updated_at: ago(1) });
+    expect((await rebuildProduct(failed.sb, "owner", "partner", "https://usequarter.com")).ok).toBe(false);
+    expect([...none.writes, ...busy.writes, ...failed.writes]).toEqual([]);
+  });
+});

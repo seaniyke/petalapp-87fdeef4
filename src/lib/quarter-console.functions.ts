@@ -1424,12 +1424,14 @@ export const quarterConnectDo = createServerFn({ method: "POST" })
 /** Platform owner only: a deliberate decision on a website held by its design review. */
 export const quarterOwnerProductReview = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ partner: z.string().uuid(), action: z.enum(["deliver", "repair"]) }).parse(d))
+  .inputValidator((d) => z.object({ partner: z.string().uuid(), action: z.enum(["deliver", "repair", "rebuild"]) }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { consoleAccess } = await import("@/server/rails/console.server");
     if (!(await consoleAccess(supabaseAdmin, context.userId)).admin) return NOT_YOURS;
-    const { reviewProduct } = await import("@/server/rails/product.server");
+    const { reviewProduct, rebuildProduct } = await import("@/server/rails/product.server");
+    // Built again from nothing, as the kind of product the business now is; the website online stays up meanwhile.
+    if (data.action === "rebuild") return rebuildProduct(supabaseAdmin, context.userId, data.partner, await dashboardOrigin());
     return reviewProduct(supabaseAdmin, context.userId, data.partner, data.action, await dashboardOrigin());
   });
 
