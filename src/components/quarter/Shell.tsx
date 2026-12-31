@@ -66,14 +66,14 @@ export function MoneyTabs({ scope, on }: { scope: Scope; on: MoneyTab }) {
 export function CustomerTabs({ scope, on }: { scope: Scope; on: "customers" | "groups" | "savings" | "abroad" }) {
   const ref = useSlider<HTMLElement>(on);
   const partner = useQuarterConsole().data?.partner;
-  const thrift = partner?.thrift === true, remit = partner?.remit === true, savings = partner?.savings === true;
+  const thrift = partner?.thrift === true, remit = partner?.remit === true, savings = partner?.savings === true || partner?.akawo === true;
   if (!thrift && !remit && !savings) return null;
   const mark = (id: "customers" | "groups" | "savings" | "abroad") => ({ "data-on": on === id, ...(on === id ? { "aria-current": "page" as const } : {}) });
   return (
     <nav aria-label="Customers" className="qd-seg" ref={ref}>
       <Link to="/dashboard/customers" search={scope} {...mark("customers")}>People</Link>
       {thrift ? <Link to="/dashboard/groups" search={scope} {...mark("groups")}>Groups</Link> : null}
-      {savings ? <Link to="/dashboard/savings" search={scope} {...mark("savings")}>Savings</Link> : null}
+      {savings ? <Link to="/dashboard/savings" search={scope} {...mark("savings")}>{partner?.akawo === true && partner?.savings !== true ? "Cards" : "Savings"}</Link> : null}
       {remit ? <Link to="/dashboard/abroad" search={scope} {...mark("abroad")}>Abroad</Link> : null}
     </nav>
   );

@@ -44,6 +44,7 @@ export const OPERATIONS = [
   "wallet_funding",
   "wallet_transfer",
   "savings_break",
+  "akawo_keep",
   "wallet_receipt",
   "wallet_withdrawal",
   "connect_payment",
@@ -161,6 +162,8 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   wallet_transfer: { flat: "0" },
   // Opening a savings goal before its day (31 Dec 2026): the platform charges nothing; the business sets the fee and keeps all of it. No fee set means no early opening.
   savings_break: { flat: "0" },
+  // The one day's amount an Akawo business keeps when a saver's card closes (31 Dec 2026): the platform charges nothing of it unless this rule is changed.
+  akawo_keep: { flat: "0" },
   // The receiver's side of such a transfer, and a wallet's leftover moved to the customer's own new bank account: never charged.
   wallet_receipt: { flat: "0" },
   wallet_withdrawal: { flat: "0" },

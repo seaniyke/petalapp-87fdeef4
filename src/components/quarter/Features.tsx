@@ -9,7 +9,7 @@ import { Toggle } from "./console-ui";
 import { useDeskTalk } from "./desk-guide";
 import { heading, hint, panel } from "./use-console";
 
-type Business = { parts: Part[] | null; assistant_enabled: boolean; thrift?: boolean; product_type?: string | null };
+type Business = { parts: Part[] | null; assistant_enabled: boolean; thrift?: boolean; savings?: boolean; akawo?: boolean; product_type?: string | null };
 const PART_SHORT: Record<Part, string> = { cards: "Pay by card", crypto: "Buy, hold and send", dollars: "Receive and hold" };
 
 /** The one place a business chooses what its customers get. Each switch saves as it is flipped. */
@@ -18,7 +18,7 @@ export function Features({ partner, scope }: { partner: Business; scope: { partn
   const saveFn = useServerFn(quarterStudioSave);
   const { cofounder } = useDeskTalk();
   const save = useMutation({
-    mutationFn: (change: { parts?: Part[]; helper?: boolean }) => saveFn({ data: { ...scope, ...change } }),
+    mutationFn: (change: { parts?: Part[]; helper?: boolean; savings?: boolean; akawo?: boolean }) => saveFn({ data: { ...scope, ...change } }),
     onSuccess: async (r) => { if (!r.ok) toast.error(r.message); await queryClient.invalidateQueries({ queryKey: ["quarter-console"] }); },
     onError: () => { toast.error("That could not be saved. Try again."); },
   });
@@ -43,6 +43,13 @@ export function Features({ partner, scope }: { partner: Business; scope: { partn
       <div className="mt-3 divide-y divide-border border-t border-border">
         {PARTS.filter((p) => shows(partner.parts, p)).map((p) => <Toggle key={p} label={p === "crypto" ? "Crypto & stablecoin wallet" : PART_WORDS[p].name} hint={PART_SHORT[p]} checked onChange={(on) => flip(p, on)} />)}
         <Toggle label="Customer helper" hint={talks} checked={partner.assistant_enabled} onChange={(on) => { if (!save.isPending) save.mutate({ helper: on }); }} />
+      </div>
+      <div className="mt-5" role="group" aria-labelledby="saving-group-h" data-testid="saving-switches">
+        <h3 id="saving-group-h" className="text-[15px] font-semibold text-foreground">Saving</h3>
+        <div className="mt-1 divide-y divide-border border-y border-border">
+          <Toggle label="Savings goals" hint="Customers lock money towards a goal, in their own account" checked={partner.savings === true} onChange={(on) => { if (!save.isPending) save.mutate({ savings: on }); }} />
+          {!partner.product_type || partner.product_type === "akawo" ? <Toggle label="Akawo daily savings" hint="A set amount each day for a month; you keep one day's amount per card" checked={partner.akawo === true} onChange={(on) => { if (!save.isPending) save.mutate({ akawo: on }); }} /> : null}
+        </div>
       </div>
       {program ? (
         <div className="mt-5" role="group" aria-labelledby="rewards-group-h" data-testid="rewards-switches">

@@ -1,3 +1,9 @@
+# Akawo and the remaining items (31 Dec, 09:30 UTC)
+- [ ] Akawo daily savings card: saver marks each day in the app with the PIN (owner confirmed 09:29 UTC), one day's amount kept by the business when the card closes; customer screen, practice, owner view, builder, assistants; switch Akawo.ng to it.
+- [ ] A merchant's own screen for crypto payment links.
+- [ ] Smaller savings items: a switch for an existing business, adding on the plan by itself, "paused for savings" wording on the card.
+- [ ] Then discuss agency banking (owner, 09:24 UTC): not started on purpose.
+
 # Target savings (31 Dec, 07:40 UTC)
 - [x] Goals (name, target, the day it opens, optional plan), setting money aside with the PIN, the check on every payment out of the account, account-linked cards paused and switched back on, goals opening by themselves on their day, the owner's read-only Savings tab under Customers, practice mode.
 - [x] Owner (31 Dec, 07:23 UTC): a customer can open a goal early for a fee the business sets under Set up, Prices and keeps. With no price set, goals stay locked until their day.

@@ -6,7 +6,7 @@
 import { BRIDGE, PARTNER_TABS, PARTNER_TAB_MEANS } from "@/lib/guide-bridge";
 import { ARCHETYPE_ASKS } from "@/lib/quarter-archetypes";
 
-export const GUIDANCE_VERSION = 16;
+export const GUIDANCE_VERSION = 17;
 
 /** Custard AI's allowance for what a co-founder or receptionist can say aloud: everything Quarter sends must fit in it. */
 export const VOICE_ALLOWANCE = 6000;
@@ -33,11 +33,11 @@ Rewards come from the business's own Rewards Pool: filled free from earnings or 
   { key: "quarter-venture", title: "Build conversation and approval", content: `Build founders start in venture mode. Shape the product in conversation and keep the brief: audience, money in/out, launch scope. Unbuilt wishes stay open questions, never promises or a refusal. The founder reads the brief and taps Approve on screen; a spoken yes never approves. Then name the next step: tap Build my product on Home; building and testing are free. A revision needs approval again. Never start a build or say one is running. While shaping, open no tab: fees and commission go in the brief. If voice ends or credit runs low, never stop at a top-up: say what is saved and the next tap.` },
   { key: "quarter-products", title: "Product combinations", content: `Launch: branded ready-made financial app. Build: its own website and signed-in app led by what it does, not carts, orders, inventory or bookings. Embed adds money services to an existing app: Set up, Connect has the prompt, keys, alerts and allowed websites; the owner's coding tool does the work and only Quarter's result proves connection.
 Keys: Launch and Build need none; developer access is off until the owner turns it on, read-only first, with an optional daily sending limit.` },
-  { key: "quarter-uses", title: "What can be built", content: `Say yes to any business that moves, collects, holds, shares or rewards money. Name it by what it does: thrift with cards is thrift, not a card program.
-Always included: sign-in, identity checks, accounts, transfers, bills, support. Add-ons: cards, crypto, dollars, rewards; ask which customers need, never assume.
+  { key: "quarter-uses", title: "What can be built", content: `Say yes to any business that moves, collects, holds, shares or rewards money. Name it by what it does, not one service.
+Always in: sign-in, identity checks, accounts, transfers, bills, support. Add-ons: cards, crypto, dollars, rewards; ask, never assume.
 Ask: ${ARCHETYPE_ASKS}
-Thrift, ajo, esusu, cooperatives: groups are built; each round is paid by tap to whoever's turn it is; nothing pooled or locked, no interest. A payment link and streak rewards fit.
-Target savings is built: money locks in the customer's own account until a set day.
+Thrift, ajo, esusu, cooperatives: groups are built; each round is paid by tap to whose turn it is; nothing pooled or locked, no interest. A payment link and streaks fit.
+Built: target savings (locked in their own account to a set day); Akawo (marked daily in-app, paid back monthly less one day's fee; no cash collectors).
 Remittance is stablecoin-powered: a sender abroad pays the customer's link in digital dollars by card, bank or wallet; naira lands in their bank. Never claim foreign bank transfers, rates or times.` },
   { key: "get-paid", title: "Getting paid", content: `Branded links/QR collect whole-naira transfers; bank records prove receipt. Money, Get paid manages splits, holds (24 hours by default), payouts and refunds. Refunds return to the verified payer; sellers cover their share after payout, the business the rest.` },
   { key: "quarter-start", title: "Going live and prices", content: `Practice mode: no real money. Apply in Studio, Go live. Companies upload their incorporation documents; individuals need none. Review aims for 48 hours; approval is not guaranteed. After approval the owner signs on screen.
@@ -71,8 +71,8 @@ Identity checks in levels: BVN or NIN, then ID with selfie, then proof of addres
 A helper inside the app answers customers by text or voice and prepares each step; the customer approves.
 The business sets its own price on top of Quarter's base price and keeps what it adds, paid to its own bank account.` },
   { key: "quarter-uses", title: "What a business can build", content: `Say yes to anything that moves, collects, holds, shares or rewards money, then say how Quarter does it.
-Thrift, ajo, esusu, cooperatives and contribution clubs: yes. Members form groups and pay each round straight to whoever's turn it is; the app shows who has paid. Dues can also come by payment link or QR code; cashback and streaks reward paying on time. Nothing is pooled or locked and no interest is paid. Say that only if asked.
-Also yes: target savings (locked in their own account to a set day), a digital bank or wallet, an airtime and bills app, dues, fees or donations by payment link, a marketplace or creator platform sharing each payment, stablecoin checkout, stablecoin-powered remittance paid out in naira.
+Thrift, ajo, esusu, cooperatives and contribution clubs: yes. Members form groups and pay each round straight to whoever's turn it is; the app shows who has paid. Cashback and streaks reward paying on time. Nothing is pooled or locked and no interest is paid. Say that only if asked.
+Also yes: Akawo daily savings (marked in the app, one day kept as fee), target savings (locked in their own account to a set day), a digital bank or wallet, dues, fees or donations by payment link, a marketplace or creator platform sharing each payment, stablecoin checkout, stablecoin-powered remittance paid out in naira.
 An idea not listed: map it to the services and invite a free try. Refuse only what is not offered.` },
   { key: "quarter-rewards", title: "Rewards: cashback and referrals", content: `Cashback: customers earn on their own airtime, data, bills, transfers, card payments and crypto. Referrals: a customer and the friend they invite are both rewarded after the friend's first real payment, and the inviter can keep earning each time that friend pays. Also streak bonuses and promo codes.
 Rewards come from the business's own rewards pool, filled from its earnings or by bank transfer.` },

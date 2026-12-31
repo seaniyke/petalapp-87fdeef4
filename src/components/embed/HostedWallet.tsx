@@ -14,6 +14,7 @@ import { Thrift, ThriftLead } from "@/components/bank/Thrift";
 import { Savings, SavingsLead } from "@/components/bank/Savings";
 import { RemitLead } from "@/components/bank/Remit";
 import { CryptoLead } from "@/components/bank/CryptoLead";
+import { AkawoLead } from "@/components/bank/Akawo";
 import type { StageAct } from "@/components/bank/CryptoStage";
 import { QuickRecipients, SpendingCard } from "@/components/bank/Neobank";
 import { HelpSheet } from "@/components/bank/Help";
@@ -371,7 +372,7 @@ function Home({ wallet, onOpen, onCrypto, onCards, onAct, onRefresh, refreshing,
   const figure = (n: number) => { const [whole = "", part] = naira(n).split("."); return <>{whole}{part ? <span className="qb-kobo">.{part}</span> : null}</>; };
   const length = naira(account ? Number(account.balance) : 0).length;
   // A thrift product opens on the customer's groups; the balance and moving money sit quietly under them.
-  const thrift = wallet.lead === "thrift", saver = wallet.lead === "savings", coins = wallet.lead === "crypto" && wallet.sections.crypto, lead = thrift || saver || wallet.lead === "remittance" || coins;
+  const thrift = wallet.lead === "thrift", saver = wallet.lead === "savings", daily = wallet.lead === "akawo", coins = wallet.lead === "crypto" && wallet.sections.crypto, lead = thrift || saver || daily || wallet.lead === "remittance" || coins;
   // A designed app may show the balance as the first of two cards to swipe; the account's details are the second.
   const deck = Boolean(design?.deck) && !lead && Boolean(account?.account_number);
   const deckRef = useRef<HTMLDivElement>(null);
@@ -401,7 +402,7 @@ function Home({ wallet, onOpen, onCrypto, onCards, onAct, onRefresh, refreshing,
           <p className="mt-1 text-[28px] font-extrabold leading-tight tracking-[-0.045em] text-foreground">
             {hidden ? <span aria-label="Balance hidden">₦ ••••••</span> : account ? <CountUp value={Number(account.balance)} format={figure} /> : wallet.has_bank ? "—" : figure(0)}
           </p>
-          <p className="mt-1 text-[13px] leading-snug text-muted-foreground">{account?.account_number ? (thrift ? "Payments to your groups come from this balance." : saver ? "What you can spend. Money in your goals is set aside from it." : coins ? "Crypto you sell is paid here in naira, and this balance pays for what you buy." : "Money sent to you from abroad lands here in naira.") : !wallet.has_bank ? "Your bank account opens once your BVN or NIN is confirmed." : "Your balance can't be shown right now. Reopen this page to try again."}</p>
+          <p className="mt-1 text-[13px] leading-snug text-muted-foreground">{account?.account_number ? (thrift ? "Payments to your groups come from this balance." : saver ? "What you can spend. Money in your goals is set aside from it." : daily ? "What you can spend. The days you mark are set aside from it." : coins ? "Crypto you sell is paid here in naira, and this balance pays for what you buy." : "Money sent to you from abroad lands here in naira.") : !wallet.has_bank ? "Your bank account opens once your BVN or NIN is confirmed." : "Your balance can't be shown right now. Reopen this page to try again."}</p>
         </section>
       ) : account !== undefined ? (
         <section aria-label="Balance" className="qb-hero qb-rise">
@@ -429,7 +430,7 @@ function Home({ wallet, onOpen, onCrypto, onCards, onAct, onRefresh, refreshing,
       ) : null;
   return (
     <>
-      {thrift ? <ThriftLead stamp={wallet.activity} onMoved={onRefresh} /> : saver ? <SavingsLead stamp={wallet.activity} onMoved={onRefresh} /> : wallet.lead === "remittance" ? <RemitLead stamp={wallet.activity} onMoved={onRefresh} /> : coins ? <CryptoLead stamp={wallet.activity} onGo={onCrypto} /> : null}
+      {thrift ? <ThriftLead stamp={wallet.activity} onMoved={onRefresh} /> : saver ? <SavingsLead stamp={wallet.activity} onMoved={onRefresh} /> : daily ? <AkawoLead stamp={wallet.activity} onMoved={onRefresh} /> : wallet.lead === "remittance" ? <RemitLead stamp={wallet.activity} onMoved={onRefresh} /> : coins ? <CryptoLead stamp={wallet.activity} onGo={onCrypto} /> : null}
       {deck && account?.account_number ? (
         <div className="qb-rise">
           <div ref={deckRef} className="qb-deck" role="group" aria-label="Your account, two cards">
@@ -471,7 +472,7 @@ function Home({ wallet, onOpen, onCrypto, onCards, onAct, onRefresh, refreshing,
       {!lead && wallet.activity !== undefined ? <SpendingCard stamp={wallet.activity} fallback={wallet.activity} /> : null}
 
       {thrift ? null : <Thrift stamp={wallet.activity} onMoved={onRefresh} />}
-      {saver ? null : <Savings stamp={wallet.activity} onMoved={onRefresh} />}
+      {saver || daily ? null : <Savings stamp={wallet.activity} onMoved={onRefresh} />}
 
       <Rewards stamp={wallet.activity} business={wallet.partner.name ?? "this app"} canLink={canLink} onMoved={onRefresh} />
 

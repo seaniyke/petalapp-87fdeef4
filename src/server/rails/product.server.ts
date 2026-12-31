@@ -7,7 +7,7 @@
  * Nothing is charged to the business while it is built; the go-live price is fixed when the product is ready.
  */
 import { wantsThrift } from "@/lib/quarter-thrift";
-import { wantsSavings } from "@/lib/quarter-savings";
+import { wantsAkawo, wantsSavings } from "@/lib/quarter-savings";
 import { wantsRemit } from "@/lib/quarter-remit";
 import { wantsNeobank } from "@/lib/quarter-neobank";
 import { wantsCrypto } from "@/lib/quarter-crypto";
@@ -220,22 +220,28 @@ export async function startProduct(sb: any, partnerId: string, origin: string): 
     if (parts && !parts.includes("crypto")) { parts = cleanParts([...parts, "crypto"]); await sb.from("rails_partners").update({ parts: parts ?? ["cards", "crypto", "dollars"] }).eq("id", p.id); }
     await sb.from("rails_partners").update({ product_type: "crypto" }).eq("id", p.id).is("product_type", null);
   }
+  // A founder who describes Akawo, a set amount saved every day with one day kept, gets an app that opens on the saver's card.
+  const akawo = !thrift && !remit && !crypto && wantsAkawo(`${String(p.name)} ${brief}`);
+  if (akawo) {
+    await sb.from("rails_partners").update({ akawo: true }).eq("id", p.id);
+    await sb.from("rails_partners").update({ product_type: "akawo" }).eq("id", p.id).is("product_type", null);
+  }
   // A founder who describes saving towards a goal gets an app that opens on its customers' goals, with savings switched on.
-  const savings = !thrift && !remit && !crypto && wantsSavings(`${String(p.name)} ${brief}`);
+  const savings = !thrift && !remit && !crypto && !akawo && wantsSavings(`${String(p.name)} ${brief}`);
   if (savings) {
     await sb.from("rails_partners").update({ savings: true }).eq("id", p.id);
     await sb.from("rails_partners").update({ product_type: "savings" }).eq("id", p.id).is("product_type", null);
   }
-  const wallet = !thrift && !remit && !crypto && !savings && wantsNeobank(`${String(p.name)} ${brief}`);
+  const wallet = !thrift && !remit && !crypto && !akawo && !savings && wantsNeobank(`${String(p.name)} ${brief}`);
   if (wallet) await sb.from("rails_partners").update({ product_type: "wallet" }).eq("id", p.id).is("product_type", null);
   // The app gets a design of its own, from the business and the founder's words about how it should feel. One the owner already has stands.
-  const kind = thrift ? "thrift" : remit ? "remittance" : crypto ? "crypto" : savings ? "savings" : wallet ? "wallet" : typeof p.product_type === "string" ? p.product_type : null;
+  const kind = thrift ? "thrift" : remit ? "remittance" : crypto ? "crypto" : akawo ? "akawo" : savings ? "savings" : wallet ? "wallet" : typeof p.product_type === "string" ? p.product_type : null;
   let design = cleanDesign(p.app_design);
   if (!design) {
     design = designFor(String(p.id), brief, kind);
     await sb.from("rails_partners").update({ app_design: design }).eq("id", p.id).is("app_design", null);
   }
-  const prompt = productPrompt({ name: String(p.name), brief, parts, bank, thrift, remit, wallet, crypto, savings, design });
+  const prompt = productPrompt({ name: String(p.name), brief, parts, bank, thrift, remit, wallet, crypto, savings, akawo, design });
   const { data: row, error: taken } = await sb.from("quarter_products").insert({ partner_id: p.id, project_id: project.id, brief: prompt }).select(COLS).single();
   if (taken || !row) {
     // Someone else started it a moment ago: theirs stands and this project is not needed.

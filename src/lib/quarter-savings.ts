@@ -28,7 +28,9 @@ export type SavingsGoal = {
   id: string; name: string; target: string; saved: string; release_on: string; every: Rhythm | null; step: string | null;
   started_on: string; status: "saving" | "released"; adds: number;
   /** A fee for opening early is on its way to being confirmed; nothing more can be done until it is. */ breaking?: boolean;
-  /** What opening early cost, on a goal that was opened before its day. */ early_fee?: string | null;
+  /** What opening early cost, on a goal that was opened before its day; on an Akawo card, the day that was kept. */ early_fee?: string | null;
+  /** An Akawo card is a goal with a fixed amount each day; `keep` is the one day's amount the business keeps when it closes. */
+  kind?: "goal" | "akawo"; keep?: string | null;
 };
 /** What opening a goal early costs and gives back, as the customer is shown before they agree. */
 export type EarlyQuote = { saved: string; fee: string; get: string };
@@ -47,6 +49,31 @@ export const SavingsCreateInput = z.object({
   step: whole(SAVE_MIN_NGN, SAVE_MAX_NGN, "Save between ₦100 and ₦5,000,000 each time.").nullable().default(null),
 }).strict().refine((b) => (b.every === null) === (b.step === null), "Choose how often and how much, or neither.");
 export const SavingsAddInput = z.object({ amount: whole(SAVE_MIN_NGN, SAVE_MAX_NGN, "Set aside between ₦100 and ₦5,000,000 at a time.") }).strict();
+
+
+// ───── Akawo: a daily savings card ─────
+export const AKAWO_MIN_NGN = 100;
+export const AKAWO_MAX_NGN = 500_000;
+export const AKAWO_DAYS = [30, 31] as const;
+export const AkawoCreateInput = z.object({
+  name: z.string().trim().min(2).max(40).default("Akawo card"),
+  amount: whole(AKAWO_MIN_NGN, AKAWO_MAX_NGN, "Choose a daily amount between ₦100 and ₦500,000."),
+  days: z.number().int().min(28).max(31).default(30),
+}).strict();
+/** Whether someone's own words describe an Akawo product: saving a little every day, with one day's amount kept by the collector. */
+export const wantsAkawo = (text: string): boolean => /\b(akawo|daily (savings?|contributions?|thrift) (collect\w*|cards?)|daily collect\w+|savings? collectors?|collector'?s? commission)\b/i.test(text);
+export const isAkawo = (g: { kind?: string | null } | null | undefined): boolean => g?.kind === "akawo";
+/** How many days of an Akawo card are marked, and how many it has. */
+export const akawoDays = (g: Pick<SavingsGoal, "saved" | "target" | "step">): { marked: number; of: number } => {
+  const step = Number(g.step) || 0;
+  return step > 0 ? { marked: Math.floor(Number(g.saved) / step), of: Math.round(Number(g.target) / step) } : { marked: 0, of: 0 };
+};
+/** What the business keeps when an Akawo card closes: one day's amount, never more than what is in it. */
+export const akawoKeep = (g: Pick<SavingsGoal, "saved" | "keep">): number => Math.min(Number(g.keep) || 0, Number(g.saved) || 0);
+/** What the saver gets when the card closes. */
+export const akawoGets = (g: Pick<SavingsGoal, "saved" | "keep">): number => Math.max(0, (Number(g.saved) || 0) - akawoKeep(g));
+/** The day of the card that today is, from 1; past its last day once the card's day has come. */
+export const akawoToday = (g: Pick<SavingsGoal, "started_on">, today: string): number => Math.max(1, daysBetween(g.started_on, today) + 1);
 
 /** Whether someone's own words describe a savings product: saving alone towards a goal, locked until a day. */
 export const wantsSavings = (text: string): boolean => /\b(target savings?|savings? goals?|goal[- ]based sav\w+|lock ?box|piggy ?bank|safe ?lock|fixed savings?|save towards|savings? vaults?|lock(ed)? (their |your |my )?(money|savings|funds))\b/i.test(text);
@@ -93,11 +120,11 @@ export function goalLine(g: SavingsGoal, today: string): string {
 }
 
 // ───── The business owner's view ─────
-export type DeskGoal = { id: string; name: string; customer: string; target: string; saved: string; release_on: string; every: Rhythm | null; step: string | null; started_on: string; created_at: string };
+export type DeskGoal = { id: string; name: string; customer: string; target: string; saved: string; release_on: string; every: Rhythm | null; step: string | null; started_on: string; created_at: string; kind?: "goal" | "akawo" };
 export type SavingsDesk = { total: number; savers: number; saved: string; due_soon: number; goals: DeskGoal[] };
 
 // ───── Practice mode: the same screens, answered in the browser with practice money ─────
-export type PracticeGoal = { id: string; name: string; target: number; saved: number; releaseOn: string; every: Rhythm | null; step: number | null; startedOn: string; status: "saving" | "released"; adds: number; /** Days the tester skipped ahead. */ shift: number; /** What opening it early cost. */ earlyFee?: number };
+export type PracticeGoal = { id: string; name: string; target: number; saved: number; releaseOn: string; every: Rhythm | null; step: number | null; startedOn: string; status: "saving" | "released"; adds: number; /** Days the tester skipped ahead. */ shift: number; /** What opening it early cost. */ earlyFee?: number; kind?: "goal" | "akawo"; keep?: number };
 type Refusal = { ok: false; explained: { title: string; body: string; nothingMoved: true; actions: never[] } };
 const no = (title: string, body: string): Refusal => ({ ok: false, explained: { title, body, nothingMoved: true, actions: [] } });
 export type PracticeSavingsOut = { goals: PracticeGoal[]; result: unknown; debit?: { amount: number; note: string }; credit?: { amount: number; note: string } };
@@ -105,6 +132,7 @@ export type PracticeSavingsOut = { goals: PracticeGoal[]; result: unknown; debit
 const viewOf = (g: PracticeGoal): SavingsGoal => ({
   id: g.id, name: g.name, target: g.target.toFixed(2), saved: g.saved.toFixed(2), release_on: addDays(g.releaseOn, -g.shift), every: g.every, step: g.step === null ? null : g.step.toFixed(2),
   started_on: addDays(g.startedOn, -g.shift), status: g.status, adds: g.adds, ...(g.earlyFee ? { early_fee: g.earlyFee.toFixed(2) } : {}),
+  ...(g.kind === "akawo" ? { kind: "akawo" as const, keep: (g.keep ?? 0).toFixed(2) } : {}),
 });
 
 /**
@@ -129,14 +157,24 @@ export function practiceSavings(goals: PracticeGoal[], fn: string, input: Record
     const g: PracticeGoal = { id, name: b.data.name, target: Number(b.data.target), saved: 0, releaseOn: b.data.release_on, every: b.data.every, step: b.data.step === null ? null : Number(b.data.step), startedOn: ctx.today, status: "saving", adds: 0, shift: 0 };
     return { goals: [g, ...goals], result: { ok: true, id } };
   }
+  if (fn === "akawo.create") {
+    const b = AkawoCreateInput.safeParse(input);
+    if (!b.success) return stay(no("Check the details", b.error.issues[0]?.message ?? "Something is missing."));
+    if (goals.filter((g) => g.status === "saving" && g.kind === "akawo").length >= 3) return stay(no("That's the most cards you can have", "Close one before starting another."));
+    const id = ctx.id(), amount = Number(b.data.amount);
+    const g: PracticeGoal = { id, name: b.data.name, target: amount * b.data.days, saved: 0, releaseOn: addDays(ctx.today, b.data.days), every: "daily", step: amount, startedOn: ctx.today, status: "saving", adds: 0, shift: 0, kind: "akawo", keep: amount };
+    return { goals: [g, ...goals], result: { ok: true, id } };
+  }
   const g = goals.find((x) => x.id === input["goal"]);
   if (!g) return stay(no("That goal isn't here", "Nothing was changed."));
+  const akawo = g.kind === "akawo", kept = akawo ? Math.min(g.keep ?? 0, g.saved) : 0;
   const view = viewOf(g);
   if (fn === "savings.add") {
     const b = SavingsAddInput.safeParse({ amount: input["amount"] });
     if (!b.success) return stay(no("Check the amount", b.error.issues[0]?.message ?? "Use whole naira."));
     if (g.status !== "saving" || view.release_on <= ctx.today) return stay(no("This goal has opened", "Start a new goal to keep saving. Nothing was set aside."));
     const amount = Number(b.data.amount);
+    if (akawo && (amount % (g.step ?? 1) !== 0 || g.saved + amount > g.target)) return stay(no("Mark whole days", "A card is marked one day's amount at a time, up to its last day. Nothing was set aside."));
     if (ctx.balance < amount) return stay(no("Not enough money", "Add practice money from your home screen, then set it aside. Nothing was changed."));
     return { goals: swap({ ...g, saved: g.saved + amount, adds: g.adds + 1 }), result: { ok: true, saved: (g.saved + amount).toFixed(2) }, debit: { amount, note: `Set aside · ${g.name}` } };
   }
@@ -146,15 +184,17 @@ export function practiceSavings(goals: PracticeGoal[], fn: string, input: Record
   }
   // Opening early: only where the business has set a price for it, and the price is shown before it is taken.
   if (fn === "savings.break_quote" || fn === "savings.break") {
-    const fee = earlyCost(g.saved, ctx.early);
+    const fee = akawo ? kept : earlyCost(g.saved, ctx.early);
     if (g.status !== "saving" || g.saved <= 0 || view.release_on <= ctx.today || fee <= 0) return stay({ ok: false });
     const quote: EarlyQuote = { saved: g.saved.toFixed(2), fee: fee.toFixed(2), get: (g.saved - fee).toFixed(2) };
     if (fn === "savings.break_quote") return stay({ ok: true, ...quote });
-    return { goals: swap({ ...g, status: "released", earlyFee: fee }), result: { ok: true, status: "opened", fee: quote.fee, amount: quote.get }, ...(g.saved - fee > 0 ? { credit: { amount: g.saved - fee, note: `Savings opened early · ${g.name}` } } : {}) };
+    return { goals: swap({ ...g, status: "released", earlyFee: fee }), result: { ok: true, status: "opened", fee: quote.fee, amount: quote.get }, ...(g.saved - fee > 0 ? { credit: { amount: g.saved - fee, note: akawo ? `Akawo card closed · ${g.name}` : `Savings opened early · ${g.name}` } } : {}) };
   }
   if (fn === "savings.release") {
     if (g.status === "released") return stay({ ok: true, amount: g.saved.toFixed(2) });
     if (!mayRelease(view, ctx.today)) return stay(no("This goal is still locked", `It opens on its day. Nothing was moved.`));
+    // An Akawo card pays out what was saved less the one day the business keeps.
+    if (akawo && g.saved > 0) return { goals: swap({ ...g, status: "released", earlyFee: kept }), result: { ok: true, status: "opened", fee: kept.toFixed(2), amount: (g.saved - kept).toFixed(2) }, ...(g.saved - kept > 0 ? { credit: { amount: g.saved - kept, note: `Akawo card paid out · ${g.name}` } } : {}) };
     return { goals: swap({ ...g, status: "released" }), result: { ok: true, amount: g.saved.toFixed(2) }, ...(g.saved > 0 ? { credit: { amount: g.saved, note: `Savings opened · ${g.name}` } } : {}) };
   }
   return stay({ ok: false });

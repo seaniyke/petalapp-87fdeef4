@@ -27,7 +27,7 @@ const SEND_FEE: Record<string, number> = { usdt: 1, btc: 0.0001, eth: 0.001 };
 
 export type Rung = { level: number; name: string; unlocks: string[]; limits: { single_transfer: string | null; daily_transfer: string | null; max_balance: string | null; currency: string }; requires: string[] };
 /** What the server tells a testing business's page: the real levels and which parts the business switched on. */
-export type PracticeSetup = { levels: Rung[]; parts: { cards: boolean; crypto: boolean; dollars: boolean }; /** The business's own reward rules, so its practice app earns the way its real one will. */ rewards?: PublicProgram | null; /** Whether the business offers thrift groups. */ thrift?: boolean; /** Whether the business offers savings goals. */ savings?: boolean; /** Its own price for opening a goal early; none means goals stay locked until their day. */ savings_early?: EarlyPrice; /** What the business's product is built around; see `leadOf`. */ lead?: Lead | null };
+export type PracticeSetup = { levels: Rung[]; parts: { cards: boolean; crypto: boolean; dollars: boolean }; /** The business's own reward rules, so its practice app earns the way its real one will. */ rewards?: PublicProgram | null; /** Whether the business offers thrift groups. */ thrift?: boolean; /** Whether the business offers savings goals. */ savings?: boolean; /** Whether the business offers Akawo daily savings cards. */ akawo?: boolean; /** Its own price for opening a goal early; none means goals stay locked until their day. */ savings_early?: EarlyPrice; /** What the business's product is built around; see `leadOf`. */ lead?: Lead | null };
 
 type Line = { direction: "credit" | "debit"; amount: string; narration: string; at: string };
 type Card = { id: string; currency: string; brand: string | null; last4: string | null; name: string | null; expiry: string | null; status: string; channels: { atm: boolean; pos: boolean; web: boolean; mobile: boolean }; daily: string; monthly: string };
@@ -189,9 +189,11 @@ export function practiceAnswer(s: PracticeState, fn: string, input: Record<strin
   }
 
   // ── Target savings: the same screens, with practice money set aside and given back on the goal's day ──
-  if (fn.startsWith("savings.")) {
-    if (!ctx.setup.savings) return out({ ok: false });
+  if (fn.startsWith("savings.") || fn === "akawo.create") {
+    if (!ctx.setup.savings && !ctx.setup.akawo) return out({ ok: false });
+    if ((fn === "akawo.create" && !ctx.setup.akawo) || (fn === "savings.create" && !ctx.setup.savings)) return out({ ok: false });
     if ((fn === "savings.add" || fn === "savings.break") && badPin) return out(badPin);
+    // Closing an Akawo card on its day takes the kept day, so it asks the PIN like any payment.
     const mine = a.savings ?? [];
     if (fn === "savings.add" && seen) return out({ ok: true, saved: (mine.find((g) => g.id === input["goal"])?.saved ?? 0).toFixed(2) });
     const r = practiceSavings(mine, fn, input, { today: ctx.now.slice(0, 10), id: ctx.id, balance: a.naira, early: ctx.setup.savings_early ?? null });

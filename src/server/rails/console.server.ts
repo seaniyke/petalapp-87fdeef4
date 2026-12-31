@@ -14,7 +14,7 @@ import { partnerFeeCapBps, partnerFeeCapUsdt } from "./economics";
 import { partnerInsights } from "./insights";
 import type { ConsoleRole } from "@/lib/quarter-team";
 
-const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, web_host, web_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, customer_alerts_enabled, auto_convert, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in, brief, parts, go_live_requested_at, launch_paid_at, custard_workspace_id, custard_link_state, card_funding, start_path, custard_mode, developer_access, thrift, product_type, app_design";
+const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, web_host, web_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, customer_alerts_enabled, auto_convert, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in, brief, parts, go_live_requested_at, launch_paid_at, custard_workspace_id, custard_link_state, card_funding, start_path, custard_mode, developer_access, thrift, savings, akawo, product_type, app_design";
 export type Fail = { ok: false; code: string; message: string };
 const fail = (code: string, message: string): Fail => ({ ok: false, code, message });
 
@@ -552,6 +552,15 @@ export async function saveStudio(sb: any, partner: { id: string; name: string; s
   }
   if (d.parts !== undefined) patch["parts"] = cleanParts(d.parts);
   if (d.helper !== undefined) patch["assistant_enabled"] = d.helper;
+  if (d.savings !== undefined) patch["savings"] = d.savings;
+  if (d.akawo !== undefined) {
+    // Akawo is the whole first screen of an app, so it is offered only to a business with no other product of its own.
+    const { data: cur, error } = await sb.from("rails_partners").select("product_type").eq("id", partner.id).maybeSingle();
+    if (error) return fail("not_saved", "That could not be saved. Try again.");
+    if (cur?.product_type && cur.product_type !== "akawo") return fail("other_product", "Your app is built around another product, so Akawo cards can't lead it.");
+    patch["akawo"] = d.akawo;
+    if (d.akawo) patch["product_type"] = "akawo";
+  }
   if (d.path !== undefined) {
     if (!maySwitchPath(partner.status)) return fail("path_locked", "Your product is live, so it stays as it is. You can still add or remove services in Set up.");
     patch["start_path"] = d.path;

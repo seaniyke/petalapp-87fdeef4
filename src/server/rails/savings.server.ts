@@ -7,7 +7,7 @@
  * that spends straight from the account before anything is set aside, and switches such a card back on only once
  * nothing is.
  */
-import { SavingsAddInput, SavingsCreateInput, dayAllowed, lagosToday } from "@/lib/quarter-savings";
+import { AkawoCreateInput, SavingsAddInput, SavingsCreateInput, dayAllowed, lagosToday } from "@/lib/quarter-savings";
 import { computeFee, fromUnits, markupOf, ruleFor, toUnits, type FeeSchedule } from "./economics";
 import { safeHaven, sudo } from "./providers.server";
 import { sudoDone } from "./cards";
@@ -116,6 +116,15 @@ export function earlyFee(saved: string, schedule: FeeSchedule): { fee: bigint; m
   const own = markupOf(saved, rule);
   return { fee, markup: own > fee ? fee : own };
 }
+/**
+ * What a business keeps when an Akawo card closes: one day's amount, never more than what is in the card. All of it
+ * is the business's, less whatever the platform's own rule for it says (nothing by default).
+ */
+export function akawoFee(saved: string, keep: string, schedule: FeeSchedule): { fee: bigint; markup: bigint } {
+  const had = toUnits(saved), day = toUnits(keep), fee = day > had ? had : day;
+  const ours = computeFee(fromUnits(fee, 2), ruleFor("akawo_keep", schedule));
+  return { fee, markup: fee - (ours > fee ? fee : ours) };
+}
 const breakRef = (txId: string) => `svb-${txId}`;
 
 /** Ends a claimed early opening from what the bank says about its fee. An unclear answer changes nothing. */
@@ -173,18 +182,29 @@ export async function handleSavings(req: Request, m: string, seg: string[], p: P
   const sent = async <T,>(schema: z.ZodType<T>): Promise<T | null> => { try { const b = schema.safeParse(await req.json()); return b.success ? b.data : null; } catch { return null; } };
 
   if (seg.length === 3 && m === "GET") {
-    const { data: on, error: e0 } = await sb.from("rails_partners").select("savings").eq("id", p.id).maybeSingle();
+    const { data: on, error: e0 } = await sb.from("rails_partners").select("savings, akawo").eq("id", p.id).maybeSingle();
     if (e0) return d.err(503, "savings_unavailable");
     // A business that switched savings off still shows a customer what they set aside, so it can be opened on its day.
-    if (!on?.savings && !(Number(customer.savings_locked) > 0)) return d.err(403, "savings_off");
+    if (!on?.savings && !on?.akawo && !(Number(customer.savings_locked) > 0)) return d.err(403, "savings_off");
     if (Number(customer.savings_locked) > 0) await settleBreaks(sb, { customer: id });
     // A goal whose day has come opens when it is looked at, and the cards paused for it come back.
     const { data: due } = await sb.from("rails_savings_goals").select("id").eq("partner_id", p.id).eq("customer_id", id).eq("status", "saving").lte("release_on", today);
-    for (const g of due ?? []) await sb.rpc("rails_savings_release", { p_partner: p.id, p_customer: id, p_goal: g.id, p_today: today });
+    for (const g of due ?? []) {
+      const r = await sb.rpc("rails_savings_release", { p_partner: p.id, p_customer: id, p_goal: g.id, p_today: today });
+      // An Akawo card pays out through its kept day: taken once, then the rest opens.
+      if (r.data?.error === "keep_first") await closeCard(req, seg, g.id, p, d).catch(() => undefined);
+    }
     await wakeAfterSavings(sb, id);
     const { data, error } = await sb.rpc("rails_savings_mine", { p_partner: p.id, p_customer: id });
     if (error || !data || !Array.isArray(data.goals)) return d.err(503, "savings_unavailable");
-    return d.json({ ...data, on: on?.savings === true });
+    return d.json({ ...data, on: on?.savings === true, akawo: on?.akawo === true });
+  }
+  if (seg.length === 4 && seg[3] === "akawo" && m === "POST") {
+    const b = await sent(AkawoCreateInput);
+    if (!b) return d.err(422, "invalid");
+    const r = await sb.rpc("rails_akawo_create", { p_partner: p.id, p_customer: id, p_name: b.name, p_amount: b.amount, p_days: b.days, p_today: today });
+    if (r.error || !r.data) return d.err(503, "savings_unavailable");
+    return r.data.ok === false ? refuse(String(r.data.error)) : d.json(r.data, 201);
   }
   if (seg.length === 3 && m === "POST") {
     const b = await sent(SavingsCreateInput);
@@ -198,12 +218,14 @@ export async function handleSavings(req: Request, m: string, seg: string[], p: P
   if (seg.length !== 5 || !UUID.test(goal)) return d.err(404, "not_found");
   // Opening early: what it costs (GET), and doing it (POST). Offered only where the business has set a price for it.
   if (seg[4] === "break" && (m === "GET" || m === "POST")) {
-    const { data: g, error } = await sb.from("rails_savings_goals").select("id, customer_id, saved, status, release_on, break_state").eq("id", goal).eq("partner_id", p.id).eq("customer_id", id).maybeSingle();
+    const { data: g, error } = await sb.from("rails_savings_goals").select("id, customer_id, saved, status, release_on, break_state, kind, keep, keep_tries").eq("id", goal).eq("partner_id", p.id).eq("customer_id", id).maybeSingle();
     if (error) return d.err(503, "savings_unavailable");
     if (!g) return refuse("no_such_goal");
     if (g.break_state === "claimed" && g.status === "saving" && g.release_on > today) return m === "GET" ? refuse("breaking") : d.json({ status: "processing" }, 202);
-    if (g.status !== "saving" || !(Number(g.saved) > 0) || g.release_on <= today) return refuse("not_locked");
-    const saved = Number(g.saved).toFixed(2), cost = earlyFee(saved, p.fee_schedule);
+    const akawo = g.kind === "akawo";
+    // A goal is opened for a fee only before its day. An Akawo card always closes through its kept day, on its day too.
+    if (g.status !== "saving" || !(Number(g.saved) > 0) || (g.release_on <= today && !akawo)) return refuse("not_locked");
+    const saved = Number(g.saved).toFixed(2), cost = akawo ? akawoFee(saved, Number(g.keep).toFixed(2), p.fee_schedule) : earlyFee(saved, p.fee_schedule);
     if (cost.fee <= 0n) return refuse("early_not_offered");
     const fee = fromUnits(cost.fee, 2), get = fromUnits(toUnits(saved) - cost.fee, 2);
     if (m === "GET") return d.json({ saved, fee, get });
@@ -216,7 +238,7 @@ export async function handleSavings(req: Request, m: string, seg: string[], p: P
     if (claim.data.ok === false) return claim.data.error === "breaking" ? d.json({ status: "processing" }, 202) : refuse(String(claim.data.error));
     let tx: any;
     try {
-      tx = await d.record({ kind: "savings_break", provider: "safehaven", customer_id: id, currency: "ngn", amount: "0", fee: cost.fee, markup: cost.markup, idempotency_key: `svb-${goal}-${crypto.randomUUID().slice(0, 8)}`, status: "pending", details: { goal_id: goal, saved } });
+      tx = await d.record({ kind: akawo ? "akawo_keep" : "savings_break", provider: "safehaven", customer_id: id, currency: "ngn", amount: "0", fee: cost.fee, markup: cost.markup, idempotency_key: `svb-${goal}-${crypto.randomUUID().slice(0, 8)}`, status: "pending", details: { goal_id: goal, saved } });
       // Without the row noted on the goal an unclear answer could not be looked up later, so the fee is not asked for.
       const marked = await sb.rpc("rails_savings_break_mark", { p_goal: goal, p_tx: tx.id });
       if (marked.error) { await (await import("./usd-cards.server")).closeTx(sb, tx, "failed", { reason: "not_sent" }); throw new Error("mark_failed"); }
@@ -225,7 +247,7 @@ export async function handleSavings(req: Request, m: string, seg: string[], p: P
       return d.err(503, "savings_unavailable");
     }
     let outcome: "confirmed" | "failed" | "uncertain";
-    try { outcome = await d.transfer(customer.safehaven_account_number, master, cost.fee, breakRef(tx.id), "Savings opened early"); } catch { outcome = "uncertain"; }
+    try { outcome = await d.transfer(customer.safehaven_account_number, master, cost.fee, breakRef(tx.id), akawo ? "Akawo card closed" : "Savings opened early"); } catch { outcome = "uncertain"; }
     const closed = await finishBreak(sb, p, { id: goal, customer_id: id }, tx, outcome).catch(() => null);
     if (outcome === "uncertain" || !closed) return d.json({ status: "processing" }, 202);
     return closed.ok ? d.json({ ok: true, status: "opened", fee, amount: get }, 201) : refuse("fee_not_taken");
@@ -235,6 +257,7 @@ export async function handleSavings(req: Request, m: string, seg: string[], p: P
   if (seg[4] === "release") {
     const r = await sb.rpc("rails_savings_release", { p_partner: p.id, p_customer: id, p_goal: goal, p_today: today });
     if (r.error || !r.data) return d.err(503, "savings_unavailable");
+    if (r.data.ok === false && r.data.error === "keep_first") return closeCard(req, seg, goal, p, d);
     if (r.data.ok === false) return refuse(String(r.data.error), r.data.release_on ? { release_on: r.data.release_on } : {});
     await wakeAfterSavings(sb, id);
     return d.json({ ok: true, amount: naira(r.data.amount), locked: naira(r.data.locked) });
@@ -260,6 +283,11 @@ export async function handleSavings(req: Request, m: string, seg: string[], p: P
   return d.json({ ok: true, saved: naira(r.data.saved), locked: naira(r.data.locked), ...(r.data.replayed ? { replayed: true } : {}) }, r.data.replayed ? 200 : 201);
 }
 
+/** Closes an Akawo card through the same door as opening a goal for a fee: the kept day is taken once, then the rest opens. */
+function closeCard(req: Request, seg: string[], goal: string, p: Partner, d: SavingsDeps): Promise<Response> {
+  return handleSavings(new Request(req.url, { method: "POST", body: "{}", headers: { "content-type": "application/json" } }), "POST", [seg[0] ?? "customers", seg[1] ?? "", "savings", goal, "break"], p, d);
+}
+
 /** The business's own view of its customers' goals: `GET /savings/goals`, a page at a time. Read only. */
 export async function handleSavingsDesk(req: Request, m: string, seg: string[], p: { id: string }, d: Pick<SavingsDeps, "json" | "err" | "db">): Promise<Response> {
   if (m !== "GET" || seg.length !== 2) return d.err(404, "not_found");
@@ -273,6 +301,16 @@ export async function handleSavingsDesk(req: Request, m: string, seg: string[], 
 /** The watchdog's tick: goals whose day has come open by themselves, and the cards paused for them come back. */
 export async function sweepSavings(sb: any): Promise<{ opened: number }> {
   await settleBreaks(sb).catch(() => undefined);
+  // Akawo cards whose day has come: the kept day is asked for through the business's own route, once per look.
+  try {
+    const { data: cards } = await sb.rpc("rails_akawo_due", { p_today: lagosToday(Date.now()), p_limit: 20 });
+    if (Array.isArray(cards) && cards.length) {
+      const { handleRailsAsPartner } = await import("./router.server");
+      for (const c of cards) {
+        try { await handleRailsAsPartner(String(c.partner_id), new Request("https://quarter.internal/", { method: "POST", body: "{}", headers: { "content-type": "application/json" } }), `/customers/${c.customer_id}/savings/${c.id}/break`); } catch { /* next tick */ }
+      }
+    }
+  } catch { /* next tick */ }
   const { data, error } = await sb.rpc("rails_savings_release_due", { p_today: lagosToday(Date.now()), p_limit: 50 });
   if (error || !Array.isArray(data)) return { opened: 0 };
   for (const row of data) { try { await wakeAfterSavings(sb, String(row.customer_id)); } catch { /* tried again when the customer opens their savings */ } }

@@ -73,3 +73,14 @@ describe("opening a goal early costs the business's own fee", () => {
     expect(cleanMarkups({ savings_break: { percent: 40 } }).savings_break).toEqual({ percent: MARKUP_LIMITS.savings_break.max_percent });
   });
 });
+
+describe("the day an Akawo business keeps", () => {
+  it("is one day's amount, all of it the business's, and never more than what is in the card", async () => {
+    const { akawoFee } = await import("../rails/savings.server");
+    const { DEFAULT_SCHEDULE } = await import("../rails/economics");
+    const full = akawoFee("30000.00", "1000.00", DEFAULT_SCHEDULE);
+    expect(fromUnits(full.fee, 2)).toBe("1000.00");
+    expect(fromUnits(full.markup, 2)).toBe("1000.00");
+    expect(fromUnits(akawoFee("500.00", "1000.00", DEFAULT_SCHEDULE).fee, 2)).toBe("500.00");
+  });
+});

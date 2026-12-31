@@ -925,6 +925,13 @@
       "when": 1798702806130,
       "tag": "0131_rails_savings_due_goal_always_opens",
       "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1798709348106,
+      "tag": "0132_rails_akawo_daily_savings",
+      "breakpoints": true
     }
   ]
 }

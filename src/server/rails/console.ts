@@ -245,6 +245,8 @@ export function publicConsolePartner(p: any) {
     thrift: p?.thrift === true,
     // Its customers set money aside towards goals, so its dashboard shows how those goals stand.
     savings: p?.savings === true,
+    // Its customers save a set amount each day on Akawo cards; they show beside savings goals.
+    akawo: p?.akawo === true,
     // Its customers receive money from abroad and send it, so its dashboard shows how those stand.
     remit: p?.product_type === "remittance",
     // What kind of product it built, which names it everywhere: never the one service it happens to have on.
@@ -359,6 +361,8 @@ export function isQuarterHost(host: string): boolean {
 
 /** A change made on the dashboard's first screen; a part left out is unchanged. */
 export const StudioInput = z.object({
+  /** Savings goals and Akawo daily cards for its customers: each a switch of its own. */
+  savings: z.boolean().optional(), akawo: z.boolean().optional(),
   brief: z.string().trim().min(2).max(BRIEF_MAX).optional(),
   parts: z.array(z.enum(PARTS)).max(PARTS.length).optional(),
   helper: z.boolean().optional(),

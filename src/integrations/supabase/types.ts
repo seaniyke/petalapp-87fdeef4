@@ -7667,6 +7667,7 @@ export type Database = {
       }
       rails_partners: {
         Row: {
+          akawo: boolean
           app_design: Json | null
           assistant_enabled: boolean
           auto_convert: boolean
@@ -7734,6 +7735,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          akawo?: boolean
           app_design?: Json | null
           assistant_enabled?: boolean
           auto_convert?: boolean
@@ -7800,6 +7802,7 @@ export type Database = {
           webhook_url?: string | null
         }
         Update: {
+          akawo?: boolean
           app_design?: Json | null
           assistant_enabled?: boolean
           auto_convert?: boolean
@@ -8597,6 +8600,9 @@ export type Database = {
           created_at: string
           customer_id: string
           id: string
+          keep: number | null
+          keep_tries: number
+          kind: string
           name: string
           partner_id: string
           plan_amount: number | null
@@ -8617,6 +8623,9 @@ export type Database = {
           created_at?: string
           customer_id: string
           id?: string
+          keep?: number | null
+          keep_tries?: number
+          kind?: string
           name: string
           partner_id: string
           plan_amount?: number | null
@@ -8636,6 +8645,9 @@ export type Database = {
           created_at?: string
           customer_id?: string
           id?: string
+          keep?: number | null
+          keep_tries?: number
+          kind?: string
           name?: string
           partner_id?: string
           plan_amount?: number | null
@@ -11533,6 +11545,35 @@ export type Database = {
           platform_share: number
           tx_count: number
         }[]
+      }
+      rails_akawo_create: {
+        Args: {
+          p_amount: number
+          p_customer: string
+          p_days: number
+          p_name: string
+          p_partner: string
+          p_today: string
+        }
+        Returns: Json
+      }
+      rails_akawo_due: {
+        Args: { p_limit: number; p_today: string }
+        Returns: {
+          customer_id: string
+          id: string
+          partner_id: string
+        }[]
+      }
+      rails_akawo_keep_due: {
+        Args: {
+          g: Omit<
+            Database["public"]["Tables"]["rails_savings_goals"]["Row"],
+            Database["public"]["Tables"]["rails_savings_goals"]["ComputedFields"]
+          >
+          p_today: string
+        }
+        Returns: boolean
       }
       rails_assistant_use: {
         Args: { p_max: number; p_session: string }

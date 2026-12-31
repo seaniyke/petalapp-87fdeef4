@@ -14,7 +14,7 @@ export const PRICE_NAME: Record<string, string> = {
   usd_account_opening: "Opening a dollar account", usd_deposit: "Dollars received", usd_conversion: "Dollars paid out",
   partner_payout: "Business cash-out", kyc_lookup: "BVN or NIN lookup", kyc_verification: "Identity check",
   support_resolution: "Customer helper use", starting_credit: "Free starting credit", cloud_day: "Running a business's app, per day used",
-  wallet_funding: "Wallet deposit", wallet_transfer: "In-app transfer", savings_break: "Savings goal opened early", wallet_receipt: "In-app money received", wallet_withdrawal: "Wallet to bank",
+  wallet_funding: "Wallet deposit", wallet_transfer: "In-app transfer", savings_break: "Savings goal opened early", akawo_keep: "Akawo card closed (the day you keep)", wallet_receipt: "In-app money received", wallet_withdrawal: "Wallet to bank",
   connect_payment: "Payment collected by a link or Connect", connect_payout: "Paying a seller or business out",
 };
 const DOLLAR = new Set(["usd_card_issuance", "usd_card_topup", "usd_card_withdrawal", "usd_account_opening", "usd_deposit", "usd_conversion", "kyc_verification", "starting_credit", "support_resolution", "cloud_day"]);

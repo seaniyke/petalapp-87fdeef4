@@ -11,7 +11,7 @@ import { explainRefusal, type Explained } from "./insights";
 import { withinDisputeWindow } from "./card-controls";
 import { z } from "zod";
 import { ThriftCreateInput, ThriftJoinInput } from "@/lib/quarter-thrift";
-import { SavingsAddInput, SavingsCreateInput } from "@/lib/quarter-savings";
+import { AkawoCreateInput, SavingsAddInput, SavingsCreateInput } from "@/lib/quarter-savings";
 import { RemitCreateInput, RemitSendInput, RemitSendQuoteInput } from "@/lib/quarter-remit";
 import { BeneficiaryRemoveInput } from "@/lib/quarter-neobank";
 import { HISTORY_PAGE } from "@/lib/bank-history";
@@ -647,6 +647,7 @@ const SAVINGS_WORDS: Record<string, [string, string]> = {
   balance_unavailable: ["Your balance can't be read right now", "Nothing was set aside. Please try again in a moment."],
   still_locked: ["This goal is still locked", "It opens on its day. Nothing was moved."],
   conflict: ["That was already done", "Check your goal before trying again."],
+  whole_days: ["Mark whole days", "A card is marked one day's amount at a time, up to its last day. Nothing was set aside."],
   approval_required: ["Not open yet", "Savings open once this app is live."],
   early_not_offered: ["This goal opens on its day", "Opening early isn't offered here. Nothing was changed."],
   not_locked: ["This goal is already open", "Nothing was changed."],
@@ -663,13 +664,19 @@ const GoalRef = z.object({ goal: z.string().uuid() });
 async function savingsHome(c: Ctx) {
   if (c.g.customer.pooled) return { ok: false as const };
   const r = await call(c.g.partner.id, c.baseUrl, "GET", `${me(c)}/savings`);
-  return r.status === 200 && Array.isArray(r.data?.goals) ? { ok: true as const, goals: r.data.goals, locked: String(r.data.locked ?? "0.00"), paused_cards: Number(r.data.paused_cards) || 0, on: r.data.on === true } : { ok: false as const };
+  return r.status === 200 && Array.isArray(r.data?.goals) ? { ok: true as const, goals: r.data.goals, locked: String(r.data.locked ?? "0.00"), paused_cards: Number(r.data.paused_cards) || 0, on: r.data.on === true, akawo: r.data.akawo === true } : { ok: false as const };
 }
 async function savingsCreate(c: Ctx, input: unknown) {
   const b = SavingsCreateInput.safeParse(input);
   if (!b.success) return bad(b.error);
   const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/savings`, b.data);
   return r.status === 201 && r.data?.id ? { ok: true as const, id: String(r.data.id) } : savingsNo(r, ["The goal wasn't made", "Nothing was changed. Please try again in a moment."]);
+}
+async function akawoCreate(c: Ctx, input: unknown) {
+  const b = AkawoCreateInput.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/savings/akawo`, b.data);
+  return r.status === 201 && r.data?.id ? { ok: true as const, id: String(r.data.id) } : savingsNo(r, ["The card wasn't made", "Nothing was changed. Please try again in a moment."]);
 }
 /** Sets money aside. The PIN is asked first: it takes money out of reach until the goal's day. */
 async function savingsAdd(c: Ctx, input: unknown) {
@@ -703,6 +710,9 @@ async function savingsRelease(c: Ctx, input: unknown) {
   const b = GoalRef.safeParse(input);
   if (!b.success) return no("That goal isn't here", "Nothing was changed.");
   const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/savings/${b.data.goal}/release`, {});
+  // An Akawo card closes through its kept day: paid out now, or held as being paid out when the bank's answer is unclear.
+  if (r.status === 201 && r.data?.ok) return { ok: true as const, status: "opened", fee: String(r.data.fee), amount: String(r.data.amount) };
+  if (r.status === 202) return { ok: true as const, status: "processing" };
   return r.status === 200 && r.data?.ok ? { ok: true as const, amount: String(r.data.amount) } : savingsNo(r, ["That didn't go through", "Nothing was changed. Please try again in a moment."]);
 }
 
@@ -824,7 +834,7 @@ const ACTIONS: Record<string, { cap: string; run: (c: Ctx, input: unknown) => Pr
   "beneficiaries.list": { cap: "account", run: beneficiariesList },
   "beneficiaries.remove": { cap: "account", run: beneficiariesRemove },
   "thrift.home": { cap: "account", run: thriftHome }, "thrift.create": { cap: "account", run: thriftCreate }, "thrift.join": { cap: "account", run: thriftJoin }, "thrift.start": { cap: "account", run: thriftStart }, "thrift.leave": { cap: "account", run: thriftLeave }, "thrift.pay": { cap: "account", run: thriftPay },
-  "savings.home": { cap: "account", run: savingsHome }, "savings.create": { cap: "account", run: savingsCreate }, "savings.add": { cap: "account", run: savingsAdd }, "savings.release": { cap: "account", run: savingsRelease }, "savings.break_quote": { cap: "account", run: savingsBreakQuote }, "savings.break": { cap: "account", run: savingsBreak },
+  "savings.home": { cap: "account", run: savingsHome }, "savings.create": { cap: "account", run: savingsCreate }, "savings.add": { cap: "account", run: savingsAdd }, "savings.release": { cap: "account", run: savingsRelease }, "savings.break_quote": { cap: "account", run: savingsBreakQuote }, "savings.break": { cap: "account", run: savingsBreak }, "akawo.create": { cap: "account", run: akawoCreate },
   "remit.home": { cap: "account", run: remitHome }, "remit.create": { cap: "account", run: remitCreate },
   "remit.send_quote": { cap: "payments", run: remitSendQuote }, "remit.send": { cap: "payments", run: remitSend },
   "rewards.home": { cap: "account", run: rewardsHome }, "rewards.move": { cap: "account", run: rewardsMove }, "rewards.promo": { cap: "account", run: rewardsPromo },

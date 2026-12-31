@@ -150,3 +150,43 @@ describe("target savings: practice mode", () => {
     expect(step("savings.home", {}).locked).toBe("5000.00");
   });
 });
+
+describe("Akawo daily savings card", () => {
+  it("recognises a founder's words and keeps thrift for groups that take turns", async () => {
+    const { wantsAkawo } = await import("../quarter-savings");
+    expect(wantsAkawo("A daily Akawo savings app for traders, with my collectors' commission")).toBe(true);
+    expect(wantsAkawo("A thrift app where members take turns")).toBe(false);
+    expect(archetypeOf("An akawo app for market women")?.key).toBe("akawo");
+    expect(archetypeOf("A thrift and group savings app (Esusu, Ajo, Akawo)")?.key).toBe("thrift");
+    expect(archetype("akawo")?.built).toBe(true);
+  });
+  it("pays back 29 days of a 30-day card: ₦1,000 a day returns ₦29,000 and keeps ₦1,000", async () => {
+    const { akawoDays, akawoGets, akawoKeep } = await import("../quarter-savings");
+    const full = { saved: "30000.00", target: "30000.00", step: "1000.00", keep: "1000.00" };
+    expect(akawoDays(full)).toEqual({ marked: 30, of: 30 });
+    expect(akawoKeep(full)).toBe(1000);
+    expect(akawoGets(full)).toBe(29000);
+  });
+  it("never keeps more than what is in the card", async () => {
+    const { akawoGets, akawoKeep } = await import("../quarter-savings");
+    expect(akawoKeep({ saved: "0.00", keep: "1000.00" })).toBe(0);
+    expect(akawoGets({ saved: "1000.00", keep: "1000.00" })).toBe(0);
+  });
+  it("in practice: a card is marked in whole days, closes early for one day's amount, and pays out the rest on its day", async () => {
+    const { practiceSavings } = await import("../quarter-savings");
+    let n = 0;
+    const ctx = { today: "2027-01-01", id: () => `g${++n}`, balance: 50_000 };
+    const made = practiceSavings([], "akawo.create", { amount: "1000", days: 30 }, ctx);
+    expect(made.result).toMatchObject({ ok: true });
+    const id = (made.result as { id: string }).id;
+    expect(made.goals[0]).toMatchObject({ kind: "akawo", keep: 1000, target: 30000, releaseOn: "2027-01-31" });
+    expect((practiceSavings(made.goals, "savings.add", { goal: id, amount: "1500" }, ctx).result as { ok: boolean }).ok).toBe(false);
+    const marked = practiceSavings(made.goals, "savings.add", { goal: id, amount: "3000" }, ctx);
+    expect(marked.debit?.amount).toBe(3000);
+    expect(practiceSavings(marked.goals, "savings.break_quote", { goal: id }, ctx).result).toMatchObject({ ok: true, fee: "1000.00", get: "2000.00" });
+    const skipped = practiceSavings(marked.goals, "savings.skip", { goal: id }, ctx);
+    const paid = practiceSavings(skipped.goals, "savings.release", { goal: id }, ctx);
+    expect(paid.result).toMatchObject({ ok: true, fee: "1000.00", amount: "2000.00" });
+    expect(paid.credit?.amount).toBe(2000);
+  });
+});

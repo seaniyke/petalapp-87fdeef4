@@ -74,7 +74,7 @@ function SavingsPage() {
                       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
                         <div className="min-w-0">
                           <p className="truncate text-sm font-semibold text-foreground">{g.name}</p>
-                          <p className="truncate text-sm text-muted-foreground">{g.customer || "Customer"}{g.every && g.step ? ` · ${whole(g.step)} ${RHYTHM_WORDS[g.every].every}` : ""}</p>
+                          <p className="truncate text-sm text-muted-foreground">{g.customer || "Customer"}{g.kind === "akawo" && g.step ? ` · Akawo card · ${Math.floor(Number(g.saved) / Number(g.step))} of ${Math.round(Number(g.target) / Number(g.step))} days marked` : g.every && g.step ? ` · ${whole(g.step)} ${RHYTHM_WORDS[g.every].every}` : ""}</p>
                         </div>
                         <p className="shrink-0 text-right text-sm font-semibold tabular-nums text-foreground">{whole(g.saved)}<span className="block text-xs font-normal text-muted-foreground">of {whole(g.target)}</span></p>
                       </div>
@@ -89,7 +89,7 @@ function SavingsPage() {
             )}
         </section>
         {total !== null ? <StepPager label="Savings pages" className="pt-0" page={page} pageCount={pageCountOf(total)} hasPrev={page > 1} hasNext={page * LIST_PAGE < total} busy={list.isFetching} onPrev={() => go(page - 1)} onNext={() => go(page + 1)} /> : null}
-        <p className="text-sm text-muted-foreground">Each goal belongs to the customer who made it. The money stays in their own account, set aside until the goal's day, and opens by itself.</p>
+        <p className="text-sm text-muted-foreground">Each goal or card belongs to the customer who made it. The money stays in their own account, set aside until its day, and opens by itself. When an Akawo card closes, one day's amount comes to you as the fee and shows under Money.</p>
       </div>
     </div>
   );
