@@ -7,11 +7,12 @@
  * This file adds who may ask, what the asker sees, and the sender's public page, which shows the address and
  * nothing about the asker beyond a short name.
  */
-import { REMIT_COIN, REMIT_DAYS, REMIT_NETWORK, REMIT_NETWORK_NAME, REMIT_REFERENCE, RemitCreateInput, cardLink, payeeName, remitState, remitView, type SenderPage } from "@/lib/quarter-remit";
+import { REMIT_COIN, REMIT_DAYS, REMIT_NETWORK, REMIT_NETWORK_NAME, REMIT_REFERENCE, RemitCreateInput, cardLink, deskIn, deskOut, deskSummary, payeeName, remitLink, remitRef, remitState, remitView, sendView, type DeskRow, type SenderPage } from "@/lib/quarter-remit";
+import { pageLimit } from "@/lib/paging";
 import { publicCheckout, publicSale } from "./crypto-ramp";
 import type { RampDeps } from "./crypto-ramp.server";
 
-type Partner = { id: string; name: string };
+type Partner = { id: string; name: string; fee_schedule?: import("./economics").FeeSchedule };
 const origin = () => (process.env["QUARTER_DASHBOARD_ORIGIN"] || "https://usequarter.com").replace(/\/+$/, "");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** How many requests one customer may have waiting, so a wallet is not asked for addresses without end. */
@@ -28,13 +29,18 @@ async function offered(sb: any, partnerId: string): Promise<boolean> {
   return data?.product_type === "remittance";
 }
 
-/** The customer routes: `GET /customers/:id/remit` (their requests) and `POST /customers/:id/remit` (a new one). */
+/**
+ * The customer routes: `GET /customers/:id/remit` (their requests and their sends abroad), `POST /customers/:id/remit`
+ * (a new request), and `POST /customers/:id/remit/sends[/quote]` (sending abroad, in remit-send.server.ts).
+ */
 export async function handleRemit(req: Request, m: string, seg: string[], p: Partner, d: RampDeps): Promise<Response> {
-  if (seg.length !== 3 || (m !== "GET" && m !== "POST")) return d.err(404, "not_found");
+  const sends = seg[3] === "sends";
+  if ((!sends && seg.length !== 3) || (m !== "GET" && m !== "POST")) return d.err(404, "not_found");
   const sb = await d.db();
   if (!(await offered(sb, p.id))) return d.err(403, "remit_off", "Money from abroad is not part of this business's product.");
   const c = await d.customerOf(p, seg[1]!);
   if (!c) return d.err(404, "not_found");
+  if (sends) return (await import("./remit-send.server")).handleRemitSends(req, m, seg, p, c, d);
   const mine = () => sb.from("rails_crypto_checkouts").select("*").eq("partner_id", p.id).eq("customer_id", c.id).eq("reference", REMIT_REFERENCE);
 
   if (m === "GET") {
@@ -50,7 +56,8 @@ export async function handleRemit(req: Request, m: string, seg: string[], p: Par
       rows = (await mine().order("created_at", { ascending: false }).limit(40)).data ?? rows;
     }
     const sales = await salesOf(sb, rows.map((k) => k.sale_id).filter(Boolean));
-    return d.json({ requests: rows.map((k) => remitView(publicCheckout(k), k.sale_id ? sales.get(String(k.sale_id)) ?? null : null, origin())) });
+    const out = await (await import("./remit-send.server")).listSends(sb, p, c.id).catch(() => []);
+    return d.json({ requests: rows.map((k) => remitView(publicCheckout(k), k.sale_id ? sales.get(String(k.sale_id)) ?? null : null, origin())), sends: out });
   }
 
   const b = await d.body(req, RemitCreateInput);
@@ -77,6 +84,42 @@ export async function handleRemit(req: Request, m: string, seg: string[], p: Par
     if (Number(q?.rate) > 0) await sb.from("rails_crypto_checkouts").update({ metadata: { ...(out.checkout.metadata ?? {}), rate: String(q.rate) } }).eq("id", out.checkout.id).eq("partner_id", p.id);
   }
   return d.json({ request: remitView(out.checkout, null, origin()) }, made.status);
+}
+
+// ───────────────────────── the business's own view ─────────────────────────
+
+/**
+ * `GET /remit?side=in|out`: what came in from abroad or went out, a page at a time, with the totals for both.
+ * Read only: a request is the customer's own, and nothing here can change or pay one.
+ */
+export async function handleRemitDesk(req: Request, m: string, seg: string[], p: Partner, d: Pick<RampDeps, "json" | "err" | "db">): Promise<Response> {
+  if (m !== "GET" || seg.length !== 1) return d.err(404, "not_found");
+  const sb = await d.db();
+  if (!(await offered(sb, p.id))) return d.err(403, "remit_off", "Money from abroad is not part of this business's product.");
+  const q = new URL(req.url).searchParams, side = q.get("side") === "out" ? "out" : "in";
+  const limit = pageLimit(q.get("limit")), offset = Math.max(0, Math.min(1_000_000, Math.trunc(Number(q.get("offset")) || 0)));
+  const { data: sums, error: failed } = await sb.rpc("rails_remit_summary", { p_partner: p.id });
+  if (failed || !sums) return d.err(503, "remit_unavailable");
+  const names = async (ids: string[]) => {
+    const { data } = ids.length ? await sb.from("rails_customers").select("id, first_name, last_name").eq("partner_id", p.id).in("id", ids) : { data: [] };
+    return new Map<string, any>((data ?? []).map((c: any) => [String(c.id), c]));
+  };
+  let rows: DeskRow[] = [], total = 0;
+  if (side === "in") {
+    const { data, count, error } = await sb.from("rails_crypto_checkouts").select("*", { count: "exact" }).eq("partner_id", p.id).eq("reference", REMIT_REFERENCE).order("created_at", { ascending: false }).order("id", { ascending: false }).range(offset, offset + limit - 1);
+    if (error) return d.err(503, "remit_unavailable");
+    const list: any[] = data ?? [], who = await names([...new Set(list.map((k) => String(k.customer_id)))]), sales = await salesOf(sb, list.map((k) => k.sale_id).filter(Boolean));
+    // The link itself is the customer's to share, so the business is not handed it.
+    rows = list.map((k) => deskIn({ ...remitView(publicCheckout(k), k.sale_id ? sales.get(String(k.sale_id)) ?? null : null, origin()), link: null }, k, who.get(String(k.customer_id))));
+    total = count ?? rows.length;
+  } else {
+    const { data, count, error } = await sb.from("rails_remit_sends").select("*", { count: "exact" }).eq("partner_id", p.id).neq("state", "ended").order("created_at", { ascending: false }).order("id", { ascending: false }).range(offset, offset + limit - 1);
+    if (error) return d.err(503, "remit_unavailable");
+    const list: any[] = data ?? [], who = await names([...new Set(list.map((r) => String(r.customer_id)))]);
+    rows = list.map((r) => deskOut(sendView(r), r, who.get(String(r.customer_id))));
+    total = count ?? rows.length;
+  }
+  return d.json({ summary: deskSummary(sums), side, rows, total, limit, offset });
 }
 
 // ───────────────────────── the sender's page ─────────────────────────
@@ -125,7 +168,8 @@ export async function senderPage(id: string, refresh: boolean): Promise<SenderPa
     business: { name: String(partner.name), color, on_color: color ? onColor(color) : null, logo: brandLogo(partner.logo_url) },
     payee: payeeName(c?.first_name, c?.last_name), amount: pub.amount && Number(pub.amount) > 0 ? Number(pub.amount).toFixed(2) : null, note: typeof meta.note === "string" && meta.note ? String(meta.note).slice(0, 80) : null,
     ...at, received: Number(pub.received) > 0 ? Number(pub.received).toFixed(2) : null,
-    pay: waiting ? { address: String(k.address), coin: "USDC", network: REMIT_NETWORK_NAME, card: cardLink(k.address, pub.amount) } : null,
+    pay: waiting ? { address: String(k.address), coin: "USDC", network: REMIT_NETWORK_NAME, card: cardLink(k.address, pub.amount, `${remitLink(origin(), id)}?paid=1`) } : null,
     rate, expires_at: k.expires_at ?? null,
+    naira: at.state === "paid" && sale && Number(sale.amount) > 0 ? Number(sale.amount).toFixed(2) : null, paid_at: at.state === "paid" ? sale?.updated_at ?? null : null, ref: remitRef(id),
   };
 }

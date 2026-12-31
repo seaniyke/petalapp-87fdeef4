@@ -15,6 +15,8 @@ const meta = (payee: string | null, business: string | null) => {
 
 /** A money-from-abroad link's own page: anyone with the address can pay it, nobody signs in. */
 export const Route = createFileRoute("/send/$id")({
+  // `paid` is set on the way back from paying by card or bank; anything else the payment page adds is dropped.
+  validateSearch: (s: Record<string, unknown>): { paid?: 1 } => (s["paid"] === 1 || s["paid"] === "1" ? { paid: 1 } : {}),
   loader: ({ params }) => remitPage({ data: { id: params.id.slice(0, 64) } }),
   head: ({ loaderData }) => ({ links: QUARTER_LINKS, meta: meta(loaderData?.page?.payee ?? null, loaderData?.page?.business.name ?? null) }),
   component: Page,
@@ -25,7 +27,8 @@ export const Route = createFileRoute("/send/$id")({
 function Page() {
   const { page } = Route.useLoaderData();
   const { id } = Route.useParams();
-  return <SendPage id={id} page={page} />;
+  const { paid } = Route.useSearch();
+  return <SendPage id={id} page={page} back={paid === 1} />;
 }
 
 function Failed({ error, reset }: ErrorComponentProps) {

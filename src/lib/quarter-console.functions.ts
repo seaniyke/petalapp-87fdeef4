@@ -1,4 +1,5 @@
 import type { DeskGroupDetail, DeskSummary } from "@/lib/quarter-thrift";
+import type { DeskRow as RemitDeskRow, DeskSummary as RemitDeskSummary } from "@/lib/quarter-remit";
 import type { Program, PublicFunding, PublicPromo, RewardActivity, RewardsDesk } from "@/lib/quarter-rewards";
 import { LIST_PAGE, LIST_PAGE_MAX } from "@/lib/paging";
 import { createServerFn } from "@tanstack/react-start";
@@ -152,6 +153,19 @@ export const quarterThrift = createServerFn({ method: "POST" })
     }
     const r = await asPartner(partner.id, "GET", `/thrift/groups?limit=${LIST_PAGE}&offset=${data.offset}`);
     return r.status === 200 && Array.isArray(r.data?.groups) ? { ok: true as const, summary: r.data as DeskSummary, group: null } : { ok: false as const, summary: null, group: null };
+  });
+
+/** A remittance business's money from abroad or money sent abroad, a page at a time, with the totals for both. Read only. */
+export const quarterRemit = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ side: z.enum(["in", "out"]).default("in"), offset: z.number().int().min(0).max(1_000_000).default(0) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { partner } = await open(context.userId, data.partner, "customers");
+    if (!partner) return { ok: false as const, summary: null, rows: [], total: null };
+    const { asPartner } = await import("@/server/rails/console.server");
+    const r = await asPartner(partner.id, "GET", `/remit?side=${data.side}&limit=${LIST_PAGE}&offset=${data.offset}`);
+    if (r.status !== 200 || !r.data?.summary || !Array.isArray(r.data.rows)) return { ok: false as const, summary: null, rows: [], total: null };
+    return { ok: true as const, summary: r.data.summary as RemitDeskSummary, rows: r.data.rows as RemitDeskRow[], total: typeof r.data.total === "number" ? (r.data.total as number) : null };
   });
 
 /** Opens a hosted page for one customer and returns its link (shown once). */

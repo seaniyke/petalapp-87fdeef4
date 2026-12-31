@@ -44,6 +44,8 @@ const CONSOLE_ROUTES: readonly [string, readonly string[]][] = [
   ["GET", ["customers", "*", "rewards"]],
   // Thrift groups are run by their members; the business only reads how they stand.
   ["GET", ["thrift", "groups"]], ["GET", ["thrift", "groups", "*"]],
+  // Money from abroad and money sent abroad: how each one stands. Read only.
+  ["GET", ["remit"]],
 ];
 export function consoleRouteAllowed(method: string, seg: readonly string[]): boolean {
   return CONSOLE_ROUTES.some(([m, parts]) => m === method && parts.length === seg.length && parts.every((x, i) => x === "*" || x === seg[i]));
@@ -67,6 +69,8 @@ const TEST_ROUTES: readonly [string, readonly string[]][] = [
   ["GET", ["rewards"]], ["PUT", ["rewards", "program"]], ["PUT", ["rewards", "switches"]], ["GET", ["rewards", "activity"]],
   ["GET", ["rewards", "promos"]], ["POST", ["rewards", "promos"]], ["POST", ["rewards", "promos", "*", "off"]],
   ["GET", ["thrift", "groups"]], ["GET", ["thrift", "groups", "*"]],
+  // Money from abroad and money sent abroad: how each one stands. Read only.
+  ["GET", ["remit"]],
 ];
 export function testRouteAllowed(method: string, seg: readonly string[]): boolean {
   return TEST_ROUTES.some(([m, parts]) => m === method && parts.length === seg.length && parts.every((x, i) => x === "*" || x === seg[i]));
@@ -236,6 +240,8 @@ export function publicConsolePartner(p: any) {
     card_float: p?.card_funding === "float",
     // Its customers save together in thrift groups, so its dashboard shows how those groups stand.
     thrift: p?.thrift === true,
+    // Its customers receive money from abroad and send it, so its dashboard shows how those stand.
+    remit: p?.product_type === "remittance",
     // What kind of product it built, which names it everywhere: never the one service it happens to have on.
     product_type: typeof p?.product_type === "string" && p.product_type ? p.product_type : null,
     // Whether this business has paid to put its bank on its own web address.

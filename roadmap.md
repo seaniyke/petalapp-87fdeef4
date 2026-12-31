@@ -1008,3 +1008,12 @@ Everything discussed 21 Dec, in the order a founder meets it.
 - [ ] Owner: publish so the live site has all of this
 - [x] Go-live price now rises with the work: $199.99 start, $3 per unit beyond 40, capped at $2,999.99; Akawo.ng set to $249.99
 - [x] Built websites keep to five pages unless the founder names more
+
+## Quarter: remittance, the remaining parts (31 Dec, 00:08)
+- [x] Send abroad in a remittance app: dollars to arrive, wallet and network, naira cost shown, one PIN approval, sent on by itself
+- [x] The business's Abroad tab under Customers: coming in, going out, totals and what it earned
+- [x] Sender is sent back to the link's page after paying; both sides can share a receipt; the payment partner is no longer named
+- [x] Tried in the practice app on a phone-sized screen (send abroad end to end)
+- [ ] Not tried: a real send abroad, a real payment from abroad, the way back from the payment page, the Abroad tab with real rows (needs a signed-in owner of a live remittance business)
+- [ ] Owner: a small real-money test in both directions, once a remittance business is live
+- [ ] Owner: publish so the live site has all of this

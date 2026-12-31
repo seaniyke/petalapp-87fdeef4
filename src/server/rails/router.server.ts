@@ -472,6 +472,8 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
 
   // Money from abroad: a request is a crypto payment request settled to naira, with a link a sender abroad can pay.
   if (seg[0] === "customers" && seg[2] === "remit") return (await import("./remit.server")).handleRemit(req, m, seg, p, rampDeps);
+  // The business's own view of money from abroad and money sent abroad. Read only.
+  if (seg[0] === "remit") return (await import("./remit.server")).handleRemitDesk(req, m, seg, p, { json, err, db });
 
   // Thrift groups: members, turns and each round's payment, which is an ordinary in-app transfer.
   if (seg[0] === "thrift" && seg[1] === "groups") return (await import("./thrift.server")).handleThriftDesk(req, m, seg, p, { json, err, db });
@@ -1771,6 +1773,8 @@ export async function sweepCryptoRamp(origin?: string) {
   const autopilot = await (await import("./crypto-treasury.server")).sweepTreasury(sb, ramp.ownAccount).catch(() => null);
   const sales = await ramp.settleCryptoSales(sb, rampDeps, origin);
   const checkouts = await ramp.sweepCryptoCheckouts(sb, rampDeps);
-  return { auto, autopilot, sales, checkouts };
+  // Sends abroad whose dollars have been bought are sent on, for customers who are not looking.
+  const abroad = await (await import("./remit-send.server")).sweepRemitSends(sb, rampDeps.partnerOf).catch(() => null);
+  return { auto, autopilot, sales, checkouts, abroad };
 }
 const usdDeps: UsdCardDeps = { json, err, body, db, record, replay, hasFunds, transfer: transferOutcome, resolveBank: resolveBankAccount, sendBank: sendBankOutcome, banks: nigerianBanks, forward: forwardToPartner, claimEvent: claimCardEvent };

@@ -862,6 +862,13 @@
       "when": 1798674226536,
       "tag": "0122_rails_product_type_remittance",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1798675963234,
+      "tag": "0123_rails_remit_sends",
+      "breakpoints": true
     }
   ]
 }

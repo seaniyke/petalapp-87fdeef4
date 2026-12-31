@@ -7985,6 +7985,102 @@ export type Database = {
           },
         ]
       }
+      rails_remit_sends: {
+        Row: {
+          address: string
+          amount: number
+          buy_tx_id: string | null
+          checked_at: string | null
+          coin: string
+          created_at: string
+          customer_id: string
+          id: string
+          kept_reason: string | null
+          key: string
+          naira: number
+          network: string
+          partner_id: string
+          rate: number
+          send_tx_id: string | null
+          sent_amount: number | null
+          state: string
+          to_name: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          address: string
+          amount: number
+          buy_tx_id?: string | null
+          checked_at?: string | null
+          coin?: string
+          created_at?: string
+          customer_id: string
+          id?: string
+          kept_reason?: string | null
+          key: string
+          naira: number
+          network: string
+          partner_id: string
+          rate: number
+          send_tx_id?: string | null
+          sent_amount?: number | null
+          state?: string
+          to_name?: string | null
+          updated_at?: string
+        }
+        Update: {
+          address?: string
+          amount?: number
+          buy_tx_id?: string | null
+          checked_at?: string | null
+          coin?: string
+          created_at?: string
+          customer_id?: string
+          id?: string
+          kept_reason?: string | null
+          key?: string
+          naira?: number
+          network?: string
+          partner_id?: string
+          rate?: number
+          send_tx_id?: string | null
+          sent_amount?: number | null
+          state?: string
+          to_name?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_remit_sends_buy_tx_id_fkey"
+            columns: ["buy_tx_id"]
+            isOneToOne: false
+            referencedRelation: "rails_transactions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_remit_sends_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_remit_sends_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_remit_sends_send_tx_id_fkey"
+            columns: ["send_tx_id"]
+            isOneToOne: false
+            referencedRelation: "rails_transactions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_reward_entries: {
         Row: {
           amount: number
@@ -11621,6 +11717,7 @@ export type Database = {
         Args: { p_customer: string; p_key: string; p_partner: string }
         Returns: undefined
       }
+      rails_remit_summary: { Args: { p_partner: string }; Returns: Json }
       rails_reserve_daily_transfer: {
         Args: {
           p_amount: number

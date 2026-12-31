@@ -63,15 +63,17 @@ export function MoneyTabs({ scope, on }: { scope: Scope; on: MoneyTab }) {
 }
 
 /** A business whose customers save in thrift groups sees those groups beside its customers; nobody else gets the tabs. */
-export function CustomerTabs({ scope, on }: { scope: Scope; on: "customers" | "groups" }) {
+export function CustomerTabs({ scope, on }: { scope: Scope; on: "customers" | "groups" | "abroad" }) {
   const ref = useSlider<HTMLElement>(on);
-  const thrift = useQuarterConsole().data?.partner?.thrift === true;
-  if (!thrift) return null;
-  const mark = (id: "customers" | "groups") => ({ "data-on": on === id, ...(on === id ? { "aria-current": "page" as const } : {}) });
+  const partner = useQuarterConsole().data?.partner;
+  const thrift = partner?.thrift === true, remit = partner?.remit === true;
+  if (!thrift && !remit) return null;
+  const mark = (id: "customers" | "groups" | "abroad") => ({ "data-on": on === id, ...(on === id ? { "aria-current": "page" as const } : {}) });
   return (
     <nav aria-label="Customers" className="qd-seg" ref={ref}>
       <Link to="/dashboard/customers" search={scope} {...mark("customers")}>People</Link>
-      <Link to="/dashboard/groups" search={scope} {...mark("groups")}>Groups</Link>
+      {thrift ? <Link to="/dashboard/groups" search={scope} {...mark("groups")}>Groups</Link> : null}
+      {remit ? <Link to="/dashboard/abroad" search={scope} {...mark("abroad")}>Abroad</Link> : null}
     </nav>
   );
 }

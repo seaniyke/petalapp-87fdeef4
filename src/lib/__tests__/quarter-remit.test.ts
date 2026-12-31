@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { ONRAMP_APP_ID, RemitCreateInput, cardLink, payeeName, practiceRemit, remitState, remitView, wantsRemit } from "../quarter-remit";
+import { ONRAMP_APP_ID, RemitCreateInput, RemitSendInput, SEND_NETS, cardLink, deskSummary, nairaFor, payeeName, practiceRemit, practiceRemitSend, receiptText, remitRef, remitState, remitView, sendState, sendView, wantsRemit } from "../quarter-remit";
+import { SEND_NETWORKS, addressProblem } from "@/server/rails/bank";
+import { consoleRouteAllowed, testRouteAllowed } from "@/server/rails/console";
+import { pathAllowed } from "../quarter-team";
 import { leadOf } from "../quarter-thrift";
 
 const key = "abcdefgh12345678";
@@ -62,5 +65,79 @@ describe("money from abroad (owner, 30 Dec 2026)", () => {
     expect(landed.list[0]).toMatchObject({ state: "paid", naira: "75000.00" });
     expect(landed.credit?.amount).toBe(75000);
     expect(practiceRemit(landed.list, "remit.arrive", { id: "p1" }, ctx).credit).toBeUndefined();
+  });
+});
+
+const tron = "TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE", evm = "0x52908400098527886E0F7030069857D2E4169EE7";
+const send = { amount: "50", network: "trc20", address: tron, naira: "80000", rate: "1560.5", key };
+describe("sending abroad (owner, 31 Dec 2026)", () => {
+  it("travels on the same networks the wallet can send USDT on", () => {
+    expect(SEND_NETS.map((n) => n.id)).toEqual(SEND_NETWORKS["usdt"]!.map((n) => n.id));
+    expect(addressProblem("usdt", "trc20", tron)).toBeNull();
+    expect(addressProblem("usdt", "trc20", evm)).not.toBeNull();
+  });
+  it("takes $5 to $5,000 with the cost the customer approved, and nothing else", () => {
+    expect(RemitSendInput.safeParse(send).success).toBe(true);
+    expect(RemitSendInput.safeParse({ ...send, amount: "4.99" }).success).toBe(false);
+    expect(RemitSendInput.safeParse({ ...send, amount: "5001" }).success).toBe(false);
+    expect(RemitSendInput.safeParse({ ...send, naira: "80000.50" }).success).toBe(false);
+    expect(RemitSendInput.safeParse({ ...send, address: "not an address!" }).success).toBe(false);
+    expect(RemitSendInput.safeParse({ ...send, bank_code: "044" }).success).toBe(false);
+  });
+  it("takes enough naira to cover the dollars and any fixed charge, rounded up", () => {
+    expect(nairaFor(51, 1500)).toBe(76501);
+    expect(nairaFor(51, 1500.4, 200)).toBeGreaterThanOrEqual(51 * 1500.4 + 200);
+  });
+  it("is never failed once the naira is taken: it moves, is sent, or is kept as dollars", () => {
+    expect(sendState({ state: "buying" })).toMatchObject({ state: "buying", step: 1 });
+    expect(sendState({ state: "sending" })).toMatchObject({ state: "sending", step: 2 });
+    expect(sendState({ state: "sending", send_tx_id: "x" })).toMatchObject({ state: "sending", step: 3 });
+    expect(sendState({ state: "sent", send_tx_id: "x" })).toMatchObject({ state: "sent", step: 4 });
+    expect(sendState({ state: "kept" }).message).toMatch(/safe in your wallet/);
+    expect(sendState({ state: "ended" }).message).toMatch(/nothing was taken/);
+  });
+  it("shows only the end of the wallet address", () => {
+    const v = sendView({ id: "0f8fad5b-d9cb-469f-a165-70867728950e", address: tron, network: "trc20", amount: 50, naira: 80000, state: "sent", sent_amount: 50 });
+    expect(v.address_end).toBe(tron.slice(-6));
+    expect(JSON.stringify(v)).not.toContain(tron);
+    expect(v.ref).toBe("0F8FAD5B");
+  });
+  it("practice takes practice money once and sends nothing", () => {
+    const ctx = { now: "2026-12-31T00:00:00.000Z", id: () => "p1", balance: 100_000 };
+    const q = practiceRemitSend([], "remit.send_quote", { amount: "50", network: "trc20" }, ctx).result as { ok: boolean; quote: { naira: string; rate: string } };
+    expect(q.ok).toBe(true);
+    const done = practiceRemitSend([], "remit.send", { ...send, naira: q.quote.naira, rate: q.quote.rate, pin: "1234" }, ctx);
+    expect(done.debit?.amount).toBe(Number(q.quote.naira));
+    expect(done.list[0]).toMatchObject({ state: "sent", sent: "50.00" });
+    expect(practiceRemitSend([], "remit.send", { ...send, naira: "200000", pin: "1234" }, ctx).debit).toBeUndefined();
+  });
+});
+describe("return and receipt", () => {
+  it("brings the sender back only to this link's own page", () => {
+    const back = "https://usequarter.com/send/0f8fad5b-d9cb-469f-a165-70867728950e?paid=1";
+    expect(new URL(cardLink(evm, "100", back)!).searchParams.get("redirectUrl")).toBe(back);
+    expect(new URL(cardLink(evm, "100", "https://evil.example/send/0f8fad5b-d9cb-469f-a165-70867728950e?paid=1&x=1")!).searchParams.has("redirectUrl")).toBe(false);
+    expect(new URL(cardLink(evm, "100", "http://usequarter.com/send/0f8fad5b-d9cb-469f-a165-70867728950e?paid=1")!).searchParams.has("redirectUrl")).toBe(false);
+  });
+  it("says only what happened", () => {
+    const text = receiptText({ side: "sender", business: "Homeward", who: "Ada O.", dollars: "100", naira: "150000", at: "2026-12-31T08:00:00Z", ref: remitRef("0f8fad5b-d9cb-469f-a165-70867728950e") });
+    expect(text).toBe("Homeward receipt\n$100.00 sent to Ada O.\n₦150,000.00 paid into their bank account\n31 Dec 2026 · Ref 0F8FAD5B");
+    expect(receiptText({ side: "receiver", who: null, dollars: "100", naira: null, ref: "AB" })).toBe("Receipt\n$100.00 received\nRef AB");
+  });
+  it("reads the business's totals as plain figures", () => {
+    expect(deskSummary({ in_total: 3, in_usd: 250.5, in_naira: "375000", earned: null })).toMatchObject({ in_total: 3, in_usd: "250.50", in_naira: "375000.00", earned: "0.00", out_total: 0 });
+  });
+});
+
+describe("the business's own view", () => {
+  it("only reads: the dashboard can look at cross-border money and never start or change it", () => {
+    expect(consoleRouteAllowed("GET", ["remit"])).toBe(true);
+    expect(testRouteAllowed("GET", ["remit"])).toBe(true);
+    expect(consoleRouteAllowed("POST", ["remit"])).toBe(false);
+    expect(consoleRouteAllowed("POST", ["customers", "x", "remit", "sends"])).toBe(false);
+    expect(consoleRouteAllowed("GET", ["customers", "x", "remit"])).toBe(false);
+  });
+  it("sits with Customers for a team member", () => {
+    expect(pathAllowed("support", "/dashboard/abroad")).toBe(true);
   });
 });

@@ -11,7 +11,7 @@ import { explainRefusal, type Explained } from "./insights";
 import { withinDisputeWindow } from "./card-controls";
 import { z } from "zod";
 import { ThriftCreateInput, ThriftJoinInput } from "@/lib/quarter-thrift";
-import { RemitCreateInput } from "@/lib/quarter-remit";
+import { RemitCreateInput, RemitSendInput, RemitSendQuoteInput } from "@/lib/quarter-remit";
 import { HISTORY_PAGE } from "@/lib/bank-history";
 import { hostedHistory } from "./hosted";
 
@@ -645,7 +645,53 @@ const REMIT_WORDS: Record<string, [string, string]> = {
 async function remitHome(c: Ctx) {
   if (c.g.customer.pooled) return { ok: false as const };
   const r = await call(c.g.partner.id, c.baseUrl, "GET", `${me(c)}/remit`);
-  return r.status === 200 && Array.isArray(r.data?.requests) ? { ok: true as const, requests: r.data.requests } : { ok: false as const };
+  return r.status === 200 && Array.isArray(r.data?.requests) ? { ok: true as const, requests: r.data.requests, sends: Array.isArray(r.data.sends) ? r.data.sends : [], can_pay: has(c.g.s, "payments") } : { ok: false as const };
+}
+const SEND_WORDS: Record<string, [string, string]> = {
+  remit_off: ["This isn't available here", "Nothing was changed."],
+  verify_first: ["Open your bank account first", "Sending abroad is paid from your bank balance."],
+  customer_on_hold: ["Your account is on hold", "Message the team from Help. Nothing was taken."],
+  not_allowed: ["This isn't available on this account", "Nothing was taken."],
+  bad_address: ["Check the wallet address", "It doesn't match the network you chose. Nothing was taken."],
+  too_many_moving: ["One is still on its way", "Wait for it to finish before sending another. Nothing was taken."],
+  crypto_unavailable: ["We can't get a price right now", "Nothing was taken. Please try again in a moment."],
+  fee_rate_unavailable: ["We can't get a price right now", "Nothing was taken. Please try again in a moment."],
+  amount_below_fee: ["That amount is too small to send", "Try a larger amount. Nothing was taken."],
+  payment_failed: ["Your bank didn't take the payment", "Nothing was sent. You can try again."],
+};
+/** The wallet the dollars pass through is opened quietly first: the customer never has to know it is there. */
+async function withWallet(c: Ctx, run: () => Promise<Reply>): Promise<Reply> {
+  const r = await run();
+  if (!(r.status === 409 && r.data?.error === "customer_has_no_crypto_account")) return r;
+  const opened = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/crypto/activate`);
+  return opened.status >= 400 ? opened : run();
+}
+const sendSorry = async (c: Ctx, r: Reply, amount?: string): Promise<Failed> => {
+  const w = SEND_WORDS[String(r.data?.error ?? "")] ?? REMIT_WORDS[String(r.data?.error ?? "")];
+  return w ? no(w[0], w[1]) : sorry(c, r, amount ? { amount } : {});
+};
+/** What it costs in naira for this many dollars to reach a wallet abroad. Nothing is taken. */
+async function remitSendQuote(c: Ctx, input: unknown) {
+  const b = RemitSendQuoteInput.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const stop = mayPay(c);
+  if (stop) return stop;
+  const r = await withWallet(c, () => call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/remit/sends/quote`, b.data));
+  return r.status === 200 && r.data?.quote?.naira ? { ok: true as const, quote: r.data.quote } : sendSorry(c, r);
+}
+/** Sends abroad: approved once with the PIN. The naira buys the dollars, and they are sent on by themselves. */
+async function remitSend(c: Ctx, input: unknown) {
+  const b = RemitSendInput.extend({ pin: z.string().regex(/^\d{4}$/) }).safeParse(input);
+  if (!b.success) return bad(b.error);
+  const stop = await withPin(c, b.data.pin);
+  if (stop) return stop;
+  const { pin: _pin, key: k, ...rest } = b.data;
+  const r = await withWallet(c, () => call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/remit/sends`, { ...rest, key: key(c, k).replace(/[^A-Za-z0-9-]/g, "-").slice(0, 64) }));
+  if (r.status === 409 && r.data?.error === "price_moved") return { ...no("The price just moved", "Nothing was taken. Look at the new cost and approve again."), moved: true };
+  if ([200, 201, 202].includes(r.status) && r.data?.send?.id) return { ok: true as const, id: String(r.data.send.id), state: String(r.data.send.state) };
+  // No clear answer: the customer is told to look before trying again, never that nothing happened.
+  if (r.status >= 500 || r.status === 408 || r.status === 429) return { ok: false as const, explained: { title: "We couldn't confirm that", body: "Check your sends before trying again, so it isn't done twice.", nothingMoved: false, actions: [] } };
+  return sendSorry(c, r, b.data.naira);
 }
 /** A new link to share. The wallet the dollars arrive in is opened quietly first: the customer never has to know it is there. */
 async function remitCreate(c: Ctx, input: unknown) {
@@ -673,6 +719,7 @@ const ACTIONS: Record<string, { cap: string; run: (c: Ctx, input: unknown) => Pr
   "activity.list": { cap: "account", run: activityList },
   "thrift.home": { cap: "account", run: thriftHome }, "thrift.create": { cap: "account", run: thriftCreate }, "thrift.join": { cap: "account", run: thriftJoin }, "thrift.start": { cap: "account", run: thriftStart }, "thrift.leave": { cap: "account", run: thriftLeave }, "thrift.pay": { cap: "account", run: thriftPay },
   "remit.home": { cap: "account", run: remitHome }, "remit.create": { cap: "account", run: remitCreate },
+  "remit.send_quote": { cap: "payments", run: remitSendQuote }, "remit.send": { cap: "payments", run: remitSend },
   "rewards.home": { cap: "account", run: rewardsHome }, "rewards.move": { cap: "account", run: rewardsMove }, "rewards.promo": { cap: "account", run: rewardsPromo },
   "support.home": { cap: "account", run: supportHome }, "support.send": { cap: "account", run: supportSend },
   "dollars.home": { cap: "usd", run: dollarsHome }, "dollars.apply": { cap: "usd", run: dollarsApply }, "dollars.quote": { cap: "usd", run: dollarsQuote }, "dollars.convert": { cap: "usd", run: dollarsConvert },

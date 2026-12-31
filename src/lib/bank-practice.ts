@@ -8,7 +8,7 @@ import { airtimeAmountAllowed, AIRTIME_MIN_MESSAGE } from "./airtime";
 import { HISTORY_PAGE } from "./bank-history";
 import { LIST_PAGE } from "./paging";
 import { practiceThrift, type Lead, type PracticeThrift } from "./quarter-thrift";
-import { practiceRemit, type PracticeRemit } from "./quarter-remit";
+import { practiceRemit, practiceRemitSend, type PracticeRemit, type RemitSend } from "./quarter-remit";
 import { cashbackFor, type Cashback, type PublicProgram, type RewardGroup } from "./quarter-rewards";
 
 export const PRACTICE_CODE = "123456";
@@ -44,6 +44,8 @@ export type PracticeAccount = {
   thrift?: PracticeThrift[];
   /** Practice requests for money from abroad. */
   remit?: PracticeRemit[];
+  /** Practice sends abroad. */
+  remitOut?: RemitSend[];
 };
 export type PracticeState = { v: 1; pending: { email: string; details?: { first: string; last: string; phone: string; username: string | null } } | null; account: PracticeAccount | null };
 export const emptyPractice = (): PracticeState => ({ v: 1, pending: null, account: null });
@@ -182,7 +184,15 @@ export function practiceAnswer(s: PracticeState, fn: string, input: Record<strin
   // ── Money from abroad: the same screens, with no real link or address ──
   if (fn.startsWith("remit.")) {
     if (ctx.setup.lead !== "remittance") return out({ ok: false });
-    const mine = a.remit ?? [];
+    const mine = a.remit ?? [], gone = a.remitOut ?? [];
+    if (fn === "remit.send_quote" || fn === "remit.send") {
+      if (fn === "remit.send" && badPin) return out(badPin);
+      if (fn === "remit.send" && seen) return out({ ok: true, id: gone[0]?.id ?? "", state: "sent" });
+      const o = practiceRemitSend(gone, fn, input, { now: ctx.now, id: ctx.id, balance: a.naira });
+      if (!o.debit) return out(o.result);
+      return save(keyed({ ...a, naira: cents(a.naira - o.debit.amount), activity: [line("debit", o.debit.amount, o.debit.note), ...a.activity], remitOut: o.list }), o.result);
+    }
+    if (fn === "remit.home") return out({ ok: true, requests: mine, sends: gone, practice: true, can_pay: true });
     const r = practiceRemit(mine, fn, input, { now: ctx.now, id: ctx.id });
     if (r.list === mine && !r.credit) return out(r.result);
     const moved = r.credit ? { naira: cents(a.naira + r.credit.amount), activity: [line("credit", r.credit.amount, r.credit.note), ...a.activity] } : {};

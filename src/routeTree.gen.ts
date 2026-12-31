@@ -58,6 +58,7 @@ import { Route as AuthCallbackRouteImport } from './routes/auth_.callback'
 import { Route as BankIndexRouteImport } from './routes/bank.index'
 import { Route as BankSlugRouteImport } from './routes/bank.$slug'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard.index'
+import { Route as DashboardAbroadRouteImport } from './routes/dashboard.abroad'
 import { Route as DashboardAgreementRouteImport } from './routes/dashboard.agreement'
 import { Route as DashboardBusinessesRouteImport } from './routes/dashboard.businesses'
 import { Route as DashboardCardsRouteImport } from './routes/dashboard.cards'
@@ -436,6 +437,11 @@ const BankSlugRoute = BankSlugRouteImport.update({
 const DashboardIndexRoute = DashboardIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const DashboardAbroadRoute = DashboardAbroadRouteImport.update({
+  id: '/abroad',
+  path: '/abroad',
   getParentRoute: () => DashboardRoute,
 } as any)
 const DashboardAgreementRoute = DashboardAgreementRouteImport.update({
@@ -1215,6 +1221,7 @@ export interface FileRoutesByFullPath {
   '/api/visitors': typeof ApiVisitorsRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/bank/$slug': typeof BankSlugRoute
+  '/dashboard/abroad': typeof DashboardAbroadRoute
   '/dashboard/agreement': typeof DashboardAgreementRoute
   '/dashboard/businesses': typeof DashboardBusinessesRoute
   '/dashboard/cards': typeof DashboardCardsRoute
@@ -1399,6 +1406,7 @@ export interface FileRoutesByTo {
   '/api/visitors': typeof ApiVisitorsRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/bank/$slug': typeof BankSlugRoute
+  '/dashboard/abroad': typeof DashboardAbroadRoute
   '/dashboard/agreement': typeof DashboardAgreementRoute
   '/dashboard/businesses': typeof DashboardBusinessesRoute
   '/dashboard/cards': typeof DashboardCardsRoute
@@ -1585,6 +1593,7 @@ export interface FileRoutesById {
   '/api/visitors': typeof ApiVisitorsRoute
   '/auth_/callback': typeof AuthCallbackRoute
   '/bank/$slug': typeof BankSlugRoute
+  '/dashboard/abroad': typeof DashboardAbroadRoute
   '/dashboard/agreement': typeof DashboardAgreementRoute
   '/dashboard/businesses': typeof DashboardBusinessesRoute
   '/dashboard/cards': typeof DashboardCardsRoute
@@ -1772,6 +1781,7 @@ export interface FileRouteTypes {
     | '/api/visitors'
     | '/auth/callback'
     | '/bank/$slug'
+    | '/dashboard/abroad'
     | '/dashboard/agreement'
     | '/dashboard/businesses'
     | '/dashboard/cards'
@@ -1956,6 +1966,7 @@ export interface FileRouteTypes {
     | '/api/visitors'
     | '/auth/callback'
     | '/bank/$slug'
+    | '/dashboard/abroad'
     | '/dashboard/agreement'
     | '/dashboard/businesses'
     | '/dashboard/cards'
@@ -2141,6 +2152,7 @@ export interface FileRouteTypes {
     | '/api/visitors'
     | '/auth_/callback'
     | '/bank/$slug'
+    | '/dashboard/abroad'
     | '/dashboard/agreement'
     | '/dashboard/businesses'
     | '/dashboard/cards'
@@ -2764,6 +2776,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/dashboard/'
       preLoaderRoute: typeof DashboardIndexRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/abroad': {
+      id: '/dashboard/abroad'
+      path: '/abroad'
+      fullPath: '/dashboard/abroad'
+      preLoaderRoute: typeof DashboardAbroadRouteImport
       parentRoute: typeof DashboardRoute
     }
     '/dashboard/agreement': {
@@ -3708,6 +3727,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface DashboardRouteChildren {
+  DashboardAbroadRoute: typeof DashboardAbroadRoute
   DashboardAgreementRoute: typeof DashboardAgreementRoute
   DashboardBusinessesRoute: typeof DashboardBusinessesRoute
   DashboardCardsRoute: typeof DashboardCardsRoute
@@ -3731,6 +3751,7 @@ interface DashboardRouteChildren {
 }
 
 const DashboardRouteChildren: DashboardRouteChildren = {
+  DashboardAbroadRoute: DashboardAbroadRoute,
   DashboardAgreementRoute: DashboardAgreementRoute,
   DashboardBusinessesRoute: DashboardBusinessesRoute,
   DashboardCardsRoute: DashboardCardsRoute,

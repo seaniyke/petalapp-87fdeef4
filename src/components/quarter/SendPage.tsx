@@ -2,7 +2,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type CSSProperties } from "react";
 import { Check, CreditCard, Lock, Wallet } from "lucide-react";
 import { remitCheck } from "@/lib/quarter-remit.functions";
-import type { SenderPage } from "@/lib/quarter-remit";
+import { receiptText, type SenderPage } from "@/lib/quarter-remit";
 import { initials } from "./PayPage";
 import { PayRow, toClipboard } from "./PayInvoice";
 import { naira, primaryBtn, quietBtn } from "./use-console";
@@ -15,10 +15,13 @@ const STEPS = ["Send", "Arrived", "Paid out"];
  * partner or from their own wallet, to an address made for this link only. The page then watches by itself and
  * shows the money arriving and being paid out in naira. Once dollars have arrived it never says "failed".
  */
-export function SendPage({ id, page: first }: { id: string; page: SenderPage | null }) {
+export function SendPage({ id, page: first, back = false }: { id: string; page: SenderPage | null; back?: boolean }) {
   const check = useServerFn(remitCheck);
   const [page, setPage] = useState(first);
   const [way, setWay] = useState<"card" | "wallet" | null>(null);
+  // Back from paying by card or bank: the page goes straight to watching, and never says the money arrived until it has.
+  const [returned, setReturned] = useState(back);
+  const [shared, setShared] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const [qr, setQr] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
@@ -33,9 +36,10 @@ export function SendPage({ id, page: first }: { id: string; page: SenderPage | n
       if (document.visibilityState !== "visible") return;
       try { const r = await check({ data: { id } }); if (on && r.page) setPage(r.page); } catch { /* asked again on the next turn */ }
     };
-    const t = window.setInterval(() => { void ask(); }, way ? 10_000 : 20_000);
+    if (returned) void ask();
+    const t = window.setInterval(() => { void ask(); }, way || returned ? 10_000 : 20_000);
     return () => { on = false; window.clearInterval(t); };
-  }, [id, live, way, check]);
+  }, [id, live, way, returned, check]);
 
   const address = page?.pay?.address ?? null;
   useEffect(() => {
@@ -49,6 +53,13 @@ export function SendPage({ id, page: first }: { id: string; page: SenderPage | n
     if (!(await toClipboard(text))) return;
     setCopied(what);
     window.setTimeout(() => setCopied((c) => (c === what ? null : c)), 1800);
+  }
+
+  async function receipt() {
+    if (!page) return;
+    const text = receiptText({ side: "sender", business: page.business.name, who: page.payee, dollars: page.received, naira: page.naira, at: page.paid_at, ref: page.ref });
+    try { if (typeof navigator.share === "function") { await navigator.share({ text }); return; } } catch { return; }
+    if (await toClipboard(text)) { setShared(true); window.setTimeout(() => setShared(false), 1800); }
   }
 
   const brand = page?.business.color ? ({ "--qpay-own": page.business.color, "--qpay-own-on": page.business.on_color ?? "#ffffff" } as CSSProperties) : undefined;
@@ -80,6 +91,12 @@ export function SendPage({ id, page: first }: { id: string; page: SenderPage | n
                   <span className="qpay-tick"><Check size={26} strokeWidth={3} aria-hidden="true" /></span>
                   <p className="mt-4 font-display text-[32px] font-bold leading-none tracking-[-0.04em] text-foreground" data-testid="send-done">{usd(page.received)}</p>
                   <p className="mt-2 text-[15px] font-medium text-foreground">Paid out in naira to {page.payee}'s bank account.</p>
+                  <dl className="mt-5 divide-y divide-border overflow-hidden rounded-2xl border border-border text-left text-[14.5px]" data-testid="send-receipt">
+                    {page.naira ? <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-4 px-4 py-3"><dt className="text-muted-foreground">They received</dt><dd className="text-right font-semibold tabular-nums text-foreground">{naira(page.naira)}</dd></div> : null}
+                    {page.paid_at ? <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-4 px-4 py-3"><dt className="text-muted-foreground">Date</dt><dd className="text-right text-foreground">{new Date(page.paid_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}</dd></div> : null}
+                    <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-4 px-4 py-3"><dt className="text-muted-foreground">Reference</dt><dd className="text-right tabular-nums text-foreground">{page.ref}</dd></div>
+                  </dl>
+                  <button type="button" onClick={() => { void receipt(); }} className={`${quietBtn} mt-4 w-full`} data-testid="send-receipt-share">{shared ? "Copied" : "Share receipt"}</button>
                   <p className="mt-4 text-sm text-muted-foreground">You can close this page.</p>
                 </div>
               ) : page.state === "processing" || page.state === "held" ? (
@@ -96,7 +113,14 @@ export function SendPage({ id, page: first }: { id: string; page: SenderPage | n
                   {page.amount ? <p className="font-display text-[40px] font-bold leading-none tracking-[-0.045em] text-foreground" data-testid="send-amount">{usd(page.amount)}</p> : <p className="text-[15px] text-muted-foreground">Send any amount from $10.</p>}
                   {page.rate ? <p className="mt-2.5 text-[15px] text-muted-foreground" data-testid="send-rate">{about ? <>About <b className="font-semibold text-foreground">{naira(about.toFixed(2))}</b> today. </> : <>About {naira(page.rate)} for each dollar today. </>}The exact naira is fixed when your dollars arrive.</p> : null}
 
-                  {way === null ? (
+                  {returned ? (
+                    <div className="mt-6" role="status" data-testid="send-watching">
+                      <p className="text-[15px] font-medium text-foreground">Thank you. We are watching for your payment.</p>
+                      <p className="mt-1.5 text-[15px] text-muted-foreground">It shows here once your dollars arrive, which can take a few minutes after you pay. You can keep this page open or come back to it later.</p>
+                      <p className="qpay-clock"><i aria-hidden="true" />This page updates by itself</p>
+                      <button type="button" onClick={() => setReturned(false)} className={`${quietBtn} mt-3 w-full`}>I haven't paid yet</button>
+                    </div>
+                  ) : way === null ? (
                     <div className="mt-6 grid gap-3">
                       {page.pay.card ? <button type="button" onClick={() => setWay("card")} className={`${primaryBtn} qpay-main w-full`} data-testid="send-card"><CreditCard size={18} aria-hidden="true" />Pay by card or bank</button> : null}
                       <button type="button" onClick={() => setWay("wallet")} className={`${page.pay.card ? quietBtn : primaryBtn} qpay-main w-full`} data-testid="send-wallet"><Wallet size={18} aria-hidden="true" />Send {page.pay.coin} from a wallet or exchange</button>
@@ -104,7 +128,7 @@ export function SendPage({ id, page: first }: { id: string; page: SenderPage | n
                     </div>
                   ) : way === "card" && page.pay.card ? (
                     <div className="mt-6">
-                      <p className="text-[15px] text-muted-foreground">You pay on Onramp, a licensed payment company, with your card or bank. It will ask you to sign in and confirm who you are the first time.</p>
+                      <p className="text-[15px] text-muted-foreground">You pay on our licensed payment partner's page, with your card or bank. It will ask you to sign in and confirm who you are the first time.</p>
                       <p className="mt-3 rounded-xl bg-muted px-4 py-3 text-[14.5px] text-foreground">Before you pay there, check it shows <b>{page.pay.coin}</b> on <b>{page.pay.network}</b> and an address ending <b className="tabular-nums">{page.pay.address.slice(-6)}</b>.</p>
                       <a href={page.pay.card} target="_blank" rel="noopener noreferrer" className={`${primaryBtn} qpay-main mt-4 w-full`} data-testid="send-card-go">Continue to pay</a>
                       <p className="qpay-clock"><i aria-hidden="true" />Come back here after paying. This page updates by itself.</p>
