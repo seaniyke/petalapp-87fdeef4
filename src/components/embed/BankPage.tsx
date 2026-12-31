@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import type { AppDesign } from "@/lib/quarter-app-design";
 import { useAssistant } from "@/lib/custard-widget";
 import { useGuideBridge } from "@/lib/use-guide-bridge";
 import { useRouter } from "@tanstack/react-router";
@@ -9,13 +10,13 @@ import { signInId, usernameOf, usernameTyped } from "@/lib/bank-sign-in";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 import type { HostedWallet as Wallet } from "@/server/rails/hosted.server";
-import { Btn, CodeCells, Field, GoogleLogo, Segmented, SupportButton, brandStyle, digits, type Practice } from "@/components/bank/kit";
+import { Btn, CodeCells, Field, GoogleLogo, Segmented, SupportButton, brandStyle, digits, look, type Practice } from "@/components/bank/kit";
 import { PRACTICE_CODE, emptyPractice, practiceAnswer, practiceWallet, readPractice, type PracticeSetup, type PracticeState } from "@/lib/bank-practice";
 import { inviteCode } from "@/lib/quarter-rewards";
 import type { Lead } from "@/lib/quarter-thrift";
 import { HostedWallet, type BankTab } from "./HostedWallet";
 
-export type BankData = { site: { id: string; live: boolean; name: string; color: string | null; on_color: string | null; logo: string | null; signup: boolean; agent: string | null; lead?: Lead | null } | null; wallet: Wallet | null;
+export type BankData = { site: { id: string; live: boolean; name: string; color: string | null; on_color: string | null; logo: string | null; signup: boolean; agent: string | null; lead?: Lead | null; design?: AppDesign | null } | null; wallet: Wallet | null;
   /** Set only while the business is still testing: its app then runs in practice mode, with no real customers or money. */
   practice?: PracticeSetup | null;
   /** Whether this business rewards invites, so the sign-up asks for a friend's code. */
@@ -45,7 +46,7 @@ export function BankPage({ data, slug, returned, tab, onTab, only }: { data: Ban
 function Launch({ site }: { site: Site }) {
   const [show, setShow] = useState(true);
   if (!show) return null;
-  return <div aria-hidden="true" className="qb qb-launch" style={brandStyle(site.color, site.on_color)} onAnimationEnd={(e) => { if (e.target === e.currentTarget) setShow(false); }}>
+  return <div aria-hidden="true" className="qb qb-launch" style={brandStyle(site.color, site.on_color)} {...look(site.design)} onAnimationEnd={(e) => { if (e.target === e.currentTarget) setShow(false); }}>
     <div className="qb-launch-mark">
       {site.logo ? <img src={site.logo} alt="" className="h-16 w-auto max-w-[180px] object-contain" /> : <span className="text-[52px] font-bold tracking-tight">{site.name.slice(0, 1)}</span>}
       <span className="mt-4 text-[19px] font-semibold tracking-tight">{site.name}</span>
@@ -110,13 +111,13 @@ function PracticeBank({ site, setup, tab, onTab, only }: { site: Site; setup: Pr
   const account = state.account?.signedIn ? state.account : null;
   const style = brandStyle(site.color, site.on_color);
   return <>
-    <div className="qb bg-foreground" style={style} role="note" data-testid="practice-bar">
+    <div className="qb bg-foreground" style={style} {...look(site.design)} role="note" data-testid="practice-bar">
       <div className="mx-auto flex min-h-9 w-full max-w-md items-center justify-between gap-3 px-4 py-1.5 text-[13px] font-semibold text-background">
         <span>Practice mode. No real money moves.</span>
         {state.account ? <button type="button" className="shrink-0 underline underline-offset-4" onClick={() => keep(emptyPractice())}>Start over</button> : null}
       </div>
     </div>
-    {!ready ? <main className="qb min-h-dvh bg-background" style={style} />
+    {!ready ? <main className="qb min-h-dvh bg-background" style={style} {...look(site.design)} />
       : account ? <HostedWallet token={null} wallet={practiceWallet(account, site, setup) as unknown as Wallet} returned={false} tab={tab} {...(onTab ? { onTab } : {})} {...(only ? { only } : {})} practice={practice} />
       : <Welcome site={{ ...site, signup: true }} practice={practice} />}
     <Launch site={site} />
@@ -279,7 +280,7 @@ function Welcome({ site, slug, practice, invites = false }: { site: Site; slug?:
   const round = "qb-press flex h-10 w-10 items-center justify-center rounded-lg bg-card text-foreground shadow-(--qb-shadow)";
 
   return (
-    <main className="qb qb-page relative min-h-dvh bg-background" style={brandStyle(site.color, site.on_color)}>
+    <main className="qb qb-page relative min-h-dvh bg-background" style={brandStyle(site.color, site.on_color)} {...look(site.design)}>
       <div aria-hidden="true" className="qb-aura" />
       <div className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         <header className="relative z-20 -mx-5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 px-5 pb-2.5 pt-[max(0.75rem,env(safe-area-inset-top))]">

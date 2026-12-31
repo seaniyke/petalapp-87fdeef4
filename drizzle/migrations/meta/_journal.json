@@ -883,6 +883,13 @@
       "when": 1798678458233,
       "tag": "0125_rails_product_type_crypto",
       "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1798680649219,
+      "tag": "0126_rails_partner_app_design",
+      "breakpoints": true
     }
   ]
 }

@@ -4,14 +4,14 @@ import { bankSetFirstPin, hostedBanks, hostedPreviewTransfer, hostedSendMoney, h
 import { airtimeAmountAllowed, AIRTIME_MIN_MESSAGE } from "@/lib/airtime";
 import { initialsOf, type Beneficiary } from "@/lib/quarter-neobank";
 import type { Explained } from "@/server/rails/insights";
-import { Btn, Field, Lines, Notice, Pick, PinDots, Segmented, Sheet, Skeleton, Success, cx, digits, lost, money, naira, newKey, useAct, useBank, useFn } from "./kit";
+import { Btn, Field, Lines, Notice, Pick, PinDots, Segmented, Sheet, Skeleton, Slide, Success, cx, digits, lost, money, naira, newKey, useAct, useBank, useFn } from "./kit";
 
 export type Prefill = { amount?: string; account_number?: string; bank_code?: string; bank_name?: string; phone?: string; network?: string; note?: string; number?: string; plan?: string };
 export type BillKind = "airtime" | "data" | "tv" | "power";
 
 /** The last step of every payment: what will happen, then the PIN. */
 export function Confirm({ rows, cta, busy, refusal, onPay, onBack, onAmount, children }: { rows: [string, ReactNode, boolean?][]; cta: string; busy: boolean; refusal: Explained | null; onPay: (pin: string) => void; onBack?: () => void; onAmount?: (a: string) => void; children?: ReactNode }) {
-  const { hasPin, canPay, onPin } = useBank();
+  const { hasPin, canPay, onPin, design } = useBank();
   const [pin, setPin] = useState("");
   const wrong = Boolean(refusal && /PIN/.test(refusal.title));
   useEffect(() => { if (refusal) setPin(""); }, [refusal]);
@@ -23,7 +23,9 @@ export function Confirm({ rows, cta, busy, refusal, onPay, onBack, onAmount, chi
         : hasPin ? (
           <>
             <PinDots value={pin} onChange={setPin} wrong={wrong} autoFocus label="Enter your PIN to approve" />
-            <Btn type="submit" busy={busy} disabled={pin.length !== 4}>{cta}</Btn>
+            {design?.confirm === "slide"
+              ? <Slide busy={busy} disabled={pin.length !== 4} onDone={() => { if (pin.length === 4 && !busy) onPay(pin); }}>Slide to {cta.charAt(0).toLowerCase()}{cta.slice(1)}</Slide>
+              : <Btn type="submit" busy={busy} disabled={pin.length !== 4}>{cta}</Btn>}
           </>
         ) : <Btn onClick={onPin}>Set my PIN to continue</Btn>}
       {onBack ? <Btn tone="plain" className="h-10" disabled={busy} onClick={onBack}>Change details</Btn> : null}

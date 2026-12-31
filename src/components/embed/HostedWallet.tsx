@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowDownLeft, ArrowUp, ArrowUpRight, AtSign, Bitcoin, CreditCard, DollarSign, Download, Eye, EyeOff, House, KeyRound, Lightbulb, LogOut, MessageCircle, Mic, Plus, RefreshCw, Share2, ShieldCheck, Smartphone, Tv, UserRound, Wifi, X, Zap } from "lucide-react";
+import { ArrowDownLeft, ArrowUp, ArrowUpRight, AtSign, Bitcoin, Clock3, CreditCard, DollarSign, Download, Eye, EyeOff, House, KeyRound, Lightbulb, LogOut, MessageCircle, Mic, Plus, RefreshCw, Share2, ShieldCheck, Smartphone, Tv, UserRound, Wifi, X, Zap } from "lucide-react";
 import { startHostedUpgrade } from "@/lib/embed-session.functions";
 import { bankAct, bankSetUsername, bankSignOut, bankStartUpgrade, hostedAsk } from "@/lib/bank.functions";
 import { usernameOf, usernameTyped } from "@/lib/bank-sign-in";
@@ -21,7 +21,7 @@ import { heardText, speechListener, type Listener } from "@/lib/speech";
 import { toolNames, type GuideRequest } from "@/lib/guide-bridge";
 import { useGuideBridge, type First } from "@/lib/use-guide-bridge";
 import { useAssistant } from "@/lib/custard-widget";
-import { BankProvider, Btn, CopyButton, CountUp, Field, Group, Row, Sheet, SupportButton, brandStyle, cx, naira, useBank, type Practice, type TabAsk, type Tell } from "@/components/bank/kit";
+import { BankProvider, Btn, CopyButton, CountUp, Field, Group, Row, Sheet, SupportButton, brandStyle, cx, look, naira, useBank, type Practice, type TabAsk, type Tell } from "@/components/bank/kit";
 import { PRACTICE_TOPUP_NGN } from "@/lib/bank-practice";
 import { HistorySheet, LineRow } from "@/components/bank/History";
 import { lagosMoment, receiptFacts, receiptText } from "@/lib/bank-history";
@@ -103,6 +103,8 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
   }, [busy, token, slug, start, startOwn, router, practice]);
 
   const style = brandStyle(wallet.partner.color, wallet.partner.on_color);
+  // The business's own design for its app. Without one, every screen keeps the standard look.
+  const design = wallet.partner.design ?? null;
   const scope = useMemo(() => ({ ...(token ? { token } : {}), ...(slug ? { slug } : {}) }), [token, slug]);
   const [seq, setSeq] = useState(0);
   const [txKept, setTxKept] = useState<HostedLine | null>(null);
@@ -211,10 +213,10 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
   const report = useCallback<Tell>((stage, detail, figures) => { if (asked.current !== null && (asked.current.startsWith("tab:") || panelNow.current === asked.current)) tellGuide(stage, detail, figures); }, [tellGuide]);
   const bank = useMemo(() => ({
     style, scope, canPay: Boolean(pay), hasPin: Boolean(pay?.has_pin),
-    onUpgrade: () => { setPanel(null); setLocal("me"); onTab?.("me"); void upgrade(); }, onPin: () => setPanel({ kind: "pin" }), refresh: practice ? async () => undefined : () => router.invalidate(), report, ask: tabAsk, askClosed, ...(sample ? { sample } : {}), ...(practice ? { practice } : {}),
+    onUpgrade: () => { setPanel(null); setLocal("me"); onTab?.("me"); void upgrade(); }, onPin: () => setPanel({ kind: "pin" }), refresh: practice ? async () => undefined : () => router.invalidate(), report, ask: tabAsk, askClosed, ...(sample ? { sample } : {}), ...(practice ? { practice } : {}), design,
     // The brand colours only change with the business.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [wallet.partner.color, wallet.partner.on_color, scope, pay?.has_pin, Boolean(pay), upgrade, router, report, tabAsk, askClosed, sample, practice]);
+  }), [wallet.partner.color, wallet.partner.on_color, scope, pay?.has_pin, Boolean(pay), upgrade, router, report, tabAsk, askClosed, sample, practice, design]);
 
   const act = (action: string) => {
     if (action === "upgrade") { go("me"); void upgrade(); }
@@ -274,7 +276,7 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
 
   return (
     <BankProvider value={bank}>
-      <div className="qb qb-page min-h-dvh bg-background" style={style}>
+      <div className="qb qb-page min-h-dvh bg-background" style={style} {...look(design)}>
         <div aria-hidden={!refreshing} role="status" className="qb-pull" data-on={refreshing || pull >= PULL_GO ? "true" : undefined} data-busy={refreshing ? "true" : undefined} style={{ transform: `translate(-50%, ${refreshing ? 64 : pull}px)`, opacity: refreshing ? 1 : Math.min(1, pull / PULL_GO) }}>
           <RefreshCw className="h-[18px] w-[18px]" strokeWidth={2.4} style={refreshing ? undefined : { transform: `rotate(${pull * 4}deg)` }} /><span className="sr-only">{refreshing ? "Refreshing" : ""}</span>
         </div>
@@ -293,7 +295,7 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
           </header>
 
           <div key={current} className="flex flex-col gap-5">
-            {current === "home" ? <Home wallet={wallet} onCrypto={(a) => { setCryptoStart(a); go("crypto"); }} onOpen={open} onAct={act} onRefresh={() => { void refresh(); }} refreshing={refreshing} canLink={Boolean(wallet.signed_in) && !token && !practice} /> : null}
+            {current === "home" ? <Home wallet={wallet} {...(tabs.some((t) => t.id === "cards") ? { onCards: () => go("cards") } : {})} onCrypto={(a) => { setCryptoStart(a); go("crypto"); }} onOpen={open} onAct={act} onRefresh={() => { void refresh(); }} refreshing={refreshing} canLink={Boolean(wallet.signed_in) && !token && !practice} /> : null}
             {current === "cards" ? <div className="qb-rise"><CardsTab holder={name || "Card holder"} /></div> : null}
             {current === "crypto" ? <div className="qb-rise"><CryptoTab start={cryptoStart} onStarted={cryptoStarted} /></div> : null}
             {current === "dollars" ? <div className="qb-rise"><DollarsTab /></div> : null}
@@ -304,11 +306,11 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
 
         {tabs.length >= 2 ? (
           <nav aria-label="Sections" className="fixed inset-x-0 bottom-0 z-40 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-            <div className="qb-dock relative mx-auto grid w-full max-w-md" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
-              <span aria-hidden="true" className="qb-dock-on" style={{ width: `calc((100% - 12px) / ${tabs.length})`, transform: `translateX(${tabs.findIndex((t) => t.id === current) * 100}%)` }} />
+            <div className="qb-dock relative mx-auto grid w-full max-w-md" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))`, "--n": tabs.length, "--i": Math.max(0, tabs.findIndex((t) => t.id === current)) } as CSSProperties}>
+              <span aria-hidden="true" className="qb-dock-on" />
               {tabs.map((t) => (
                 <button key={t.id} type="button" aria-current={t.id === current ? "page" : undefined} onClick={() => go(t.id)} className={cx("qb-press relative z-10 flex h-[54px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors", t.id === current ? "" : "text-muted-foreground")}>
-                  <t.icon className="h-[22px] w-[22px]" strokeWidth={t.id === current ? 2.4 : 1.9} />{t.label}
+                  <t.icon className="h-[22px] w-[22px]" strokeWidth={t.id === current ? 2.4 : 1.9} /><span className="qb-dock-word">{t.label}</span>
                   {t.id === "me" && newReply ? <span className="absolute right-[calc(50%-1.1rem)] top-2 h-2.5 w-2.5 rounded-full bg-destructive ring-2 ring-background"><span className="sr-only">New reply</span></span> : null}
                 </button>
               ))}
@@ -351,8 +353,8 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
 const TONE = { warn: "bg-[var(--qb-warn)]/15", good: "bg-[var(--qb-good)]/12", info: "bg-card" } as const;
 const ACTION = { upgrade: "Upgrade now", set_pin: "Set my PIN", send: "Send money", airtime: "Buy airtime" } as const;
 
-function Home({ wallet, onOpen, onCrypto, onAct, onRefresh, refreshing, canLink }: { wallet: Wallet; onOpen: (p: Panel, fill?: Prefill) => void; /** Opens the crypto tab, on a form when one is named. */ onCrypto: (start: StageAct | null) => void; onAct: (action: string) => void; onRefresh: () => void; refreshing: boolean; /** Whether this page's own address is safe to share as an invite link. */ canLink: boolean }) {
-  const pay = wallet.payments, account = wallet.account;
+function Home({ wallet, onOpen, onCrypto, onCards, onAct, onRefresh, refreshing, canLink }: { wallet: Wallet; /** Opens the cards tab, when the app has one. */ onCards?: () => void; onOpen: (p: Panel, fill?: Prefill) => void; /** Opens the crypto tab, on a form when one is named. */ onCrypto: (start: StageAct | null) => void; onAct: (action: string) => void; onRefresh: () => void; refreshing: boolean; /** Whether this page's own address is safe to share as an invite link. */ canLink: boolean }) {
+  const pay = wallet.payments, account = wallet.account, { design } = useBank();
   // Hiding the balance is remembered on this device, for opening the app where others can see the screen.
   const hideKey = `qb:hide:${wallet.partner.id}`;
   const [hidden, setHidden] = useState(false);
@@ -369,10 +371,25 @@ function Home({ wallet, onOpen, onCrypto, onAct, onRefresh, refreshing, canLink 
   const length = naira(account ? Number(account.balance) : 0).length;
   // A thrift product opens on the customer's groups; the balance and moving money sit quietly under them.
   const thrift = wallet.lead === "thrift", coins = wallet.lead === "crypto" && wallet.sections.crypto, lead = thrift || wallet.lead === "remittance" || coins;
-  return (
-    <>
-      {thrift ? <ThriftLead stamp={wallet.activity} onMoved={onRefresh} /> : wallet.lead === "remittance" ? <RemitLead stamp={wallet.activity} onMoved={onRefresh} /> : coins ? <CryptoLead stamp={wallet.activity} onGo={onCrypto} /> : null}
-      {account !== undefined && lead ? (
+  // A designed app may show the balance as the first of two cards to swipe; the account's details are the second.
+  const deck = Boolean(design?.deck) && !lead && Boolean(account?.account_number);
+  const deckRef = useRef<HTMLDivElement>(null);
+  const [card, setCard] = useState(0);
+  useEffect(() => {
+    const el = deckRef.current;
+    if (!el) return;
+    const seen = () => setCard(el.scrollLeft > el.clientWidth / 2 ? 1 : 0);
+    el.addEventListener("scroll", seen, { passive: true });
+    return () => el.removeEventListener("scroll", seen);
+  }, [deck]);
+  const orbs: { label: string; icon: ReactNode; on: () => void }[] = [
+    { label: "Send", icon: <ArrowUpRight className="h-[22px] w-[22px]" strokeWidth={2.4} />, on: () => onOpen({ kind: "send" }) },
+    { label: "Add money", icon: <Plus className="h-[22px] w-[22px]" strokeWidth={2.4} />, on: () => onOpen({ kind: "add" }) },
+    ...bills.map((b) => ({ ...b, label: b.label === "Electricity" ? "Light" : b.label })),
+    ...(onCards ? [{ label: "Cards", icon: <CreditCard className="h-[22px] w-[22px]" />, on: onCards }] : []),
+    ...(wallet.activity ? [{ label: "History", icon: <Clock3 className="h-[22px] w-[22px]" />, on: () => onOpen({ kind: "history" }) }] : []),
+  ];
+  const balanceCard = account !== undefined && lead ? (
         <section aria-label="Balance" className="qb-rise rounded-[22px] bg-card p-4 shadow-(--qb-shadow)" style={{ animationDelay: "100ms" }}>
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
             <p className="inline-flex items-center gap-1 text-[13.5px] font-semibold text-muted-foreground">Available balance
@@ -396,7 +413,7 @@ function Home({ wallet, onOpen, onCrypto, onAct, onRefresh, refreshing, canLink 
           <p className={cx("mt-2.5 font-extrabold leading-none tracking-[-0.055em]", length > 16 ? "text-[30px]" : length > 13 ? "text-[36px]" : "text-[44px]")}>
             {hidden ? <span aria-label="Balance hidden">₦ ••••••</span> : account ? <CountUp value={Number(account.balance)} format={figure} /> : wallet.has_bank ? "—" : figure(0)}
           </p>
-          {account?.account_number ? (
+          {account?.account_number && !deck ? (
             <div className="qb-pod mt-7 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
               <div className="min-w-0">
                 <p className="truncate text-[12.5px] font-medium opacity-75">{account.bank}{account.account_name ? ` · ${account.account_name}` : ""}</p>
@@ -404,11 +421,37 @@ function Home({ wallet, onOpen, onCrypto, onAct, onRefresh, refreshing, canLink 
               </div>
               <CopyNumber text={account.account_number} />
             </div>
-          ) : <p className="mt-5 text-[14px] leading-snug opacity-90">{!wallet.has_bank ? "Your bank account opens once your BVN or NIN is confirmed." : "Your balance can't be shown right now. Reopen this page to try again."}</p>}
+          ) : account?.account_number ? <p className="mt-7 text-[13.5px] font-semibold opacity-75">Swipe for your account details</p>
+            : <p className="mt-5 text-[14px] leading-snug opacity-90">{!wallet.has_bank ? "Your bank account opens once your BVN or NIN is confirmed." : "Your balance can't be shown right now. Reopen this page to try again."}</p>}
         </section>
-      ) : null}
+      ) : null;
+  return (
+    <>
+      {thrift ? <ThriftLead stamp={wallet.activity} onMoved={onRefresh} /> : wallet.lead === "remittance" ? <RemitLead stamp={wallet.activity} onMoved={onRefresh} /> : coins ? <CryptoLead stamp={wallet.activity} onGo={onCrypto} /> : null}
+      {deck && account?.account_number ? (
+        <div className="qb-rise">
+          <div ref={deckRef} className="qb-deck" role="group" aria-label="Your account, two cards">
+            {balanceCard}
+            <section aria-label="Account details" className="qb-hero flex flex-col">
+              <p className="text-[14px] font-semibold opacity-75">Your account</p>
+              <p className="mt-2.5 text-[30px] font-extrabold leading-none tracking-[0.04em]">{account.account_number}</p>
+              <p className="mt-2 truncate text-[14px] font-medium opacity-80">{account.bank}{account.account_name ? ` · ${account.account_name}` : ""}</p>
+              <div className="qb-pod mt-auto grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+                <p className="min-w-0 text-[13px] font-medium leading-snug opacity-80">Send to this number from any Nigerian bank.</p>
+                <CopyNumber text={account.account_number} />
+              </div>
+            </section>
+          </div>
+          <div className="qb-deck-dots" aria-hidden="true"><span data-on={card === 0 ? "true" : undefined} /><span data-on={card === 1 ? "true" : undefined} /></div>
+        </div>
+      ) : balanceCard}
 
       {pay ? (
+        design?.actions === "orbs" ? (
+          <section aria-label="Move money" className="qb-orbs qb-rise" style={{ animationDelay: "60ms" }}>
+            {orbs.map((o, i) => <button key={o.label} type="button" onClick={o.on} className="qb-press" style={{ "--i": i } as CSSProperties}><span>{o.icon}</span><span>{o.label}</span></button>)}
+          </section>
+        ) : (
         <section aria-label="Move money" className="qb-rise flex flex-col gap-3" style={{ animationDelay: "60ms" }}>
           <div className="grid grid-cols-2 gap-3">
             <button type="button" onClick={() => onOpen({ kind: "send" })} className="qb-press qb-act qb-act-ink"><ArrowUpRight className="h-5 w-5" strokeWidth={2.4} />Send</button>
@@ -419,6 +462,7 @@ function Home({ wallet, onOpen, onCrypto, onAct, onRefresh, refreshing, canLink 
             {bills.map((q) => <button key={q.label} type="button" onClick={q.on}><span className="qb-ico">{q.icon}</span>{q.label}</button>)}
           </div>
         </section>
+        )
       ) : null}
 
       {pay && !lead ? <QuickRecipients stamp={wallet.activity} onPick={(fill) => onOpen({ kind: "send" }, fill)} /> : null}

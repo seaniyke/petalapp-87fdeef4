@@ -5,6 +5,7 @@
  * read-and-cash-out routes listed here; the few owner-only changes (page settings, keys, payout account) are
  * validated here. Nothing in the dashboard sends a customer's money.
  */
+import { cleanDesign } from "@/lib/quarter-app-design";
 import { developerAccess, keyScope } from "@/lib/quarter-keys";
 import { BRIEF_MAX, PARTS, PROGRAMS, START_PATHS, cleanParts, ownWords, startPathOf } from "@/lib/quarter-plan";
 import { z } from "zod";
@@ -244,6 +245,8 @@ export function publicConsolePartner(p: any) {
     remit: p?.product_type === "remittance",
     // What kind of product it built, which names it everywhere: never the one service it happens to have on.
     product_type: typeof p?.product_type === "string" && p.product_type ? p.product_type : null,
+    // How its customers' app looks and moves; none is the standard look.
+    app_design: cleanDesign(p?.app_design),
     // Whether this business has paid to put its bank on its own web address.
     launch_paid_at: typeof p?.launch_paid_at === "string" ? p.launch_paid_at : null,
   };

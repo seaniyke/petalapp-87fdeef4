@@ -3,6 +3,7 @@
  * is then read through the partner's own routes (`asPartner` → `handleRailsAsPartner`), so the dashboard and the
  * API share one copy of every rule. Only page settings, keys, the payout account and the owner link are written here.
  */
+import { cleanDesign } from "@/lib/quarter-app-design";
 import { cleanParts, maySwitchPath, planFromBrief, plansItself, programParts, shows, type Part } from "@/lib/quarter-plan";
 import { AddBusinessInput, ApproveInput, BankAddressInput, BankSettingsInput, bankPatch, ConsoleSettingsInput, MAX_ACTIVE_KEYS, SignUpInput, StudioInput, claimableEmail, consoleRouteAllowed, inviteEmail, OwnerBvn, OwnerBvnCode, payoutNameMatches, personNameMatches, pickPartner, siteHostStep, publicConsolePartner, publicKey, publicLookup, settingsPatch, verifiedOwnerName, type ConsoleAccess } from "./console";
 import { DEFAULT_RATE_PER_MINUTE, KeyLimitsInput, defaultScope, keyPatch } from "@/lib/quarter-keys";
@@ -13,7 +14,7 @@ import { partnerFeeCapBps, partnerFeeCapUsdt } from "./economics";
 import { partnerInsights } from "./insights";
 import type { ConsoleRole } from "@/lib/quarter-team";
 
-const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, web_host, web_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, customer_alerts_enabled, auto_convert, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in, brief, parts, go_live_requested_at, launch_paid_at, custard_workspace_id, custard_link_state, card_funding, start_path, custard_mode, developer_access, thrift, product_type";
+const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, web_host, web_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, customer_alerts_enabled, auto_convert, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in, brief, parts, go_live_requested_at, launch_paid_at, custard_workspace_id, custard_link_state, card_funding, start_path, custard_mode, developer_access, thrift, product_type, app_design";
 export type Fail = { ok: false; code: string; message: string };
 const fail = (code: string, message: string): Fail => ({ ok: false, code, message });
 
@@ -70,6 +71,15 @@ export async function asPartner(partnerId: string, method: "GET" | "POST" | "PUT
   let data: any = null;
   try { data = await res.json(); } catch { /* an empty answer */ }
   return { status: res.status, data };
+}
+
+/** The app's own design, chosen by its owner: only a whole design from the lists is kept; none puts the standard look back. */
+export async function saveDesign(sb: any, partnerId: string, input: unknown) {
+  const design = input === null ? null : cleanDesign(input);
+  if (input !== null && !design) return fail("invalid_design", "That look could not be saved. Choose again.");
+  const { error } = await sb.from("rails_partners").update({ app_design: design, updated_at: new Date().toISOString() }).eq("id", partnerId);
+  if (error) return fail("unavailable", "The look could not be saved. Try again in a moment.");
+  return { ok: true as const, design };
 }
 
 export async function saveSettings(sb: any, partnerId: string, input: unknown) {

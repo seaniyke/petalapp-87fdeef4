@@ -10,6 +10,7 @@ import { wantsThrift } from "@/lib/quarter-thrift";
 import { wantsRemit } from "@/lib/quarter-remit";
 import { wantsNeobank } from "@/lib/quarter-neobank";
 import { wantsCrypto } from "@/lib/quarter-crypto";
+import { cleanDesign, designFor } from "@/lib/quarter-app-design";
 import { cleanParts, ownWords } from "@/lib/quarter-plan";
 import { partitionVerificationDefects } from "@/lib/verification-report";
 import { AUTO_FIXES, DAILY_BUILDS, MAX_ATTEMPTS, fixableFindings, fixesItself, NO_REVIEW, bankAddress, holdNote, leakedWording, nextStep, priceFor, pricingFor, productLook, productPrompt, publicProduct, isHeld, polishPrompt, type Step } from "./product";
@@ -44,9 +45,9 @@ const internal = (userId: string) => ({ "Content-Type": "application/json", "x-p
 /** Hands the writing to the build server, which keeps going after this request ends. True when it was accepted. */
 async function send(sb: any, row: { id: string; partner_id: string; project_id: string; brief: string }, userId: string, origin: string): Promise<boolean> {
   const turnId = crypto.randomUUID();
-  // Quarter names the look itself; the founder's sentence is never searched for style words.
-  const { data: business } = await sb.from("rails_partners").select("parts").eq("id", row.partner_id).maybeSingle();
-  const designStyle = productLook(cleanParts(business?.parts));
+    const { data: business } = await sb.from("rails_partners").select("parts, app_design").eq("id", row.partner_id).maybeSingle();
+  // The website starts from the look that fits the app's own design, so the two read as one product.
+  const designStyle = productLook(cleanParts(business?.parts), cleanDesign(business?.app_design), row.partner_id);
   const { data: files } = await sb.from("project_files").select("path, content").eq("project_id", row.project_id).order("path");
   try {
     const res = await fetch(new URL("/api/generate", origin), {
@@ -186,7 +187,7 @@ export async function startProduct(sb: any, partnerId: string, origin: string): 
   const have = await existing();
   if (have) return { ok: true, product: have };
   if (!durableAgentEnabled() || !process.env["BUILDER_SHARED_SECRET"]) return no("not_here", "Building runs on Quarter's live site. Open your dashboard at usequarter.com and start it there.");
-  const { data: p } = await sb.from("rails_partners").select("id, name, status, brief, parts, site_slug, site_host, site_host_status").eq("id", partnerId).maybeSingle();
+  const { data: p } = await sb.from("rails_partners").select("id, name, status, brief, parts, site_slug, site_host, site_host_status, product_type, app_design").eq("id", partnerId).maybeSingle();
   if (!p || (p.status !== "testing" && p.status !== "active")) return no("unavailable", "This business cannot build just now.");
   const { readProductBrief } = await import("./custard-api.server");
   const { buildBrief } = await import("@/lib/quarter-venture");
@@ -220,7 +221,14 @@ export async function startProduct(sb: any, partnerId: string, origin: string): 
   }
   const wallet = !thrift && !remit && !crypto && wantsNeobank(`${String(p.name)} ${brief}`);
   if (wallet) await sb.from("rails_partners").update({ product_type: "wallet" }).eq("id", p.id).is("product_type", null);
-  const prompt = productPrompt({ name: String(p.name), brief, parts, bank, thrift, remit, wallet, crypto });
+  // The app gets a design of its own, from the business and the founder's words about how it should feel. One the owner already has stands.
+  const kind = thrift ? "thrift" : remit ? "remittance" : crypto ? "crypto" : wallet ? "wallet" : typeof p.product_type === "string" ? p.product_type : null;
+  let design = cleanDesign(p.app_design);
+  if (!design) {
+    design = designFor(String(p.id), brief, kind);
+    await sb.from("rails_partners").update({ app_design: design }).eq("id", p.id).is("app_design", null);
+  }
+  const prompt = productPrompt({ name: String(p.name), brief, parts, bank, thrift, remit, wallet, crypto, design });
   const { data: row, error: taken } = await sb.from("quarter_products").insert({ partner_id: p.id, project_id: project.id, brief: prompt }).select(COLS).single();
   if (taken || !row) {
     // Someone else started it a moment ago: theirs stands and this project is not needed.

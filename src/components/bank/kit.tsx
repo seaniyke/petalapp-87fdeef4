@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Drawer } from "vaul";
-import { Check, ChevronDown, ChevronRight, Copy, Mic, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, ChevronRight, Copy, Mic, X } from "lucide-react";
 import { bankAct } from "@/lib/bank.functions";
 import type { Explained } from "@/server/rails/insights";
 import type { Tell } from "@/lib/guide-bridge";
+import { designAttrs, type AppDesign } from "@/lib/quarter-app-design";
 
 /** Which customer the page acts for: the link's secret on a hosted page, or nothing when they signed in themselves. */
 export type Scope = { token?: string; slug?: string };
@@ -20,7 +21,9 @@ type Brand = { style: CSSProperties; scope: Scope; canPay: boolean; hasPin: bool
   /** Example answers for a still picture of the bank (store screenshots): when given, a screen shows these and never asks the server. */
   sample?: Record<string, unknown>;
   /** Practice mode for a business that is still testing: every request is answered in this browser and never reaches the server. */
-  practice?: Practice };
+  practice?: Practice;
+  /** How this business's app looks and moves; none keeps the standard look. */
+  design?: AppDesign | null };
 export type Practice = { call: (fn: string, input: Record<string, unknown>) => Promise<any> };
 const Ctx = createContext<Brand>({ style: {}, scope: {}, canPay: false, hasPin: false, onUpgrade: () => undefined, onPin: () => undefined, refresh: async () => undefined, report: quiet, ask: null, askClosed: () => undefined });
 export const BankProvider = Ctx.Provider;
@@ -29,12 +32,14 @@ export const useBank = () => useContext(Ctx);
 /** The font the bank is set in; each bank page lists it in its head. */
 export const BANK_LINKS = [
   { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" as const },
-  { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..900&display=swap" },
+  { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..900&family=Sora:wght@400..800&family=Manrope:wght@400..800&family=Fraunces:opsz,wght@9..144,400..800&display=swap" },
 ];
 
 export function brandStyle(color: string | null, on: string | null): CSSProperties {
   return color ? ({ "--qb-brand": color, "--qb-on-brand": on ?? "#ffffff" } as CSSProperties) : {};
 }
+/** What a screen's outer element carries so the stylesheet can dress it in the business's own design. */
+export const look = designAttrs;
 
 export const naira = (v: string | number | null | undefined, dp = 2) => `₦${Number(v ?? 0).toLocaleString("en-NG", { minimumFractionDigits: dp, maximumFractionDigits: 2 })}`;
 export const dollars = (v: string | number | null | undefined) => `$${Number(v ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -84,6 +89,34 @@ export function Btn({ children, tone = "brand", busy, className, ...rest }: { ch
       {busy ? <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : null}
       {children}
     </button>
+  );
+}
+
+/**
+ * Slide to send: the last gesture before a payment, in apps designed with it. Dragging the thumb to the end
+ * does what the button would; so does Enter or Space, for a keyboard or a screen reader. A tap alone does
+ * nothing, which is the point: a payment cannot be sent by brushing the screen.
+ */
+export function Slide({ children, disabled, busy, onDone }: { children: ReactNode; disabled?: boolean; busy?: boolean; onDone: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ from: number; max: number } | null>(null);
+  const [x, setX] = useState(0);
+  const [rest, setRest] = useState(true);
+  const off = Boolean(disabled || busy);
+  useEffect(() => { if (!busy) { setRest(true); setX(0); } }, [busy]);
+  const max = () => Math.max(0, (ref.current?.clientWidth ?? 0) - 60);
+  const p = (() => { const m = ref.current ? max() : 0; return m > 0 ? Math.min(1, x / m) : 0; })();
+  return (
+    <div ref={ref} role="button" tabIndex={off ? -1 : 0} aria-disabled={off} data-rest={rest ? "true" : undefined} className="qb-slide" style={{ "--x": `${x}px`, "--p": p } as CSSProperties}
+      onKeyDown={(e) => { if (!off && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onDone(); } }}
+      onPointerDown={(e) => { if (off) return; drag.current = { from: e.clientX - x, max: max() }; setRest(false); e.currentTarget.setPointerCapture(e.pointerId); }}
+      onPointerMove={(e) => { const d = drag.current; if (d) setX(Math.min(d.max, Math.max(0, e.clientX - d.from))); }}
+      onPointerUp={() => { const d = drag.current; drag.current = null; if (!d) return; setRest(true); if (d.max > 0 && x >= d.max * 0.9) { setX(d.max); onDone(); } else setX(0); }}
+      onPointerCancel={() => { drag.current = null; setRest(true); setX(0); }}>
+      <span aria-hidden="true" className="qb-slide-fill" />
+      <span className="qb-slide-word">{children}</span>
+      <span aria-hidden="true" className="qb-slide-thumb">{busy ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <ArrowRight className="h-5 w-5" strokeWidth={2.6} />}</span>
+    </div>
   );
 }
 
@@ -192,12 +225,12 @@ export function PinDots({ value, onChange, label = "Your PIN", wrong, autoFocus 
 
 /** A bottom sheet that slides up, drags down and keeps the business's colours. */
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
-  const { style } = useBank();
+  const { style, design } = useBank();
   return (
     <Drawer.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }} shouldScaleBackground={false}>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-50 bg-[oklch(0.12_0.02_262/0.5)] backdrop-blur-[6px]" />
-        <Drawer.Content style={style} aria-describedby={undefined} className="qb qb-action-sheet fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[94dvh] w-full max-w-md flex-col rounded-t-[28px] bg-background outline-hidden">
+        <Drawer.Content style={style} {...look(design)} aria-describedby={undefined} className="qb qb-action-sheet fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[94dvh] w-full max-w-md flex-col rounded-t-[28px] bg-background outline-hidden">
           <div aria-hidden="true" className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-foreground/15" />
           <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-5 pb-2 pt-3">
             <Drawer.Title className="truncate font-display text-[24px] font-extrabold tracking-[-0.04em] text-foreground">{title}</Drawer.Title>

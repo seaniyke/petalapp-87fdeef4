@@ -1,3 +1,13 @@
+# Custom builds that never look alike (31 Dec, 01:50 UTC)
+- [x] Builder instruction rewritten: no "website only" brochure, no fixed pages, layout or photographs-only rule; the design, motion and interaction are invented per business. Still fixed: the website takes no sign-in details, PIN or payment.
+- [x] Each built product's app gets its own design at build (background, balance card, swipeable cards, round-icon or tile actions, three bottom bars, corners, lettering, sign-in opening, slide to send, colour), from the business and the founder's words; the website starts from a matching look and is told how the app is designed.
+- [x] Owner can change the app's look in Set up, Brand: a new look in one tap or each part by hand, with a live preview. Standard apps keep today's look until their owner chooses one.
+- [x] Landing page typed lines now name the products Quarter builds.
+- [x] Checked: 52 rule tests; three different designs walked on a phone-sized screen in practice mode (sign-in, home, swipe to account card, send from a saved recipient; a tap on "slide to send" did nothing and a slide sent).
+- [ ] Not seen: the look picker signed in on the dashboard; the black-card balance style on screen; a real build written under the new instruction (needs publishing, then a new build); any look on a real phone.
+- [ ] John and the receptionist do not yet know that an owner can change the app's look (guidance not raised).
+- [ ] From the owner's reference videos, not built: card colour chosen by the customer, purpose chips and own keypad on Send, balance-after while typing, card spending limit bar, promo banners, year-in-review story, passkey unlock, receipt scanning.
+
 # Urgent product types (31 Dec, 00:58 UTC)
 - [x] Landing starters are four: Digital bank, Esusu & Akawo, Remittance, Crypto exchange.
 - [x] Digital bank: saved recipients ("Send again") and a monthly spending summary; a transfer with no kept type now counts under Transfers. Rule tests pass; tried in practice.

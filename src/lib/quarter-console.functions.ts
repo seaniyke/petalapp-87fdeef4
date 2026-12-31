@@ -181,6 +181,17 @@ export const quarterOpenSession = createServerFn({ method: "POST" })
     return { ok: true as const, url: r.data.session.url as string, expires_at: String(r.data.session.expires_at ?? "") };
   });
 
+/** The owner chooses how the business's own app looks. Looks only: nothing here changes what the app does. */
+export const quarterSaveDesign = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ design: z.record(z.string().max(20), z.union([z.string().max(20), z.boolean(), z.null()])).nullable() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { saveDesign } = await import("@/server/rails/console.server");
+    return saveDesign(sb, partner.id, data.design);
+  });
+
 export const quarterSaveSettings = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => Partner.extend({ settings: z.object({ brand_color: z.string().max(20).nullable(), support_agent_id: z.string().max(200).nullable(), embed_origins: z.array(z.string().max(200)).max(20), webhook_url: z.string().max(500).nullable() }) }).parse(d))

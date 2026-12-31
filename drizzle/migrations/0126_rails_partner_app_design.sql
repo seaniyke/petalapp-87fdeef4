@@ -1,0 +1,2 @@
+ALTER TABLE public.rails_partners ADD COLUMN IF NOT EXISTS app_design jsonb;
+COMMENT ON COLUMN public.rails_partners.app_design IS 'How this business''s own app looks and moves (src/lib/quarter-app-design.ts). Null keeps the standard look.';

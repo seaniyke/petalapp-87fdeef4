@@ -7664,6 +7664,7 @@ export type Database = {
       }
       rails_partners: {
         Row: {
+          app_design: Json | null
           assistant_enabled: boolean
           auto_convert: boolean
           blocked_products: string[]
@@ -7729,6 +7730,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          app_design?: Json | null
           assistant_enabled?: boolean
           auto_convert?: boolean
           blocked_products?: string[]
@@ -7793,6 +7795,7 @@ export type Database = {
           webhook_url?: string | null
         }
         Update: {
+          app_design?: Json | null
           assistant_enabled?: boolean
           auto_convert?: boolean
           blocked_products?: string[]

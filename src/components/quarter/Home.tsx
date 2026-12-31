@@ -74,18 +74,14 @@ const STARTERS = [
   { label: "Crypto exchange", idea: "I want to build a crypto app where customers buy and sell USDT and USDC with naira, receive crypto, and auto-convert to their bank account. Help me build it with Quarter." },
 ] as const;
 
-// What the box writes by itself while it is empty: the products people in Nigeria ask for most.
+// What the box writes by itself while it is empty: the products Quarter builds today, said the way a founder would.
 const TYPED = [
-  "Payment links my sellers can share anywhere",
-  "Share every order between my vendors and me",
-  "A QR code customers scan to pay at the counter",
-  "Airtime, data and light inside my app",
-  "A school fees page that parents pay by transfer",
-  "A wallet inside my delivery app so riders get paid at once",
-  "Naira cards for everyone who uses my app",
-  "A financial app with an account number in every customer’s name",
-  "A crypto app to buy and sell USDT with naira",
-  "A dollar account for freelancers who get paid from abroad",
+  "A digital bank with accounts, cards, transfers and spending insights",
+  "An Esusu app where my members save in rounds and get paid in turn",
+  "A daily Akawo savings app for traders, with my collectors' commission",
+  "A remittance app: family abroad pays, naira lands in a bank account here",
+  "A crypto exchange to buy, sell and receive USDT with naira",
+  "A savings app where customers lock money towards a goal",
 ] as const;
 
 export function reducedMotion() {

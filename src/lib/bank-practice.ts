@@ -4,6 +4,7 @@
  * Nothing here reaches a bank, a card maker, an exchange or Quarter's own records, and nothing is ever emailed or
  * texted. No address or account number that could receive real money is ever shown.
  */
+import type { AppDesign } from "@/lib/quarter-app-design";
 import { airtimeAmountAllowed, AIRTIME_MIN_MESSAGE } from "./airtime";
 import { HISTORY_PAGE } from "./bank-history";
 import { LIST_PAGE } from "./paging";
@@ -98,10 +99,10 @@ type Out = { state: PracticeState; result: unknown };
 function rung(setup: PracticeSetup, level: number): Rung | null { return setup.levels.find((l) => l.level === level) ?? null; }
 
 /** The account screen a practice customer sees, in the same shape the real one arrives in. */
-export function practiceWallet(a: PracticeAccount, site: { id: string; name: string; color: string | null; on_color: string | null; logo: string | null }, setup: PracticeSetup) {
+export function practiceWallet(a: PracticeAccount, site: { id: string; name: string; color: string | null; on_color: string | null; logo: string | null; design?: AppDesign | null }, setup: PracticeSetup) {
   const now = rung(setup, a.level), next = rung(setup, a.level + 1);
   return {
-    partner: { id: site.id, live: false, name: site.name, color: site.color, on_color: site.on_color, logo: site.logo },
+    partner: { id: site.id, live: false, name: site.name, color: site.color, on_color: site.on_color, logo: site.logo, ...(site.design ? { design: site.design } : {}) },
     first_name: a.first, username: a.username, customer_id: "practice", return_url: null,
     level: now ? { level: now.level, name: now.name, unlocks: now.unlocks, limits: now.limits, next: next ? { level: next.level, name: next.name, requires: next.requires, via: "hosted_session" as const } : null } : null,
     upgrade: { state: next ? ("available" as const) : ("top" as const), verify_url: null },

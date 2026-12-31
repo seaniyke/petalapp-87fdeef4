@@ -1,4 +1,6 @@
 import { YourAgreement } from "@/components/quarter/Agreements";
+import { AppLook } from "@/components/quarter/AppLook";
+import type { AppDesign } from "@/lib/quarter-app-design";
 import { useProposal } from "@/components/quarter/desk-guide";
 import { createFileRoute, useRouterState } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -176,6 +178,7 @@ type B = {
   sender_name: string | null; reply_to_email: string | null; brand_color: string | null; logo_url: string | null; support_agent_id: string | null; embed_origins: string[]; webhook_url: string | null;
   markups: Record<string, { flat?: string; percent?: number }>;
   marketing_opt_in: boolean; customer_alerts_enabled: boolean; auto_convert: boolean; parts?: Part[] | null;
+  on_color: string | null; brief: string | null; product_type: string | null; app_design: AppDesign | null;
 };
 type Price = { op: string; label: string; currency: string; quarter: string; max_flat: string; max_percent: number };
 type Own = Record<string, { unit: "flat" | "percent"; value: string }>;
@@ -264,6 +267,8 @@ function BankSettings({ partner, scope, prices, show }: { partner: B; scope: { p
           {shows(partner.parts ?? null, "crypto") ? <Toggle label="Turn arriving crypto into naira" hint="Paid to each customer's own bank account. A customer can choose to keep theirs as crypto." checked={autoConvert} onChange={setAutoConvert} /> : null}
         </div>
       </section>
+
+      {show === "brand" ? <AppLook key={`look-${partner.id}`} partner={partner} scope={scope} panel={panel} heading={heading} hint={hint} field={field} /> : null}
 
       <section aria-labelledby="mail-h" className={panel} hidden={show !== "brand"}>
         <h2 id="mail-h" className={heading}>Emails to your customers</h2>
