@@ -79,11 +79,11 @@ export function SendPage({ id, page: first, back = false }: { id: string; page: 
           <>
             <header className="qpay-who">
               {page.business.logo ? <img src={page.business.logo} alt="" width={52} height={52} className="qpay-logo" /> : <span className="qpay-logo qpay-letters" aria-hidden="true">{initials(page.business.name)}</span>}
-              <p className="min-w-0"><span className="block text-sm text-muted-foreground">Send money home with</span><span className="block truncate font-display text-[19px] font-semibold tracking-[-0.02em] text-foreground" data-testid="send-business">{page.business.name}</span></p>
+              <p className="min-w-0"><span className="block text-sm text-muted-foreground">{page.kind === "pay" ? "Pay with" : "Send money home with"}</span><span className="block truncate font-display text-[19px] font-semibold tracking-[-0.02em] text-foreground" data-testid="send-business">{page.business.name}</span></p>
             </header>
             <section className="qd-card qpay-card" aria-labelledby="send-h">
               {page.state !== "ended" ? <ol className="qpay-steps" aria-label={`Step ${at + 1} of 3: ${STEPS[at] ?? ""}`}>{STEPS.map((s, i) => <li key={s} data-on={i <= at} aria-hidden="true"><i /><span>{s}</span></li>)}</ol> : null}
-              <h1 id="send-h" className="font-display text-[24px] font-semibold leading-tight tracking-[-0.03em] text-foreground [overflow-wrap:anywhere]">Send money to {page.payee}</h1>
+              <h1 id="send-h" className="font-display text-[24px] font-semibold leading-tight tracking-[-0.03em] text-foreground [overflow-wrap:anywhere]">{page.kind === "pay" ? "Pay" : "Send money to"} {page.payee}</h1>
               {page.note && page.state === "waiting" ? <p className="mt-2 text-[15px] text-muted-foreground [overflow-wrap:anywhere]">{page.note}</p> : null}
 
               {page.state === "paid" ? (

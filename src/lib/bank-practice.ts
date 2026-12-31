@@ -192,7 +192,7 @@ export function practiceAnswer(s: PracticeState, fn: string, input: Record<strin
   if (fn.startsWith("savings.") || fn === "akawo.create") {
     if (!ctx.setup.savings && !ctx.setup.akawo) return out({ ok: false });
     if ((fn === "akawo.create" && !ctx.setup.akawo) || (fn === "savings.create" && !ctx.setup.savings)) return out({ ok: false });
-    if ((fn === "savings.add" || fn === "savings.break") && badPin) return out(badPin);
+    if ((fn === "savings.add" || fn === "savings.break" || (fn === "savings.auto" && input["on"] === true)) && badPin) return out(badPin);
     // Closing an Akawo card on its day takes the kept day, so it asks the PIN like any payment.
     const mine = a.savings ?? [];
     if (fn === "savings.add" && seen) return out({ ok: true, saved: (mine.find((g) => g.id === input["goal"])?.saved ?? 0).toFixed(2) });
@@ -204,9 +204,11 @@ export function practiceAnswer(s: PracticeState, fn: string, input: Record<strin
 
   // ── Money from abroad: the same screens, with no real link or address ──
   if (fn.startsWith("remit.")) {
-    if (ctx.setup.lead !== "remittance") return out({ ok: false });
+    // A remittance product has links and sending abroad; a crypto exchange's customers have links to be paid.
+    if (ctx.setup.lead !== "remittance" && ctx.setup.lead !== "crypto") return out({ ok: false });
     const mine = a.remit ?? [], gone = a.remitOut ?? [];
     if (fn === "remit.send_quote" || fn === "remit.send") {
+      if (ctx.setup.lead !== "remittance") return out({ ok: false });
       if (fn === "remit.send" && badPin) return out(badPin);
       if (fn === "remit.send" && seen) return out({ ok: true, id: gone[0]?.id ?? "", state: "sent" });
       const o = practiceRemitSend(gone, fn, input, { now: ctx.now, id: ctx.id, balance: a.naira });

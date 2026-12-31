@@ -23,11 +23,16 @@ const salesOf = async (sb: any, ids: string[]) => {
   const { data } = await sb.from("rails_transactions").select("*").in("id", ids);
   return new Map<string, any>((data ?? []).map((t: any) => [String(t.id), publicSale(t)]));
 };
-/** Whether this business's product is a remittance one. Read here because the router's own partner row does not carry it. */
-async function offered(sb: any, partnerId: string): Promise<boolean> {
+/**
+ * What this business's links are for: money from abroad (a remittance product, which may also send abroad) or
+ * getting paid in digital dollars (a crypto exchange's merchants). Null for every other product. Read here because
+ * the router's own partner row does not carry it.
+ */
+async function linksFor(sb: any, partnerId: string): Promise<"remit" | "pay" | null> {
   const { data } = await sb.from("rails_partners").select("product_type").eq("id", partnerId).maybeSingle();
-  return data?.product_type === "remittance";
+  return data?.product_type === "remittance" ? "remit" : data?.product_type === "crypto" ? "pay" : null;
 }
+const offered = async (sb: any, partnerId: string): Promise<boolean> => (await linksFor(sb, partnerId)) === "remit";
 
 /**
  * The customer routes: `GET /customers/:id/remit` (their requests and their sends abroad), `POST /customers/:id/remit`
@@ -37,7 +42,9 @@ export async function handleRemit(req: Request, m: string, seg: string[], p: Par
   const sends = seg[3] === "sends";
   if ((!sends && seg.length !== 3) || (m !== "GET" && m !== "POST")) return d.err(404, "not_found");
   const sb = await d.db();
-  if (!(await offered(sb, p.id))) return d.err(403, "remit_off", "Money from abroad is not part of this business's product.");
+  const links = await linksFor(sb, p.id);
+  // Sending abroad belongs to a remittance product only; a crypto exchange's customers make links to be paid.
+  if (!links || (sends && links !== "remit")) return d.err(403, "remit_off", "Money from abroad is not part of this business's product.");
   const c = await d.customerOf(p, seg[1]!);
   if (!c) return d.err(404, "not_found");
   if (sends) return (await import("./remit-send.server")).handleRemitSends(req, m, seg, p, c, d);
@@ -56,7 +63,7 @@ export async function handleRemit(req: Request, m: string, seg: string[], p: Par
       rows = (await mine().order("created_at", { ascending: false }).limit(40)).data ?? rows;
     }
     const sales = await salesOf(sb, rows.map((k) => k.sale_id).filter(Boolean));
-    const out = await (await import("./remit-send.server")).listSends(sb, p, c.id).catch(() => []);
+    const out = links === "remit" ? await (await import("./remit-send.server")).listSends(sb, p, c.id).catch(() => []) : [];
     return d.json({ requests: rows.map((k) => remitView(publicCheckout(k), k.sale_id ? sales.get(String(k.sale_id)) ?? null : null, origin())), sends: out });
   }
 
@@ -136,7 +143,7 @@ export async function senderPage(id: string, refresh: boolean): Promise<SenderPa
   let k = await read();
   if (!k) return null;
   const { data: partner } = await (sb as any).from("rails_partners").select("id, name, status, brand_color, logo_url, product_type").eq("id", k.partner_id).maybeSingle();
-  if (!partner || partner.status !== "active" || partner.product_type !== "remittance") return null;
+  if (!partner || partner.status !== "active" || (partner.product_type !== "remittance" && partner.product_type !== "crypto")) return null;
   const { call } = await import("./bank.server");
   const open = k.status === "pending" && Date.parse(k.expires_at) > Date.now();
   // Every question to the crypto provider (has it arrived, what is today's price) happens only for the one caller who
@@ -166,6 +173,7 @@ export async function senderPage(id: string, refresh: boolean): Promise<SenderPa
   const color = typeof partner.brand_color === "string" && /^#[0-9a-f]{6}$/i.test(partner.brand_color) ? partner.brand_color : null;
   return {
     business: { name: String(partner.name), color, on_color: color ? onColor(color) : null, logo: brandLogo(partner.logo_url) },
+    kind: partner.product_type === "crypto" ? "pay" : "remit",
     payee: payeeName(c?.first_name, c?.last_name), amount: pub.amount && Number(pub.amount) > 0 ? Number(pub.amount).toFixed(2) : null, note: typeof meta.note === "string" && meta.note ? String(meta.note).slice(0, 80) : null,
     ...at, received: Number(pub.received) > 0 ? Number(pub.received).toFixed(2) : null,
     pay: waiting ? { address: String(k.address), coin: "USDC", network: REMIT_NETWORK_NAME, card: cardLink(k.address, pub.amount, `${remitLink(origin(), id)}?paid=1`) } : null,

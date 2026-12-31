@@ -93,6 +93,8 @@ export function cardLink(address: unknown, amount: string | null, back?: string 
 /** What a sender's page shows. Nothing about the person being paid beyond their short name. */
 export type SenderPage = {
   business: { name: string; color: string | null; on_color: string | null; logo: string | null };
+  /** What the link is for: money sent home from abroad, or a payment to a merchant. Only the words differ. */
+  kind?: "remit" | "pay";
   payee: string; amount: string | null; note: string | null;
   state: RemitState; step: 1 | 2 | 3 | 4; message: string; received: string | null;
   /** Shown only while the link is waiting. */

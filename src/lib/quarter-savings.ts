@@ -31,6 +31,7 @@ export type SavingsGoal = {
   /** What opening early cost, on a goal that was opened before its day; on an Akawo card, the day that was kept. */ early_fee?: string | null;
   /** An Akawo card is a goal with a fixed amount each day; `keep` is the one day's amount the business keeps when it closes. */
   kind?: "goal" | "akawo"; keep?: string | null;
+  /** The saver asked for the plan to be followed for them: what is due is set aside by itself, once a day. */ auto?: boolean;
 };
 /** What opening a goal early costs and gives back, as the customer is shown before they agree. */
 export type EarlyQuote = { saved: string; fee: string; get: string };
@@ -124,7 +125,7 @@ export type DeskGoal = { id: string; name: string; customer: string; target: str
 export type SavingsDesk = { total: number; savers: number; saved: string; due_soon: number; goals: DeskGoal[] };
 
 // ───── Practice mode: the same screens, answered in the browser with practice money ─────
-export type PracticeGoal = { id: string; name: string; target: number; saved: number; releaseOn: string; every: Rhythm | null; step: number | null; startedOn: string; status: "saving" | "released"; adds: number; /** Days the tester skipped ahead. */ shift: number; /** What opening it early cost. */ earlyFee?: number; kind?: "goal" | "akawo"; keep?: number };
+export type PracticeGoal = { id: string; name: string; target: number; saved: number; releaseOn: string; every: Rhythm | null; step: number | null; startedOn: string; status: "saving" | "released"; adds: number; /** Days the tester skipped ahead. */ shift: number; /** What opening it early cost. */ earlyFee?: number; kind?: "goal" | "akawo"; keep?: number; auto?: boolean };
 type Refusal = { ok: false; explained: { title: string; body: string; nothingMoved: true; actions: never[] } };
 const no = (title: string, body: string): Refusal => ({ ok: false, explained: { title, body, nothingMoved: true, actions: [] } });
 export type PracticeSavingsOut = { goals: PracticeGoal[]; result: unknown; debit?: { amount: number; note: string }; credit?: { amount: number; note: string } };
@@ -132,7 +133,7 @@ export type PracticeSavingsOut = { goals: PracticeGoal[]; result: unknown; debit
 const viewOf = (g: PracticeGoal): SavingsGoal => ({
   id: g.id, name: g.name, target: g.target.toFixed(2), saved: g.saved.toFixed(2), release_on: addDays(g.releaseOn, -g.shift), every: g.every, step: g.step === null ? null : g.step.toFixed(2),
   started_on: addDays(g.startedOn, -g.shift), status: g.status, adds: g.adds, ...(g.earlyFee ? { early_fee: g.earlyFee.toFixed(2) } : {}),
-  ...(g.kind === "akawo" ? { kind: "akawo" as const, keep: (g.keep ?? 0).toFixed(2) } : {}),
+  ...(g.kind === "akawo" ? { kind: "akawo" as const, keep: (g.keep ?? 0).toFixed(2) } : {}), ...(g.auto ? { auto: true } : {}),
 });
 
 /**
@@ -177,6 +178,11 @@ export function practiceSavings(goals: PracticeGoal[], fn: string, input: Record
     if (akawo && (amount % (g.step ?? 1) !== 0 || g.saved + amount > g.target)) return stay(no("Mark whole days", "A card is marked one day's amount at a time, up to its last day. Nothing was set aside."));
     if (ctx.balance < amount) return stay(no("Not enough money", "Add practice money from your home screen, then set it aside. Nothing was changed."));
     return { goals: swap({ ...g, saved: g.saved + amount, adds: g.adds + 1 }), result: { ok: true, saved: (g.saved + amount).toFixed(2) }, debit: { amount, note: `Set aside · ${g.name}` } };
+  }
+  if (fn === "savings.auto") {
+    const on = input["on"] === true;
+    if (on && (g.status !== "saving" || !g.every)) return stay(no("This goal has no plan", "Only a goal with a plan can be followed for you. Nothing was changed."));
+    return { goals: swap({ ...g, auto: on }), result: { ok: true, auto: on } };
   }
   if (fn === "savings.skip") {
     if (g.status !== "saving" || view.release_on <= ctx.today) return stay({ ok: false });

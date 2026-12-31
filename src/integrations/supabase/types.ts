@@ -8593,6 +8593,8 @@ export type Database = {
       }
       rails_savings_goals: {
         Row: {
+          auto: boolean
+          auto_tried_on: string | null
           break_at: string | null
           break_fee: number | null
           break_state: string | null
@@ -8616,6 +8618,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          auto?: boolean
+          auto_tried_on?: string | null
           break_at?: string | null
           break_fee?: number | null
           break_state?: string | null
@@ -8638,6 +8642,8 @@ export type Database = {
           target: number
         }
         Update: {
+          auto?: boolean
+          auto_tried_on?: string | null
           break_at?: string | null
           break_fee?: number | null
           break_state?: string | null
@@ -12167,6 +12173,25 @@ export type Database = {
         }
         Returns: Json
       }
+      rails_savings_auto_due: {
+        Args: { p_limit: number; p_today: string }
+        Returns: {
+          customer_id: string
+          due: number
+          id: string
+          partner_id: string
+        }[]
+      }
+      rails_savings_behind: {
+        Args: {
+          g: Omit<
+            Database["public"]["Tables"]["rails_savings_goals"]["Row"],
+            Database["public"]["Tables"]["rails_savings_goals"]["ComputedFields"]
+          >
+          p_today: string
+        }
+        Returns: number
+      }
       rails_savings_break_claim: {
         Args: {
           p_customer: string
@@ -12236,6 +12261,15 @@ export type Database = {
           customer_id: string
           partner_id: string
         }[]
+      }
+      rails_savings_set_auto: {
+        Args: {
+          p_customer: string
+          p_goal: string
+          p_on: boolean
+          p_partner: string
+        }
+        Returns: Json
       }
       rails_savings_spend: {
         Args: {

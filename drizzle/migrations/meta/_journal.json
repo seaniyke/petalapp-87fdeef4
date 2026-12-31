@@ -932,6 +932,13 @@
       "when": 1798709348106,
       "tag": "0132_rails_akawo_daily_savings",
       "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1798710292727,
+      "tag": "0133_rails_savings_auto_add",
+      "breakpoints": true
     }
   ]
 }

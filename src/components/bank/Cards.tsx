@@ -6,7 +6,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Confirm } from "./Pay";
 import { Btn, CopyButton, Empty, Field, Group, ItemDetail, Notice, PinDots, Row, Sheet, Skeleton, Success, cx, day, dollars, lost, moment, money, naira, newKey, quiet, useAct, useBank, useLoad, type Tell } from "./kit";
 
-type Card = { id: string; currency: string; brand: string | null; last4: string | null; name: string | null; expiry: string | null; status: string; empty: boolean; balance: string | null; linked?: boolean };
+type Card = { id: string; currency: string; brand: string | null; last4: string | null; name: string | null; expiry: string | null; status: string; empty: boolean; balance: string | null; linked?: boolean; /** Paused because money is set aside in savings; it comes back by itself. */ saving?: boolean };
 type Home = { cards: Card[]; naira_card_fee: string | null; needs_profile: boolean; has_bank: boolean; can_pay: boolean };
 type Item = { id?: string | null; what: string; direction: string; amount: string; currency: string; at: string | null; refused?: string | null; reported?: string | null; can_report?: boolean };
 type Panel = { kind: "naira" } | { kind: "dollar" } | { kind: "topup"; card: Card } | { kind: "details"; card: Card } | { kind: "freeze"; card: Card; frozen: boolean } | { kind: "limits"; card: Card } | { kind: "report"; card: Card; item: Item } | { kind: "item"; card: Card; item: Item } | { kind: "close"; card: Card } | null;
@@ -37,7 +37,7 @@ function Face({ card, holder, active }: { card: Card; holder: string; active: bo
       </div>
       {frozen ? (
         <div className="absolute inset-0 flex items-center justify-center bg-black/35 backdrop-blur-[3px]">
-          <span className="inline-flex items-center gap-2 rounded-xl bg-white/90 px-4 py-2 text-[13px] font-bold text-black"><Snowflake className="h-4 w-4" />{card.status === "pending" ? "Being made" : card.empty ? "Empty. Add money to use it" : "Frozen"}</span>
+          <span className="inline-flex items-center gap-2 rounded-xl bg-white/90 px-4 py-2 text-[13px] font-bold text-black"><Snowflake className="h-4 w-4" />{card.status === "pending" ? "Being made" : card.empty ? "Empty. Add money to use it" : card.saving ? "Paused while you save" : "Frozen"}</span>
         </div>
       ) : null}
     </div>
@@ -134,7 +134,7 @@ export function CardsTab({ holder }: { holder: string }) {
           {([
             ...(card.linked ? [] : [{ label: "Add money", icon: <Wallet className="h-5 w-5" />, on: () => setPanel({ kind: "topup", card }), off: !canPay || (card.status !== "active" && !card.empty) }]),
             { label: "Details", icon: <Eye className="h-5 w-5" />, on: () => setPanel({ kind: "details", card }), off: !canPay || card.status !== "active" },
-            { label: card.status === "active" ? "Freeze" : "Unfreeze", icon: <Snowflake className="h-5 w-5" />, on: () => { void freeze(card, card.status === "active"); }, off: busy || (card.status !== "active" && (!canPay || card.empty)) },
+            { label: card.status === "active" ? "Freeze" : "Unfreeze", icon: <Snowflake className="h-5 w-5" />, on: () => { void freeze(card, card.status === "active"); }, off: busy || (card.status !== "active" && (!canPay || card.empty || Boolean(card.saving))) },
           ]).map((a) => (
             <button key={a.label} type="button" disabled={a.off} onClick={a.on} className="disabled:opacity-40"><span className="qb-ico">{a.icon}</span>{a.label}</button>
           ))}

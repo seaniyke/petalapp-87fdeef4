@@ -12,7 +12,7 @@ import { CardsTab } from "@/components/bank/Cards";
 import { Rewards, useCashback } from "@/components/bank/Rewards";
 import { Thrift, ThriftLead } from "@/components/bank/Thrift";
 import { Savings, SavingsLead } from "@/components/bank/Savings";
-import { RemitLead } from "@/components/bank/Remit";
+import { PayLinks, RemitLead } from "@/components/bank/Remit";
 import { CryptoLead } from "@/components/bank/CryptoLead";
 import { AkawoLead } from "@/components/bank/Akawo";
 import type { StageAct } from "@/components/bank/CryptoStage";
@@ -473,6 +473,7 @@ function Home({ wallet, onOpen, onCrypto, onCards, onAct, onRefresh, refreshing,
 
       {thrift ? null : <Thrift stamp={wallet.activity} onMoved={onRefresh} />}
       {saver || daily ? null : <Savings stamp={wallet.activity} onMoved={onRefresh} />}
+      {coins ? <PayLinks stamp={wallet.activity} onMoved={onRefresh} /> : null}
 
       <Rewards stamp={wallet.activity} business={wallet.partner.name ?? "this app"} canLink={canLink} onMoved={onRefresh} />
 

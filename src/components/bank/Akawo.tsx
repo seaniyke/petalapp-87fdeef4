@@ -4,6 +4,7 @@ import { AKAWO_DAYS, akawoDays, akawoGets, akawoKeep, akawoToday, behindBy, isAk
 import type { Explained } from "@/server/rails/insights";
 import { Btn, Field, Group, Lines, Notice, PinDots, Row, Segmented, Sheet, Success, day, digits, lost, naira, newKey, useAct, useBank } from "@/components/bank/kit";
 import { WindowPager, useWindow } from "@/components/Pager";
+import { AutoPlan } from "@/components/bank/Savings";
 
 type View = { at: "create" } | { at: "card"; id: string };
 type Problem = Explained | null;
@@ -218,6 +219,7 @@ function CardDetail({ card: g, reload, onMoved }: { card: SavingsGoal; reload: (
       ) : g.breaking ? (
         <p className="rounded-2xl bg-muted p-4 text-[14.5px] leading-snug text-foreground" data-testid="akawo-paying">This card is being paid out. There is nothing more to do.</p>
       ) : null}
+      {open && left > 0 ? <AutoPlan goal={g} label="Mark each day for me" reload={reload} /> : null}
       {problem ? <Notice e={problem} /> : null}
       {mayRelease(g, today) && !g.breaking ? <Btn tone={Number(g.saved) > 0 ? "brand" : "danger"} busy={busy === "savings.release"} onClick={() => { void run("savings.release", "That didn't go through", (r) => { if (Number(g.saved) > 0) paid(r, akawoGets(g), akawoKeep(g)); }); }} data-testid="akawo-payout">{Number(g.saved) > 0 ? `Get paid ${naira(akawoGets(g), 0)}` : "Remove this card"}</Btn> : null}
       {quote && open && !closing ? <Btn tone="plain" onClick={() => { setClosing(true); setProblem(null); }} data-testid="akawo-close">Close this card now</Btn> : null}

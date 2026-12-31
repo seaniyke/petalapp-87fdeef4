@@ -25,7 +25,7 @@ export type SavingsDeps = {
 };
 type Partner = { id: string; fee_schedule: FeeSchedule };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const STATUS: Record<string, number> = { early_not_offered: 409, not_locked: 409, breaking: 409, fee_not_taken: 422, savings_off: 403, verify_first: 403, customer_on_hold: 403, not_found: 404, no_such_goal: 404, conflict: 409, card_pause_failed: 503, balance_unavailable: 503 };
+const STATUS: Record<string, number> = { no_plan: 409, early_not_offered: 409, not_locked: 409, breaking: 409, fee_not_taken: 422, savings_off: 403, verify_first: 403, customer_on_hold: 403, not_found: 404, no_such_goal: 404, conflict: 409, card_pause_failed: 503, balance_unavailable: 503 };
 const naira = (v: unknown): string => { const n = Number(v); return Number.isFinite(n) ? n.toFixed(2) : "0.00"; };
 
 /** What the bank says is free in the account right now, in naira; null when it cannot be read. */
@@ -254,6 +254,14 @@ export async function handleSavings(req: Request, m: string, seg: string[], p: P
   }
   if (m !== "POST") return d.err(404, "not_found");
 
+  // The saver's own switch: follow the plan for me. Nothing is set aside here; the daily look does that.
+  if (seg[4] === "auto") {
+    const b = await sent(z.object({ on: z.boolean() }).strict());
+    if (!b) return d.err(422, "invalid");
+    const r = await sb.rpc("rails_savings_set_auto", { p_partner: p.id, p_customer: id, p_goal: goal, p_on: b.on });
+    if (r.error || !r.data) return d.err(503, "savings_unavailable");
+    return r.data.ok === false ? refuse(String(r.data.error)) : d.json({ ok: true, auto: r.data.auto === true });
+  }
   if (seg[4] === "release") {
     const r = await sb.rpc("rails_savings_release", { p_partner: p.id, p_customer: id, p_goal: goal, p_today: today });
     if (r.error || !r.data) return d.err(503, "savings_unavailable");
@@ -301,6 +309,22 @@ export async function handleSavingsDesk(req: Request, m: string, seg: string[], 
 /** The watchdog's tick: goals whose day has come open by themselves, and the cards paused for them come back. */
 export async function sweepSavings(sb: any): Promise<{ opened: number }> {
   await settleBreaks(sb).catch(() => undefined);
+  // Goals whose saver asked for the plan to be followed: what is due is set aside through the business's own route,
+  // which reads the balance, pauses an account card first and refuses what does not fit. One try per goal per day.
+  try {
+    const today = lagosToday(Date.now());
+    const { data: plans } = await sb.rpc("rails_savings_auto_due", { p_today: today, p_limit: 20 });
+    if (Array.isArray(plans) && plans.length) {
+      const { handleRailsAsPartner } = await import("./router.server");
+      for (const g of plans) {
+        const amount = Math.trunc(Number(g.due));
+        if (!(amount >= 100)) continue;
+        try {
+          await handleRailsAsPartner(String(g.partner_id), new Request("https://quarter.internal/", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ amount: String(Math.min(amount, 5_000_000)), idempotency_key: `auto-${g.id}-${today}` }) }), `/customers/${g.customer_id}/savings/${g.id}/add`);
+        } catch { /* tried again tomorrow */ }
+      }
+    }
+  } catch { /* next tick */ }
   // Akawo cards whose day has come: the kept day is asked for through the business's own route, once per look.
   try {
     const { data: cards } = await sb.rpc("rails_akawo_due", { p_today: lagosToday(Date.now()), p_limit: 20 });

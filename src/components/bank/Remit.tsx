@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Globe, Send } from "lucide-react";
+import { ChevronRight, Globe, Link2, Send } from "lucide-react";
 import { REMIT_DAYS, SEND_MAX_USD, SEND_MIN_USD, SEND_NETS, receiptText, remitRef, type RemitRequest, type RemitSend, type SendQuote } from "@/lib/quarter-remit";
 import type { Explained } from "@/server/rails/insights";
 import { Btn, CopyButton, Empty, Field, Group, Lines, Notice, Pick, Row, Sheet, Success, day, dollars, lost, money, naira, newKey, useAct, useBank } from "@/components/bank/kit";
@@ -110,7 +110,53 @@ function RequestRow({ r, onOpen }: { r: RemitRequest; onOpen: () => void }) {
   return <Row icon={<Globe className="h-5 w-5" />} title={what(r)} sub={`${who(r)} · ${day(r.created_at)}`} chevron onClick={onOpen} right={<span className="qb-chip" data-state={r.state === "paid" ? "paid" : r.state === "ended" ? "upcoming" : "processing"} data-testid="remit-state">{CHIP[r.state]}</span>} />;
 }
 
-function CreateForm({ onDone }: { onDone: (id: string) => Promise<void> }) {
+/**
+ * Payment links for a crypto exchange's customers: a seller makes a link, the buyer pays it in digital dollars from
+ * any wallet, or by card or bank, and the naira lands in the seller's own bank account. The same links as money
+ * from abroad, in a seller's words.
+ */
+export function PayLinks({ stamp, onMoved }: { stamp: unknown; onMoved: () => void }) {
+  const { list, reload } = useRemit(stamp);
+  const [open, setOpen] = useState(false), [view, setView] = useState<View>({ at: "list" });
+  const rows = useWindow(list ?? []);
+  const paid = useRef<number | null>(null);
+  useEffect(() => {
+    if (!list) return;
+    const n = list.filter((r) => r.state === "paid").length;
+    if (paid.current !== null && n > paid.current) onMoved();
+    paid.current = n;
+  }, [list, onMoved]);
+  if (!list) return null;
+  const waiting = list.filter((r) => r.state === "waiting").length, moving = list.find((r) => r.state === "processing" || r.state === "held");
+  const line = moving ? `${what(moving)} is being processed` : waiting ? `${waiting} ${waiting === 1 ? "link is" : "links are"} waiting to be paid` : "Make a link, share it, and it lands in naira";
+  return (
+    <>
+      <button type="button" onClick={() => { setView(list.length ? { at: "list" } : { at: "create" }); setOpen(true); }} className="qb-press qb-reward qb-rise rounded-[22px]!" style={{ animationDelay: "80ms" }} data-testid="paylinks-card">
+        <span className="qb-ico"><Link2 className="h-[22px] w-[22px]" /></span>
+        <span className="min-w-0 flex-1 text-left">
+          <span className="block text-[15px] font-bold text-foreground">Get paid in crypto</span>
+          <span className="block truncate text-[13.5px] text-muted-foreground">{line}</span>
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" />
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} title={view.at === "create" ? "New payment link" : view.at === "one" ? "Payment link" : "Payment links"}>
+        {view.at === "create" ? <CreateForm pay onDone={async (id) => { await reload(); setView({ at: "one", id }); }} />
+          : view.at === "one" ? <One pay r={list.find((x) => x.id === view.id) ?? null} reload={reload} onMoved={onMoved} onNew={() => setView({ at: "create" })} />
+          : (
+            <div className="flex flex-col gap-5">
+              <Group title="Your links">
+                {rows.slice.map((r) => <RequestRow key={r.id} r={r} onOpen={() => setView({ at: "one", id: r.id })} />)}
+                <WindowPager of={rows} label="Link pages" className="px-4 py-2.5" />
+              </Group>
+              <Btn onClick={() => setView({ at: "create" })} data-testid="paylinks-new">Make a payment link</Btn>
+            </div>
+          )}
+      </Sheet>
+    </>
+  );
+}
+
+function CreateForm({ onDone, pay }: { onDone: (id: string) => Promise<void>; pay?: boolean }) {
   const act = useAct();
   const [amount, setAmount] = useState(""), [from, setFrom] = useState(""), [note, setNote] = useState("");
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState<Explained | null>(null);
@@ -129,10 +175,10 @@ function CreateForm({ onDone }: { onDone: (id: string) => Promise<void> }) {
   };
   return (
     <form onSubmit={(e) => { void submit(e); }} className="flex flex-col gap-4">
-      <p className="text-[15px] leading-snug text-muted-foreground">The person abroad opens your link and pays in dollars by card, bank or wallet. It is paid into your account here in naira.</p>
+      <p className="text-[15px] leading-snug text-muted-foreground">{pay ? "Your customer opens the link and pays in digital dollars from any wallet, or by card or bank. It is paid into your account here in naira." : "The person abroad opens your link and pays in dollars by card, bank or wallet. It is paid into your account here in naira."}</p>
       <Field label="Amount in dollars (optional)" lead="$" inputMode="decimal" value={amount} onChange={(e) => setAmount(money(e.target.value, 8))} placeholder="100" hint={fine ? "Leave empty to let them choose. From $10." : "Use an amount between $10 and $10,000."} />
-      <Field label="Who is sending it (optional)" value={from} maxLength={60} onChange={(e) => setFrom(e.target.value)} placeholder="Uncle Emeka" />
-      <Field label="What it is for (optional)" value={note} maxLength={80} onChange={(e) => setNote(e.target.value)} placeholder="School fees" hint="They see this on the link." />
+      <Field label={pay ? "Who is paying (optional)" : "Who is sending it (optional)"} value={from} maxLength={60} onChange={(e) => setFrom(e.target.value)} placeholder={pay ? "Chidi Stores" : "Uncle Emeka"} />
+      <Field label="What it is for (optional)" value={note} maxLength={80} onChange={(e) => setNote(e.target.value)} placeholder={pay ? "Invoice 104" : "School fees"} hint="They see this on the link." />
       {problem ? <Notice e={problem} /> : null}
       <Btn type="submit" busy={busy} disabled={!fine} data-testid="remit-make">Make my link</Btn>
       <p className="text-center text-[13px] leading-snug text-muted-foreground">A link stays open for {REMIT_DAYS} days and takes one payment.</p>
@@ -141,13 +187,13 @@ function CreateForm({ onDone }: { onDone: (id: string) => Promise<void> }) {
 }
 
 const TRACK = ["Link shared", "Dollars arrived", "On its way to your bank", "In your account"];
-function One({ r, reload, onMoved, onNew }: { r: RemitRequest | null; reload: () => Promise<unknown>; onMoved: () => void; onNew: () => void }) {
+function One({ r, reload, onMoved, onNew, pay }: { r: RemitRequest | null; reload: () => Promise<unknown>; onMoved: () => void; onNew: () => void; pay?: boolean }) {
   const act = useAct(), { practice } = useBank();
   const [busy, setBusy] = useState(false);
   if (!r) return <Empty icon={<Globe className="h-6 w-6" />} title="That link isn't here" body="It may have ended."><Btn onClick={onNew}>Make a link</Btn></Empty>;
   const share = async () => {
     if (!r.link) return;
-    const text = `Send me ${r.amount ? dollars(r.amount) : "money"} here: ${r.link}`;
+    const text = pay ? `Pay ${r.amount ? `${dollars(r.amount)} ` : ""}here: ${r.link}` : `Send me ${r.amount ? dollars(r.amount) : "money"} here: ${r.link}`;
     try { if (typeof navigator.share === "function") await navigator.share({ text }); else await navigator.clipboard.writeText(text); } catch { /* the share sheet was closed */ }
   };
   const arrive = async () => {
@@ -172,7 +218,7 @@ function One({ r, reload, onMoved, onNew }: { r: RemitRequest | null; reload: ()
       <Lines rows={[["Asked for", r.amount ? dollars(r.amount) : "Any amount"], ...(r.received ? [["Arrived", dollars(r.received)] as [string, string]] : []), ...(r.naira ? [["Paid to you", naira(r.naira)] as [string, string]] : []), ["From", who(r)], ...(r.note ? [["For", r.note] as [string, string]] : []), ...(r.state === "waiting" ? [["Open until", day(r.expires_at)] as [string, string]] : [])]} />
       {r.state === "waiting" && r.link ? (
         <section aria-label="Your link" className="rounded-2xl bg-muted p-4">
-          <p className="text-[13px] font-semibold text-muted-foreground">Share this link with the person sending you money</p>
+          <p className="text-[13px] font-semibold text-muted-foreground">{pay ? "Share this link with the person paying you" : "Share this link with the person sending you money"}</p>
           <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
             <span className="truncate text-[15px] font-semibold text-foreground" data-testid="remit-link">{r.link.replace(/^https?:\/\//, "")}</span>
             <CopyButton text={r.link} />

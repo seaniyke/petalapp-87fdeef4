@@ -183,6 +183,44 @@ function CreateForm({ onDone, children }: { onDone: (id: string) => Promise<void
   );
 }
 
+/**
+ * "Follow my plan for me": what the plan says is due is set aside by itself, once a day, when the balance allows.
+ * Switching it on asks the PIN, because money will then be set aside without asking each time.
+ */
+export function AutoPlan({ goal: g, label, reload }: { goal: SavingsGoal; label: string; reload: () => Promise<unknown> }) {
+  const act = useAct(), { canPay, hasPin } = useBank();
+  const [asking, setAsking] = useState(false), [pin, setPin] = useState(""), [busy, setBusy] = useState(false), [problem, setProblem] = useState<Problem>(null);
+  const set = async (on: boolean, withPin?: string) => {
+    if (busy) return;
+    setBusy(true); setProblem(null);
+    try {
+      const r = await act("savings.auto", { goal: g.id, on, ...(withPin ? { pin: withPin } : {}) });
+      setPin("");
+      if (r?.ok) { setAsking(false); await reload(); } else setProblem(asProblem(r, "That wasn't saved"));
+    } catch { setProblem({ title: "We couldn't confirm that", body: "Look again in a moment.", nothingMoved: true, actions: [] }); }
+    finally { setBusy(false); }
+  };
+  if (!g.every || g.status !== "saving" || !canPay || !hasPin) return null;
+  return (
+    <section className="flex flex-col gap-3 rounded-2xl bg-muted p-4" data-testid="savings-auto">
+      <label className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+        <span className="min-w-0">
+          <span className="block text-[15px] font-semibold text-foreground">{label}</span>
+          <span className="block text-[13px] leading-snug text-muted-foreground">{g.auto ? "On. What is due is set aside by itself each day, when your balance allows." : "Set aside what is due by itself each day, without asking."}</span>
+        </span>
+        <input type="checkbox" role="switch" aria-label={label} className="qw-switch" checked={g.auto === true || asking} disabled={busy} onChange={(e) => { if (e.target.checked) setAsking(true); else { setAsking(false); if (g.auto) void set(false); } }} />
+      </label>
+      {asking && !g.auto ? (
+        <form onSubmit={(e) => { e.preventDefault(); if (pin.length === 4) void set(true, pin); }} className="flex flex-col gap-3">
+          <PinDots value={pin} onChange={setPin} autoFocus wrong={Boolean(problem && /PIN/.test(problem.title))} />
+          <Btn type="submit" busy={busy} disabled={pin.length !== 4} data-testid="savings-auto-confirm">Switch it on</Btn>
+        </form>
+      ) : null}
+      {problem ? <Notice e={problem} /> : null}
+    </section>
+  );
+}
+
 function GoalDetail({ goal: g, paused, reload, onMoved, children }: { goal: SavingsGoal; paused: number; reload: () => Promise<unknown>; onMoved: () => void; children: React.ReactNode }) {
   const act = useAct(), { practice, canPay, hasPin, onPin } = useBank();
   const today = lagosToday(Date.now());
@@ -264,6 +302,7 @@ function GoalDetail({ goal: g, paused, reload, onMoved, children }: { goal: Savi
       ) : g.breaking ? (
         <p className="rounded-2xl bg-muted p-4 text-[14.5px] leading-snug text-foreground" data-testid="savings-breaking">This goal is being opened. The fee is being confirmed; there is nothing more to do.</p>
       ) : null}
+      {open ? <AutoPlan goal={g} label="Follow my plan for me" reload={reload} /> : null}
       {paused > 0 && g.status === "saving" ? <p className="rounded-2xl bg-muted p-4 text-[13.5px] leading-snug text-muted-foreground" data-testid="savings-card-paused">Your card is paused while money is set aside. It switches back on by itself when your savings open.</p> : null}
       {problem ? <Notice e={problem} /> : null}
       {early && open && !breaking ? <Btn tone="plain" onClick={() => { setBreaking(true); setProblem(null); }} data-testid="savings-early">Open early for a fee</Btn> : null}
