@@ -3,7 +3,7 @@
 - [x] Digital bank: saved recipients ("Send again") and a monthly spending summary; a transfer with no kept type now counts under Transfers. Rule tests pass; tried in practice.
 - [x] Crypto exchange: the app opens on what the customer's coins are worth, with Buy, Sell and Receive one tap away; a brief that describes one becomes a crypto product with crypto switched on. Rule tests pass; tried in practice on a phone-sized screen (open wallet, worth shown, Buy opens).
 - [ ] Crypto exchange not built: a merchant's own screen for crypto payment links. Not exercised: a real buy or sale from the new home screen (the forms themselves are the existing ones).
-- [ ] Target savings: owner chose "set aside in the customer's own main account" (31 Dec). Waiting on the owner: how a lock holds against a card that spends straight from the account, which Quarter does not approve.
+- [ ] Target savings: owner chose money set aside in the customer’s main account and account-linked cards paused until release (31 Dec, 01:00 UTC). Decision resolved; implementation remains: atomic savings/spending reservations across all naira debit paths, confirmed card pause before activation, prevent card reactivation or new active account cards while locked, and release without undoing a separate customer/business freeze. No real card is paused by this decision alone.
 - [ ] Akawo: connect the Akawo.ng workspace once its own daily-collector product is built (owner asked, 31 Dec).
 
 # Remittance: money from abroad (30 Dec, 23:55 UTC)
