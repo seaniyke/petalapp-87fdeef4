@@ -1,8 +1,12 @@
-# Akawo and the remaining items (31 Dec, 09:30 UTC)
-- [ ] Akawo daily savings card: saver marks each day in the app with the PIN (owner confirmed 09:29 UTC), one day's amount kept by the business when the card closes; customer screen, practice, owner view, builder, assistants; switch Akawo.ng to it.
-- [ ] A merchant's own screen for crypto payment links.
-- [ ] Smaller savings items: a switch for an existing business, adding on the plan by itself, "paused for savings" wording on the card.
-- [ ] Then discuss agency banking (owner, 09:24 UTC): not started on purpose.
+# Akawo and the remaining items (31 Dec, 09:50 UTC)
+- [x] Akawo daily savings card: marked each day in the app with the PIN (owner confirmed 09:29 UTC), one day's amount kept by the business when the card closes, early or on its day; customer screen, practice, owner view (Customers, Cards), builder, both assistants (version 17); Akawo.ng's test business switched to it.
+- [x] A crypto exchange's customers make payment links ("Get paid in crypto") that settle in naira.
+- [x] Savings: switches for Savings goals and Akawo under Set up, Services; "follow my plan for me"; a card paused for savings says so. Fixed: the dashboard never read the savings switch, so the owner's Savings tab and the early-opening price row could not show.
+- [x] Checked: full test suite (3,764), database self-checks of the Akawo and follow-my-plan rules on made-up records (undone), practice runs on a phone-sized screen (Akawo card from start to payout, payment link made and paid, the switch).
+- [ ] Not exercised: real money on any of these (needs publishing and a live business). The Services switches, the owner's Cards tab and the kept day under Money were not seen signed in.
+- [ ] Akawo.ng's Custard AI workspace is not linked: Custard AI says her email already has an account, so Quarter needs that workspace's ID from Custard AI.
+- [ ] Not built: cash taken by a field collector (belongs with agency banking); the owner's list of a crypto exchange's payment links; from the owner's videos: card colour chosen by the customer, purpose chips and own keypad on Send, promo banners, year-in-review story, receipt scanning.
+- [ ] Next: discuss agency banking (owner, 09:24 UTC), not started on purpose.
 
 # Target savings (31 Dec, 07:40 UTC)
 - [x] Goals (name, target, the day it opens, optional plan), setting money aside with the PIN, the check on every payment out of the account, account-linked cards paused and switched back on, goals opening by themselves on their day, the owner's read-only Savings tab under Customers, practice mode.
@@ -10,7 +14,6 @@
 - [x] Checked: rule tests, a database self-check of every rule on made-up records (undone), and a practice run on a phone-sized screen (make a goal, wrong PIN refused, set aside, balance drops, skip to its day, open, open another early for a 5% fee).
 - [x] The business assistant (version 16) and the receptionist's notes say target savings is built and that Brand also changes the app's look. To fit the length allowance, three small lines were cut: "Other prices: the dashboard", "In test: links and rules only", and "a card app" from the receptionist's list.
 - [ ] Not exercised: real money set aside, a real payment refused for dipping into savings, a real card paused and switched back on, a real early-opening fee (needs publishing and a live business with savings on). The Savings tab and the new price row were not seen signed in.
-- [ ] Not built: adding to a goal automatically on its plan (the app reminds, the customer adds); a switch for an existing business to turn savings on (today it is switched on when a product described as savings is built); "paused for savings" wording on the card itself.
 
 # Custom builds that never look alike (31 Dec, 01:50 UTC)
 - [x] Builder instruction rewritten: no "website only" brochure, no fixed pages, layout or photographs-only rule; the design, motion and interaction are invented per business. Still fixed: the website takes no sign-in details, PIN or payment.
@@ -25,9 +28,8 @@
 - [x] Landing starters are four: Digital bank, Esusu & Akawo, Remittance, Crypto exchange.
 - [x] Digital bank: saved recipients ("Send again") and a monthly spending summary; a transfer with no kept type now counts under Transfers. Rule tests pass; tried in practice.
 - [x] Crypto exchange: the app opens on what the customer's coins are worth, with Buy, Sell and Receive one tap away; a brief that describes one becomes a crypto product with crypto switched on. Rule tests pass; tried in practice on a phone-sized screen (open wallet, worth shown, Buy opens).
-- [ ] Crypto exchange not built: a merchant's own screen for crypto payment links. Not exercised: a real buy or sale from the new home screen (the forms themselves are the existing ones).
+- [ ] Crypto exchange not exercised: a real buy or sale from the new home screen (the forms themselves are the existing ones).
 - [x] Target savings: built, see the top section.
-- [ ] Akawo: connect the Akawo.ng workspace once its own daily-collector product is built (owner asked, 31 Dec).
 
 # Remittance: money from abroad (30 Dec, 23:55 UTC)
 - [x] Customer app of a remittance product opens on money from abroad: make a link (optional dollar amount, who, what for), share it, watch it arrive and be paid out; bills, Send and Add money stay on the home screen.
