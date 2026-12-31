@@ -690,6 +690,7 @@ async function remitSend(c: Ctx, input: unknown) {
   if (r.status === 409 && r.data?.error === "price_moved") return { ...no("The price just moved", "Nothing was taken. Look at the new cost and approve again."), moved: true };
   if ([200, 201, 202].includes(r.status) && r.data?.send?.id) return { ok: true as const, id: String(r.data.send.id), state: String(r.data.send.state) };
   // No clear answer: the customer is told to look before trying again, never that nothing happened.
+  if (SEND_WORDS[String(r.data?.error ?? "")]) return sendSorry(c, r, b.data.naira);
   if (r.status >= 500 || r.status === 408 || r.status === 429) return { ok: false as const, explained: { title: "We couldn't confirm that", body: "Check your sends before trying again, so it isn't done twice.", nothingMoved: false, actions: [] } };
   return sendSorry(c, r, b.data.naira);
 }

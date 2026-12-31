@@ -110,6 +110,9 @@ export async function advance(sb: any, row: any, p: Partner): Promise<any> {
   }
   // Turned down on the spot: nothing left the wallet, so the dollars stay there for the customer. Anything unclear is asked again later under the same key.
   if (r && refused(r.status)) return (await set(sb, mine, "sending", { state: "kept", kept_reason: String(r.data?.error ?? "refused").slice(0, 60) })) ?? mine;
+  // The wallet's own refusal is passed on as a provider error: it too left the dollars where they were. A busy or broken provider is asked again.
+  const said = Number(r?.data?.provider_status);
+  if (r?.data?.error === "provider_error" && Number.isFinite(said) && said > 0 && said < 500 && said !== 408 && said !== 409 && said !== 429) return (await set(sb, mine, "sending", { state: "kept", kept_reason: "provider_refused" })) ?? mine;
   return mine;
 }
 
@@ -164,6 +167,14 @@ export async function handleRemitSends(req: Request, m: string, seg: string[], p
   if (buy && refused(buy.status)) {
     await sb.from("rails_remit_sends").delete().eq("id", row.id).eq("state", "buying").is("buy_tx_id", null);
     return d.json(buy.data ?? { error: "remit_unavailable" }, buy.status);
+  }
+  // A price or limit that could not be read stops the purchase before anything is written or taken: the send is removed and the customer told.
+  if (buy && ["fee_rate_unavailable", "crypto_limits_unavailable", "crypto_buy_not_configured"].includes(String(buy.data?.error))) {
+    const { data: started, error: unread } = await sb.from("rails_transactions").select("id").eq("partner_id", p.id).eq("idempotency_key", buyKey(row.id)).maybeSingle();
+    if (!unread && !started) {
+      await sb.from("rails_remit_sends").delete().eq("id", row.id).eq("state", "buying").is("buy_tx_id", null);
+      return d.err(503, "crypto_unavailable");
+    }
   }
   // No clear answer: the send stays, and the next look finds out from the ledger whether the purchase was ever started.
   return d.json({ send: sendView(row) }, 202);
