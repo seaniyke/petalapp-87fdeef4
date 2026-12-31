@@ -266,6 +266,11 @@ export async function handleSavings(req: Request, m: string, seg: string[], p: P
     const r = await sb.rpc("rails_savings_release", { p_partner: p.id, p_customer: id, p_goal: goal, p_today: today });
     if (r.error || !r.data) return d.err(503, "savings_unavailable");
     if (r.data.ok === false && r.data.error === "keep_first") return closeCard(req, seg, goal, p, d);
+    // A card whose kept day is still being confirmed is being paid out: nothing more to do, and nothing to send again.
+    if (r.data.ok === false && r.data.error === "breaking" && r.data.release_on === undefined) {
+      const { data: g } = await sb.from("rails_savings_goals").select("kind, release_on").eq("id", goal).eq("partner_id", p.id).maybeSingle();
+      if (g?.kind === "akawo" && g.release_on <= today) return d.json({ status: "processing" }, 202);
+    }
     if (r.data.ok === false) return refuse(String(r.data.error), r.data.release_on ? { release_on: r.data.release_on } : {});
     await wakeAfterSavings(sb, id);
     return d.json({ ok: true, amount: naira(r.data.amount), locked: naira(r.data.locked) });
