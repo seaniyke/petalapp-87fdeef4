@@ -37,7 +37,8 @@ export function categorizeLine(line: Pick<HistoryLine, "narration" | "type">): S
   if (/\b(card|pos|atm|virtual card|naira card|dollar card|mastercard|verve|visa)\b/.test(hay)) return "cards";
   if (/\b(crypto|usdt|usdc|btc|eth|swap|abroad|remit|dollar)\b/.test(hay)) return "crypto";
   if (/\b(thrift|ajo|esusu|akawo|group|saving|vault|lockbox)\b/.test(hay)) return "savings";
-  if (/\b(transfer|sent to|nip|payout|bank)\b/.test(hay)) return "transfers";
+  // A transfer's own description is "To <name>": it counts as a transfer whether or not its type was kept.
+  if (/\b(transfer|sent to|nip|payout|bank)\b/.test(hay) || /^\s*to\s+\S/i.test(line.narration)) return "transfers";
   return "other";
 }
 

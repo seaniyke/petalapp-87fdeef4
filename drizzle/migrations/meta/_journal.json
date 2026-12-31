@@ -876,6 +876,13 @@
       "when": 1798677806785,
       "tag": "0124_rails_neobank_wallet_and_beneficiaries",
       "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1798678458233,
+      "tag": "0125_rails_product_type_crypto",
+      "breakpoints": true
     }
   ]
 }

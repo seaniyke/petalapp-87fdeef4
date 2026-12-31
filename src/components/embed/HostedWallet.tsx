@@ -12,6 +12,8 @@ import { CardsTab } from "@/components/bank/Cards";
 import { Rewards, useCashback } from "@/components/bank/Rewards";
 import { Thrift, ThriftLead } from "@/components/bank/Thrift";
 import { RemitLead } from "@/components/bank/Remit";
+import { CryptoLead } from "@/components/bank/CryptoLead";
+import type { StageAct } from "@/components/bank/CryptoStage";
 import { QuickRecipients, SpendingCard } from "@/components/bank/Neobank";
 import { HelpSheet } from "@/components/bank/Help";
 import { BillSheet, PinSheet, SendSheet, type BillKind, type Prefill } from "@/components/bank/Pay";
@@ -234,6 +236,8 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
   }, [router, practice]);
   const [pull, setPull] = useState(0);
   const mainRef = useRef<HTMLElement | null>(null);
+  const [cryptoStart, setCryptoStart] = useState<StageAct | null>(null);
+  const cryptoStarted = useCallback(() => setCryptoStart(null), []);
   const canPull = current === "home" && panel === null && !sample;
   useEffect(() => {
     const el = mainRef.current;
@@ -289,9 +293,9 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
           </header>
 
           <div key={current} className="flex flex-col gap-5">
-            {current === "home" ? <Home wallet={wallet} onOpen={open} onAct={act} onRefresh={() => { void refresh(); }} refreshing={refreshing} canLink={Boolean(wallet.signed_in) && !token && !practice} /> : null}
+            {current === "home" ? <Home wallet={wallet} onCrypto={(a) => { setCryptoStart(a); go("crypto"); }} onOpen={open} onAct={act} onRefresh={() => { void refresh(); }} refreshing={refreshing} canLink={Boolean(wallet.signed_in) && !token && !practice} /> : null}
             {current === "cards" ? <div className="qb-rise"><CardsTab holder={name || "Card holder"} /></div> : null}
-            {current === "crypto" ? <div className="qb-rise"><CryptoTab /></div> : null}
+            {current === "crypto" ? <div className="qb-rise"><CryptoTab start={cryptoStart} onStarted={cryptoStarted} /></div> : null}
             {current === "dollars" ? <div className="qb-rise"><DollarsTab /></div> : null}
             {current === "me" ? <Me wallet={wallet} waiting={waiting} busy={busy} problem={problem} onUpgrade={() => { void upgrade(); }} onPin={() => open({ kind: "pin" })} help={wallet.help ? { team: wallet.partner.name ?? "the team", fresh: newReply, open: () => { setHelpSeen(true); open({ kind: "help" }); } } : null} onSignOut={wallet.signed_in && !token ? () => { if (practice) void practice.call("signout", {}); else void signOut().then(() => router.invalidate(), () => router.invalidate()); } : null} /> : null}
             {token ? <p className="pt-2 text-center text-[11px] text-muted-foreground">Secured by Quarter</p> : null}
@@ -347,7 +351,7 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
 const TONE = { warn: "bg-[var(--qb-warn)]/15", good: "bg-[var(--qb-good)]/12", info: "bg-card" } as const;
 const ACTION = { upgrade: "Upgrade now", set_pin: "Set my PIN", send: "Send money", airtime: "Buy airtime" } as const;
 
-function Home({ wallet, onOpen, onAct, onRefresh, refreshing, canLink }: { wallet: Wallet; onOpen: (p: Panel, fill?: Prefill) => void; onAct: (action: string) => void; onRefresh: () => void; refreshing: boolean; /** Whether this page's own address is safe to share as an invite link. */ canLink: boolean }) {
+function Home({ wallet, onOpen, onCrypto, onAct, onRefresh, refreshing, canLink }: { wallet: Wallet; onOpen: (p: Panel, fill?: Prefill) => void; /** Opens the crypto tab, on a form when one is named. */ onCrypto: (start: StageAct | null) => void; onAct: (action: string) => void; onRefresh: () => void; refreshing: boolean; /** Whether this page's own address is safe to share as an invite link. */ canLink: boolean }) {
   const pay = wallet.payments, account = wallet.account;
   // Hiding the balance is remembered on this device, for opening the app where others can see the screen.
   const hideKey = `qb:hide:${wallet.partner.id}`;
@@ -364,10 +368,10 @@ function Home({ wallet, onOpen, onAct, onRefresh, refreshing, canLink }: { walle
   const figure = (n: number) => { const [whole = "", part] = naira(n).split("."); return <>{whole}{part ? <span className="qb-kobo">.{part}</span> : null}</>; };
   const length = naira(account ? Number(account.balance) : 0).length;
   // A thrift product opens on the customer's groups; the balance and moving money sit quietly under them.
-  const thrift = wallet.lead === "thrift", lead = thrift || wallet.lead === "remittance";
+  const thrift = wallet.lead === "thrift", coins = wallet.lead === "crypto" && wallet.sections.crypto, lead = thrift || wallet.lead === "remittance" || coins;
   return (
     <>
-      {thrift ? <ThriftLead stamp={wallet.activity} onMoved={onRefresh} /> : wallet.lead === "remittance" ? <RemitLead stamp={wallet.activity} onMoved={onRefresh} /> : null}
+      {thrift ? <ThriftLead stamp={wallet.activity} onMoved={onRefresh} /> : wallet.lead === "remittance" ? <RemitLead stamp={wallet.activity} onMoved={onRefresh} /> : coins ? <CryptoLead stamp={wallet.activity} onGo={onCrypto} /> : null}
       {account !== undefined && lead ? (
         <section aria-label="Balance" className="qb-rise rounded-[22px] bg-card p-4 shadow-(--qb-shadow)" style={{ animationDelay: "100ms" }}>
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
@@ -379,7 +383,7 @@ function Home({ wallet, onOpen, onAct, onRefresh, refreshing, canLink }: { walle
           <p className="mt-1 text-[28px] font-extrabold leading-tight tracking-[-0.045em] text-foreground">
             {hidden ? <span aria-label="Balance hidden">₦ ••••••</span> : account ? <CountUp value={Number(account.balance)} format={figure} /> : wallet.has_bank ? "—" : figure(0)}
           </p>
-          <p className="mt-1 text-[13px] leading-snug text-muted-foreground">{account?.account_number ? (thrift ? "Payments to your groups come from this balance." : "Money sent to you from abroad lands here in naira.") : !wallet.has_bank ? "Your bank account opens once your BVN or NIN is confirmed." : "Your balance can't be shown right now. Reopen this page to try again."}</p>
+          <p className="mt-1 text-[13px] leading-snug text-muted-foreground">{account?.account_number ? (thrift ? "Payments to your groups come from this balance." : coins ? "Crypto you sell is paid here in naira, and this balance pays for what you buy." : "Money sent to you from abroad lands here in naira.") : !wallet.has_bank ? "Your bank account opens once your BVN or NIN is confirmed." : "Your balance can't be shown right now. Reopen this page to try again."}</p>
         </section>
       ) : account !== undefined ? (
         <section aria-label="Balance" className="qb-hero qb-rise">

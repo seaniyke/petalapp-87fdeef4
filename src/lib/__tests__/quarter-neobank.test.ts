@@ -28,6 +28,7 @@ describe("quarter-neobank", () => {
     expect(categorizeLine({ narration: "Buy USDT" })).toBe("crypto");
     expect(categorizeLine({ narration: "Ajo group contribution" })).toBe("savings");
     expect(categorizeLine({ narration: "To Chidi Eze", type: "Transfer" })).toBe("transfers");
+    expect(categorizeLine({ narration: "To Emeka Nwosu" })).toBe("transfers");
     expect(categorizeLine({ narration: "Coffee shop" })).toBe("other");
   });
 

@@ -1,0 +1,2 @@
+alter table public.rails_partners drop constraint if exists rails_partners_product_type_check;
+alter table public.rails_partners add constraint rails_partners_product_type_check check (product_type in ('thrift', 'remittance', 'wallet', 'crypto'));

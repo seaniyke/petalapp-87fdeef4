@@ -14,7 +14,7 @@ type CryptoHome = { sales?: Sale[]; can_sell?: boolean; open: boolean; wallets: 
 const COIN: Record<string, string> = { usdt: "Tether", usdc: "USD Coin", btc: "Bitcoin", eth: "Ethereum", ngn: "Naira" };
 const Coin = ({ c }: { c: string }) => <span className="text-[12px] font-bold uppercase">{c.slice(0, 4)}</span>;
 
-export function CryptoTab() {
+export function CryptoTab({ start = null, onStarted }: { /** A form asked for from the home screen; opened once, when the wallet allows it. */ start?: StageAct | null; onStarted?: () => void } = {}) {
   const { data, reload } = useLoad<CryptoHome>("crypto.home");
   // The customer's own auto-convert choice; the card is simply not shown when it can't be read.
   const autoLoad = useLoad<{ ok: boolean; auto?: Auto }>("crypto.auto");
@@ -44,6 +44,12 @@ export function CryptoTab() {
     here.current = true;
     return () => { here.current = false; const seq = guided.current ?? pending.current; if (seq !== null) window.setTimeout(() => { if (!here.current) askClosed(seq); }, 0); };
   }, [askClosed]);
+  useEffect(() => {
+    if (!start || !data) return;
+    const may = start === "receive" || (data.can_pay && (start === "buy" ? data.can_buy : start === "sell" ? Boolean(data.can_sell) : true));
+    if (data.open && may) setPanel(start);
+    onStarted?.();
+  }, [start, data, onStarted]);
   const tell: Tell = guided.current !== null ? report : quiet;
   const waiting = data ? (data.orders?.length ?? 0) + (data.sales?.length ?? 0) : 0;
   // While an order is being completed, look again every 20 seconds so it moves into the wallet by itself.

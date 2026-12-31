@@ -1,3 +1,11 @@
+# Urgent product types (31 Dec, 00:58 UTC)
+- [x] Landing starters are four: Digital bank, Esusu & Akawo, Remittance, Crypto exchange.
+- [x] Digital bank: saved recipients ("Send again") and a monthly spending summary; a transfer with no kept type now counts under Transfers. Rule tests pass; tried in practice.
+- [x] Crypto exchange: the app opens on what the customer's coins are worth, with Buy, Sell and Receive one tap away; a brief that describes one becomes a crypto product with crypto switched on. Rule tests pass; tried in practice on a phone-sized screen (open wallet, worth shown, Buy opens).
+- [ ] Crypto exchange not built: a merchant's own screen for crypto payment links. Not exercised: a real buy or sale from the new home screen (the forms themselves are the existing ones).
+- [ ] Target savings: owner chose "set aside in the customer's own main account" (31 Dec). Waiting on the owner: how a lock holds against a card that spends straight from the account, which Quarter does not approve.
+- [ ] Akawo: connect the Akawo.ng workspace once its own daily-collector product is built (owner asked, 31 Dec).
+
 # Remittance: money from abroad (30 Dec, 23:55 UTC)
 - [x] Customer app of a remittance product opens on money from abroad: make a link (optional dollar amount, who, what for), share it, watch it arrive and be paid out; bills, Send and Add money stay on the home screen.
 - [x] Sender's page at /send/<link>: who is being paid (first name and one letter), about how much naira, pay by card or bank through Onramp or send USDC on Polygon to the link's own address (copy and QR), then progress by itself.
