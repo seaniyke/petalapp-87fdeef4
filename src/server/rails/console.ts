@@ -45,6 +45,8 @@ const CONSOLE_ROUTES: readonly [string, readonly string[]][] = [
   ["GET", ["customers", "*", "rewards"]],
   // Thrift groups are run by their members; the business only reads how they stand.
   ["GET", ["thrift", "groups"]], ["GET", ["thrift", "groups", "*"]],
+  // Savings goals belong to the customers who made them; the business only reads how they stand.
+  ["GET", ["savings", "goals"]],
   // Money from abroad and money sent abroad: how each one stands. Read only.
   ["GET", ["remit"]],
 ];
@@ -69,7 +71,7 @@ const TEST_ROUTES: readonly [string, readonly string[]][] = [
   // Reward rules can be set and looked at while testing; the pool takes money only once the business is live.
   ["GET", ["rewards"]], ["PUT", ["rewards", "program"]], ["PUT", ["rewards", "switches"]], ["GET", ["rewards", "activity"]],
   ["GET", ["rewards", "promos"]], ["POST", ["rewards", "promos"]], ["POST", ["rewards", "promos", "*", "off"]],
-  ["GET", ["thrift", "groups"]], ["GET", ["thrift", "groups", "*"]],
+  ["GET", ["thrift", "groups"]], ["GET", ["thrift", "groups", "*"]], ["GET", ["savings", "goals"]],
   // Money from abroad and money sent abroad: how each one stands. Read only.
   ["GET", ["remit"]],
 ];
@@ -182,7 +184,7 @@ export function bankPatch(s: BankSettings) {
 
 const PRICE_LABELS: Record<MarkupOp, string> = {
   vas_cable_tv: "TV subscription", vas_utility: "Electricity bill", card_issuance: "New naira card", card_withdrawal: "Taking money off a naira card", usd_card_issuance: "New dollar card",
-  usd_card_topup: "Loading a dollar card", usd_account_opening: "Opening a dollar account", usd_deposit: "Dollars received", usd_conversion: "Dollar withdrawal", wallet_transfer: "Sending to another customer",
+  usd_card_topup: "Loading a dollar card", usd_account_opening: "Opening a dollar account", usd_deposit: "Dollars received", usd_conversion: "Dollar withdrawal", wallet_transfer: "Sending to another customer", savings_break: "Opening a savings goal early",
 };
 /** A rule in plain words: "₦50", "1.5%, at least $0.50". */
 export function priceWords(rule: FeeRule | undefined, currency: "ngn" | "usd"): string {
@@ -241,6 +243,8 @@ export function publicConsolePartner(p: any) {
     card_float: p?.card_funding === "float",
     // Its customers save together in thrift groups, so its dashboard shows how those groups stand.
     thrift: p?.thrift === true,
+    // Its customers set money aside towards goals, so its dashboard shows how those goals stand.
+    savings: p?.savings === true,
     // Its customers receive money from abroad and send it, so its dashboard shows how those stand.
     remit: p?.product_type === "remittance",
     // What kind of product it built, which names it everywhere: never the one service it happens to have on.

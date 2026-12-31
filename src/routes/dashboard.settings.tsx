@@ -51,7 +51,7 @@ function SettingsPage() {
       <SetupTabs scope={c.scope} on={tab} />
       {/* The look and the prices are one form with one save, so it stays in place while the other tabs show. */}
       {tab === "services" ? <Features partner={partner} scope={c.scope} /> : null}
-      <div hidden={!form}><BankSettings key={partner.id} partner={partner} scope={c.scope} prices={c.data?.prices ?? []} show={tab === "prices" ? "prices" : "brand"} /></div>
+      <div hidden={!form}><BankSettings key={partner.id} partner={partner} scope={c.scope} prices={(c.data?.prices ?? []).filter((p) => p.op !== "savings_break" || partner.savings)} show={tab === "prices" ? "prices" : "brand"} /></div>
       {tab === "team" ? <Team key={`t-${partner.id}`} scope={c.scope} /> : null}
       {tab === "account" ? (
         <div className="space-y-5">

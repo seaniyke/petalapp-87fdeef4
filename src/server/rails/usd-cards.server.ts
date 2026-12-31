@@ -29,7 +29,7 @@ export type UsdCardDeps = {
   db: () => Promise<any>;
   record: (p: any, row: LedgerRow) => Promise<any>;
   replay: (p: any, key: string | undefined) => Promise<any>;
-  hasFunds: (c: { safehaven_account_id: string | null }, need: bigint) => Promise<boolean>;
+  hasFunds: (c: { id?: string; safehaven_account_id: string | null; savings_locked?: unknown }, need: bigint) => Promise<boolean>;
   transfer: (from: string, to: string, amount: bigint, ref: string, narration: string) => Promise<"confirmed" | "failed" | "uncertain">;
   /** Looks up a Nigerian bank account: its holder's name and the reference a payment to it must carry. Null when it cannot be found. */
   resolveBank: (bankCode: string, account: string) => Promise<{ name: string | null; session: string } | null>;
@@ -148,7 +148,7 @@ async function canPay(sb: any, d: UsdCardDeps, c: Payer, need: bigint): Promise<
     const { data, error } = await sb.rpc("rails_wallet_balance", { p_customer: c.id });
     return !error && data !== null && toUnits(String(data)) >= need;
   }
-  if (!onLedger(c)) return d.hasFunds({ safehaven_account_id: c.safehaven_account_id ?? null }, need);
+  if (!onLedger(c)) return d.hasFunds({ id: c.id, safehaven_account_id: c.safehaven_account_id ?? null }, need);
   const left = await pooledBalance(sb, c.id);
   return left !== null && left >= need;
 }

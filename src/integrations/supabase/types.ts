@@ -7077,6 +7077,7 @@ export type Database = {
           registration_number: string | null
           safehaven_account_id: string | null
           safehaven_account_number: string | null
+          savings_locked: number
           status: string
           sudo_customer_id: string | null
           username: string | null
@@ -7114,6 +7115,7 @@ export type Database = {
           registration_number?: string | null
           safehaven_account_id?: string | null
           safehaven_account_number?: string | null
+          savings_locked?: number
           status?: string
           sudo_customer_id?: string | null
           username?: string | null
@@ -7150,6 +7152,7 @@ export type Database = {
           registration_number?: string | null
           safehaven_account_id?: string | null
           safehaven_account_number?: string | null
+          savings_locked?: number
           status?: string
           sudo_customer_id?: string | null
           username?: string | null
@@ -7709,6 +7712,7 @@ export type Database = {
           product_type: string | null
           reply_to_email: string | null
           revenue_share_pct: number
+          savings: boolean
           sender_name: string | null
           settlement_account_name: string | null
           settlement_account_number: string | null
@@ -7775,6 +7779,7 @@ export type Database = {
           product_type?: string | null
           reply_to_email?: string | null
           revenue_share_pct?: number
+          savings?: boolean
           sender_name?: string | null
           settlement_account_name?: string | null
           settlement_account_number?: string | null
@@ -7840,6 +7845,7 @@ export type Database = {
           product_type?: string | null
           reply_to_email?: string | null
           revenue_share_pct?: number
+          savings?: boolean
           sender_name?: string | null
           settlement_account_name?: string | null
           settlement_account_number?: string | null
@@ -8525,6 +8531,165 @@ export type Database = {
             columns: ["partner_id"]
             isOneToOne: false
             referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_savings_entries: {
+        Row: {
+          amount: number
+          created_at: string
+          customer_id: string
+          goal_id: string
+          id: string
+          idempotency_key: string
+          partner_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          customer_id: string
+          goal_id: string
+          id?: string
+          idempotency_key: string
+          partner_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          customer_id?: string
+          goal_id?: string
+          id?: string
+          idempotency_key?: string
+          partner_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_savings_entries_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_savings_entries_goal_id_fkey"
+            columns: ["goal_id"]
+            isOneToOne: false
+            referencedRelation: "rails_savings_goals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_savings_entries_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_savings_goals: {
+        Row: {
+          break_at: string | null
+          break_fee: number | null
+          break_state: string | null
+          break_tx: string | null
+          created_at: string
+          customer_id: string
+          id: string
+          name: string
+          partner_id: string
+          plan_amount: number | null
+          plan_every: string | null
+          release_on: string
+          released_at: string | null
+          saved: number
+          started_on: string
+          status: string
+          target: number
+        }
+        ComputedFields: never
+        Insert: {
+          break_at?: string | null
+          break_fee?: number | null
+          break_state?: string | null
+          break_tx?: string | null
+          created_at?: string
+          customer_id: string
+          id?: string
+          name: string
+          partner_id: string
+          plan_amount?: number | null
+          plan_every?: string | null
+          release_on: string
+          released_at?: string | null
+          saved?: number
+          started_on: string
+          status?: string
+          target: number
+        }
+        Update: {
+          break_at?: string | null
+          break_fee?: number | null
+          break_state?: string | null
+          break_tx?: string | null
+          created_at?: string
+          customer_id?: string
+          id?: string
+          name?: string
+          partner_id?: string
+          plan_amount?: number | null
+          plan_every?: string | null
+          release_on?: string
+          released_at?: string | null
+          saved?: number
+          started_on?: string
+          status?: string
+          target?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_savings_goals_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_savings_goals_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_savings_spends: {
+        Row: {
+          amount: number
+          created_at: string
+          customer_id: string
+          key: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          customer_id: string
+          key: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          customer_id?: string
+          key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_savings_spends_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
             referencedColumns: ["id"]
           },
         ]
@@ -11949,6 +12114,128 @@ export type Database = {
       }
       rails_reward_reverse_tx: { Args: { p_tx: string }; Returns: undefined }
       rails_reward_stats: { Args: { p_partner: string }; Returns: Json }
+      rails_savings_add: {
+        Args: {
+          p_amount: number
+          p_balance: number
+          p_customer: string
+          p_goal: string
+          p_key: string
+          p_partner: string
+          p_today: string
+        }
+        Returns: Json
+      }
+      rails_savings_break_claim: {
+        Args: {
+          p_customer: string
+          p_fee: number
+          p_goal: string
+          p_partner: string
+          p_today: string
+        }
+        Returns: Json
+      }
+      rails_savings_break_close: {
+        Args: {
+          p_goal: string
+          p_partner: string
+          p_taken: boolean
+          p_tx: string
+        }
+        Returns: Json
+      }
+      rails_savings_break_mark: {
+        Args: { p_goal: string; p_tx: string }
+        Returns: undefined
+      }
+      rails_savings_create: {
+        Args: {
+          p_amount: number
+          p_customer: string
+          p_every: string
+          p_name: string
+          p_partner: string
+          p_release: string
+          p_target: number
+          p_today: string
+        }
+        Returns: Json
+      }
+      rails_savings_locked: { Args: { p_customer: string }; Returns: number }
+      rails_savings_may: {
+        Args: { p_customer: string; p_partner: string }
+        Returns: string
+      }
+      rails_savings_mine: {
+        Args: { p_customer: string; p_partner: string }
+        Returns: Json
+      }
+      rails_savings_partner_goals: {
+        Args: {
+          p_limit: number
+          p_offset: number
+          p_partner: string
+          p_today: string
+        }
+        Returns: Json
+      }
+      rails_savings_release: {
+        Args: {
+          p_customer: string
+          p_goal: string
+          p_partner: string
+          p_today: string
+        }
+        Returns: Json
+      }
+      rails_savings_release_due: {
+        Args: { p_limit: number; p_today: string }
+        Returns: {
+          customer_id: string
+          partner_id: string
+        }[]
+      }
+      rails_savings_spend: {
+        Args: {
+          p_amount: number
+          p_balance: number
+          p_customer: string
+          p_key: string
+        }
+        Returns: Json
+      }
+      rails_savings_wake_cards: {
+        Args: { p_customer: string }
+        Returns: {
+          brand: string | null
+          card_name: string | null
+          created_at: string
+          currency: string
+          customer_id: string
+          expiry_month: string | null
+          expiry_year: string | null
+          frozen_reason: string | null
+          funding: string
+          id: string
+          idempotency_key: string
+          masked_pan: string | null
+          partner_id: string
+          provider: string
+          provider_card_id: string | null
+          provider_reference: string | null
+          status: string
+          sudo_card_id: string
+          type: string
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "rails_cards"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       rails_signup_bump: {
         Args: { p_field: string; p_id: string; p_max: number }
         Returns: boolean

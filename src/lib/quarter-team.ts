@@ -33,6 +33,6 @@ export const AREA_PATH: Record<Area, "/dashboard/inbox" | "/dashboard/customers"
 export function pathAllowed(role: unknown, pathname: string): boolean {
   if (!isStaff(role)) return true;
   const path = pathname.replace(/\/+$/, "");
-  // A business's thrift groups and its money from abroad are part of Customers.
-  return STAFF_AREAS[role].some((a) => path === AREA_PATH[a] || (a === "customers" && (path === "/dashboard/groups" || path === "/dashboard/abroad")));
+  // A business's thrift groups, its customers' savings goals and its money from abroad are part of Customers.
+  return STAFF_AREAS[role].some((a) => path === AREA_PATH[a] || (a === "customers" && (path === "/dashboard/groups" || path === "/dashboard/abroad" || path === "/dashboard/savings")));
 }

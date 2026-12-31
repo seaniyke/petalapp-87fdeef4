@@ -59,10 +59,10 @@ export const getBank = createServerFn({ method: "POST" })
       const [{ publicLadder }, { levelRules }, { cleanParts, shows }, { cleanProgram, publicProgram }] = await Promise.all([import("@/server/rails/levels"), import("@/server/rails/levels.server"), import("@/lib/quarter-plan"), import("@/lib/quarter-rewards")]);
       // The business's own reward rules, so its practice app earns the way its real one will.
       const { data: rewards } = await sb.from("rails_reward_programs").select("enabled, cashback, referral, min_redeem, low_alert").eq("partner_id", site.id).maybeSingle();
-      const { data: offers } = await sb.from("rails_partners").select("thrift, product_type").eq("id", site.id).maybeSingle();
+      const { data: offers } = await sb.from("rails_partners").select("thrift, savings, product_type, markups").eq("id", site.id).maybeSingle();
       const parts = cleanParts(site.parts);
       const levels = publicLadder(await levelRules(sb)).filter((l) => l.level >= 1).map((l) => ({ level: l.level as number, name: l.name, unlocks: l.unlocks as string[], limits: l.limits, requires: l.requires as string[] }));
-      return { site: publicSite(site), wallet: null, practice: { levels, parts: { cards: shows(parts, "cards"), crypto: shows(parts, "crypto"), dollars: shows(parts, "dollars") }, rewards: rewards ? publicProgram(cleanProgram(rewards)) : null, thrift: offers?.thrift === true, lead: (await import("@/lib/quarter-thrift")).leadOf(offers) } };
+      return { site: publicSite(site), wallet: null, practice: { levels, parts: { cards: shows(parts, "cards"), crypto: shows(parts, "crypto"), dollars: shows(parts, "dollars") }, rewards: rewards ? publicProgram(cleanProgram(rewards)) : null, thrift: offers?.thrift === true, savings: offers?.savings === true, savings_early: (await import("@/server/rails/economics")).cleanMarkups(offers?.markups).savings_break ?? null, lead: (await import("@/lib/quarter-thrift")).leadOf(offers) } };
     }
     const { hostedPage } = await import("@/server/rails/hosted.server");
     const { forwardToPartner } = await import("@/server/rails/router.server");

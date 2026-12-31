@@ -17,7 +17,7 @@ import { hmacHex, randomToken, safeEqual, safeHaven, sha256Hex } from "./provide
 import { liveSession } from "./verification.server";
 import { DEFAULT_PUBLIC_ORIGIN, isPrivateHost } from "@/server/public-origin";
 
-const SITE = "id, name, status, brand_color, logo_url, site_slug, site_host, site_host_status, web_host, support_agent_id, assistant_enabled, signup_enabled, sender_name, reply_to_email, email_from, email_key, parts, thrift, product_type, app_design";
+const SITE = "id, name, status, brand_color, logo_url, site_slug, site_host, site_host_status, web_host, support_agent_id, assistant_enabled, signup_enabled, sender_name, reply_to_email, email_from, email_key, parts, thrift, savings, product_type, app_design";
 export type Site = { id: string; name: string; status: string; brand_color: string | null; logo_url?: string | null; site_slug: string | null; site_host: string | null; site_host_status?: string | null; web_host?: string | null; support_agent_id: string | null; assistant_enabled: boolean; signup_enabled: boolean; sender_name: string | null; reply_to_email: string | null; parts?: string[] | null; thrift?: boolean | null; product_type?: string | null; app_design?: unknown };
 /** `agent` is the business's own Custard AI assistant, when it has one. */
 export type PublicSite = { id: string; live: boolean; name: string; color: string | null; on_color: string | null; logo: string | null; signup: boolean; agent: string | null; /** What the business's product is built around, for the words on its first screen. */ lead?: Lead | null; /** How this business's app looks and moves; none keeps the standard look. */ design?: AppDesign | null };
@@ -374,7 +374,7 @@ export async function previewTransfer(sb: any, token: string, input: unknown, ba
   const rule = (fees.status === 200 ? fees.data?.schedule?.bank_transfer : null) as FeeRule | null;
   const fee = rule ? computeFee(b.data.amount, rule) : 0n;
   const total = toUnits(b.data.amount) + fee;
-  const balance = bal && bal.ok && bal.data?.data ? String(publicBalance(bal.data.data).available_balance) : null;
+  const balance = bal && bal.ok && bal.data?.data ? String(publicBalance(bal.data.data, g.customer.savings_locked).available_balance) : null;
   if (balance !== null && /^\d+(\.\d+)?$/.test(balance) && toUnits(balance) < total) {
     return { ok: false, explained: explainRefusal(402, { error: "insufficient_funds" }, await refusalContext(sb, g, { amount: b.data.amount, fee: fromUnits(fee, 2), balance })) };
   }

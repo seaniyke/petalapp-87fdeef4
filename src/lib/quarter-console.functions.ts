@@ -1,4 +1,5 @@
 import type { DeskGroupDetail, DeskSummary } from "@/lib/quarter-thrift";
+import type { SavingsDesk } from "@/lib/quarter-savings";
 import type { DeskRow as RemitDeskRow, DeskSummary as RemitDeskSummary } from "@/lib/quarter-remit";
 import type { Program, PublicFunding, PublicPromo, RewardActivity, RewardsDesk } from "@/lib/quarter-rewards";
 import { LIST_PAGE, LIST_PAGE_MAX } from "@/lib/paging";
@@ -153,6 +154,18 @@ export const quarterThrift = createServerFn({ method: "POST" })
     }
     const r = await asPartner(partner.id, "GET", `/thrift/groups?limit=${LIST_PAGE}&offset=${data.offset}`);
     return r.status === 200 && Array.isArray(r.data?.groups) ? { ok: true as const, summary: r.data as DeskSummary, group: null } : { ok: false as const, summary: null, group: null };
+  });
+
+/** A business's customers' savings goals, a page at a time, with the totals. Read only. */
+export const quarterSavings = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ offset: z.number().int().min(0).max(1_000_000).default(0) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { partner } = await open(context.userId, data.partner, "customers");
+    if (!partner) return { ok: false as const, desk: null };
+    const { asPartner } = await import("@/server/rails/console.server");
+    const r = await asPartner(partner.id, "GET", `/savings/goals?limit=${LIST_PAGE}&offset=${data.offset}`);
+    return r.status === 200 && Array.isArray(r.data?.goals) ? { ok: true as const, desk: r.data as SavingsDesk } : { ok: false as const, desk: null };
   });
 
 /** A remittance business's money from abroad or money sent abroad, a page at a time, with the totals for both. Read only. */

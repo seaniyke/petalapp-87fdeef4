@@ -42,7 +42,7 @@ export const ARCHETYPES: readonly Archetype[] = [
     words: /\b(marketplace|escrow|milestones?|multi.?vendor|sellers?|vendors?|creators?)\b/i },
   { key: "payroll", name: "Payroll and mass payouts", short: "Payroll", core: "Many people paid at once, on a schedule, with approval.", ask: "payees, schedule", suggests: [], built: false,
     words: /\b(payroll|salar(y|ies)|mass pay(out|ment)s?|bulk pay(out|ment)s?|disbursements?|stipends?)\b/i },
-  { key: "savings", name: "Target savings", short: "Target savings", core: "Goals a customer saves towards, with a rhythm and a release date.", ask: "goals, rhythm", suggests: [], built: false,
+  { key: "savings", name: "Target savings", short: "Savings", core: "Goals a customer saves towards, with a rhythm and the day each one opens; the money stays set aside in their own account until then.", ask: "goals, rhythm", suggests: [], built: true,
     words: /\b(target savings?|savings? goals?|lock ?box|piggy ?bank|save towards|vaults?)\b/i },
   { key: "rewards", name: "Rewards and loyalty", short: "Rewards", core: "Cashback, invites, streaks and promo codes paid from the business's own pool.", ask: "what earns, pool funding", suggests: [], built: false,
     words: /\b(loyalty|cashback|rewards? (app|program|programme|platform)|points)\b/i },

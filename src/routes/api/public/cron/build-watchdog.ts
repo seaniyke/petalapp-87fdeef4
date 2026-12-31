@@ -79,6 +79,11 @@ export async function handleBuildWatchdog(request: Request): Promise<Response> {
     .then(([m, c]) => m.sweepCloudDays(c.supabaseAdmin))
     .catch(() => { console.error("[cron/build-watchdog] app days unavailable"); });
 
+  // Savings goals whose day has come open by themselves, and the cards paused for them are switched back on.
+  await Promise.all([import("@/server/rails/savings.server"), import("@/integrations/supabase/client.server")])
+    .then(([m, c]) => m.sweepSavings(c.supabaseAdmin))
+    .catch(() => { console.error("[cron/build-watchdog] savings unavailable"); });
+
   // Products being built for businesses whose owners are not watching are moved on and their owners told.
   // The builder's private routes are refused on the address this job is called on, so it calls the primary one.
   await Promise.all([import("@/server/rails/product.server"), import("@/integrations/supabase/client.server"), import("@/server/internal-origin")])

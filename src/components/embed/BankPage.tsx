@@ -264,7 +264,7 @@ function Welcome({ site, slug, practice, invites = false }: { site: Site; slug?:
     details: "Open your account", bank_code: "Enter the code from your bank",
   };
   const sub: Record<Step, string> = {
-    email: site.signup ? (site.lead === "thrift" ? "Sign in, or open an account to save with your group." : site.lead === "remittance" ? "Sign in, or open an account to receive money from abroad." : site.lead === "crypto" ? "Sign in, or open an account to buy and sell crypto." : "Sign in, or open an account in about two minutes.") : "Use the email or username on your account.",
+    email: site.signup ? (site.lead === "thrift" ? "Sign in, or open an account to save with your group." : site.lead === "savings" ? "Sign in, or open an account to save towards your goals." : site.lead === "remittance" ? "Sign in, or open an account to receive money from abroad." : site.lead === "crypto" ? "Sign in, or open an account to buy and sell crypto." : "Sign in, or open an account in about two minutes.") : "Use the email or username on your account.",
     code: `We've sent a 6-digit code to ${id?.kind === "email" ? id.email : "the email on your account"}. It lasts 10 minutes.`,
     details: "Your email is confirmed. Your account opens as soon as your BVN or NIN is checked.",
     bank_code: `Your bank has texted a code to the phone number linked to your ${idType}.`,

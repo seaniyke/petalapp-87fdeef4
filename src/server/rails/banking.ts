@@ -5,10 +5,13 @@ const num = (v: unknown): string => {
   return Number.isFinite(n) ? n.toFixed(2) : "0.00";
 };
 
-export function publicBalance(a: any) {
+/** `locked` is what the customer has set aside in savings: it stays in the account but is not available to spend. */
+export function publicBalance(a: any, locked?: unknown) {
+  const kept = Number(locked) > 0 ? Number(locked) : 0;
   return {
     currency: String(a?.currencyCode ?? "NGN").toLowerCase(),
-    available_balance: num(Number(a?.accountBalance ?? 0) - Number(a?.lienBalance ?? 0)),
+    available_balance: num(Math.max(0, Number(a?.accountBalance ?? 0) - Number(a?.lienBalance ?? 0) - kept)),
+    ...(kept > 0 ? { savings_locked: num(kept) } : {}),
     ledger_balance: num(a?.bookBalance ?? a?.accountBalance),
     account_number: a?.accountNumber ?? null,
     account_name: a?.accountName ?? null,

@@ -70,7 +70,9 @@ const str = (v: unknown, max = 140): string | null => (typeof v === "string" && 
 export function hostedAccount(b: any) {
   const available = money(b?.available_balance);
   if (!b || available === null) return null;
-  return { account_number: str(b.account_number, 20), account_name: str(b.account_name), bank: str(b.bank) ?? "Safe Haven MFB", balance: available, currency: "ngn" as const };
+  const saved = money(b.savings_locked);
+  // `balance` is what can be spent; `saved` is the part of the account set aside in savings, shown beside it.
+  return { account_number: str(b.account_number, 20), account_name: str(b.account_name), bank: str(b.bank) ?? "Safe Haven MFB", balance: available, currency: "ngn" as const, ...(saved ? { saved } : {}) };
 }
 /** One line of activity as the customer sees it; the optional parts are what its own receipt shows. */
 export type HostedLine = { direction: "credit" | "debit"; amount: string; narration: string; at: string | null; type?: string; reference?: string; balance_after?: string; reversal?: true };

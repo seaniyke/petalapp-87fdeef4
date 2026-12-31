@@ -11,6 +11,7 @@ import { explainRefusal, type Explained } from "./insights";
 import { withinDisputeWindow } from "./card-controls";
 import { z } from "zod";
 import { ThriftCreateInput, ThriftJoinInput } from "@/lib/quarter-thrift";
+import { SavingsAddInput, SavingsCreateInput } from "@/lib/quarter-savings";
 import { RemitCreateInput, RemitSendInput, RemitSendQuoteInput } from "@/lib/quarter-remit";
 import { BeneficiaryRemoveInput } from "@/lib/quarter-neobank";
 import { HISTORY_PAGE } from "@/lib/bank-history";
@@ -629,6 +630,82 @@ async function thriftPay(c: Ctx, input: unknown) {
   return known ? no(known[0], known[1]) : sorry(c, r);
 }
 
+// ───── Target savings ─────
+const SAVINGS_WORDS: Record<string, [string, string]> = {
+  savings_off: ["Savings aren't offered here", "Nothing was changed."],
+  verify_first: ["Open your bank account first", "Savings are set aside in your own bank account. Finish opening it under Account, then come back."],
+  customer_on_hold: ["Your account is on hold", "Message the team for help. Nothing was changed."],
+  customer_held: ["Your account is on hold", "Message the team for help. Nothing was changed."],
+  too_many_goals: ["That's the most goals you can have", "Wait for one to open before starting another."],
+  bad_date: ["Choose another day", "Pick a day after today, up to a year from now."],
+  invalid: ["Check the details", "Use whole naira: a target from ₦1,000, and ₦100 or more each time."],
+  no_such_goal: ["That goal isn't here", "Nothing was changed."],
+  goal_ended: ["This goal has opened", "Start a new goal to keep saving. Nothing was set aside."],
+  not_enough: ["Not enough money to set aside", "Add money to your account first. Nothing was changed."],
+  payment_in_flight: ["A payment is still going through", "Wait a minute for it to finish, then set money aside. Nothing was changed."],
+  card_pause_failed: ["Your card couldn't be paused", "A card that spends straight from your account is paused while money is set aside, and it couldn't be reached. Nothing was set aside."],
+  balance_unavailable: ["Your balance can't be read right now", "Nothing was set aside. Please try again in a moment."],
+  still_locked: ["This goal is still locked", "It opens on its day. Nothing was moved."],
+  conflict: ["That was already done", "Check your goal before trying again."],
+  approval_required: ["Not open yet", "Savings open once this app is live."],
+  early_not_offered: ["This goal opens on its day", "Opening early isn't offered here. Nothing was changed."],
+  not_locked: ["This goal is already open", "Nothing was changed."],
+  breaking: ["This goal is being opened", "The fee is being confirmed. There is nothing more to do, and please don't try again."],
+  fee_not_taken: ["The goal wasn't opened", "The fee wasn't taken and your goal is locked as before. You can try again."],
+};
+const savingsNo = (r: Reply, fallback: [string, string]): Failed => {
+  const code = String(r.data?.error ?? ""), w = SAVINGS_WORDS[code] ?? fallback;
+  if (code === "not_enough" && typeof r.data?.free === "string") return no(w[0], `You have ₦${Number(r.data.free).toLocaleString("en-NG", { minimumFractionDigits: 2 })} free to set aside. Nothing was changed.`);
+  return no(w[0], w[1]);
+};
+const GoalRef = z.object({ goal: z.string().uuid() });
+/** The customer's goals. Not shown at all when the business does not offer savings and nothing is set aside. */
+async function savingsHome(c: Ctx) {
+  if (c.g.customer.pooled) return { ok: false as const };
+  const r = await call(c.g.partner.id, c.baseUrl, "GET", `${me(c)}/savings`);
+  return r.status === 200 && Array.isArray(r.data?.goals) ? { ok: true as const, goals: r.data.goals, locked: String(r.data.locked ?? "0.00"), paused_cards: Number(r.data.paused_cards) || 0, on: r.data.on === true } : { ok: false as const };
+}
+async function savingsCreate(c: Ctx, input: unknown) {
+  const b = SavingsCreateInput.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/savings`, b.data);
+  return r.status === 201 && r.data?.id ? { ok: true as const, id: String(r.data.id) } : savingsNo(r, ["The goal wasn't made", "Nothing was changed. Please try again in a moment."]);
+}
+/** Sets money aside. The PIN is asked first: it takes money out of reach until the goal's day. */
+async function savingsAdd(c: Ctx, input: unknown) {
+  const b = GoalRef.extend({ amount: SavingsAddInput.shape.amount, key: z.string().min(8).max(80), pin: z.string() }).safeParse(input);
+  if (!b.success) return bad(b.error);
+  const stop = await withPin(c, b.data.pin);
+  if (stop) return stop;
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/savings/${b.data.goal}/add`, { amount: b.data.amount, idempotency_key: key(c, b.data.key) });
+  return (r.status === 200 || r.status === 201) && r.data?.ok ? { ok: true as const, saved: String(r.data.saved), locked: String(r.data.locked) } : savingsNo(r, ["Nothing was set aside", "Please try again in a moment."]);
+}
+/** What opening a goal early would cost. Quiet when it isn't offered, so the screen simply doesn't show it. */
+async function savingsBreakQuote(c: Ctx, input: unknown) {
+  const b = GoalRef.safeParse(input);
+  if (!b.success) return { ok: false as const };
+  const r = await call(c.g.partner.id, c.baseUrl, "GET", `${me(c)}/savings/${b.data.goal}/break`);
+  return r.status === 200 && typeof r.data?.fee === "string" ? { ok: true as const, saved: String(r.data.saved), fee: String(r.data.fee), get: String(r.data.get) } : { ok: false as const };
+}
+/** Opens a goal before its day for the business's fee. The PIN is asked first: a fee is taken. */
+async function savingsBreak(c: Ctx, input: unknown) {
+  const b = GoalRef.extend({ pin: z.string() }).safeParse(input);
+  if (!b.success) return no("That goal isn't here", "Nothing was changed.");
+  const stop = await withPin(c, b.data.pin);
+  if (stop) return stop;
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/savings/${b.data.goal}/break`, {});
+  if (r.status === 201 && r.data?.ok) return { ok: true as const, status: "opened", fee: String(r.data.fee), amount: String(r.data.amount) };
+  // The fee had no clear answer: the goal is held as being opened and settles by itself, never asked for twice.
+  if (r.status === 202) return { ok: true as const, status: "processing" };
+  return savingsNo(r, ["The goal wasn't opened", "Nothing was changed. Please try again in a moment."]);
+}
+async function savingsRelease(c: Ctx, input: unknown) {
+  const b = GoalRef.safeParse(input);
+  if (!b.success) return no("That goal isn't here", "Nothing was changed.");
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", `${me(c)}/savings/${b.data.goal}/release`, {});
+  return r.status === 200 && r.data?.ok ? { ok: true as const, amount: String(r.data.amount) } : savingsNo(r, ["That didn't go through", "Nothing was changed. Please try again in a moment."]);
+}
+
 // ───── Money from abroad ─────
 const REMIT_WORDS: Record<string, [string, string]> = {
   remit_off: ["Money from abroad isn't offered here", "Nothing was changed."],
@@ -747,6 +824,7 @@ const ACTIONS: Record<string, { cap: string; run: (c: Ctx, input: unknown) => Pr
   "beneficiaries.list": { cap: "account", run: beneficiariesList },
   "beneficiaries.remove": { cap: "account", run: beneficiariesRemove },
   "thrift.home": { cap: "account", run: thriftHome }, "thrift.create": { cap: "account", run: thriftCreate }, "thrift.join": { cap: "account", run: thriftJoin }, "thrift.start": { cap: "account", run: thriftStart }, "thrift.leave": { cap: "account", run: thriftLeave }, "thrift.pay": { cap: "account", run: thriftPay },
+  "savings.home": { cap: "account", run: savingsHome }, "savings.create": { cap: "account", run: savingsCreate }, "savings.add": { cap: "account", run: savingsAdd }, "savings.release": { cap: "account", run: savingsRelease }, "savings.break_quote": { cap: "account", run: savingsBreakQuote }, "savings.break": { cap: "account", run: savingsBreak },
   "remit.home": { cap: "account", run: remitHome }, "remit.create": { cap: "account", run: remitCreate },
   "remit.send_quote": { cap: "payments", run: remitSendQuote }, "remit.send": { cap: "payments", run: remitSend },
   "rewards.home": { cap: "account", run: rewardsHome }, "rewards.move": { cap: "account", run: rewardsMove }, "rewards.promo": { cap: "account", run: rewardsPromo },

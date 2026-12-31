@@ -1,3 +1,11 @@
+# Target savings (31 Dec, 07:40 UTC)
+- [x] Goals (name, target, the day it opens, optional plan), setting money aside with the PIN, the check on every payment out of the account, account-linked cards paused and switched back on, goals opening by themselves on their day, the owner's read-only Savings tab under Customers, practice mode.
+- [x] Owner (31 Dec, 07:23 UTC): a customer can open a goal early for a fee the business sets under Set up, Prices and keeps. With no price set, goals stay locked until their day.
+- [x] Checked: rule tests, a database self-check of every rule on made-up records (undone), and a practice run on a phone-sized screen (make a goal, wrong PIN refused, set aside, balance drops, skip to its day, open, open another early for a 5% fee).
+- [x] The business assistant (version 16) and the receptionist's notes say target savings is built and that Brand also changes the app's look. To fit the length allowance, three small lines were cut: "Other prices: the dashboard", "In test: links and rules only", and "a card app" from the receptionist's list.
+- [ ] Not exercised: real money set aside, a real payment refused for dipping into savings, a real card paused and switched back on, a real early-opening fee (needs publishing and a live business with savings on). The Savings tab and the new price row were not seen signed in.
+- [ ] Not built: adding to a goal automatically on its plan (the app reminds, the customer adds); a switch for an existing business to turn savings on (today it is switched on when a product described as savings is built); "paused for savings" wording on the card itself.
+
 # Custom builds that never look alike (31 Dec, 01:50 UTC)
 - [x] Builder instruction rewritten: no "website only" brochure, no fixed pages, layout or photographs-only rule; the design, motion and interaction are invented per business. Still fixed: the website takes no sign-in details, PIN or payment.
 - [x] Each built product's app gets its own design at build (background, balance card, swipeable cards, round-icon or tile actions, three bottom bars, corners, lettering, sign-in opening, slide to send, colour), from the business and the founder's words; the website starts from a matching look and is told how the app is designed.
@@ -5,7 +13,6 @@
 - [x] Landing page typed lines now name the products Quarter builds.
 - [x] Checked: 52 rule tests; three different designs walked on a phone-sized screen in practice mode (sign-in, home, swipe to account card, send from a saved recipient; a tap on "slide to send" did nothing and a slide sent).
 - [ ] Not seen: the look picker signed in on the dashboard; the black-card balance style on screen; a real build written under the new instruction (needs publishing, then a new build); any look on a real phone.
-- [ ] John and the receptionist do not yet know that an owner can change the app's look (guidance not raised).
 - [ ] From the owner's reference videos, not built: card colour chosen by the customer, purpose chips and own keypad on Send, balance-after while typing, card spending limit bar, promo banners, year-in-review story, passkey unlock, receipt scanning.
 
 # Urgent product types (31 Dec, 00:58 UTC)
@@ -13,7 +20,7 @@
 - [x] Digital bank: saved recipients ("Send again") and a monthly spending summary; a transfer with no kept type now counts under Transfers. Rule tests pass; tried in practice.
 - [x] Crypto exchange: the app opens on what the customer's coins are worth, with Buy, Sell and Receive one tap away; a brief that describes one becomes a crypto product with crypto switched on. Rule tests pass; tried in practice on a phone-sized screen (open wallet, worth shown, Buy opens).
 - [ ] Crypto exchange not built: a merchant's own screen for crypto payment links. Not exercised: a real buy or sale from the new home screen (the forms themselves are the existing ones).
-- [ ] Target savings: owner chose money set aside in the customer’s main account and account-linked cards paused until release (31 Dec, 01:00 UTC). Decision resolved; implementation remains: atomic savings/spending reservations across all naira debit paths, confirmed card pause before activation, prevent card reactivation or new active account cards while locked, and release without undoing a separate customer/business freeze. No real card is paused by this decision alone.
+- [x] Target savings: built, see the top section.
 - [ ] Akawo: connect the Akawo.ng workspace once its own daily-collector product is built (owner asked, 31 Dec).
 
 # Remittance: money from abroad (30 Dec, 23:55 UTC)

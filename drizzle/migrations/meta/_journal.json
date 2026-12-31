@@ -890,6 +890,34 @@
       "when": 1798680649219,
       "tag": "0126_rails_partner_app_design",
       "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1798700667125,
+      "tag": "0127_rails_target_savings",
+      "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1798700930799,
+      "tag": "0128_rails_savings_add_card_check_last",
+      "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1798701948309,
+      "tag": "0129_rails_savings_break_early",
+      "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1798702108792,
+      "tag": "0130_rails_savings_break_claim_time",
+      "breakpoints": true
     }
   ]
 }

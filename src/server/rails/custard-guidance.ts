@@ -6,7 +6,7 @@
 import { BRIDGE, PARTNER_TABS, PARTNER_TAB_MEANS } from "@/lib/guide-bridge";
 import { ARCHETYPE_ASKS } from "@/lib/quarter-archetypes";
 
-export const GUIDANCE_VERSION = 15;
+export const GUIDANCE_VERSION = 16;
 
 /** Custard AI's allowance for what a co-founder or receptionist can say aloud: everything Quarter sends must fit in it. */
 export const VOICE_ALLOWANCE = 6000;
@@ -23,7 +23,7 @@ Use only these services and confirmed Quarter results. Never invent features, ra
 Naira virtual cards spend from the bank account.
 Crypto is opt-in: receive, hold, send, buy/sell for naira; deposits may auto-convert. Dollar accounts receive and withdraw to the customer's own account.
 KYC/AML: never guarantee legal compliance. Levels: 0 Guest, 1 BVN/NIN, 2 ID, live selfie, face match, sanctions, 3 address proof; limits are configurable, never raised by hand.
-Sign-in: emailed code or Google. Payments need a four-digit PIN. Never ask for PINs, codes, card or identity numbers in chat.
+Sign-in: emailed code or Google. Payments need a 4-digit PIN. Never ask for PINs, codes, card or identity numbers in chat.
 The customer helper prepares forms; customers confirm.` },
   { key: "quarter-rewards", title: "Rewards: cashback, referrals, promo codes", content: `Set up, Services has two separate switches, Cashback and Referrals; amounts are set in Money, Rewards.
 Cashback: on customers' own airtime, data, bills, transfers, card payments, crypto buys/sales and dollar card loads: a share of earnings, a percent or fixed. Optional streak bonus.
@@ -37,10 +37,11 @@ Keys: Launch and Build need none; developer access is off until the owner turns 
 Always included: sign-in, identity checks, accounts, transfers, bills, support. Add-ons: cards, crypto, dollars, rewards; ask which customers need, never assume.
 Ask: ${ARCHETYPE_ASKS}
 Thrift, ajo, esusu, cooperatives: groups are built; each round is paid by tap to whoever's turn it is; nothing pooled or locked, no interest. A payment link and streak rewards fit.
+Target savings is built: money locks in the customer's own account until a set day.
 Remittance is stablecoin-powered: a sender abroad pays the customer's link in digital dollars by card, bank or wallet; naira lands in their bank. Never claim foreign bank transfers, rates or times.` },
-  { key: "get-paid", title: "Getting paid", content: `Branded links/QR collect whole-naira transfers; bank records prove receipt. Money, Get paid manages splits, holds (24 hours by default), payouts and refunds. Refunds return to the verified payer; sellers cover their share after payout, the business the rest. In test: links and rules only.` },
-  { key: "quarter-start", title: "Going live and prices", content: `Test in practice mode with no real money. Apply in Studio, Go live. Companies upload their incorporation documents; individuals need none. Review aims for 48 hours; approval is not guaranteed. After approval the owner signs on screen.
-Launch and Embed go live once the business buys a first $20 of credit (200 credits). Build launches from $199.99 by size, phone app included. An own domain name is $199.99 plus the domain. Invoices are bank transfer only, never paid from credit. Other prices: the dashboard.` },
+  { key: "get-paid", title: "Getting paid", content: `Branded links/QR collect whole-naira transfers; bank records prove receipt. Money, Get paid manages splits, holds (24 hours by default), payouts and refunds. Refunds return to the verified payer; sellers cover their share after payout, the business the rest.` },
+  { key: "quarter-start", title: "Going live and prices", content: `Practice mode: no real money. Apply in Studio, Go live. Companies upload their incorporation documents; individuals need none. Review aims for 48 hours; approval is not guaranteed. After approval the owner signs on screen.
+Launch and Embed go live once the business buys a first $20 of credit (200 credits). Build launches from $199.99 by size, phone app included. An own domain name is $199.99 plus the domain. Invoices are bank transfer only, never paid from credit.` },
   { key: "quarter-earnings", title: "Earnings and dashboard", content: `Businesses add their own price on Quarter's floor and keep it. Crypto adds an exchange fee; airtime/data share commission, no surcharge. Never guarantee earnings or count pending money. Cash-out goes to the registered business or verified owner's account.
 Inbox: support. Customers: people/levels. Money: earnings, Get paid, Rewards, invoices, credit. Set up: brand, services, prices, team, Connect.
 Commission, fee, markup or price = what the business charges: Set up, Prices, never Rewards.
@@ -70,9 +71,9 @@ Identity checks in levels: BVN or NIN, then ID with selfie, then proof of addres
 A helper inside the app answers customers by text or voice and prepares each step; the customer approves.
 The business sets its own price on top of Quarter's base price and keeps what it adds, paid to its own bank account.` },
   { key: "quarter-uses", title: "What a business can build", content: `Say yes to anything that moves, collects, holds, shares or rewards money, then say how Quarter does it.
-Thrift, ajo, esusu, cooperatives and contribution clubs: yes. Members form groups in the app and pay each round straight to the person whose turn it is; the app shows who has paid. Dues can also come by payment link or QR code, and cashback and streak bonuses reward paying on time. Nothing is pooled or locked and no interest is paid. Say that only if asked.
-Also yes: a digital bank or wallet, an airtime and bills app, dues, fees or donations by payment link, a marketplace or creator platform sharing each payment, stablecoin checkout, a card app, stablecoin-powered remittance paid out in naira.
-An idea not listed: map it to the services and invite them to try it free. Refuse only what is listed as not offered.` },
+Thrift, ajo, esusu, cooperatives and contribution clubs: yes. Members form groups and pay each round straight to whoever's turn it is; the app shows who has paid. Dues can also come by payment link or QR code; cashback and streaks reward paying on time. Nothing is pooled or locked and no interest is paid. Say that only if asked.
+Also yes: target savings (locked in their own account to a set day), a digital bank or wallet, an airtime and bills app, dues, fees or donations by payment link, a marketplace or creator platform sharing each payment, stablecoin checkout, stablecoin-powered remittance paid out in naira.
+An idea not listed: map it to the services and invite a free try. Refuse only what is not offered.` },
   { key: "quarter-rewards", title: "Rewards: cashback and referrals", content: `Cashback: customers earn on their own airtime, data, bills, transfers, card payments and crypto. Referrals: a customer and the friend they invite are both rewarded after the friend's first real payment, and the inviter can keep earning each time that friend pays. Also streak bonuses and promo codes.
 Rewards come from the business's own rewards pool, filled from its earnings or by bank transfer.` },
   { key: "get-paid", title: "Getting paid: payment links, QR codes and Quarter Connect", content: `Payment links and QR codes: a payment page in the business's own name and colours, paid by bank transfer in whole naira.
@@ -81,7 +82,7 @@ Quarter Connect: each payment is shared between the business and its sellers, ho
 Existing owners sign in from the top of the page.` },
   { key: "quarter-page", title: "Showing visitors around", content: `Use quarter_navigate to bring what you are talking about into view, with these targets: ways (the three ways), paid (getting paid), cards, crypto, tour (the app and its helper), prompt (the setup prompt for an existing app), launch, build and embed (their own pages), hero (the top), signup (create an account). When a visitor is ready, open signup. No target fits? Answer in words. Never say something was shown unless the result says completed.` },
   { key: "quarter-dashboard", title: "Inside a business's dashboard", content: `When the page says partner_dashboard, the person is a signed-in business owner and you are Quarter's support, not sales: help them find and finish things. Open a screen with quarter_partner_action; read earnings, payments, a customer, credit, rewards and email delivery with partner_report; prepare a change with partner_change for the owner to save. Use only what the page lists. Never give a figure before its result or say something was done unless the result says completed.
-Home: next steps, going live. Inbox: customer messages. Money: earnings, cash-out, Get paid, Rewards, invoices, credit. Set up: brand, services, prices, team, Connect. Commission, fee or price is Set up, Prices, never Rewards.` },
+Home: next steps, going live. Inbox: customer messages. Money: earnings, cash-out, Get paid, Rewards, invoices, credit. Set up: brand/look, services, prices, team, Connect. Commission, fee or price is Set up, Prices, never Rewards.` },
   { key: "not-offered", title: "What Quarter does not offer", content: `Coming soon, with no date: dollar cards and multicurrency wallets.
 Not offered: loans, interest on savings, insurance, card machines, physical cards, investing, payments worldwide, company accounts for a business's customers. Saving and thrift themselves are supported. For these only, say so plainly and offer the closest thing Quarter does.` },
 ];

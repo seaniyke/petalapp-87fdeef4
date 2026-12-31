@@ -86,6 +86,11 @@ export async function handleCustomerTransfers(req: Request, seg: string[], p: Pa
   const fee = rule ? markupOf(b.amount, rule) : 0n;
   const master = process.env["SAFEHAVEN_REVENUE_ACCOUNT"] ?? "";
   if (route !== "ledger" && !/^\d{10}$/.test(master)) return err(503, "wallet_not_configured");
+  // Money leaving a bank account must fit beside what its owner has set aside in savings.
+  if (route === "bank" || route === "bank_to_wallet") {
+    const kept = await (await import("./savings.server")).savingsRefusal(sb, from, amount + fee, b.idempotency_key);
+    if (kept) return reply({ error: kept.code, message: kept.message }, kept.status);
+  }
   const daily = rules[state.level].daily_transfer_ngn;
   if (daily !== null) {
     const { data, error } = await sb.rpc("rails_reserve_daily_transfer", { p_partner: p.id, p_customer: from.id, p_key: b.idempotency_key, p_amount: fromUnits(amount, 2), p_cap: daily, p_since: lagosDayStart(Date.now()) });

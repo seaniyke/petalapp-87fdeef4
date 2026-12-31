@@ -60,7 +60,7 @@ export async function hostedPage(token: string, sb: any, forward: Forward): Prom
   if (!s || !showsWallet(s.capabilities)) return { kind: "identity", view: await hostedSession(token, sb, forward) };
   void sb.from("rails_sessions").update({ last_seen_at: new Date().toISOString() }).eq("id", s.id).then(() => undefined, () => undefined);
 
-  const { data: partner } = await sb.from("rails_partners").select("name, status, brand_color, logo_url, support_agent_id, assistant_enabled, thrift, product_type, app_design").eq("id", s.partner_id).maybeSingle();
+  const { data: partner } = await sb.from("rails_partners").select("name, status, brand_color, logo_url, support_agent_id, assistant_enabled, thrift, savings, product_type, app_design").eq("id", s.partner_id).maybeSingle();
   let v = await latest(sb, s.customer_id);
   if (v && (v.status === "pending" || v.status === "in_review")) v = (await syncVerification(sb, v, forward)).row;
   const held = await levelState(sb, s.customer_id);
@@ -88,7 +88,7 @@ export async function hostedPage(token: string, sb: any, forward: Forward): Prom
     if (c.safehaven_account_id) {
       const id = encodeURIComponent(c.safehaven_account_id);
       const [bal, st] = await Promise.all([safeHaven("GET", `/accounts/${id}`), safeHaven("GET", `/accounts/${id}/statement?page=0&limit=10`)]);
-      if (bal.ok && bal.data?.data) wallet.account = hostedAccount(publicBalance(bal.data.data));
+      if (bal.ok && bal.data?.data) wallet.account = hostedAccount(publicBalance(bal.data.data, c.savings_locked));
       if (st.ok && Array.isArray(st.data?.data)) wallet.activity = hostedActivity(publicStatement(st.data.data, await (await import("./banking.server")).billsForStatement(sb, s.partner_id, s.customer_id, st.data.data)), LIST_PAGE, s.opened_by === "customer");
     }
   }

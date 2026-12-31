@@ -477,6 +477,9 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
 
   // Thrift groups: members, turns and each round's payment, which is an ordinary in-app transfer.
   if (seg[0] === "thrift" && seg[1] === "groups") return (await import("./thrift.server")).handleThriftDesk(req, m, seg, p, { json, err, db });
+  // Target savings: money set aside in the customer's own account until a day they choose.
+  if (seg[0] === "savings" && seg[1] === "goals") return (await import("./savings.server")).handleSavingsDesk(req, m, seg, p, { json, err, db });
+  if (seg[0] === "customers" && seg[2] === "savings") return (await import("./savings.server")).handleSavings(req, m, seg, p, { json, err, db, customerOf: (id: string) => customerOf(p, id), record: (row: any) => record(p, row), transfer: transferOutcome });
   if (seg[0] === "customers" && seg[2] === "thrift") return (await import("./thrift.server")).handleThrift(req, m, seg, p, { json, err, db, customerOf: (id: string) => customerOf(p, id), transfer: transferOutcome, forward: forwardToPartner });
   // Rewards: the business's pool and rules, and a customer's rewards, invite and move to their balance.
   const rewards = await (await import("./rewards.server")).handleRewards(req, m, seg, p, rewardDeps);
@@ -723,7 +726,8 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     if (!c.safehaven_account_id) return err(409, "customer_has_no_bank_account");
     const r = await safeHaven("GET", `/accounts/${encodeURIComponent(c.safehaven_account_id)}`);
     if (!r.ok || !r.data?.data) return providerFail("safehaven", r);
-    return json({ customer_id: c.id, balance: publicBalance(r.data.data) });
+    // What is set aside in savings is not spendable, so it is not counted as available.
+    return json({ customer_id: c.id, balance: publicBalance(r.data.data, c.savings_locked) });
   }
 
   // Bank statement straight from Safe Haven: every credit, debit and fee on the account.
@@ -811,6 +815,8 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     if (!brandOffered(b.brand)) return err(422, "card_brand_unavailable", BRAND_REFUSAL);
     { const no = await levelRefusal(sb, p, c, "ngn_card", levelDeps); if (no) return no; }
     if (!c.safehaven_account_number) return err(409, "customer_has_no_bank_account");
+    // A new card would spend straight from the account, past what is set aside in savings.
+    if (Number(c.savings_locked) > 0) return err(409, "savings_locked", "A card spends straight from this account, and part of its balance is set aside in savings. The card can be made once the savings have opened.");
     const issueFee = computeFee("0", ruleFor("card_issuance", p.fee_schedule));
     if (issueFee > 0n && !(await hasFunds(c, issueFee))) return err(402, "insufficient_funds", `The card costs ₦${fromUnits(issueFee, 2)}.`);
     let debit = process.env["SUDO_DEBIT_ACCOUNT_ID"] ?? null;
@@ -830,6 +836,11 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     const funding = cardFunding(await attachedAccount(r.data.data), c.safehaven_account_number);
     const { data: row, error } = await sb.from("rails_cards").insert({ partner_id: p.id, customer_id: c.id, idempotency_key: b.idempotency_key, ...cardRecord(r.data.data), funding }).select("*").single();
     if (error) return err(500, "card_store_failed");
+    // Money set aside while the card was being made pauses it at once.
+    if (funding === "account") {
+      const { data: locked } = await sb.rpc("rails_savings_locked", { p_customer: c.id });
+      if (Number(locked) > 0 && await (await import("./savings.server")).pauseForSavings(sb, c.id)) { row.status = "inactive"; row.frozen_reason = "savings"; }
+    }
     const feeCollection = await collectNgnFee(c.safehaven_account_number, issueFee, `card-${b.idempotency_key}`);
     await record(p, { kind: "card_issuance", provider: "sudo", customer_id: c.id, currency: "ngn", amount: "0", fee: issueFee, idempotency_key: `card-${b.idempotency_key}`, provider_ref: row.sudo_card_id, status: "successful", details: { card_id: row.id, fee_collection: feeCollection, funding } });
     // Read after the card's price was taken, so the figure is what the card can spend now.
@@ -883,10 +894,23 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     if (m === "PATCH" && at("cards", "*")) {
       const b = await body(req, CardStatusInput);
       if (b instanceof Response) return b;
+      // A card that spends straight from the account stays paused while money is set aside in savings.
+      const savers = card.funding === "account" && b.status === "active" ? await import("./savings.server") : null;
+      if (savers) {
+        const { data: locked, error: le } = await sb.rpc("rails_savings_locked", { p_customer: card.customer_id });
+        if (le) return err(503, "savings_check_unavailable", "Your savings could not be checked. The card was not changed.");
+        if (Number(locked) > 0) return err(409, "savings_locked", "This card spends straight from the account, and part of its balance is set aside in savings. It switches back on by itself once the savings have opened.");
+      }
       const r = await sudo("PUT", `/cards/${encodeURIComponent(card.sudo_card_id)}`, { status: b.status });
       // The provider can answer 200 and still refuse in the body: the card is only called frozen or active when it really is.
       if (!sudoDone(r)) return err(422, "card_update_failed");
-      const { data: row } = await sb.from("rails_cards").update({ status: b.status, updated_at: new Date().toISOString() }).eq("id", card.id).select("*").single();
+      // A freeze the customer or the business asked for is theirs: it is no longer released when savings open.
+      let { data: row } = await sb.from("rails_cards").update({ status: b.status, ...(card.frozen_reason === "savings" ? { frozen_reason: null } : {}), updated_at: new Date().toISOString() }).eq("id", card.id).select("*").single();
+      if (savers) {
+        // Money set aside while the card was being switched on pauses it again.
+        const { data: locked } = await sb.rpc("rails_savings_locked", { p_customer: card.customer_id });
+        if (Number(locked) > 0 && await savers.pauseForSavings(sb, card.customer_id)) row = row ? { ...row, status: "inactive", frozen_reason: "savings" } : row;
+      }
       const balance = row && readsBalance(row) ? await cardSpendable(sb, row, null) : null;
       return json({ card: withBalance(publicCard(row), balance), balance });
     }
@@ -1117,6 +1141,10 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       if (no) return json({ error: no.code, message: no.message }, 403);
     } else { const no = await levelRefusal(sb, p, c, "bill_payments", levelDeps); if (no) return no; }
     const fee = computeFee(b.amount, ruleFor(kind.op, p.fee_schedule));
+    if (!wallet) {
+      const kept = await (await import("./savings.server")).savingsRefusal(sb, c, toUnits(b.amount) + fee, b.idempotency_key);
+      if (kept) return err(kept.status, kept.code, kept.message);
+    }
     const debitAccount = wallet ? process.env["SAFEHAVEN_REVENUE_ACCOUNT"] : c.safehaven_account_number;
     if (!debitAccount) return err(503, "wallet_not_configured");
     // Written down before the bank is asked, from a wallet or a bank account alike: one request key buys a bill once.
@@ -1350,12 +1378,15 @@ async function vasDebitedAmount(ref: string): Promise<unknown> {
 }
 
 /** Available NGN on the customer's Safe Haven account covers `need`. */
-async function hasFunds(c: { safehaven_account_id: string | null }, need: bigint): Promise<boolean> {
+async function hasFunds(c: { id?: string; safehaven_account_id: string | null; savings_locked?: unknown }, need: bigint): Promise<boolean> {
   if (!c.safehaven_account_id) return false;
   const r = await safeHaven("GET", `/accounts/${encodeURIComponent(c.safehaven_account_id)}`);
   const a = r.data?.data;
   if (!r.ok || !a) return false;
-  return toUnits(String(Number(a.accountBalance ?? 0) - Number(a.lienBalance ?? 0))) >= need;
+  const free = Number(a.accountBalance ?? 0) - Number(a.lienBalance ?? 0);
+  if (toUnits(String(free)) < need) return false;
+  // Money set aside in savings does not count: the payment must fit in what is left.
+  return !(await (await import("./savings.server")).savingsRefusal(await db(), c, need, `funds-${crypto.randomUUID()}`, free));
 }
 
 /** One Safe Haven internal transfer; true only on a provider success. */
@@ -1712,7 +1743,12 @@ const levelDeps: LevelDeps = { json, err, body: body as LevelDeps["body"], db };
 function bankTransferDeps(p: Partner, sb: any): import("./bank-transfer.server").BankTransferDeps {
   return {
     sb, customer: (id) => customerOf(p, id),
-    gate: (c, amount, key) => levelRefusal(sb, p, c, "bank_transfer", levelDeps, { amount, key }),
+    gate: async (c, amount, key) => {
+      // Savings first: a transfer that would dip into them is refused before any of the day's allowance is held.
+      const kept = await (await import("./savings.server")).savingsRefusal(sb, c, toUnits(amount) + computeFee(amount, ruleFor("bank_transfer", p.fee_schedule)), key);
+      if (kept) return err(kept.status, kept.code, kept.message);
+      return levelRefusal(sb, p, c, "bank_transfer", levelDeps, { amount, key });
+    },
     release: (key) => releaseTransferHold(sb, p, key),
     notify: async (tx, previous) => {
       const alerts = await import("./customer-alert.server");

@@ -91,6 +91,9 @@ export function explainRefusal(status: number, data: any, c: Ctx): Explained {
     const cap = toUnits(c.level.limits.daily_transfer), sent = toUnits(c.sentToday ?? "0"), left = cap > sent ? cap - sent : 0n;
     return { title: left > 0n ? `You have ${naira(left)} left to send today` : "You've reached today's limit", body: `Level ${c.level.level} sends up to ${naira(cap)} a day and ${naira(sent)} has gone out. Nothing was sent.${need ? ` Upgrade to ${gain || `level ${need.level}`}.` : " It resets at midnight."}`, nothingMoved: true, actions: [...(left > 0n ? [{ kind: "send" as const, amount: fromUnits(left, 2), label: `Send ${naira(left)} instead` }] : []), ...upgrade] };
   }
+  // Money set aside in savings stays in the account but cannot be spent until it opens.
+  if (code === "savings_locked") return { title: "Part of your balance is in savings", body: typeof data?.message === "string" && data.message ? data.message.slice(0, 260) : "What you have set aside in savings can't be spent until it opens. Nothing was sent.", nothingMoved: true, actions: [] };
+  if (code === "savings_check_unavailable") return { title: "We couldn't check your savings", body: "Nothing was sent. Please try again in a moment.", nothingMoved: true, actions: [] };
   if (code === "insufficient_funds") {
     const total = toUnits(c.amount ?? "0") + toUnits(c.fee ?? "0");
     return { title: "Not enough money for this", body: `This needs ${naira(total)}${c.fee && toUnits(c.fee) > 0n ? ` (${naira(c.amount ?? "0")} plus a ${naira(c.fee)} fee)` : ""} and you have ${naira(c.balance ?? "0")}. Nothing was sent.`, nothingMoved: true, actions: [] };

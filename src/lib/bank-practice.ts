@@ -9,6 +9,7 @@ import { airtimeAmountAllowed, AIRTIME_MIN_MESSAGE } from "./airtime";
 import { HISTORY_PAGE } from "./bank-history";
 import { LIST_PAGE } from "./paging";
 import { practiceThrift, type Lead, type PracticeThrift } from "./quarter-thrift";
+import { practiceSavings, type EarlyPrice, type PracticeGoal } from "./quarter-savings";
 import { practiceRemit, practiceRemitSend, type PracticeRemit, type RemitSend } from "./quarter-remit";
 import { practiceBeneficiaries, type Beneficiary } from "./quarter-neobank";
 import { cashbackFor, type Cashback, type PublicProgram, type RewardGroup } from "./quarter-rewards";
@@ -26,7 +27,7 @@ const SEND_FEE: Record<string, number> = { usdt: 1, btc: 0.0001, eth: 0.001 };
 
 export type Rung = { level: number; name: string; unlocks: string[]; limits: { single_transfer: string | null; daily_transfer: string | null; max_balance: string | null; currency: string }; requires: string[] };
 /** What the server tells a testing business's page: the real levels and which parts the business switched on. */
-export type PracticeSetup = { levels: Rung[]; parts: { cards: boolean; crypto: boolean; dollars: boolean }; /** The business's own reward rules, so its practice app earns the way its real one will. */ rewards?: PublicProgram | null; /** Whether the business offers thrift groups. */ thrift?: boolean; /** What the business's product is built around; see `leadOf`. */ lead?: Lead | null };
+export type PracticeSetup = { levels: Rung[]; parts: { cards: boolean; crypto: boolean; dollars: boolean }; /** The business's own reward rules, so its practice app earns the way its real one will. */ rewards?: PublicProgram | null; /** Whether the business offers thrift groups. */ thrift?: boolean; /** Whether the business offers savings goals. */ savings?: boolean; /** Its own price for opening a goal early; none means goals stay locked until their day. */ savings_early?: EarlyPrice; /** What the business's product is built around; see `leadOf`. */ lead?: Lead | null };
 
 type Line = { direction: "credit" | "debit"; amount: string; narration: string; at: string };
 type Card = { id: string; currency: string; brand: string | null; last4: string | null; name: string | null; expiry: string | null; status: string; channels: { atm: boolean; pos: boolean; web: boolean; mobile: boolean }; daily: string; monthly: string };
@@ -44,6 +45,8 @@ export type PracticeAccount = {
   rewards?: Reward[];
   /** Practice thrift groups; absent on accounts made before thrift existed. */
   thrift?: PracticeThrift[];
+  /** Practice savings goals. */
+  savings?: PracticeGoal[];
   /** Practice requests for money from abroad. */
   remit?: PracticeRemit[];
   /** Practice sends abroad. */
@@ -183,6 +186,18 @@ export function practiceAnswer(s: PracticeState, fn: string, input: Record<strin
     // Reading changes nothing, so nothing is saved: a save would look like account activity and be read again.
     if (r.groups === mine && !r.debit && !r.credit) return out(r.result);
     return save({ ...a, ...moved, thrift: r.groups }, r.result);
+  }
+
+  // ── Target savings: the same screens, with practice money set aside and given back on the goal's day ──
+  if (fn.startsWith("savings.")) {
+    if (!ctx.setup.savings) return out({ ok: false });
+    if ((fn === "savings.add" || fn === "savings.break") && badPin) return out(badPin);
+    const mine = a.savings ?? [];
+    if (fn === "savings.add" && seen) return out({ ok: true, saved: (mine.find((g) => g.id === input["goal"])?.saved ?? 0).toFixed(2) });
+    const r = practiceSavings(mine, fn, input, { today: ctx.now.slice(0, 10), id: ctx.id, balance: a.naira, early: ctx.setup.savings_early ?? null });
+    const moved = r.debit ? { naira: cents(a.naira - r.debit.amount), activity: [line("debit", r.debit.amount, r.debit.note), ...a.activity] } : r.credit ? { naira: cents(a.naira + r.credit.amount), activity: [line("credit", r.credit.amount, r.credit.note), ...a.activity] } : {};
+    if (r.goals === mine && !r.debit && !r.credit) return out(r.result);
+    return save(fn === "savings.add" ? keyed({ ...a, ...moved, savings: r.goals }) : { ...a, ...moved, savings: r.goals }, r.result);
   }
 
   // ── Money from abroad: the same screens, with no real link or address ──
