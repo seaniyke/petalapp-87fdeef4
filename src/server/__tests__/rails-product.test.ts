@@ -368,3 +368,12 @@ describe("building a product again", () => {
     expect([...none.writes, ...busy.writes, ...failed.writes]).toEqual([]);
   });
 });
+
+describe("a rebuilt product's price", () => {
+  it("keeps what the first build fixed, and still prices a first build from its work", async () => {
+    const { pricingFor } = await import("@/server/rails/product");
+    expect(pricingFor({ credits: 80, price_usd: "499.99", price_fixed: true }, 12)).toEqual({ credits: 80, price_usd: "499.99" });
+    expect(pricingFor({ credits: null, price_usd: null, price_fixed: false }, 12)).toEqual({ credits: 12, price_usd: "199.99" });
+    expect(pricingFor({ credits: null, price_usd: null, price_fixed: true }, 12)).toEqual({ credits: 12, price_usd: "199.99" });
+  });
+});

@@ -13,12 +13,13 @@ import { wantsNeobank } from "@/lib/quarter-neobank";
 import { wantsCrypto } from "@/lib/quarter-crypto";
 import { cleanDesign, designFor } from "@/lib/quarter-app-design";
 import { archetype } from "@/lib/quarter-archetypes";
+import { isProductPrice } from "@/lib/quarter-product-price";
 import { cleanParts, ownWords } from "@/lib/quarter-plan";
 import { partitionVerificationDefects } from "@/lib/verification-report";
 import { AUTO_FIXES, DAILY_BUILDS, MAX_ATTEMPTS, fixableFindings, fixesItself, NO_REVIEW, bankAddress, holdNote, leakedWording, nextStep, priceFor, pricingFor, productLook, productPrompt, publicProduct, isHeld, polishPrompt, type Step } from "./product";
 
 const BUILDER_EMAIL = "builds@usequarter.com";
-const COLS = "id, partner_id, project_id, turn_id, build_id, state, url, brief, credits, price_usd, attempts, note, told_at, created_at, updated_at, paid_at, trial_started_at";
+const COLS = "id, partner_id, project_id, turn_id, build_id, state, url, brief, credits, price_usd, attempts, note, told_at, created_at, updated_at, paid_at, trial_started_at, live_project_id, live_url, price_fixed";
 let builderId: string | null = null;
 
 /** Quarter's own building account. It owns every built product, apart from any other customer of the builder. */
@@ -142,7 +143,7 @@ export async function advance(sb: any, row: any, origin: string): Promise<void> 
   }
   // A held website is corrected by Quarter itself first; only what it cannot fix reaches Quarter's owner.
   const mend = step.do === "hold" && fixesItself(step.findings, await fixesDone(sb, row.partner_id)) ? polishPrompt(fixableFindings(step.findings)) : null;
-  const change = mend && step.do === "hold" ? { state: "building", url: step.url, brief: mend, attempts: 0, note: null, ...pricing } : step.do === "ready" ? { state: "ready", url: step.url, ...pricing } : step.do === "hold" ? { state: "failed", url: step.url, note: holdNote(step.findings), ...pricing } : step.do === "fail" ? { state: "failed", note: step.note } : retry ? { attempts: row.attempts + 1 } : {};
+  const change = mend && step.do === "hold" ? { state: "building", url: step.url, brief: mend, attempts: 0, note: null, ...pricing } : step.do === "ready" ? { state: "ready", url: step.url, live_project_id: null, live_url: null, ...pricing } : step.do === "hold" ? { state: "failed", url: step.url, note: holdNote(step.findings), ...pricing } : step.do === "fail" ? { state: "failed", note: step.note } : retry ? { attempts: row.attempts + 1 } : {};
   const { data: mine } = await sb.from("quarter_products").update({ ...change, updated_at: new Date().toISOString() }).eq("id", row.id).eq("updated_at", row.updated_at).select("id").maybeSingle();
   if (!mine) return;
   if (step.do === "ready") {
@@ -311,7 +312,7 @@ export async function reviewProduct(sb: any, actor: string, partnerId: string, a
   const { data: project } = await sb.from("projects").select("revision, owner_id").eq("id", row.project_id).maybeSingle();
   const { data: build } = await sb.from("project_builds").select("project_revision, status").eq("id", row.build_id).eq("project_id", row.project_id).maybeSingle();
   if (!project || build?.status !== "ready" || Number(project.revision) !== Number(build.project_revision)) return { ok: false as const, message: "The website changed after this review. It must be checked again." };
-  if (action === "deliver" && priceFor(row.credits) !== row.price_usd) return { ok: false as const, message: "The price has not been confirmed yet." };
+  if (action === "deliver" && !(row.price_fixed === true && isProductPrice(row.price_usd)) && priceFor(row.credits) !== row.price_usd) return { ok: false as const, message: "The price has not been confirmed yet." };
   const findings = String(row.note).slice("Held for your review: ".length).split(" | ");
   const patch = action === "deliver" ? { state: "ready", note: null } : { state: "building", brief: polishPrompt(findings), attempts: 0, note: null };
   const { data: claimed, error } = await sb.from("quarter_products").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", row.id).eq("updated_at", row.updated_at).eq("state", "failed").select("id").maybeSingle();
@@ -337,7 +338,11 @@ export async function rebuildProduct(sb: any, actor: string, partnerId: string, 
   const no = (message: string) => ({ ok: false as const, message });
   const { data: row } = await sb.from("quarter_products").select(COLS).eq("partner_id", partnerId).maybeSingle();
   if (!row) return no("This business has no built product yet.");
-  if (row.state !== "ready" && !isHeld(row)) return no("This product is still being built. Wait until it has finished.");
+  // The website that is online now, kept reachable while the new one is written: a ready product's own, or the one
+  // an earlier rebuild that did not finish was already keeping. A held website was never delivered, so it keeps none.
+  const online = row.state === "ready" && typeof row.url === "string" ? { live_project_id: row.project_id, live_url: row.url }
+    : row.state === "failed" && row.live_project_id ? { live_project_id: row.live_project_id, live_url: row.live_url } : null;
+  if (!online && !isHeld(row)) return no("This product is still being built. Wait until it has finished.");
   const { durableAgentEnabled } = await import("@/server/durable-agent.server");
   if (!durableAgentEnabled() || !process.env["BUILDER_SHARED_SECRET"]) return no("Building runs on Quarter's live site. Open the dashboard at usequarter.com and start it there.");
   const { data: p } = await sb.from("rails_partners").select("id, name, status, brief, parts, site_slug, site_host, site_host_status, product_type, app_design").eq("id", partnerId).maybeSingle();
@@ -357,7 +362,7 @@ export async function rebuildProduct(sb: any, actor: string, partnerId: string, 
   const { data: project, error: failed } = await sb.from("projects").insert({ owner_id: userId, title: String(p.name).slice(0, 120), slug: "", external_user_id: `quarter:${p.id}` }).select("id").single();
   if (failed || !project) return no("Building could not start just now. Try again in a moment.");
   // One mover at a time: the row is claimed as it was read. The address stays, so the old website is still what is online.
-  const { data: mine, error } = await sb.from("quarter_products").update({ project_id: project.id, brief: prompt, state: "building", turn_id: null, build_id: null, attempts: 0, note: null, updated_at: new Date().toISOString() })
+  const { data: mine, error } = await sb.from("quarter_products").update({ project_id: project.id, brief: prompt, state: "building", turn_id: null, build_id: null, attempts: 0, note: null, ...(online ?? {}), ...(isProductPrice(row.price_usd) ? { price_fixed: true } : {}), updated_at: new Date().toISOString() })
     .eq("id", row.id).eq("updated_at", row.updated_at).select(COLS).maybeSingle();
   if (error || !mine) {
     await sb.from("projects").delete().eq("id", project.id);

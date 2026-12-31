@@ -74,8 +74,10 @@ export async function ownAddress(sb: any, host: string): Promise<OwnAddress> {
   if (app.error || web.error) throw new Error("address not read");
   if (serves(app.data)) return { kind: "app" };
   if (!serves(web.data)) return null;
-  const { data: product, error } = await sb.from("quarter_products").select("state, url, project_id").eq("partner_id", web.data.id).maybeSingle();
+  const { data: product, error } = await sb.from("quarter_products").select("state, url, project_id, live_project_id, live_url").eq("partner_id", web.data.id).maybeSingle();
   if (error) throw new Error("address not read");
+  // While a product is built again, the website it already had online keeps answering on its own address.
+  if (product && product.state !== "ready" && product.live_project_id && typeof product.live_url === "string" && /^https:\/\/[a-z0-9.-]+\.pages\.dev\/?$/.test(product.live_url)) return { kind: "web", url: product.live_url.replace(/\/$/, ""), projectId: String(product.live_project_id) };
   if (product?.state !== "ready" || typeof product.url !== "string" || !/^https:\/\/[a-z0-9.-]+\.pages\.dev\/?$/.test(product.url)) return null;
   return { kind: "web", url: product.url.replace(/\/$/, ""), projectId: String(product.project_id) };
 }

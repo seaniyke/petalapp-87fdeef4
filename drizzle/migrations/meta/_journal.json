@@ -953,6 +953,13 @@
       "when": 1798712142884,
       "tag": "0135_quarter_owner_action_product_rebuild",
       "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1798712550733,
+      "tag": "0136_quarter_product_rebuild_keeps_site_and_price",
+      "breakpoints": true
     }
   ]
 }

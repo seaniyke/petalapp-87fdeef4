@@ -5582,9 +5582,12 @@ export type Database = {
           created_at: string
           credits: number | null
           id: string
+          live_project_id: string | null
+          live_url: string | null
           note: string | null
           paid_at: string | null
           partner_id: string
+          price_fixed: boolean
           price_usd: string | null
           project_id: string
           state: string
@@ -5605,9 +5608,12 @@ export type Database = {
           created_at?: string
           credits?: number | null
           id?: string
+          live_project_id?: string | null
+          live_url?: string | null
           note?: string | null
           paid_at?: string | null
           partner_id: string
+          price_fixed?: boolean
           price_usd?: string | null
           project_id: string
           state?: string
@@ -5627,9 +5633,12 @@ export type Database = {
           created_at?: string
           credits?: number | null
           id?: string
+          live_project_id?: string | null
+          live_url?: string | null
           note?: string | null
           paid_at?: string | null
           partner_id?: string
+          price_fixed?: boolean
           price_usd?: string | null
           project_id?: string
           state?: string

@@ -26,7 +26,9 @@ export const priceFor = productPrice;
  * The price a product goes live at is fixed by its first finished build. A correction afterwards, Quarter's own
  * or one Quarter's owner sends back, mends Quarter's work and never raises what the business pays.
  */
-export function pricingFor(row: { credits?: unknown; price_usd?: unknown }, work: unknown): { credits: number; price_usd: string } | null {
+export function pricingFor(row: { credits?: unknown; price_usd?: unknown; price_fixed?: unknown }, work: unknown): { credits: number; price_usd: string } | null {
+  // A product built again keeps exactly what its first build fixed, whatever the new build's work or today's rule.
+  if (row.price_fixed === true && isProductPrice(row.price_usd)) return { credits: Number(row.credits), price_usd: row.price_usd };
   if (isProductPrice(row.price_usd) && priceFor(row.credits) === row.price_usd) return { credits: Number(row.credits), price_usd: row.price_usd };
   const price = priceFor(work);
   return price === null ? null : { credits: Number(work), price_usd: price };

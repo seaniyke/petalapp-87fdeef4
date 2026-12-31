@@ -5,6 +5,7 @@
 - [ ] Waits on Custard AI (other project): renaming that workspace to Akawo and replacing its business information. Quarter has no way to rename a workspace there; once linked, Quarter sends its own guidance by itself.
 - [x] "Build again" for Quarter's owner (Businesses, Built products): a new build from nothing as the kind of product the business now is; the website online stays up until the new one is ready; price and trial kept; recorded as an owner action.
 - [x] Queens Savers (thrift) and Akawo.ng (Akawo) started building again at 10:18 UTC; each app now has a design of its own.
+- [ ] Review found the rebuild took both old websites offline ("Temporarily unavailable") and could have changed an older price. Fixed in code and checked on this computer; the live site only honours it after publishing, so both stay unavailable until their new builds finish or the app is published.
 - [ ] Not seen yet: either finished website, and "Build again" on screen signed in. Akawo.ng's website is written from her saved first words (a general financial app) plus the Akawo service; she has not described Akawo in her own words.
 
 # Akawo and the remaining items (31 Dec, 09:50 UTC)

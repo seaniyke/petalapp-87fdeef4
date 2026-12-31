@@ -7,7 +7,14 @@ import { previewRefusal, trialNotice, trialOf } from "./trial";
 /** Public deployment gate: no owner, customer or billing figures leave this endpoint. */
 export async function productAccess(sb: any, projectId: string) {
   const { data, error } = await sb.from("quarter_products").select("state, paid_at, trial_started_at").eq("project_id", projectId).maybeSingle();
-  if (error || !data) return null;
+  if (error) return null;
+  if (!data) {
+    // The website a product had online before it was built again stays open, on its trial alone, until the new one is ready.
+    const { data: old, error: failed } = await sb.from("quarter_products").select("state, paid_at, trial_started_at").eq("live_project_id", projectId).neq("state", "ready").maybeSingle();
+    if (failed || !old) return null;
+    const kept = trialOf(old);
+    return { allowed: kept.state !== "expired", paid: Boolean(old.paid_at), expires_at: kept.expires_at };
+  }
   const trial = trialOf(data);
   return { allowed: data.state !== "failed" && trial.state !== "expired", paid: Boolean(data.paid_at), expires_at: trial.expires_at };
 }
