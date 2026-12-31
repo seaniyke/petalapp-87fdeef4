@@ -918,6 +918,13 @@
       "when": 1798702108792,
       "tag": "0130_rails_savings_break_claim_time",
       "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1798702806130,
+      "tag": "0131_rails_savings_due_goal_always_opens",
+      "breakpoints": true
     }
   ]
 }

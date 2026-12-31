@@ -137,7 +137,7 @@ async function finishBreak(sb: any, p: { id: string }, goal: { id: string; custo
  * again. One claimed with no ledger row after two minutes never reached the bank and is put back as locked.
  */
 export async function settleBreaks(sb: any, filter: { customer?: string } = {}): Promise<void> {
-  let q = sb.from("rails_savings_goals").select("id, partner_id, customer_id, break_tx, break_at").eq("break_state", "claimed").limit(20);
+  let q = sb.from("rails_savings_goals").select("id, partner_id, customer_id, break_tx, break_at, status").eq("break_state", "claimed").limit(20);
   if (filter.customer) q = q.eq("customer_id", filter.customer);
   const { data } = await q;
   const { bankTransferStatus } = await import("./bank-transfer.server");
@@ -151,6 +151,9 @@ export async function settleBreaks(sb: any, filter: { customer?: string } = {}):
       }
       if (tx.status === "successful") { await finishBreak(sb, p, g, tx, "confirmed"); continue; }
       if (tx.status === "failed") { await sb.rpc("rails_savings_break_close", { p_partner: p.id, p_goal: g.id, p_taken: false, p_tx: tx.id }); continue; }
+      // A goal that has since opened on its own day is no longer held by the claim; its fee is still looked up for a week, so one
+      // the bank did take is booked once and one it refused is closed, and after that the claim is dropped with the row left for the owner.
+      if (g.status === "released" && g.break_at && Date.now() - Date.parse(String(g.break_at)) > 7 * 86_400_000) { await sb.rpc("rails_savings_break_close", { p_partner: p.id, p_goal: g.id, p_taken: false, p_tx: tx.id }); continue; }
       const r = await safeHaven("POST", "/transfers/status", { paymentReference: breakRef(tx.id) });
       // Not found is not proof the fee was never taken: only the bank's own record of this payment decides.
       if (!r.ok || Number(r.data?.statusCode ?? 200) !== 200 || !r.data?.data) continue;
@@ -198,7 +201,7 @@ export async function handleSavings(req: Request, m: string, seg: string[], p: P
     const { data: g, error } = await sb.from("rails_savings_goals").select("id, customer_id, saved, status, release_on, break_state").eq("id", goal).eq("partner_id", p.id).eq("customer_id", id).maybeSingle();
     if (error) return d.err(503, "savings_unavailable");
     if (!g) return refuse("no_such_goal");
-    if (g.break_state === "claimed") return m === "GET" ? refuse("breaking") : d.json({ status: "processing" }, 202);
+    if (g.break_state === "claimed" && g.status === "saving" && g.release_on > today) return m === "GET" ? refuse("breaking") : d.json({ status: "processing" }, 202);
     if (g.status !== "saving" || !(Number(g.saved) > 0) || g.release_on <= today) return refuse("not_locked");
     const saved = Number(g.saved).toFixed(2), cost = earlyFee(saved, p.fee_schedule);
     if (cost.fee <= 0n) return refuse("early_not_offered");
@@ -214,7 +217,9 @@ export async function handleSavings(req: Request, m: string, seg: string[], p: P
     let tx: any;
     try {
       tx = await d.record({ kind: "savings_break", provider: "safehaven", customer_id: id, currency: "ngn", amount: "0", fee: cost.fee, markup: cost.markup, idempotency_key: `svb-${goal}-${crypto.randomUUID().slice(0, 8)}`, status: "pending", details: { goal_id: goal, saved } });
-      await sb.rpc("rails_savings_break_mark", { p_goal: goal, p_tx: tx.id });
+      // Without the row noted on the goal an unclear answer could not be looked up later, so the fee is not asked for.
+      const marked = await sb.rpc("rails_savings_break_mark", { p_goal: goal, p_tx: tx.id });
+      if (marked.error) { await (await import("./usd-cards.server")).closeTx(sb, tx, "failed", { reason: "not_sent" }); throw new Error("mark_failed"); }
     } catch {
       await sb.rpc("rails_savings_break_close", { p_partner: p.id, p_goal: goal, p_taken: false, p_tx: null });
       return d.err(503, "savings_unavailable");
