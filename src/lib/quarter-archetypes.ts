@@ -48,7 +48,7 @@ export const ARCHETYPES: readonly Archetype[] = [
     words: /\b(loyalty|cashback|rewards? (app|program|programme|platform)|points)\b/i },
   { key: "crypto", name: "Crypto exchange and checkout", short: "Crypto", core: "Buying, selling, receiving and cashing out coins for naira.", ask: "coins, fee", suggests: ["crypto"], built: false,
     words: /\b(crypto\w*|stablecoins?|usdt|usdc|bitcoin|exchange|on.?ramp|off.?ramp)\b/i },
-  { key: "wallet", name: "Digital bank or wallet", short: "Digital bank", core: "Everyday banking under the business's own name.", ask: "audience, cards, fees", suggests: ["cards"], built: false,
+  { key: "wallet", name: "Digital bank or wallet", short: "Digital bank", core: "Everyday banking under the business's own name, with saved recipients and monthly spending insights.", ask: "audience, cards, fees", suggests: ["cards"], built: true,
     words: /\b(neo\s?bank|digital bank|wallet|banking app|financial app|super\s?app)\b/i },
 ];
 
@@ -64,5 +64,6 @@ export function includedLine(b: { thrift?: boolean; product_type?: string | null
   const all: string[] = [...FOUNDATION];
   if (b.thrift) all.splice(all.indexOf("bills") + 1, 0, "thrift groups");
   if (b.product_type === "remittance") all.splice(all.indexOf("bills") + 1, 0, "money from abroad");
+  if (b.product_type === "wallet") all.splice(all.indexOf("bills") + 1, 0, "saved recipients", "spending summary");
   return `${all.slice(0, -1).join(", ")} and ${all[all.length - 1] ?? ""}.`;
 }

@@ -2,10 +2,11 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { bankSetFirstPin, hostedBanks, hostedPreviewTransfer, hostedSendMoney, hostedSendPinCode, hostedSetPin } from "@/lib/bank.functions";
 import { airtimeAmountAllowed, AIRTIME_MIN_MESSAGE } from "@/lib/airtime";
+import { initialsOf, type Beneficiary } from "@/lib/quarter-neobank";
 import type { Explained } from "@/server/rails/insights";
 import { Btn, Field, Lines, Notice, Pick, PinDots, Segmented, Sheet, Skeleton, Success, cx, digits, lost, money, naira, newKey, useAct, useBank, useFn } from "./kit";
 
-export type Prefill = { amount?: string; account_number?: string; bank_name?: string; phone?: string; network?: string; note?: string; number?: string; plan?: string };
+export type Prefill = { amount?: string; account_number?: string; bank_code?: string; bank_name?: string; phone?: string; network?: string; note?: string; number?: string; plan?: string };
 export type BillKind = "airtime" | "data" | "tv" | "power";
 
 /** The last step of every payment: what will happen, then the PIN. */
@@ -36,11 +37,12 @@ export function SendSheet({ open, onClose, prefill, seq = 0 }: { open: boolean; 
   return <Sheet open={open} onClose={onClose} title="Send money">{open ? <Send key={seq} prefill={prefill} onClose={onClose} /> : null}</Sheet>;
 }
 function Send({ prefill, onClose }: { prefill: Prefill; onClose: () => void }) {
-  const { scope, refresh, report } = useBank();
+  const act = useAct(), { scope, refresh, report } = useBank();
   const tok = scope.token ? { token: scope.token } : {};
   const loadBanks = useFn("banks", useServerFn(hostedBanks)), preview = useFn("transfer.preview", useServerFn(hostedPreviewTransfer)), send = useFn("transfer.send", useServerFn(hostedSendMoney));
   const [banks, setBanks] = useState<{ code: string; name: string }[] | null>(null);
-  const [bank, setBank] = useState("");
+  const [saved, setSaved] = useState<Beneficiary[]>([]);
+  const [bank, setBank] = useState(prefill.bank_code ?? "");
   const [account, setAccount] = useState(prefill.account_number ?? "");
   const [amount, setAmount] = useState(prefill.amount ?? "");
   const [note, setNote] = useState(prefill.note ?? "");
@@ -54,10 +56,14 @@ function Send({ prefill, onClose }: { prefill: Prefill; onClose: () => void }) {
     loadBanks({ data: tok }).then((list) => {
       if (!live) return;
       setBanks(list);
+      if (prefill.bank_code && list.some((b) => b.code === prefill.bank_code)) { setBank(prefill.bank_code); return; }
       const want = prefill.bank_name?.toLowerCase().trim();
       const hit = want ? list.find((b) => b.name.toLowerCase().includes(want)) : undefined;
       if (hit) setBank(hit.code);
     }, () => { if (live) setBanks([]); });
+    act("beneficiaries.list", {}).then((r) => {
+      if (live && r && Array.isArray(r.items)) setSaved((r.items as Beneficiary[]).slice(0, 4));
+    }, () => {});
     return () => { live = false; };
     // Loaded once when the sheet opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -77,7 +83,8 @@ function Send({ prefill, onClose }: { prefill: Prefill; onClose: () => void }) {
     if (busy || !confirm) return;
     setBusy(true); setRefusal(null);
     try {
-      const r = await send({ data: { ...tok, payment: { bank_code: bank, account_number: account, amount, session_id: confirm.session_id, narration: note, pin, key: confirm.key } } });
+      const bankName = banks?.find((b) => b.code === bank)?.name;
+      const r = await send({ data: { ...tok, payment: { bank_code: bank, account_number: account, amount, session_id: confirm.session_id, narration: note, ...(bankName ? { bank_name: bankName } : {}), account_name: confirm.account_name, pin, key: confirm.key } } });
       if (r.ok) { void refresh(); report("completed", { outcome: r.status === "successful" ? "successful" : "pending" }, { amount: Number(amount), fee: Number(confirm.fee), total: Number(confirm.total), currency: "NGN" }); setSent({ status: r.status, body: r.status === "successful" ? `${naira(amount)} sent to ${confirm.account_name}.` : `${naira(amount)} to ${confirm.account_name} is on its way. It will show in your activity.` }); }
       else { setRefusal(r.explained); report("failed", { reason: "refused", nothingMoved: r.explained.nothingMoved }); }
     } catch { setRefusal(lost); report("failed", { nothingMoved: false }); }
@@ -92,6 +99,21 @@ function Send({ prefill, onClose }: { prefill: Prefill; onClose: () => void }) {
   }
   return (
     <form onSubmit={(e) => { void check(e); }} className="flex flex-col gap-4">
+      {saved.length > 0 ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-[12.5px] font-semibold text-muted-foreground">Recent recipients</p>
+          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
+            {saved.map((b) => (
+              <button key={b.id} type="button" onClick={() => { setBank(b.bank_code); setAccount(b.account_number); }}
+                className={cx("qb-press flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-left text-[13px] font-semibold transition-colors",
+                  bank === b.bank_code && account === b.account_number ? "border-foreground bg-foreground text-background" : "border-border bg-muted text-foreground")}>
+                <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-background/15 text-[11px] font-extrabold">{initialsOf(b.account_name)}</span>
+                <span className="max-w-[120px] truncate">{b.account_name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       <Pick label="Bank" required value={bank} onChange={(e) => setBank(e.target.value)} disabled={banks === null}>
         <option value="">{banks === null ? "Loading banks…" : banks.length ? "Choose a bank" : "Banks couldn't be loaded"}</option>
         {(banks ?? []).map((b) => <option key={b.code} value={b.code}>{b.name}</option>)}

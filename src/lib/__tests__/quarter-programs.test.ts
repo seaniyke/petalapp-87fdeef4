@@ -78,6 +78,6 @@ describe("a business is named by the product it built, never by one service (own
     expect(archetypeOf("Something for my customers")).toBeNull();
     // Lending was left out by the owner; it is never a kind.
     expect(ARCHETYPES.some((a) => /lend|loan/i.test(a.name))).toBe(false);
-    expect(ARCHETYPES.filter((a) => a.built).map((a) => a.key)).toEqual(["thrift", "remittance"]);
+    expect(ARCHETYPES.filter((a) => a.built).map((a) => a.key)).toEqual(["thrift", "remittance", "wallet"]);
   });
 });

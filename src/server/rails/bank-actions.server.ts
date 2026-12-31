@@ -12,6 +12,7 @@ import { withinDisputeWindow } from "./card-controls";
 import { z } from "zod";
 import { ThriftCreateInput, ThriftJoinInput } from "@/lib/quarter-thrift";
 import { RemitCreateInput, RemitSendInput, RemitSendQuoteInput } from "@/lib/quarter-remit";
+import { BeneficiaryRemoveInput } from "@/lib/quarter-neobank";
 import { HISTORY_PAGE } from "@/lib/bank-history";
 import { hostedHistory } from "./hosted";
 
@@ -708,6 +709,31 @@ async function remitCreate(c: Ctx, input: unknown) {
   return (r.status === 201 || r.status === 200) && r.data?.request?.id ? { ok: true as const, id: String(r.data.request.id) } : say(r);
 }
 
+/** People this customer has sent money to before, newest first. */
+async function beneficiariesList(c: Ctx) {
+  const { data, error } = await c.sb
+    .from("rails_beneficiaries")
+    .select("id, bank_code, bank_name, account_number, account_name, last_sent_at")
+    .eq("partner_id", c.g.partner.id)
+    .eq("customer_id", c.g.customer.id)
+    .order("last_sent_at", { ascending: false })
+    .limit(20);
+  if (error || !Array.isArray(data)) return { ok: false as const, items: [] };
+  return { ok: true as const, items: data };
+}
+/** Removes one saved recipient belonging to this customer. */
+async function beneficiariesRemove(c: Ctx, input: unknown) {
+  const b = BeneficiaryRemoveInput.safeParse(input);
+  if (!b.success) return bad(b.error);
+  const { error } = await c.sb
+    .from("rails_beneficiaries")
+    .delete()
+    .eq("id", b.data.id)
+    .eq("partner_id", c.g.partner.id)
+    .eq("customer_id", c.g.customer.id);
+  return error ? no("We couldn't remove that recipient", "Nothing was changed. Please try again.") : { ok: true as const };
+}
+
 /** What each action needs the page to be allowed to show. Money always needs `payments` and the PIN on top. */
 const ACTIONS: Record<string, { cap: string; run: (c: Ctx, input: unknown) => Promise<unknown> }> = {
   "bills.catalog": { cap: "payments", run: billCatalog }, "bills.plans": { cap: "payments", run: billPlans }, "bills.check": { cap: "payments", run: billCheck }, "bills.pay": { cap: "payments", run: billPay },
@@ -718,6 +744,8 @@ const ACTIONS: Record<string, { cap: string; run: (c: Ctx, input: unknown) => Pr
   "crypto.buy_quote": { cap: "crypto", run: buyQuote }, "crypto.buy": { cap: "crypto", run: buy },
   "crypto.sell_quote": { cap: "crypto", run: sellQuote }, "crypto.sell": { cap: "crypto", run: sell }, "crypto.sale": { cap: "crypto", run: saleNow }, "crypto.auto": { cap: "crypto", run: autoConvertNow }, "crypto.auto_set": { cap: "crypto", run: autoConvertSet }, "crypto.networks": { cap: "crypto", run: receiveNetworks }, "crypto.send_check": { cap: "crypto", run: sendCheck }, "crypto.send": { cap: "crypto", run: sendCrypto },
   "activity.list": { cap: "account", run: activityList },
+  "beneficiaries.list": { cap: "account", run: beneficiariesList },
+  "beneficiaries.remove": { cap: "account", run: beneficiariesRemove },
   "thrift.home": { cap: "account", run: thriftHome }, "thrift.create": { cap: "account", run: thriftCreate }, "thrift.join": { cap: "account", run: thriftJoin }, "thrift.start": { cap: "account", run: thriftStart }, "thrift.leave": { cap: "account", run: thriftLeave }, "thrift.pay": { cap: "account", run: thriftPay },
   "remit.home": { cap: "account", run: remitHome }, "remit.create": { cap: "account", run: remitCreate },
   "remit.send_quote": { cap: "payments", run: remitSendQuote }, "remit.send": { cap: "payments", run: remitSend },

@@ -12,6 +12,7 @@ import { CardsTab } from "@/components/bank/Cards";
 import { Rewards, useCashback } from "@/components/bank/Rewards";
 import { Thrift, ThriftLead } from "@/components/bank/Thrift";
 import { RemitLead } from "@/components/bank/Remit";
+import { QuickRecipients, SpendingCard } from "@/components/bank/Neobank";
 import { HelpSheet } from "@/components/bank/Help";
 import { BillSheet, PinSheet, SendSheet, type BillKind, type Prefill } from "@/components/bank/Pay";
 import { heardText, speechListener, type Listener } from "@/lib/speech";
@@ -415,6 +416,9 @@ function Home({ wallet, onOpen, onAct, onRefresh, refreshing, canLink }: { walle
           </div>
         </section>
       ) : null}
+
+      {pay && !lead ? <QuickRecipients stamp={wallet.activity} onPick={(fill) => onOpen({ kind: "send" }, fill)} /> : null}
+      {!lead && wallet.activity !== undefined ? <SpendingCard stamp={wallet.activity} fallback={wallet.activity} /> : null}
 
       {thrift ? null : <Thrift stamp={wallet.activity} onMoved={onRefresh} />}
 

@@ -12,9 +12,10 @@ import type { HostedWallet as Wallet } from "@/server/rails/hosted.server";
 import { Btn, CodeCells, Field, GoogleLogo, Segmented, SupportButton, brandStyle, digits, type Practice } from "@/components/bank/kit";
 import { PRACTICE_CODE, emptyPractice, practiceAnswer, practiceWallet, readPractice, type PracticeSetup, type PracticeState } from "@/lib/bank-practice";
 import { inviteCode } from "@/lib/quarter-rewards";
+import type { Lead } from "@/lib/quarter-thrift";
 import { HostedWallet, type BankTab } from "./HostedWallet";
 
-export type BankData = { site: { id: string; live: boolean; name: string; color: string | null; on_color: string | null; logo: string | null; signup: boolean; agent: string | null; lead?: "thrift" | "remittance" | null } | null; wallet: Wallet | null;
+export type BankData = { site: { id: string; live: boolean; name: string; color: string | null; on_color: string | null; logo: string | null; signup: boolean; agent: string | null; lead?: Lead | null } | null; wallet: Wallet | null;
   /** Set only while the business is still testing: its app then runs in practice mode, with no real customers or money. */
   practice?: PracticeSetup | null;
   /** Whether this business rewards invites, so the sign-up asks for a friend's code. */

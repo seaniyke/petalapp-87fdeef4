@@ -162,7 +162,14 @@ export function slugFromName(name: string): string | null {
 
 export const Amount = z.string().regex(/^\d{1,13}(\.\d{1,2})?$/, 'an amount like "5000"').refine((v) => Number(v) > 0, "more than zero");
 export const TransferPreviewInput = z.object({ bank_code: z.string().regex(/^\d{3,10}$/), account_number: z.string().regex(/^\d{10}$/, "a 10-digit account number"), amount: Amount });
-export const TransferInput = TransferPreviewInput.extend({ session_id: z.string().min(5).max(200), narration: z.string().trim().max(60).optional(), pin: Pin, key: z.string().regex(/^[A-Za-z0-9_-]{16,60}$/) });
+export const TransferInput = TransferPreviewInput.extend({
+  session_id: z.string().min(5).max(200),
+  narration: z.string().trim().max(60).optional(),
+  bank_name: z.string().trim().max(80).optional(),
+  account_name: z.string().trim().max(80).optional(),
+  pin: Pin,
+  key: z.string().regex(/^[A-Za-z0-9_-]{16,60}$/),
+});
 export const AirtimeInput = z.object({ category_id: z.string().regex(/^[a-f0-9]{24}$/i), phone: z.string().regex(/^0\d{10}$/, "an 11-digit phone number"), amount: Amount.refine(airtimeAmountAllowed, AIRTIME_MIN_MESSAGE), pin: Pin, key: z.string().regex(/^[A-Za-z0-9_-]{16,60}$/) });
 
 /** The reference a payment made from a hosted page carries: one per confirmed card, tied to the sign-in it came from. */

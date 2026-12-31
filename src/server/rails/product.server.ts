@@ -8,6 +8,7 @@
  */
 import { wantsThrift } from "@/lib/quarter-thrift";
 import { wantsRemit } from "@/lib/quarter-remit";
+import { wantsNeobank } from "@/lib/quarter-neobank";
 import { cleanParts, ownWords } from "@/lib/quarter-plan";
 import { partitionVerificationDefects } from "@/lib/verification-report";
 import { AUTO_FIXES, DAILY_BUILDS, MAX_ATTEMPTS, fixableFindings, fixesItself, NO_REVIEW, bankAddress, holdNote, leakedWording, nextStep, priceFor, pricingFor, productLook, productPrompt, publicProduct, isHeld, polishPrompt, type Step } from "./product";
@@ -209,7 +210,9 @@ export async function startProduct(sb: any, partnerId: string, origin: string): 
   // A founder who describes money sent home from abroad gets an app that opens on its links. Thrift, when both are named, leads.
   const remit = !thrift && wantsRemit(`${String(p.name)} ${brief}`);
   if (remit) await sb.from("rails_partners").update({ product_type: "remittance" }).eq("id", p.id).is("product_type", null);
-  const prompt = productPrompt({ name: String(p.name), brief, parts: cleanParts(p.parts), bank, thrift, remit });
+  const wallet = !thrift && !remit && wantsNeobank(`${String(p.name)} ${brief}`);
+  if (wallet) await sb.from("rails_partners").update({ product_type: "wallet" }).eq("id", p.id).is("product_type", null);
+  const prompt = productPrompt({ name: String(p.name), brief, parts: cleanParts(p.parts), bank, thrift, remit, wallet });
   const { data: row, error: taken } = await sb.from("quarter_products").insert({ partner_id: p.id, project_id: project.id, brief: prompt }).select(COLS).single();
   if (taken || !row) {
     // Someone else started it a moment ago: theirs stands and this project is not needed.

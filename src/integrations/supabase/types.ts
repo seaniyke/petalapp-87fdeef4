@@ -5902,6 +5902,58 @@ export type Database = {
           },
         ]
       }
+      rails_beneficiaries: {
+        Row: {
+          account_name: string
+          account_number: string
+          bank_code: string
+          bank_name: string
+          created_at: string
+          customer_id: string
+          id: string
+          last_sent_at: string
+          partner_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_name: string
+          account_number: string
+          bank_code: string
+          bank_name: string
+          created_at?: string
+          customer_id: string
+          id?: string
+          last_sent_at?: string
+          partner_id: string
+        }
+        Update: {
+          account_name?: string
+          account_number?: string
+          bank_code?: string
+          bank_name?: string
+          created_at?: string
+          customer_id?: string
+          id?: string
+          last_sent_at?: string
+          partner_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_beneficiaries_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_beneficiaries_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_card_access_log: {
         Row: {
           card_id: string

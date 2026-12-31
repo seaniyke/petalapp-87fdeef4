@@ -9,6 +9,7 @@ import { HISTORY_PAGE } from "./bank-history";
 import { LIST_PAGE } from "./paging";
 import { practiceThrift, type Lead, type PracticeThrift } from "./quarter-thrift";
 import { practiceRemit, practiceRemitSend, type PracticeRemit, type RemitSend } from "./quarter-remit";
+import { practiceBeneficiaries, type Beneficiary } from "./quarter-neobank";
 import { cashbackFor, type Cashback, type PublicProgram, type RewardGroup } from "./quarter-rewards";
 
 export const PRACTICE_CODE = "123456";
@@ -46,6 +47,8 @@ export type PracticeAccount = {
   remit?: PracticeRemit[];
   /** Practice sends abroad. */
   remitOut?: RemitSend[];
+  /** Practice saved transfer recipients. */
+  beneficiaries?: Beneficiary[];
 };
 export type PracticeState = { v: 1; pending: { email: string; details?: { first: string; last: string; phone: string; username: string | null } } | null; account: PracticeAccount | null };
 export const emptyPractice = (): PracticeState => ({ v: 1, pending: null, account: null });
@@ -222,7 +225,14 @@ export function practiceAnswer(s: PracticeState, fn: string, input: Record<strin
       if (badPin) return out(badPin);
       if (seen) return out({ ok: true, status: "successful" });
       if (a.naira < total) return out(short(total));
-      return save(keyed(earn({ ...a, naira: cents(a.naira - total), activity: [line("debit", total, `To ${name}`), ...a.activity] }, "transfers", amount)), { ok: true, status: "successful" });
+      const code = text(p["bank_code"], 10);
+      const bankName = text(p["bank_name"], 80) || BANKS.find(([c]) => c === code)?.[1] || "Bank";
+      const acctName = text(p["account_name"], 80) || name;
+      const list = a.beneficiaries ?? practiceBeneficiaries(ctx.now);
+      const nextBeneficiaries: Beneficiary[] = code
+        ? [{ id: ctx.id(), bank_code: code, bank_name: bankName, account_number: account, account_name: acctName, last_sent_at: ctx.now }, ...list.filter((b) => !(b.bank_code === code && b.account_number === account))].slice(0, 20)
+        : list;
+      return save(keyed(earn({ ...a, naira: cents(a.naira - total), activity: [line("debit", total, `To ${name}`), ...a.activity], beneficiaries: nextBeneficiaries }, "transfers", amount)), { ok: true, status: "successful" });
     }
     case "bills.catalog": { const kind = text(input["kind"]); return out({ options: (CATALOG[kind] ?? []).map((name) => ({ id: `${kind}:${name}`, name, logo: null })) }); }
     case "bills.plans": return out({ plans: (PLANS[kindOf(text(input["category_id"]))] ?? []).map(([name, amount], i) => ({ code: `plan-${i}`, name, amount: String(amount) })) });
@@ -241,6 +251,12 @@ export function practiceAnswer(s: PracticeState, fn: string, input: Record<strin
     case "cards.home": return out({ cards: a.cards.map((c) => ({ id: c.id, currency: c.currency, brand: c.brand, last4: c.last4, name: c.name, expiry: c.expiry, status: c.status, empty: false, balance: two(a.naira), linked: true })), naira_card_fee: two(PRACTICE_CARD_FEE_NGN), needs_profile: !a.cardProfile, has_bank: true, can_pay: true });
     case "cards.activity": return out({ items: [] });
     case "activity.list": { const p = Math.max(0, Math.floor(Number(input["page"]) || 0)); return out({ lines: a.activity.slice(p * HISTORY_PAGE, (p + 1) * HISTORY_PAGE), more: a.activity.length > (p + 1) * HISTORY_PAGE }); }
+    case "beneficiaries.list": return out({ ok: true, items: a.beneficiaries ?? practiceBeneficiaries(ctx.now) });
+    case "beneficiaries.remove": {
+      const id = text(input["id"], 80);
+      const list = a.beneficiaries ?? practiceBeneficiaries(ctx.now);
+      return save({ ...a, beneficiaries: list.filter((b) => b.id !== id) }, { ok: true });
+    }
     case "cards.naira": {
       if (badPin) return out(badPin);
       if (seen || a.cards.some((c) => c.currency === "ngn")) return out({ ok: true });

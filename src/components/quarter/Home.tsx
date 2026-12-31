@@ -68,9 +68,10 @@ const EXTRAS = [
 ] as const;
 
 const STARTERS = [
-  { label: "Fintech app", idea: "I want to start a financial app with accounts, transfers, naira cards and customer support under my brand. Help me bring the idea together with Quarter." },
-  { label: "Crypto wallet", idea: "I want to build a crypto wallet where customers can receive crypto and convert it to naira. Help me shape the product with Quarter." },
-  { label: "My own idea", idea: "I want to start something of my own. Help me explore my idea and how I can build it with Quarter." },
+  { label: "Digital bank", idea: "I want to launch a digital bank under my brand with named customer accounts, instant transfers, bills, branded naira cards, and spending insights. Help me build it with Quarter." },
+  { label: "Esusu & Akawo", idea: "I want to launch a thrift and group savings app (Esusu, Ajo, Akawo) where members contribute together, track rounds, and get paid on schedule under my brand. Help me build it with Quarter." },
+  { label: "Remittance", idea: "I want to build a cross-border remittance app where people abroad send money by card, bank, or digital dollars and recipients receive naira straight into their bank account. Help me build it with Quarter." },
+  { label: "Crypto exchange", idea: "I want to build a crypto app where customers buy and sell USDT and USDC with naira, receive crypto, and auto-convert to their bank account. Help me build it with Quarter." },
 ] as const;
 
 // What the box writes by itself while it is empty: the products people in Nigeria ask for most.

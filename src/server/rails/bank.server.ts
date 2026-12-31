@@ -402,7 +402,19 @@ export async function sendMoney(sb: any, token: string, input: unknown, baseUrl:
     customer_id: g.customer.id, session_id: b.data.session_id, bank_code: b.data.bank_code, account_number: b.data.account_number, amount: b.data.amount,
     narration: b.data.narration || "Transfer", idempotency_key: paymentKey(g.s.id, b.data.key),
   });
-  return done(r) ?? { ok: false, explained: explainRefusal(r.status, r.data, await refusalContext(sb, g, { amount: b.data.amount })) };
+  const res = done(r);
+  if (res?.ok && b.data.account_name && b.data.bank_name) {
+    // Quietly keep the recipient so the customer can send again in one tap; a miss never touches the transfer.
+    try {
+      await sb.from("rails_beneficiaries").upsert({
+        partner_id: g.partner.id, customer_id: g.customer.id,
+        bank_code: b.data.bank_code, bank_name: b.data.bank_name,
+        account_number: b.data.account_number, account_name: b.data.account_name,
+        last_sent_at: new Date().toISOString(),
+      }, { onConflict: "partner_id,customer_id,bank_code,account_number" });
+    } catch { /* saving a recipient is a courtesy */ }
+  }
+  return res ?? { ok: false, explained: explainRefusal(r.status, r.data, await refusalContext(sb, g, { amount: b.data.amount })) };
 }
 
 /** The phone networks airtime can be bought for. */
