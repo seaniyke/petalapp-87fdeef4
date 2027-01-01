@@ -1,0 +1,20 @@
+{
+ "files": [
+  {
+   "path": "package.json",
+   "content": "{\n  \"name\": \"paynaija-shell\",\n  \"version\": \"1.0.0\",\n  \"private\": true,\n  \"scripts\": {\n    \"build\": \"mkdir -p dist && cp index.html dist/index.html\"\n  }\n}"
+  },
+  {
+   "path": "index.html",
+   "content": "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover'><title>PayNaija</title></head><body style='margin:0'>Loading PayNaija\u2026</body></html>"
+  },
+  {
+   "path": "capacitor.config.json",
+   "content": "{\n  \"appId\": \"com.paynaija.app\",\n  \"appName\": \"PayNaija\",\n  \"webDir\": \"dist\",\n  \"server\": {\n    \"url\": \"https://paynaija.io\",\n    \"androidScheme\": \"https\",\n    \"allowNavigation\": [\n      \"paynaija.io\",\n      \"*.paynaija.io\",\n      \"paynaija1.lovable.app\",\n      \"usequarter.com\",\n      \"*.usequarter.com\",\n      \"custardai.dev\",\n      \"*.custardai.dev\",\n      \"*.supabase.co\"\n    ]\n  },\n  \"appendUserAgent\": \"PetalNative petal-android\",\n  \"backgroundColor\": \"#ffffff\",\n  \"android\": {\n    \"allowMixedContent\": false\n  },\n  \"plugins\": {\n    \"SystemBars\": {\n      \"insetsHandling\": \"css\",\n      \"style\": \"DEFAULT\"\n    }\n  }\n}"
+  },
+  {
+   "path": "petal.native.json",
+   "content": "{\"features\": [\"camera\", \"microphone\"]}"
+  }
+ ]
+}
