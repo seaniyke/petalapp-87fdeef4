@@ -6,7 +6,7 @@
 import { computeFee, fromUnits, ruleFor, type FeeSchedule } from "./economics";
 import { levelRules, levelState } from "./levels.server";
 import { publicLevel, targetMet } from "./levels";
-import { frameOrigins, sessionMinutes } from "./hosted";
+import { brandColor, brandLogo, frameOrigins, onColor, sessionMinutes } from "./hosted";
 import { isPooled } from "./pooled";
 import { chargeCredit } from "./partner-credit.server";
 import { withPricing } from "./pricing.server";
@@ -260,10 +260,12 @@ export async function handleVerificationAdmin(req: Request, m: string, seg: stri
 
 export type HostedView = {
   state: HostedState; partner: string | null; first_name: string | null; verify_url: string | null; return_url: string | null;
+  /** The business's own mark and colour; Quarter is only the small footer on the page. */
+  brand: { color: string | null; on_color: string | null; logo: string | null } | null;
   /** The level this link takes the person to, and what the check will ask them for. */
   level: 2 | 3; asks: "id" | "address" | "both";
 };
-const NONE: HostedView = { state: "expired", partner: null, first_name: null, verify_url: null, return_url: null, level: 2, asks: "id" };
+const NONE: HostedView = { state: "expired", partner: null, brand: null, first_name: null, verify_url: null, return_url: null, level: 2, asks: "id" };
 
 export async function liveSession(token: string, sb: any) {
   if (!/^qs_[A-Za-z0-9]{40}$/.test(token)) return null;
@@ -276,7 +278,7 @@ export async function hostedSession(token: string, sb: any, forward: Verificatio
   const s = await liveSession(token, sb);
   if (!s) return NONE;
   void sb.from("rails_sessions").update({ last_seen_at: now() }).eq("id", s.id).then(() => undefined, () => undefined);
-  const { data: partner } = await sb.from("rails_partners").select("name").eq("id", s.partner_id).maybeSingle();
+  const { data: partner } = await sb.from("rails_partners").select("name, brand_color, logo_url").eq("id", s.partner_id).maybeSingle();
   let v = await latest(sb, s.customer_id);
   if (v && (v.status === "pending" || v.status === "in_review")) v = (await syncVerification(sb, v, forward)).row;
   const held = await levelState(sb, s.customer_id);
@@ -284,8 +286,11 @@ export async function hostedSession(token: string, sb: any, forward: Verificatio
   const c = held?.customer ?? {};
   const done = Boolean(held) && targetMet(target, held!.evidence);
   const state = hostedState(s, done, v, Date.now());
+  const color = brandColor(partner?.brand_color);
   return {
-    state, partner: partner?.name ?? null, first_name: c.first_name ?? null, verify_url: state === "verify" ? v.provider_url : null, return_url: s.return_url ?? null,
+    state, partner: partner?.name ?? null,
+    brand: partner ? { color, on_color: color ? onColor(color) : null, logo: brandLogo(partner.logo_url) } : null,
+    first_name: c.first_name ?? null, verify_url: state === "verify" ? v.provider_url : null, return_url: s.return_url ?? null,
     level: target, asks: target === 2 ? "id" : process.env["DIDIT_ADDRESS_WORKFLOW_ID"] ? "address" : "both",
   };
 }

@@ -269,11 +269,17 @@ describe("the hosted page and the partner's view", () => {
   it("shows the start link only for a live session, and nothing for a wrong or expired one", async () => {
     await open({ return_url: "https://app.example.com/done" });
     const token = `qs_${"A".repeat(40)}`;
-    expect(await hostedSession(token, sb, d.forward)).toEqual({ state: "verify", partner: "Monex", first_name: "Ada", verify_url: "https://verify.didit.me/session/ds1", return_url: "https://app.example.com/done", level: 2, asks: "id" });
+    expect(await hostedSession(token, sb, d.forward)).toEqual({ state: "verify", partner: "Monex", brand: { color: null, on_color: null, logo: null }, first_name: "Ada", verify_url: "https://verify.didit.me/session/ds1", return_url: "https://app.example.com/done", level: 2, asks: "id" });
     expect((await hostedSession(`qs_${"B".repeat(40)}`, sb, d.forward)).state).toBe("expired");
     expect((await hostedSession("../../etc", sb, d.forward)).state).toBe("expired");
     tables["rails_sessions"]![0]!["expires_at"] = new Date(Date.now() - 1000).toISOString();
-    expect(await hostedSession(token, sb, d.forward)).toEqual({ state: "expired", partner: null, first_name: null, verify_url: null, return_url: null, level: 2, asks: "id" });
+    expect(await hostedSession(token, sb, d.forward)).toEqual({ state: "expired", partner: null, brand: null, first_name: null, verify_url: null, return_url: null, level: 2, asks: "id" });
+  });
+  it("gives the check page the business's own logo and colour", async () => {
+    const logo = "https://abcdefghijklmnopqrst.supabase.co/storage/v1/object/public/petal-images/quarter/0c619308-f625-4ceb-9fa3-b3173d524aff/logo-0123456789abcdef.png";
+    Object.assign(tables["rails_partners"]![0]!, { brand_color: "#FDA92D", logo_url: logo });
+    await open();
+    expect(await hostedSession(`qs_${"A".repeat(40)}`, sb, d.forward)).toMatchObject({ partner: "Monex", brand: { color: "#fda92d", on_color: "#111111", logo } });
   });
   it("picks up the result when the person returns before the alert arrives", async () => {
     await open();

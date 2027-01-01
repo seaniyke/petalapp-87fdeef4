@@ -1,13 +1,13 @@
 import { createFileRoute, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { PageRecovery } from "@/components/PageRecovery";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import type { HostedView } from "@/server/rails/verification.server";
 import { getHostedSession } from "@/lib/embed-session.functions";
 import { HostedWallet } from "@/components/embed/HostedWallet";
 import { BANK_LINKS } from "@/components/bank/kit";
 
-const TITLE = "Your account · Quarter";
-const DESCRIPTION = "Your secure account page, hosted by Quarter.";
+const TITLE = "Secure identity check";
+const DESCRIPTION = "Confirm your identity securely to continue.";
 
 export const Route = createFileRoute("/embed/$token")({
   head: () => ({
@@ -45,15 +45,19 @@ const INTRO = {
 /** How long the page keeps asking for a result after the person comes back from the check. */
 const WAIT_MS = 90_000;
 
-function Frame({ title, body, partner, children }: { title: string; body: string; partner?: string | null; children?: React.ReactNode }) {
+function Frame({ title, body, partner, brand, children }: { title: string; body: string; partner?: string | null; brand?: HostedView["brand"]; children?: React.ReactNode }) {
+  const style = brand?.color ? ({ "--primary": brand.color, "--primary-foreground": brand.on_color ?? "#111111", "--ring": brand.color } as CSSProperties) : undefined;
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-5 py-10">
+    <main style={style} className="flex min-h-screen items-center justify-center bg-background px-5 py-10">
       <section className="w-full max-w-sm rounded-2xl border border-border bg-card p-7 text-center shadow-sm">
-        {partner ? <p className="mb-5 text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">{partner}</p> : null}
+        {partner ? <div className="mb-6 flex items-center justify-center gap-2.5">
+          {brand?.logo ? <img src={brand.logo} alt={`${partner} logo`} className="h-9 w-9 object-contain" /> : null}
+          <p className="font-display text-lg font-bold tracking-[-0.03em] text-card-foreground">{partner}</p>
+        </div> : null}
         <h1 className="font-display text-xl font-semibold text-card-foreground">{title}</h1>
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{body}</p>
         {children ? <div className="mt-7 flex flex-col gap-3">{children}</div> : null}
-        <p className="mt-8 text-[11px] text-muted-foreground">Secured by Quarter</p>
+        <p className="mt-8 border-t border-border/60 pt-4 text-[11px] text-muted-foreground">Powered by Quarter</p>
       </section>
     </main>
   );
@@ -90,22 +94,22 @@ function IdentityCheck({ view, returned }: { view: HostedView; returned: boolean
   const back = view.return_url ? <a className={view.state === "verify" ? quiet : primary} href={view.return_url}>Return to {view.partner ?? "the app"}</a> : null;
   const name = view.first_name ? `, ${view.first_name}` : "";
 
-  if (view.state === "verified") return <Frame partner={view.partner} title={view.level === 3 ? "You're fully verified" : "You're verified"} body={view.level === 3 ? "Your address has been confirmed. You can go back and carry on." : "Your identity has been confirmed. You can go back and carry on."}>{back}</Frame>;
-  if (view.state === "in_review") return <Frame partner={view.partner} title="We're reviewing your details" body="Your check is with our team. You'll be told as soon as it's decided; there is nothing more to do now.">{back}</Frame>;
-  if (view.state === "declined") return <Frame partner={view.partner} title="We couldn't verify you" body="The check did not pass. Go back to the app to try again or get help.">{back}</Frame>;
+  if (view.state === "verified") return <Frame partner={view.partner} brand={view.brand} title={view.level === 3 ? "You're fully verified" : "You're verified"} body={view.level === 3 ? "Your address has been confirmed. You can go back and carry on." : "Your identity has been confirmed. You can go back and carry on."}>{back}</Frame>;
+  if (view.state === "in_review") return <Frame partner={view.partner} brand={view.brand} title="We're reviewing your details" body="Your check is with our team. You'll be told as soon as it's decided; there is nothing more to do now.">{back}</Frame>;
+  if (view.state === "declined") return <Frame partner={view.partner} brand={view.brand} title="We couldn't verify you" body="The check did not pass. Go back to the app to try again or get help.">{back}</Frame>;
   if (view.state === "expired") return <Frame title="This link has expired" body="Go back to the app and start again to get a new link." />;
-  if (view.state === "unavailable") return <Frame partner={view.partner} title="This check can't be continued" body="Go back to the app and start again.">{back}</Frame>;
+  if (view.state === "unavailable") return <Frame partner={view.partner} brand={view.brand} title="This check can't be continued" body="Go back to the app and start again.">{back}</Frame>;
 
   if (waiting && !gaveUp) {
     return (
-      <Frame partner={view.partner} title="Checking your result" body="This usually takes a few seconds. Please keep this page open.">
+      <Frame partner={view.partner} brand={view.brand} title="Checking your result" body="This usually takes a few seconds. Please keep this page open.">
         <div role="status" aria-label="Checking your result" className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-border border-t-primary" />
       </Frame>
     );
   }
   return (
     <Frame
-      partner={view.partner}
+      partner={view.partner} brand={view.brand}
       title={returned ? "Your check isn't finished yet" : view.asks === "address" ? `Confirm your address${name}` : `Verify your identity${name}`}
       body={returned ? "We haven't received a result. You can continue the check where you left off." : INTRO[view.asks]}
     >
