@@ -30,7 +30,7 @@ export default defineConfig({
       "src/lib/__tests__/quarter-earn-example.test.ts", "src/lib/__tests__/bank-practice.test.ts", "src/lib/__tests__/quarter-thrift.test.ts", "src/lib/__tests__/quarter-remit.test.ts", "src/lib/__tests__/quarter-neobank.test.ts",
       "src/lib/__tests__/quarter-crypto.test.ts", "src/lib/__tests__/quarter-savings.test.ts", "src/lib/__tests__/quarter-app-design.test.ts", "src/lib/__tests__/bank-history.test.ts", "src/lib/__tests__/quarter-rewards.test.ts", "src/lib/__tests__/quarter-idea.test.ts", "src/lib/__tests__/quarter-files.test.ts", "src/lib/__tests__/quarter-plan.test.ts", "src/lib/__tests__/store-pictures.test.ts", "src/server/__tests__/custard-notices.test.ts", "src/server/__tests__/custard-direct-credit.test.ts", "src/server/__tests__/custard-opening.test.ts",
       "src/server/__tests__/rails-verification.test.ts",
-      "src/server/__tests__/rails-verification-flow.test.ts",
+      "src/server/__tests__/rails-verification-flow.test.ts", "src/server/__tests__/didit-embed.test.ts",
       "src/server/__tests__/rails-banking.test.ts",
       "src/server/__tests__/rails-cards.test.ts", "src/server/__tests__/rails-card-pin.test.ts", "src/server/__tests__/rails-card-care.test.ts",
       "src/server/__tests__/rails-usd-cards.test.ts",

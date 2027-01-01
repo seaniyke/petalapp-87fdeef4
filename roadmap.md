@@ -1,3 +1,9 @@
+# KeshPay hosted identity check (1 Jan 2027)
+- [x] Level 2 no longer uses the combined ID-plus-address form; Level 3 has its own proof-of-address-only workflow.
+- [x] KeshPay has separate white-labelled workflows, its orange logo and colours, and the check opens inside Quarter's branded page. The start screen no longer offers a premature return; Cancel appears only once the check is open.
+- [x] Checked a fresh provider session and the real Quarter page on phone and desktop: KeshPay branding, ID and Selfie only, no Didit wordmark, no proof-of-address step; Start opens in-page and Cancel returns. Temporary test records were removed.
+- [ ] No real customer document was submitted and no completed decision was exercised; that remains a live KeshPay test.
+
 # Akawo.ng's Custard AI link and two rebuilds (31 Dec, 10:20 UTC)
 - [x] Why the link never happened: Custard AI refuses to attach an existing account on Quarter's word, and Quarter only emailed its own owner. Quarter now asks the owner, in their own Custard AI, to link their business, and saves the link by itself once they agree (on Custard AI's notice or the next dashboard visit). Rule tests pass.
 - [x] Request sent to miracleyoungonuoha@gmail.com on 31 Dec, 10:14 UTC (open until 14 Jan).

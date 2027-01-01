@@ -31,7 +31,7 @@ export async function ownerIdStart(sb: any, partner: { id: string; owner_name?: 
   if ((count ?? 0) >= OWNER_CHECKS_PER_DAY) return fail("too_many", "You have started this check too many times today. Try again tomorrow, or ask Quarter to register your account.");
   const { data: row, error } = await sb.from("rails_owner_checks").insert({ partner_id: partner.id }).select("*").single();
   if (error || !row) return fail("not_started", "The check could not be started. Try again.");
-  const r = await didit("POST", "/session/", diditSessionPayload(row.id, {}, process.env["DIDIT_WORKFLOW_ID"] ?? "", callback));
+  const r = await didit("POST", "/session/", diditSessionPayload(row.id, {}, process.env["DIDIT_IDENTITY_WORKFLOW_ID"] ?? process.env["DIDIT_WORKFLOW_ID"] ?? "", callback));
   const sid = r.data?.session_id, link = r.data?.url;
   if (!r.ok || typeof sid !== "string" || typeof link !== "string" || !link.startsWith("https://")) {
     await sb.from("rails_owner_checks").update({ status: "expired", decided_at: now() }).eq("id", row.id);

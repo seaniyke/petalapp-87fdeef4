@@ -88,7 +88,7 @@ beforeEach(() => {
   tables["rails_customers"] = [{ id: C, partner_id: "p1", first_name: "Ada", last_name: "Okafor", account_type: "individual", pooled: false, kyc_status: "unverified", kyc_verified_at: null }];
   tables["rails_fee_defaults"] = [{ operation: "kyc_verification", rule: { flat: "0.75" } }];
   sent.length = 0; accept = true; provider.configured = true; provider.didit.mockReset(); provider.safeHaven.mockReset();
-  process.env["DIDIT_WORKFLOW_ID"] = "wf"; process.env["DIDIT_WEBHOOK_SECRET"] = SECRET; delete process.env["DIDIT_ADDRESS_WORKFLOW_ID"];
+  process.env["DIDIT_WORKFLOW_ID"] = "wf"; process.env["DIDIT_WEBHOOK_SECRET"] = SECRET; delete process.env["DIDIT_ADDRESS_WORKFLOW_ID"]; delete process.env["DIDIT_IDENTITY_WORKFLOW_ID"];
   provider.didit.mockImplementation(async (m: string) => (m === "POST" ? { ok: true, status: 201, data: { session_id: "ds1", url: "https://verify.didit.me/session/ds1" } } : { ok: false, status: 500, data: null }));
 });
 
@@ -103,6 +103,12 @@ describe("opening a hosted session", () => {
     expect(JSON.stringify(tables["rails_sessions"])).not.toContain("qs_");
     const [, , payload] = provider.didit.mock.calls[0]!;
     expect(payload).toMatchObject({ workflow_id: "wf", vendor_data: tables["rails_verifications"]![0]!["id"], callback: out.session.url });
+  });
+  it("uses a business's own Level 2 workflow instead of the shared default", async () => {
+    Object.assign(tables["rails_partners"]![0]!, { identity_workflow_id: "wf-keshpay", identity_address_workflow_id: "wf-keshpay-address" });
+    const res = await open();
+    expect(res.status).toBe(201);
+    expect(provider.didit.mock.calls[0]![2]).toMatchObject({ workflow_id: "wf-keshpay" });
   });
   it("refuses another partner's customer, the company customer and businesses", async () => {
     expect((await startSession(new Request("https://x", { method: "POST", body: JSON.stringify({ customer_id: C }) }), { ...P, id: "p2" }, d)).status).toBe(404);
@@ -335,6 +341,7 @@ describe("moving up the levels", () => {
   });
   it("keeps the customer verified at level 2 when the proof of address is declined or in another name", async () => {
     levelTwo();
+    process.env["DIDIT_ADDRESS_WORKFLOW_ID"] = "wf-address";
     await open();
     const check = tables["rails_verifications"]!.find((r) => r["target_level"] === 3)!;
     provider.didit.mockImplementation(async () => address("Approved", check["id"], "CHIDI OBI"));
@@ -402,6 +409,7 @@ describe("the hosted wallet page", () => {
     expect(provider.safeHaven).not.toHaveBeenCalled();
   });
   it("lets the customer start their next level from the page, returning to the same page", async () => {
+    process.env["DIDIT_ADDRESS_WORKFLOW_ID"] = "wf-address";
     banked(); bank();
     Object.assign(tables["rails_customers"]![0]!, { kyc_status: "verified", kyc_level: 2 });
     tables["rails_verifications"] = [{ id: "v0", customer_id: C, partner_id: "p1", status: "verified", notified_status: "verified", created_at: "2026-12-01T00:00:00Z", result: { checks: PASSED } }];

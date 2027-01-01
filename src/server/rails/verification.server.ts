@@ -123,8 +123,22 @@ type Began = { v: any | null } | { error: [number, string, string?] };
  * Starts (or picks up) the customer's document check for `target`. An unfinished check is read again first; one
  * the person never touched is replaced so they return to the page that started this one. `callback` is that page.
  */
+type PartnerWorkflows = { identity_workflow_id?: unknown; identity_address_workflow_id?: unknown };
+const cleanWorkflowId = (v: unknown): string | null => typeof v === "string" && /^[a-zA-Z0-9_-]{1,160}$/.test(v.trim()) ? v.trim() : null;
+/** A business's own white-labelled workflows win; the shared defaults never overwrite them. */
+function workflowSelection(partner: PartnerWorkflows | null | undefined) {
+  const shared = cleanWorkflowId(process.env["DIDIT_IDENTITY_WORKFLOW_ID"]) ?? cleanWorkflowId(process.env["DIDIT_WORKFLOW_ID"]);
+  return {
+    id: cleanWorkflowId(partner?.identity_workflow_id) ?? shared,
+    address: cleanWorkflowId(partner?.identity_address_workflow_id) ?? cleanWorkflowId(process.env["DIDIT_ADDRESS_WORKFLOW_ID"]),
+  };
+}
+
 export async function beginCheck(sb: any, partnerId: string, c: any, target: 2 | 3, callback: string, forward: VerificationDeps["forward"]): Promise<Began> {
-  const workflow = target === 3 ? (process.env["DIDIT_ADDRESS_WORKFLOW_ID"] || process.env["DIDIT_WORKFLOW_ID"] || "") : (process.env["DIDIT_WORKFLOW_ID"] ?? "");
+  const { data: partner } = await sb.from("rails_partners").select("identity_workflow_id, identity_address_workflow_id").eq("id", partnerId).maybeSingle();
+  const workflows = workflowSelection(partner);
+  const workflow = target === 3 ? workflows.address : workflows.id;
+  if (!workflow) return { error: [503, "identity_not_configured", "Identity checks are not switched on yet."] };
   let v: any | null = null;
   const open = await latest(sb, c.id);
   if (open && (open.status === "pending" || open.status === "in_review")) {
@@ -278,7 +292,8 @@ export async function hostedSession(token: string, sb: any, forward: Verificatio
   const s = await liveSession(token, sb);
   if (!s) return NONE;
   void sb.from("rails_sessions").update({ last_seen_at: now() }).eq("id", s.id).then(() => undefined, () => undefined);
-  const { data: partner } = await sb.from("rails_partners").select("name, brand_color, logo_url").eq("id", s.partner_id).maybeSingle();
+  const { data: partner } = await sb.from("rails_partners").select("name, brand_color, logo_url, identity_workflow_id, identity_address_workflow_id").eq("id", s.partner_id).maybeSingle();
+  const workflows = workflowSelection(partner);
   let v = await latest(sb, s.customer_id);
   if (v && (v.status === "pending" || v.status === "in_review")) v = (await syncVerification(sb, v, forward)).row;
   const held = await levelState(sb, s.customer_id);
@@ -291,7 +306,7 @@ export async function hostedSession(token: string, sb: any, forward: Verificatio
     state, partner: partner?.name ?? null,
     brand: partner ? { color, on_color: color ? onColor(color) : null, logo: brandLogo(partner.logo_url) } : null,
     first_name: c.first_name ?? null, verify_url: state === "verify" ? v.provider_url : null, return_url: s.return_url ?? null,
-    level: target, asks: target === 2 ? "id" : process.env["DIDIT_ADDRESS_WORKFLOW_ID"] ? "address" : "both",
+    level: target, asks: target === 2 ? "id" : workflows.address ? "address" : "both",
   };
 }
 

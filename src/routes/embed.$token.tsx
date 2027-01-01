@@ -5,6 +5,7 @@ import type { HostedView } from "@/server/rails/verification.server";
 import { getHostedSession } from "@/lib/embed-session.functions";
 import { HostedWallet } from "@/components/embed/HostedWallet";
 import { BANK_LINKS } from "@/components/bank/kit";
+import { DiditCheckScreen } from "@/components/embed/DiditCheckScreen";
 
 const TITLE = "Secure identity check";
 const DESCRIPTION = "Confirm your identity securely to continue.";
@@ -64,7 +65,6 @@ function Frame({ title, body, partner, brand, children }: { title: string; body:
 }
 
 const primary = "inline-flex h-11 items-center justify-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90";
-const quiet = "inline-flex h-11 items-center justify-center rounded-xl border border-border px-5 text-sm font-medium text-card-foreground transition-colors hover:bg-muted";
 
 function HostedSessionError({ error, reset }: ErrorComponentProps) {
   return <PageRecovery error={error} reset={reset} title="We could not load this page" body="Check your connection and try again." />;
@@ -74,6 +74,11 @@ function HostedSessionPage() {
   const page = Route.useLoaderData();
   const search = Route.useSearch();
   const { token } = Route.useParams();
+  useEffect(() => {
+    // If Didit's phone flow returns inside the frame, tell the parent to re-read the session instead of nesting a page.
+    if (!search.verificationSessionId || window.parent === window) return;
+    window.parent.postMessage({ type: "quarter:identity-returned" }, window.location.origin);
+  }, [search.verificationSessionId]);
   const navigate = Route.useNavigate();
   if (page.kind === "wallet") return <HostedWallet token={token} wallet={page.wallet} returned={Boolean(search.verificationSessionId)} tab={search.tab} onTab={(tab) => { void navigate({ to: ".", search: (prev) => ({ ...prev, tab }), replace: true, resetScroll: false }); }} />;
   return <IdentityCheck view={page.view} returned={Boolean(search.verificationSessionId)} />;
@@ -81,8 +86,10 @@ function HostedSessionPage() {
 
 function IdentityCheck({ view, returned }: { view: HostedView; returned: boolean }) {
   const router = useRouter();
-  const waiting = returned && view.state === "verify";
   const [gaveUp, setGaveUp] = useState(false);
+  const [started, setStarted] = useState(false);
+  const [finished, setFinished] = useState(false);
+  const waiting = (returned || finished) && view.state === "verify";
 
   useEffect(() => {
     if (!waiting || gaveUp) return;
@@ -91,8 +98,18 @@ function IdentityCheck({ view, returned }: { view: HostedView; returned: boolean
     return () => { window.clearInterval(tick); window.clearTimeout(stop); };
   }, [waiting, gaveUp, router]);
 
-  const back = view.return_url ? <a className={view.state === "verify" ? quiet : primary} href={view.return_url}>Return to {view.partner ?? "the app"}</a> : null;
+  const back = view.return_url ? <a className={primary} href={view.return_url}>Return to {view.partner ?? "the app"}</a> : null;
   const name = view.first_name ? `, ${view.first_name}` : "";
+
+  if (started && view.verify_url) {
+    return <DiditCheckScreen
+      url={view.verify_url}
+      partner={view.partner}
+      brand={view.brand}
+      onCancel={() => setStarted(false)}
+      onComplete={() => { setStarted(false); setFinished(true); void router.invalidate(); }}
+    />;
+  }
 
   if (view.state === "verified") return <Frame partner={view.partner} brand={view.brand} title={view.level === 3 ? "You're fully verified" : "You're verified"} body={view.level === 3 ? "Your address has been confirmed. You can go back and carry on." : "Your identity has been confirmed. You can go back and carry on."}>{back}</Frame>;
   if (view.state === "in_review") return <Frame partner={view.partner} brand={view.brand} title="We're reviewing your details" body="Your check is with our team. You'll be told as soon as it's decided; there is nothing more to do now.">{back}</Frame>;
@@ -113,8 +130,7 @@ function IdentityCheck({ view, returned }: { view: HostedView; returned: boolean
       title={returned ? "Your check isn't finished yet" : view.asks === "address" ? `Confirm your address${name}` : `Verify your identity${name}`}
       body={returned ? "We haven't received a result. You can continue the check where you left off." : INTRO[view.asks]}
     >
-      {view.verify_url ? <a className={primary} href={view.verify_url} rel="noreferrer">{returned ? "Continue the check" : "Start"}</a> : null}
-      {back}
+      {view.verify_url ? <button type="button" className={primary} onClick={() => { setGaveUp(false); setFinished(false); setStarted(true); }}>{returned ? "Continue the check" : "Start"}</button> : null}
     </Frame>
   );
 }

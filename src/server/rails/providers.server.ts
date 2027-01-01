@@ -153,7 +153,7 @@ export async function maplerad(method: string, path: string, body?: unknown): Pr
 
 // ───────────────────────────── Didit (identity checks) ─────────────────────────────
 
-export function diditConfigured(): boolean { return Boolean(process.env["DIDIT_API_KEY"] && process.env["DIDIT_WORKFLOW_ID"]); }
+export function diditConfigured(): boolean { return Boolean(process.env["DIDIT_API_KEY"] && (process.env["DIDIT_IDENTITY_WORKFLOW_ID"] || process.env["DIDIT_WORKFLOW_ID"])); }
 const diditBase = () => (process.env["DIDIT_BASE_URL"] || "https://verification.didit.me/v3").replace(/\/$/, "");
 
 /** Didit has no address allow-list, so calls go direct with the application key. */

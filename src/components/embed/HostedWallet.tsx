@@ -3,6 +3,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowDownLeft, ArrowUp, ArrowUpRight, AtSign, Bitcoin, Clock3, CreditCard, DollarSign, Download, Eye, EyeOff, House, KeyRound, Lightbulb, Lock, LogOut, MessageCircle, Mic, Plus, RefreshCw, Share2, ShieldCheck, Smartphone, Tv, UserRound, Wifi, X, Zap } from "lucide-react";
 import { startHostedUpgrade } from "@/lib/embed-session.functions";
+import { DiditCheckScreen } from "@/components/embed/DiditCheckScreen";
 import { bankAct, bankSetUsername, bankSignOut, bankStartUpgrade, hostedAsk } from "@/lib/bank.functions";
 import { usernameOf, usernameTyped } from "@/lib/bank-sign-in";
 import type { HostedWallet as Wallet } from "@/server/rails/hosted.server";
@@ -53,6 +54,8 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [gaveUp, setGaveUp] = useState(false);
+  const [checkUrl, setCheckUrl] = useState<string | null>(null);
+  const [checkFinished, setCheckFinished] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
   const [prefill, setPrefill] = useState<Prefill>({});
   const [local, setLocal] = useState<BankTab>("home");
@@ -72,7 +75,7 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
   const wanted = onTab ? tab : local;
   const current: BankTab = tabs.find((t) => t.id === wanted)?.id ?? (only && tabs.some((t) => t.id === only) ? only : focused ?? "home");
   const go = (t: BankTab) => { if (onTab) onTab(t); else setLocal(t); window.scrollTo({ top: 0 }); };
-  const waiting = returned && wallet.upgrade.state === "in_progress" && !gaveUp;
+  const waiting = (returned || checkFinished) && wallet.upgrade.state === "in_progress" && !gaveUp;
 
   // Back from the check: keep looking for the result for a while.
   useEffect(() => {
@@ -92,12 +95,12 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
 
   const upgrade = useCallback(async () => {
     if (busy) return;
-    setBusy(true); setProblem(null);
+    setBusy(true); setProblem(null); setGaveUp(false); setCheckFinished(false);
     try {
       // Practice mode has no identity check to send anyone to: the level simply moves up.
       if (practice) { await practice.call("upgrade", {}); setBusy(false); return; }
       const r = token ? await start({ data: { token } }) : await startOwn({ data: slug ? { slug } : {} });
-      if (r.url) { window.location.assign(r.url); return; }
+      if (r.url) { setCheckUrl(r.url); setBusy(false); return; }
       if (r.error) setProblem(UPGRADE_ERRORS[r.error] ?? UPGRADE_ERRORS["unavailable"]!);
       await router.invalidate();
     } catch { setProblem("We couldn't start the check. Check your connection and try again."); }
@@ -347,6 +350,14 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
           ) : <p className="text-[15px] text-muted-foreground">Your account details can't be shown right now.</p>}
         </Sheet>
         {panel?.kind === "ask" ? <Assistant token={token} canPay={Boolean(pay)} onClose={() => setPanel(null)} onAction={(type, fill) => { if (type === "upgrade") { setPanel(null); go("me"); void upgrade(); } else if (type === "set_pin") open({ kind: "pin" }); else if (type === "send_money") open({ kind: "send" }, fill); else open({ kind: "bill", bill: "airtime" }, fill); }} /> : null}
+        {checkUrl ? <DiditCheckScreen
+          overlay
+          url={checkUrl}
+          partner={wallet.partner.name}
+          brand={{ color: wallet.partner.color, on_color: wallet.partner.on_color, logo: wallet.partner.logo }}
+          onCancel={() => setCheckUrl(null)}
+          onComplete={() => { setCheckUrl(null); setCheckFinished(true); void router.invalidate(); }}
+        /> : null}
       </div>
     </BankProvider>
   );
@@ -625,7 +636,7 @@ function Me({ wallet, waiting, busy, problem, onUpgrade, onPin, onSignOut, help 
               </p>
               {up.state === "declined" ? <p className="mt-2 text-[14px] text-destructive">Your last check didn't pass. You can try again.</p> : null}
               {waiting ? <div role="status" aria-label="Checking your result" className="mt-4 h-5 w-5 animate-spin rounded-full border-2 border-border border-t-primary" /> : null}
-              {!waiting && up.state === "in_progress" && up.verify_url ? <a href={up.verify_url} rel="noreferrer" className="qb-press mt-4 inline-flex h-[52px] w-full items-center justify-center rounded-2xl bg-primary px-5 text-[15px] font-semibold text-primary-foreground">Continue your check</a> : null}
+              {!waiting && up.state === "in_progress" && up.verify_url ? <Btn className="mt-4" busy={busy} onClick={onUpgrade}>Continue your check</Btn> : null}
               {!waiting && (up.state === "available" || up.state === "declined") ? <Btn className="mt-4" busy={busy} onClick={onUpgrade}>Upgrade to level {level.next.level}</Btn> : null}
               {problem ? <p role="alert" className="mt-3 text-[14px] text-destructive">{problem}</p> : null}
             </div>
