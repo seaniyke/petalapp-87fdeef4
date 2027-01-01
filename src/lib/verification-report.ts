@@ -32,6 +32,10 @@ const FIRST_SCREEN_DEFECT = /: (?:first screen|colour contrast): /i;
 
 /** The check could not sign in to an app's signed-in screens. The pages work, so nothing is taken offline, but it is never filed as advice: nobody has looked at those screens. */
 const SIGNED_IN_REVIEW = /^signed-in review: /i;
+/** True for the finding that the check could not sign in: always visual, whatever a reviewer model says, so it is neither dropped as noise nor read as an outage. */
+export function isSignedInReviewDefect(value: string): boolean {
+  return SIGNED_IN_REVIEW.test(value);
+}
 
 /** A measured finding (first screen or colour contrast): always visual, whatever a reviewer model says. */
 export function isFirstScreenDefect(value: string): boolean {

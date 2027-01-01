@@ -18,7 +18,7 @@ import { cleanParts, ownWords } from "@/lib/quarter-plan";
 import { partitionVerificationDefects } from "@/lib/verification-report";
 import { offersOf, type Offers } from "@/lib/quarter-app-catalogue";
 import { projectAuthoredFiles } from "@/server/scaffold-ownership.server";
-import { AUTO_FIXES, DAILY_BUILDS, DAILY_CHANGES, MAX_ATTEMPTS, changeFixPrompt, changeNote, changeWorking, cleanAsk, editPrompt, fixedAddress, nextChangeStep, publicChange, undoable, CHANGE_NOTES, type ChangeNote, fixableFindings, fixesItself, NO_REVIEW, bankAddress, holdNote, leakedWording, nextStep, priceFor, pricingFor, productColor, productStyle, forbiddenParts, appFindings, productPrompt, publicProduct, isHeld, needsApproval, polishPrompt, type Step } from "./product";
+import { AUTO_FIXES, DAILY_BUILDS, DAILY_CHANGES, MAX_ATTEMPTS, changeFixPrompt, changeNote, changeWorking, cleanAsk, editPrompt, fixedAddress, nextChangeStep, publicChange, undoable, CHANGE_NOTES, type ChangeNote, fixableFindings, fixesItself, NO_REVIEW, bankAddress, holdNote, leakedWording, nextStep, priceFor, pricingFor, productColor, productStyle, forbiddenParts, appFindings, NO_SIGN_IN, productPrompt, publicProduct, isHeld, needsApproval, polishPrompt, type Step } from "./product";
 
 const BUILDER_EMAIL = "builds@usequarter.com";
 const COLS = "id, partner_id, project_id, turn_id, build_id, state, url, brief, credits, price_usd, attempts, note, told_at, created_at, updated_at, paid_at, trial_started_at, live_project_id, live_url, price_fixed, app";
@@ -123,6 +123,10 @@ async function look(sb: any, row: any, since?: string): Promise<Step> {
     // A product built with its customers' app: what its own code reads, asks for and keeps is checked against the catalogue.
     const offers = await appOf(sb, row);
     if (offers && files?.length) findings.push(...appFindings(projectAuthoredFiles(files), offers));
+    // The check opened pages but none of them signed in (a build server that does not know the practice sign-in yet
+    // says nothing about it): nobody has looked at the app's own screens, so it is held, never delivered.
+    const opened = Array.isArray((checked as { routes?: unknown } | null)?.routes) ? ((checked as { routes: Array<{ authed?: unknown }> }).routes) : [];
+    if (offers && opened.length > 0 && !opened.some((r) => r?.authed === true) && !findings.some((f) => f.startsWith(NO_SIGN_IN))) findings.push(`${NO_SIGN_IN} the check did not open the app's signed-in screens.`);
   }
   const rev = (v: unknown) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
   return (since ? nextChangeStep : nextStep)(row, turn ? { status: String(turn.status), committed: turn.committed_revision != null, ended_at: turn.ended_at ?? null, revision: rev(turn.committed_revision) } : null, build ? { status: String(build.status), url, revision: rev(build.project_revision), findings, reviewed, ready_at: typeof build.ready_at === "string" ? build.ready_at : null } : null);

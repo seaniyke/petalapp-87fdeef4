@@ -12,7 +12,7 @@ import { NO_SIGN_IN, editPrompt, fixesItself, forbiddenParts, leakedWording, pol
 import { trialWorker } from "@/server/rails/trial-worker";
 import { applyScaffoldKit, applyScaffoldKitForPatch } from "@/server/scaffold-kit";
 import { resolveIntentActions } from "@/server/intent-actions.server";
-import { partitionVerificationDefects } from "@/lib/verification-report";
+import { isSignedInReviewDefect, partitionVerificationDefects } from "@/lib/verification-report";
 import { sha256Hex } from "@/server/rails/providers.server";
 
 const THRIFT = offersOf({ product_type: "thrift", thrift: true, parts: [] });
@@ -94,6 +94,9 @@ describe("what is checked in what the builder wrote", () => {
   it("a check that could not sign in goes to Quarter's owner, never back to the builder", () => {
     const finding = `${NO_SIGN_IN} the practice sign-in was not accepted, so the app's signed-in screens were not checked.`;
     expect(partitionVerificationDefects([finding]).visual).toEqual([finding]);
+    // The findings judge pins it too, so a reviewer model can never drop it as noise or call it an outage.
+    expect(isSignedInReviewDefect(finding)).toBe(true);
+    expect(isSignedInReviewDefect("/app (signed in): colour contrast: text is 2 to 1.")).toBe(false);
     expect(fixesItself([finding], 0)).toBe(false);
     expect(fixesItself([finding, "/app (signed in): colour contrast: text is 2 to 1."], 0)).toBe(true);
   });
