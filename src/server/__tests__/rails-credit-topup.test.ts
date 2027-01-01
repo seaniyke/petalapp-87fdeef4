@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TOPUP_MAX_USD, TOPUP_MIN_USD, TopupInput, publicTopup, resumable, reusable, topupNaira, topupState } from "../rails/credit-topup";
+import { TOPUP_MAX_USD, TOPUP_MIN_USD, InvoiceTopupInput, TopupInput, publicTopup, resumable, reusable, topupNaira, topupState } from "../rails/credit-topup";
 import { CREDIT_KINDS, creditLine, dollars, insideFreeAllowance, publicCredit, publicCreditSummary, supportCharge } from "../rails/partner-credit";
 import { ownerCheckView, siteHostStep } from "../rails/console";
 import { CREDITS_PER_USD, creditsForPurchase, creditsFromUsd, showCredits } from "@/lib/credit-units";
@@ -52,16 +52,27 @@ describe("adding credit by bank transfer", () => {
     expect(reusable({ ...row, status: "paid" }, 10, NOW)).toBe(false);
   });
   it("is its own kind of credit row", () => { expect(CREDIT_KINDS).toContain("topup"); });
-  it("offers $20, $50, $100 and $200, and takes a typed whole amount from $20 to $500", () => {
+  it("offers $20, $50, $100 and $200, and takes a typed whole amount from $20 to $5,000", () => {
     expect([...TOPUP_PRESETS]).toEqual([20, 50, 100, 200]);
     expect(topupAmount("35")).toBe(35);
     expect(topupAmount("20")).toBe(20);
     expect(topupAmount("500")).toBe(500);
     expect(topupAmount("19")).toBeNull();
-    expect(topupAmount("501")).toBeNull();
+    expect(topupAmount("501")).toBe(501);
+    expect(topupAmount("5000")).toBe(5000);
+    expect(topupAmount("5001")).toBeNull();
     expect(topupAmount("12.5")).toBeNull();
     expect(topupAmount("")).toBeNull();
     for (const a of TOPUP_PRESETS) expect(TopupInput.safeParse({ amount_usd: a, key: "abcdefgh-1234" }).success).toBe(true);
+  });
+  it("accepts $5,000 through credit and invoice payment checks, and rejects $5,001", () => {
+    expect(TOPUP_MAX_USD).toBe(5000);
+    for (const schema of [TopupInput, InvoiceTopupInput]) {
+      expect(schema.safeParse({ amount_usd: 5000, key: "abcdefgh-1234" }).success).toBe(true);
+      expect(schema.safeParse({ amount_usd: 5001, key: "abcdefgh-1234" }).success).toBe(false);
+    }
+    expect(creditsForPurchase(5000)).toBe(50000);
+    expect(topupNaira(5000, "1500")).toBe("7500000.00");
   });
 });
 

@@ -57,7 +57,7 @@ export function AddCredit({ scope, live, resume }: { scope: { partner?: string }
             ))}
           </div>
           <label className="block text-sm text-foreground">Or your own amount, in dollars
-            <input inputMode="numeric" maxLength={3} placeholder={`${TOPUP_MIN_USD} to ${TOPUP_MAX_USD}`} value={own} aria-invalid={Boolean(own) && usd === null}
+            <input inputMode="numeric" maxLength={String(TOPUP_MAX_USD).length} placeholder={`${TOPUP_MIN_USD} to ${TOPUP_MAX_USD}`} value={own} aria-invalid={Boolean(own) && usd === null}
               onChange={(e) => { setOwn(e.target.value.replace(/\D/g, "")); setError(null); }} className={`${field} mt-1`} />
           </label>
           {own && usd === null ? <p role="alert" className="text-sm text-destructive">Enter a whole amount from ${TOPUP_MIN_USD} to ${TOPUP_MAX_USD}.</p>

@@ -967,6 +967,13 @@
       "when": 1798768630889,
       "tag": "0137_quarter_domain_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1798784522622,
+      "tag": "0138_quarter_credit_purchase_limit_5000",
+      "breakpoints": true
     }
   ]
 }

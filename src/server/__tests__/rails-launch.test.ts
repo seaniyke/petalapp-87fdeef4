@@ -75,6 +75,12 @@ describe("invoices paid by bank transfer, in PostgreSQL", () => {
     await db.exec(readFileSync("drizzle/migrations/0116_product_price_by_work.sql", "utf8").replace("if v_seen <> 3", "if v_seen < 1"));
     // Domain names bought through Quarter, and the payment step as it stands with them.
     await db.exec(readFileSync("drizzle/migrations/0137_quarter_domain_orders.sql", "utf8"));
+    // Current credit purchase limits (and the $20 minimum preceding them).
+    await db.exec(`DO $$ DECLARE definition text; BEGIN
+      SELECT pg_get_functiondef('public.quarter_open_invoice(uuid,text,numeric)'::regprocedure) INTO definition;
+      EXECUTE replace(definition, 'p_amount < 5 or p_amount > 500 then', 'p_amount < 20 or p_amount > 500 then');
+    END $$;`);
+    await db.exec(readFileSync("drizzle/migrations/0138_quarter_credit_purchase_limit_5000.sql", "utf8"));
   }, 60000);
   afterAll(async () => { await db?.close(); });
   beforeEach(async () => {
@@ -152,13 +158,23 @@ describe("invoices paid by bank transfer, in PostgreSQL", () => {
     expect(await transfer(inv, 300000, "s2")).toMatchObject({ status: "review", review_reason: "invoice_already_paid" });
     expect(await credit()).toBe("50");
   });
-  it("adds credits only for a credit invoice, in whole dollars from $5 to $500", async () => {
-    for (const bad of [4, 501, 10.5]) expect((await open("credit", bad)).status).toBe("invalid_amount");
+  it("adds credits only for a credit invoice, in whole dollars from $20 to $5,000", async () => {
+    for (const bad of [19, 5001, 20.5]) expect((await open("credit", bad)).status).toBe("invalid_amount");
     const inv = (await open("credit", 100)).invoice_id as string;
     expect(await credit()).toBe("0");
     expect(await transfer(inv)).toMatchObject({ status: "paid" });
     expect(await credit()).toBe("100");
     expect(await invoice(inv)).toMatchObject({ status: "paid", kind: "credit" });
+  });
+  it("invoices $5,000 and credits it only once after the exact bank transfer", async () => {
+    const inv = (await open("credit", 5000)).invoice_id as string;
+    expect(await invoice(inv)).toMatchObject({ amount_usd: "5000", status: "open" });
+    expect((await open("credit", 5000)).invoice_id).toBe(inv);
+    expect(await credit()).toBe("0");
+    expect(await transfer(inv)).toMatchObject({ status: "paid" });
+    expect(await credit()).toBe("5000");
+    expect(await transfer(inv, 300000, "s2")).toMatchObject({ status: "review", review_reason: "invoice_already_paid" });
+    expect(await credit()).toBe("5000");
   });
   it("leaves an invoice open when the wrong amount arrives", async () => {
     const inv = (await open("credit", 20)).invoice_id as string;
