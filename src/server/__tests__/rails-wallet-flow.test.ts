@@ -3,7 +3,7 @@ import { DEFAULT_LEVELS } from "../rails/levels";
 import { toUnits } from "../rails/economics";
 const state = vi.hoisted(() => ({ tables: {} as Record<string, any[]>, rpc: vi.fn(), provider: vi.fn(), txUpdateDown: false, txInsertDown: false }));
 vi.mock("../rails/providers.server", () => ({ sha256Hex: async (v: string) => v, hmacHex: async (_s: string, v: string) => v, safeEqual: (a: string, b: string) => a === b, safeHaven: state.provider }));
-vi.mock("../rails/levels.server", async (importOriginal) => ({ ...await importOriginal<typeof import("../rails/levels.server")>(), storedRules: async () => DEFAULT_LEVELS, levelState: async (_sb: any, _id: string, c: any) => ({ level: c.safehaven_account_number ? 1 : 0, customer: c }) }));
+vi.mock("../rails/levels.server", async (importOriginal) => ({ ...await importOriginal<typeof import("../rails/levels.server")>(), storedRules: async () => DEFAULT_LEVELS, levelState: async (_sb: any, _id: string, c: any) => ({ level: c.safehaven_account_number ? 1 : 0, customer: c, tier: !c.safehaven_account_number && c.id_checked ? "verified_wallet" : null }) }));
 function fakeDb() {
   return { rpc: state.rpc, from(table: string) {
     const filters: [string, unknown][] = []; let mode = "select", values: any;
@@ -42,7 +42,8 @@ const partner = { id: p, fee_schedule: {} };
 const transfer = vi.fn(), forward = vi.fn();
 const run = (data: unknown = input, seg = ["transfers", "wallet"]) => handleCustomerTransfers(request(data), seg, partner, { transfer, forward });
 beforeEach(() => {
-  state.tables = { rails_customers: [{ id: a, partner_id: p, pooled: false, safehaven_account_number: "1234567890" }, { id: b, partner_id: p, pooled: false, safehaven_account_number: null, first_name: "Ada", username: "ada" }] };
+  state.tables = { rails_customers: [{ id: a, partner_id: p, pooled: false, safehaven_account_number: "1234567890" }, { id: b, partner_id: p, pooled: false, safehaven_account_number: null, first_name: "Ada", username: "ada" }],
+    rails_tier_rules: [{ tier: "verified_wallet", rule: { max_balance_ngn: "500000", daily_wallet_transfer_ngn: "200000", daily_own_bank_ngn: "500000", daily_crypto_send_usd: "500" } }] };
   state.txUpdateDown = false; state.txInsertDown = false;
   transfer.mockReset().mockResolvedValue("confirmed"); forward.mockReset(); state.provider.mockReset();
   process.env["SAFEHAVEN_REVENUE_ACCOUNT"] = "0110000009";
@@ -70,6 +71,17 @@ describe("partner transfer API", () => {
     expect(res.status).toBe(403);
     expect((await res.json()).error).toBe("verification_required_to_send");
     expect(transfer).not.toHaveBeenCalled();
+  });
+  it("a verified wallet sends to another customer, within its own daily limit", async () => {
+    state.tables["rails_customers"]![1].id_checked = true;
+    const res = await run({ ...input, customer_id: b, to_customer_id: a });
+    expect(res.status).toBe(201);
+    // The day's allowance held is the verified wallet's own figure, not a level's.
+    expect(state.rpc).toHaveBeenCalledWith("rails_reserve_daily_transfer", expect.objectContaining({ p_customer: b, p_cap: "200000" }));
+    expect(state.rpc).toHaveBeenCalledWith("rails_reserve_wallet_transfer", expect.objectContaining({ p_from: b, p_to: a, p_route: "wallet_to_bank" }));
+    // The money leaves the main account for the receiver's own account; nothing is taken from anyone else.
+    expect(transfer).toHaveBeenCalledTimes(1);
+    expect(transfer).toHaveBeenCalledWith("0110000009", "1234567890", toUnits("1000.00"), expect.any(String), expect.any(String));
   });
   it("an unverified customer cannot cash out even to a supplied bank account", async () => {
     const res = await moveWalletToOwnAccount(request({ idempotency_key: "cashout-0001", account_number: "5010000001" }), partner, state.tables["rails_customers"]![1], { transfer, forward });

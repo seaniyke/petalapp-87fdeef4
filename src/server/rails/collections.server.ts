@@ -87,7 +87,13 @@ export async function handleCollections(
     if (!customer) return error(404, "customer_not_found");
     const wallet = fundingOf(customer) === "wallet";
     const fee = wallet ? computeFee(b.amount, (await platformSchedule(sb)).wallet_funding ?? { flat: "100" }) : 0n;
-    if (wallet && (toUnits(b.amount) <= fee || toUnits(b.amount) > toUnits("100000"))) return error(422, "invalid_wallet_deposit_amount");
+    if (wallet && toUnits(b.amount) <= fee) return error(422, "invalid_wallet_deposit_amount");
+    if (wallet) {
+      // What this wallet may hold is the database's figure (a starter's hard limit, or the verified wallet's own); the same figure guards the reservation below.
+      const { data: most, error: capError } = await sb.rpc("rails_wallet_cap", { p_customer: customer.id });
+      if (capError) return error(503, "collection_store_unavailable");
+      if (most !== null && most !== undefined && toUnits(b.amount) > toUnits(String(most))) return error(422, "invalid_wallet_deposit_amount");
+    }
     if (wallet) await releaseExpiredCollections(sb, partnerId, customer.id);
     // A pooled customer's payments settle into the platform's own account, taken from server settings:
     // its record carries no account number, so no other route can ever debit that account through it.

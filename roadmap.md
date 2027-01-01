@@ -1,10 +1,19 @@
+# Starter level and the verified wallet (owner, 1 Jan 2027, evening)
+- [x] Step 1: every BVN, NIN and ID number kept sealed for Quarter's owner alone; Limits screen beside Prices.
+- [x] Step 2 (21:15 UTC): a starter adds money and pays bills only; a passed ID check without a bank account is a verified wallet (bills, sending to other customers, own-name bank withdrawal, dollar card) under the owner's Limits figures; what a wallet may hold is decided in the database; businesses are told both ways up. Rule tests pass; partner reference and Postman file updated (the two withdrawal requests added).
+  - Not checked: a real customer passing the ID check and then sending or withdrawing with real money (needs publishing and a live customer).
+  - Today the ID-check way opens only when a business starts it for its customer; nothing offers it by itself yet (step 5).
+- [ ] Step 3: buying, selling, sending and receiving crypto from the verified wallet.
+- [ ] Step 4: the naira card loaded from the wallet, address typed when the card is requested.
+- [ ] Step 5: the upgrade screens that move from BVN to NIN to the ID check by themselves, in the standard and custom apps, and the support wording.
+
 # Starter wallet: own-name way out and one balance (owner, 1 Jan 2027, 19:46 UTC)
 - [x] A level 0 wallet pays out only to a bank account in its owner's own name (the bank's name is read on every request); a day's total never passes what the wallet may hold; names lock once the wallet is funded
 - [x] Opening a bank account moves the whole wallet into it; money reaching the old wallet later follows; unclear answers are looked up, never sent again
 - [x] Checked: 20 new rule tests, the database's own rules on a throwaway customer (undone), partner guide updated
 - [ ] Not checked: a real payout or a real upgrade with money in the wallet (needs a live customer and publishing)
 - [ ] Not built: starting Launch and Build customers at level 0 (sign-up still asks for BVN or NIN first), and the wallet steps inside the standard and custom apps
-- [ ] Postman file for partners still lacks the two new requests
+- [x] Postman file for partners now has the two withdrawal requests
 
 # Custom apps: the customer never leaves the app (owner, 1 Jan 2027, 18:22 UTC)
 - [x] Batch 1, foundation: sign-in with an emailed code, opening an account (BVN or NIN and the bank's code), first PIN, changing the PIN, approving with the PIN (bank transfer, bills, thrift, savings, Akawo, rewards), the customer's level and identity check, sign-out. All inside the custom app, as Quarter's own finished parts that wear each app's design; nothing sends a customer to usequarter.com. The builder is also told how a money app is laid out on a phone and a computer.

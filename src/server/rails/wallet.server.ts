@@ -4,7 +4,7 @@ import { computeFee, fromUnits, markupOf, ruleFor, toUnits, type FeeSchedule } f
 import { blocksProduct, fundingOf, hasFullName, ownBankAccount, paidInFrom, payoutStep, publicRecipient, publicWalletBalance, recipientQuery, transferRoute, walletGate, walletTerms, WalletCashOutCheck, WalletCashOutInput, WalletResolveInput, WalletTransferInput, WalletWithdrawInput } from "./wallet";
 import { maskAccount } from "./usd-accounts";
 import { bankTransferStatus } from "./bank-transfer.server";
-import { levelState, storedRules } from "./levels.server";
+import { customerRules, levelState, storedRules } from "./levels.server";
 import { hmacHex, safeHaven, sha256Hex } from "./providers.server";
 import { lagosDayStart } from "./levels";
 import { transactionEvent, depositEvent } from "./transaction-event";
@@ -19,16 +19,19 @@ const reply = (data: unknown, status = 200) => Response.json(data, { status, hea
 const err = (status: number, error: string) => reply({ error }, status);
 
 export async function walletFigures(sb: any, c: any) {
-  const rules = await storedRules(sb), state = await levelState(sb, c.id, c);
-  if (!rules || !state || state.level === null) return null;
+  const state = await levelState(sb, c.id, c);
+  if (!state || state.level === null) return null;
+  const mine = await customerRules(sb, state, await storedRules(sb));
+  if (!mine) return null;
+  const rules = mine.rules;
   const { data: balance, error: e1 } = await sb.rpc("rails_wallet_balance", { p_customer: c.id });
   const { data: committed, error: e2 } = await sb.rpc("rails_wallet_committed", { p_customer: c.id });
   if (e1 || e2 || balance === null || committed === null) return null;
   const terms = walletTerms(state.level, rules);
-  // No partner setting may enlarge an unverified customer's wallet beyond the owner's hard limit.
+  // No setting may enlarge an unverified customer's wallet beyond the owner's hard limit; a verified wallet holds what its own rule says.
   const hardCap = toUnits("100000");
-  const cap = state.level === 0 ? (terms.cap === null || terms.cap > hardCap ? hardCap : terms.cap) : terms.cap;
-  return { balance: toUnits(String(balance)), committed: toUnits(String(committed)), cap, rules, level: state.level };
+  const cap = state.level === 0 && !mine.wallet ? (terms.cap === null || terms.cap > hardCap ? hardCap : terms.cap) : terms.cap;
+  return { balance: toUnits(String(balance)), committed: toUnits(String(committed)), cap, rules, level: state.level, wallet: mine.wallet };
 }
 
 export async function readWallet(c: any) {
@@ -75,9 +78,12 @@ export async function handleCustomerTransfers(req: Request, seg: string[], p: Pa
   if (ce) return err(503, "customer_store_unavailable");
   const from = customers?.find((c: any) => c.id === b.customer_id), to = customers?.find((c: any) => c.id === b.to_customer_id);
   if (!from || !to) return err(404, "customer_not_found");
-  const rules = await storedRules(sb), state = await levelState(sb, from.id, from);
-  if (!rules || !state || state.level === null) return err(503, "limit_check_unavailable");
-  if (state.level === 0) return err(403, "verification_required_to_send");
+  const state = await levelState(sb, from.id, from);
+  if (!state || state.level === null) return err(503, "limit_check_unavailable");
+  const rules = (await customerRules(sb, state, await storedRules(sb)))?.rules;
+  if (!rules) return err(503, "limit_check_unavailable");
+  // A starter may receive but never send; a verified wallet sends to other customers within its own daily limit.
+  if (state.level === 0 && state.tier !== "verified_wallet") return err(403, "verification_required_to_send");
   const no = walletGate(state.level, rules, "wallet_transfer");
   if (no) return reply({ error: no.code, message: no.message, required_level: no.required_level }, 403);
   const limit = rules[state.level].single_transfer_ngn;
@@ -228,10 +234,13 @@ async function cashOutGate(sb: any, p: Partner, c: any) {
   if (!figures) return { no: err(503, "limit_check_unavailable") };
   if (blocksProduct(p, "own_bank_withdrawal")) return { no: err(403, "not_available") };
   const no = walletGate(figures.level, figures.rules, "own_bank_withdrawal");
-  if (no) return { no: reply({ error: no.code, message: no.message, required_level: no.required_level }, 403) };
+  if (no) return { no: reply({ error: no.code, message: figures.level === 0 ? "Withdrawing opens once the customer's ID is checked or they open a bank account. Nothing was sent." : no.message, required_level: no.required_level }, 403) };
   if (!hasFullName(c)) return { no: reply({ error: "customer_name_required", message: "A wallet pays out only to its owner's own bank account, so the customer needs a first and a last name." }, 422) };
   return { figures };
 }
+/** The most a wallet may pay out to its owner's bank in a day: the verified wallet's own figure, otherwise what the wallet may hold. */
+const dayOut = (f: { cap: bigint | null; wallet: { daily_own_bank_ngn: string | null } | null }): bigint | null =>
+  f.wallet ? (f.wallet.daily_own_bank_ngn === null ? null : toUnits(f.wallet.daily_own_bank_ngn)) : f.cap;
 const MISMATCH = "A wallet pays out only to a bank account in its owner's own name. The name on that account is not the customer's.";
 
 /** Before paying out: the bank's name for an account, whether it is the owner's own, the fee, and their own accounts the wallet was loaded from. */
@@ -276,7 +285,7 @@ export async function withdrawToOwnBank(req: Request, p: Partner, c: any, d: Pay
   if (!ownBankAccount(c, found.name)) return reply({ error: "destination_name_mismatch", message: MISMATCH }, 422);
   const fee = computeFee(b.amount, ruleFor("wallet_withdrawal", p.fee_schedule));
   const r = await reservePayout(sb, p.id, c.id, {
-    key: b.idempotency_key, amount, fee, hash, dayCap: gate.figures.cap,
+    key: b.idempotency_key, amount, fee, hash, dayCap: dayOut(gate.figures),
     details: { destination: "external_bank", bank_code: b.bank_code, account: maskAccount(b.account_number), account_name: found.name, narration: b.narration ?? "Wallet withdrawal" },
   });
   if (r.result === "replayed") return payoutReply(r.transaction, true);

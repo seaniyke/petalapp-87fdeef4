@@ -30,8 +30,8 @@ export const LevelRuleZ = z.object({
 export type LevelRule = z.infer<typeof LevelRuleZ>;
 export type LevelRules = Record<Level, LevelRule>;
 
-/** Level 0 is a wallet (19 Dec 2026): loaded by bank transfer, held up to its limit, spent on bills and a dollar card, and paid out only to its owner's own bank account (1 Jan 2027). */
-const L0: Product[] = ["bill_payments", "usd_card", "own_bank_withdrawal"];
+/** Level 0 is a starter wallet: loaded by bank transfer, held up to its limit and spent on bills only (owner, 1 Jan 2027). Everything else needs a proof. */
+const L0: Product[] = ["bill_payments"];
 const L1: Product[] = ["bank_account", "bill_payments", "bank_transfer", "wallet_transfer", "usd_card", "ngn_card", "own_bank_withdrawal"];
 const L2: Product[] = [...L1, "crypto"];
 /** Fallback only, used for a level whose stored row is missing or invalid. Amounts follow what Kuda, Moniepoint and OPay publish (16 Dec 2026). */
@@ -61,6 +61,19 @@ export function walletTierFromRow(row: unknown): WalletTier | null {
   const parsed = WalletTierZ.safeParse((row as { rule?: unknown } | null)?.rule);
   return parsed.success ? parsed.data : null;
 }
+
+/**
+ * What a verified wallet opens. Buying and sending crypto and the naira card loaded from the wallet are added here
+ * when each is built; nothing that sends money to another person's bank account ever is.
+ */
+export const VERIFIED_WALLET_PRODUCTS: Product[] = ["bill_payments", "wallet_transfer", "own_bank_withdrawal", "usd_card"];
+export const VERIFIED_WALLET_NAME = "Verified wallet";
+/** The verified wallet written as a level's rule, so every gate that reads a level's rule reads it the same way. */
+export const verifiedWalletRule = (t: WalletTier): LevelRule => ({
+  name: VERIFIED_WALLET_NAME, products: VERIFIED_WALLET_PRODUCTS, single_transfer_ngn: null, daily_transfer_ngn: t.daily_wallet_transfer_ngn, max_balance_ngn: t.max_balance_ngn,
+});
+/** The rules as they apply to a verified-wallet customer: their own rule stands where the starter level's would. */
+export const rulesFor = (rules: LevelRules, t: WalletTier): LevelRules => ({ ...rules, 0: verifiedWalletRule(t) });
 
 const isLevel = (v: unknown): v is Level => typeof v === "number" && (LEVELS as readonly number[]).includes(v);
 export const asLevel = (v: unknown): Level => (isLevel(v) ? v : 0);
@@ -113,12 +126,24 @@ export function customerLevel(c: CustomerFacts, ev: Evidence): Level | null {
   return ev.address ? 3 : 2;
 }
 
+export type Tier = "verified_wallet";
+/**
+ * A person whose ID check passed but who has no bank account holds a verified wallet. They stay at level 0 on the
+ * ladder (no bank has confirmed a BVN or NIN), and the wallet's own rule decides what they may do.
+ */
+export const walletTierOf = (c: CustomerFacts, ev: Evidence): Tier | null => (customerLevel(c, ev) === 0 && ev.identity ? "verified_wallet" : null);
+
 export type Requirement = "bvn_or_nin" | "id_document_and_selfie" | "proof_of_address";
 /** What is still missing for the next level, and how it is collected. `null` at the top or when levels do not apply. */
-export function nextStep(c: CustomerFacts, ev: Evidence): { level: Level; requires: Requirement[]; via: "bank_identity" | "hosted_session" } | null {
+export type OtherWay = { tier: Tier; requires: Requirement[]; via: "hosted_session" };
+export function nextStep(c: CustomerFacts, ev: Evidence): { level: Level; requires: Requirement[]; via: "bank_identity" | "hosted_session"; or?: OtherWay } | null {
   const level = customerLevel(c, ev);
   if (level === null || level === 3) return null;
-  if (level === 0 && needsBankIdentity(c)) return { level: 1, requires: ["bvn_or_nin"], via: "bank_identity" };
+  // A starter has two ways up: the bank confirms a BVN or NIN (a bank account), or the ID check alone (a verified wallet).
+  if (level === 0 && needsBankIdentity(c)) {
+    return ev.identity ? { level: 2, requires: ["bvn_or_nin"], via: "bank_identity" }
+      : { level: 1, requires: ["bvn_or_nin"], via: "bank_identity", or: { tier: "verified_wallet", requires: ["id_document_and_selfie"], via: "hosted_session" } };
+  }
   if (!ev.identity) return { level: 2, requires: ["id_document_and_selfie"], via: "hosted_session" };
   return { level: 3, requires: ["proof_of_address"], via: "hosted_session" };
 }
@@ -139,12 +164,23 @@ const REQUIRES: Record<Level, Requirement[]> = { 0: [], 1: ["bvn_or_nin"], 2: ["
 /** The whole ladder, for a partner to show in its own app. */
 export const publicLadder = (rules: LevelRules) => LEVELS.map((l) => ({ ...publicRule(l, rules[l]), requires: REQUIRES[l] }));
 
-/** A customer's level as a partner sees it. */
-export function publicLevel(c: CustomerFacts, ev: Evidence, rules: LevelRules) {
+/** The verified wallet as a partner shows it beside the ladder. */
+export function publicWalletTier(t: WalletTier) {
+  return {
+    tier: "verified_wallet" as const, name: VERIFIED_WALLET_NAME, unlocks: VERIFIED_WALLET_PRODUCTS, requires: ["id_document_and_selfie"] as Requirement[],
+    limits: { max_balance: limit(t.max_balance_ngn), daily_wallet_transfer: limit(t.daily_wallet_transfer_ngn), daily_own_bank_withdrawal: limit(t.daily_own_bank_ngn), currency: "ngn" },
+  };
+}
+
+/** A customer's level as a partner sees it. A verified wallet is shown by its own name, unlocks and limits. */
+export function publicLevel(c: CustomerFacts, ev: Evidence, rules: LevelRules, wallet: WalletTier = DEFAULT_WALLET_TIER) {
   const level = customerLevel(c, ev);
   if (level === null) return null;
   const next = nextStep(c, ev);
-  return { ...publicRule(level, rules[level]), next: next ? { ...next, name: rules[next.level].name } : null };
+  const up = next ? { ...next, name: rules[next.level].name } : null;
+  if (!walletTierOf(c, ev)) return { ...publicRule(level, rules[level]), next: up };
+  const shown = publicRule(level, verifiedWalletRule(wallet));
+  return { ...shown, tier: "verified_wallet" as const, limits: { ...shown.limits, daily_own_bank_withdrawal: limit(wallet.daily_own_bank_ngn) }, next: up };
 }
 
 export type Enforcement = "off" | "new" | "all";

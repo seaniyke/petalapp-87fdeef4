@@ -12,7 +12,7 @@ import { computeFee, fromUnits, toUnits, type FeeRule } from "./economics";
 import { brandColor, brandLogo, onColor, supportAgent } from "./hosted";
 import { explainRefusal, type Explained } from "./insights";
 import { hasLevels, lagosDayStart, publicLadder, publicLevel } from "./levels";
-import { levelRules, levelState } from "./levels.server";
+import { levelRules, levelState, shownWalletTier } from "./levels.server";
 import { hmacHex, randomToken, safeEqual, safeHaven, sha256Hex } from "./providers.server";
 import { liveSession } from "./verification.server";
 import { DEFAULT_PUBLIC_ORIGIN, isPrivateHost } from "@/server/public-origin";
@@ -366,7 +366,7 @@ export async function moneyFacts(sb: any, customerId: string) {
 
 export async function refusalContext(sb: any, g: Gate, extra: { amount?: string; fee?: string; balance?: string | null }) {
   const [state, rules, facts] = await Promise.all([levelState(sb, g.customer.id, g.customer), levelRules(sb), moneyFacts(sb, g.customer.id)]);
-  const mine = state ? publicLevel(state.customer, state.evidence, rules) : null;
+  const mine = state ? publicLevel(state.customer, state.evidence, rules, await shownWalletTier(sb)) : null;
   return { ...extra, level: mine, ladder: publicLadder(rules), sentToday: facts.sentToday, canUpgrade: has(g.s, "identity") && mine?.next?.via === "hosted_session" };
 }
 export const EXPIRED: Explained = { title: "This page has expired", body: "Open it again to carry on. Nothing was sent.", nothingMoved: true, actions: [] };

@@ -4,8 +4,8 @@
  * is the only source of an outcome: an alert or a page visit only triggers a fresh read.
  */
 import { computeFee, fromUnits, ruleFor, type FeeSchedule } from "./economics";
-import { levelRules, levelState } from "./levels.server";
-import { publicLevel, targetMet } from "./levels";
+import { levelState, shownLevel } from "./levels.server";
+import { targetMet } from "./levels";
 import { brandColor, brandLogo, frameOrigins, onColor, sessionMinutes } from "./hosted";
 import { isPooled } from "./pooled";
 import { chargeCredit } from "./partner-credit.server";
@@ -184,7 +184,8 @@ export async function startSession(req: Request, p: Partner, d: VerificationDeps
 
   const before = await levelState(sb, c.id, c);
   const ev = before?.evidence ?? { identity: false, address: false };
-  const target: 2 | 3 = b.level ?? (ev.identity ? 3 : 2);
+  // Proof of address follows a bank account: a verified wallet's next step is the bank, so nothing more is asked here.
+  const target: 2 | 3 = b.level ?? (ev.identity && before?.tier !== "verified_wallet" ? 3 : 2);
   // Levels are taken in order: proof of address is only asked of someone whose ID is already verified.
   if (target === 3 && !ev.identity) return d.err(422, "previous_level_required", "Level 3 follows level 2: verify the customer's ID first.");
   const needsDocuments = target === 2 ? !ev.identity : !ev.address;
@@ -208,7 +209,7 @@ export async function startSession(req: Request, p: Partner, d: VerificationDeps
   const { data: look } = await sb.from("rails_partners").select("embed_origins").eq("id", p.id).maybeSingle();
   return d.json({
     session: { ...s, url, level: target, frame_origins: frameOrigins(look?.embed_origins) },
-    customer: { id: c.id, identity: { status: fresh.kyc_status ?? "unverified", verified_at: fresh.kyc_verified_at ?? null }, level: after ? publicLevel(after.customer, after.evidence, await levelRules(sb)) : null },
+    customer: { id: c.id, identity: { status: fresh.kyc_status ?? "unverified", verified_at: fresh.kyc_verified_at ?? null }, level: after ? await shownLevel(sb, after) : null },
     verification: publicVerification(v),
   }, 201);
 }
@@ -223,7 +224,7 @@ export async function readVerification(c: any, d: VerificationDeps): Promise<Res
   const state = await levelState(sb, c.id);
   const fresh = state?.customer ?? c;
   const details = v ? await liveDetails(sb, v) : null;
-  return d.json({ customer_id: c.id, identity: { status: fresh.kyc_status ?? "unverified", verified_at: fresh.kyc_verified_at ?? null }, level: state ? publicLevel(state.customer, state.evidence, await levelRules(sb)) : null, verification: publicVerification(v), ...(details ? { document_details: details } : {}) });
+  return d.json({ customer_id: c.id, identity: { status: fresh.kyc_status ?? "unverified", verified_at: fresh.kyc_verified_at ?? null }, level: state ? await shownLevel(sb, state) : null, verification: publicVerification(v), ...(details ? { document_details: details } : {}) });
 }
 
 /** Didit alerts: signed over the exact body; the alert's own contents are never trusted, the decision is read again. */

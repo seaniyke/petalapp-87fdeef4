@@ -1058,6 +1058,13 @@
       "when": 1798837317728,
       "tag": "0150_quarter_owner_actions_limits_and_identity",
       "breakpoints": true
+    },
+    {
+      "idx": 151,
+      "version": "7",
+      "when": 1798837776944,
+      "tag": "0151_rails_verified_wallet_and_starter_rules",
+      "breakpoints": true
     }
   ]
 }

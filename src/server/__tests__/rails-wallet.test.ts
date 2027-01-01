@@ -5,11 +5,10 @@ import { DEFAULT_LEVELS } from "../rails/levels";
 import { definiteRefusal, fundingOf, recipientQuery, transferRoute, walletGate } from "../rails/wallet";
 
 describe("owner's wallet rules", () => {
-  it("an unverified customer can buy bills and a dollar card, never send", () => {
+  it("an unverified customer can pay bills and nothing else", () => {
     expect(walletGate(0, DEFAULT_LEVELS, "bill_payments")).toBeNull();
-    expect(walletGate(0, DEFAULT_LEVELS, "usd_card")).toBeNull();
     expect(walletGate(0, DEFAULT_LEVELS, "wallet_transfer")?.required_level).toBe(1);
-    for (const p of ["bank_transfer", "ngn_card", "crypto", "usd_account"] as const) expect(walletGate(0, DEFAULT_LEVELS, p)).not.toBeNull();
+    for (const p of ["usd_card", "own_bank_withdrawal", "bank_transfer", "ngn_card", "crypto", "usd_account"] as const) expect(walletGate(0, DEFAULT_LEVELS, p)).not.toBeNull();
   });
   it("funding never aliases an individual's wallet to the company's pooled customer", () => {
     expect(fundingOf({ safehaven_account_number: null })).toBe("wallet");

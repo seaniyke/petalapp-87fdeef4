@@ -12615,6 +12615,7 @@ export type Database = {
         Returns: Json
       }
       rails_enqueue_tx_event: { Args: { p_tx: string }; Returns: boolean }
+      rails_identity_proved: { Args: { p_customer: string }; Returns: boolean }
       rails_key_hit: {
         Args: { p_key: string; p_limit: number }
         Returns: boolean
@@ -13169,6 +13170,7 @@ export type Database = {
       }
       rails_usd_balance: { Args: { p_customer: string }; Returns: number }
       rails_wallet_balance: { Args: { p_customer: string }; Returns: number }
+      rails_wallet_cap: { Args: { p_customer: string }; Returns: number }
       rails_wallet_committed: { Args: { p_customer: string }; Returns: number }
       rails_wallet_settle_transfer: {
         Args: { p_cap: number; p_partner: string; p_to: string; p_tx: string }

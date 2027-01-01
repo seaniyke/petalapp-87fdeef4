@@ -113,6 +113,7 @@ export async function saveWalletLimits(sb: any, actor: string, input: unknown) {
   if (unread) return fail("not_read", "The limits could not be read, so nothing was changed. Try again.");
   const { error } = await sb.from("rails_tier_rules").upsert({ tier: WALLET_TIER, rule: parsed.data, updated_at: new Date().toISOString() }, { onConflict: "tier" });
   if (error) return fail("not_saved", "Those limits could not be saved. Nothing changed.");
+  resetLevelCache();
   await note(sb, actor, "wallet_limits", {}, { from: now?.rule ?? null, to: parsed.data });
   return { ok: true as const };
 }

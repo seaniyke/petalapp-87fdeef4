@@ -49,7 +49,9 @@ describe("which level a customer is on", () => {
     expect(customerLevel({ ...banked, pooled: true }, evidenceOf([idCheck]))).toBeNull();
   });
   it("says what is still missing for the next level", () => {
-    expect(nextStep(ng, evidenceOf([]))).toEqual({ level: 1, requires: ["bvn_or_nin"], via: "bank_identity" });
+    // A starter has two ways up: the bank's own check, or the ID check alone for a verified wallet.
+    expect(nextStep(ng, evidenceOf([]))).toEqual({ level: 1, requires: ["bvn_or_nin"], via: "bank_identity", or: { tier: "verified_wallet", requires: ["id_document_and_selfie"], via: "hosted_session" } });
+    expect(nextStep(ng, evidenceOf([idCheck]))).toEqual({ level: 2, requires: ["bvn_or_nin"], via: "bank_identity" });
     expect(nextStep(banked, evidenceOf([]))).toEqual({ level: 2, requires: ["id_document_and_selfie"], via: "hosted_session" });
     expect(nextStep(banked, evidenceOf([idCheck]))).toEqual({ level: 3, requires: ["proof_of_address"], via: "hosted_session" });
     expect(nextStep(banked, evidenceOf([idCheck, addressCheck]))).toBeNull();
@@ -61,7 +63,7 @@ describe("which level a customer is on", () => {
 });
 
 describe("what each level unlocks (starting values, 16 Dec 2026)", () => {
-  it("dollar cards start at level 0; naira cards at level 1; crypto at level 2; dollar accounts at level 3", () => {
+  it("a starter has bills only; dollar and naira cards start at level 1; crypto at level 2; dollar accounts at level 3", () => {
     expect(levelGate(1, R, "bank_transfer")).toBeNull();
     expect(levelGate(1, R, "bill_payments")).toBeNull();
     expect(levelGate(0, R, "ngn_card")).toMatchObject({ code: "level_required", level: 0, required_level: 1 });
@@ -70,7 +72,9 @@ describe("what each level unlocks (starting values, 16 Dec 2026)", () => {
     expect(levelGate(2, R, "ngn_card")).toBeNull();
     expect(levelGate(2, R, "crypto")).toBeNull();
     expect(levelGate(2, R, "usd_account")).toMatchObject({ code: "level_required", required_level: 3 });
-    expect(levelGate(0, R, "usd_card")).toBeNull();
+    expect(levelGate(0, R, "bill_payments")).toBeNull();
+    expect(levelGate(0, R, "usd_card")).toMatchObject({ code: "level_required", required_level: 1 });
+    expect(levelGate(0, R, "own_bank_withdrawal")).toMatchObject({ code: "level_required", required_level: 1 });
     expect(levelGate(3, R, "usd_account")).toBeNull();
     expect(levelGate(3, R, "usd_card")).toBeNull();
     expect(levelGate(0, R, "bank_transfer")).toMatchObject({ code: "level_required", required_level: 1 });

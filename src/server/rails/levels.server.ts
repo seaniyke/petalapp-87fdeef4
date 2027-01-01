@@ -4,13 +4,15 @@
  */
 import { fromUnits, toUnits } from "./economics";
 import {
-  DEFAULT_LEVELS, LEVELS, LevelRuleZ, asLevel, customerLevel, enforcedFor, evidenceOf, hasLevels, lagosDayStart, levelGate,
-  levelRulesFromRows, publicLadder, publicLevel, type Evidence, type Level, type LevelRules, type Product,
+  DEFAULT_LEVELS, DEFAULT_WALLET_TIER, LEVELS, LevelRuleZ, asLevel, customerLevel, enforcedFor, evidenceOf, hasLevels, lagosDayStart, levelGate,
+  levelRulesFromRows, publicLadder, publicLevel, publicWalletTier, rulesFor, walletTierFromRow, walletTierOf,
+  type Evidence, type Level, type LevelRules, type Product, type Tier, type WalletTier,
 } from "./levels";
 
 const TTL_MS = 60_000;
 let cache: { at: number; rules: LevelRules } | null = null;
-export const resetLevelCache = () => { cache = null; };
+let tierCache: { at: number; tier: WalletTier } | null = null;
+export const resetLevelCache = () => { cache = null; tierCache = null; };
 
 /** The stored level rules, read at most once a minute per worker; null when they cannot be read. */
 export async function storedRules(sb: any): Promise<LevelRules | null> {
@@ -26,7 +28,33 @@ export async function levelRules(sb: any): Promise<LevelRules> {
   return (await storedRules(sb)) ?? DEFAULT_LEVELS;
 }
 
-export type LevelState = { customer: any; evidence: Evidence; level: Level | null };
+/** The owner's verified-wallet limits, read at most once a minute per worker; null when they cannot be read. */
+export async function storedWalletTier(sb: any): Promise<WalletTier | null> {
+  if (tierCache && Date.now() - tierCache.at < TTL_MS) return tierCache.tier;
+  try {
+    const { data, error } = await sb.from("rails_tier_rules").select("rule").eq("tier", "verified_wallet").maybeSingle();
+    const tier = error ? null : walletTierFromRow(data);
+    if (tier) { tierCache = { at: Date.now(), tier }; return tier; }
+  } catch { /* reported as unreadable */ }
+  return null;
+}
+/** The verified-wallet limits to SHOW. Never used to decide a refusal. */
+export const shownWalletTier = async (sb: any): Promise<WalletTier> => (await storedWalletTier(sb)) ?? DEFAULT_WALLET_TIER;
+/** A customer's level as a business sees it, with the figures in force now. */
+export const shownLevel = async (sb: any, state: LevelState) => publicLevel(state.customer, state.evidence, await levelRules(sb), await shownWalletTier(sb));
+
+export type LevelState = { customer: any; evidence: Evidence; level: Level | null; tier?: Tier | null };
+
+/**
+ * The rules that decide for this customer: the owner's level rules, with the verified wallet's own rule standing in
+ * for a customer who holds one. Null when either cannot be read, so the caller refuses instead of guessing.
+ */
+export async function customerRules(sb: any, state: LevelState, rules: LevelRules | null): Promise<{ rules: LevelRules; wallet: WalletTier | null } | null> {
+  if (!rules) return null;
+  if (state.tier !== "verified_wallet") return { rules, wallet: null };
+  const wallet = await storedWalletTier(sb);
+  return wallet ? { rules: rulesFor(rules, wallet), wallet } : null;
+}
 
 /**
  * Works out a customer's level from what is held for them and saves it when it moved. The stored level is only a
@@ -43,7 +71,7 @@ export async function levelState(sb: any, customerId: string, known?: any): Prom
     await sb.from("rails_customers").update({ kyc_level: stored }).eq("id", customerId);
     customer.kyc_level = stored;
   }
-  return { customer, evidence, level };
+  return { customer, evidence, level, tier: walletTierOf(customer, evidence) };
 }
 
 type Partner = { id: string; level_enforcement?: unknown; level_enforced_from?: unknown };
@@ -64,7 +92,7 @@ export async function levelRefusal(sb: any, p: Partner, c: any, product: Product
   const state = await levelState(sb, c.id, c);
   if (!state || state.level === null) return null;
   // The owner's own rules decide; the code fallback could be looser than what the owner set.
-  const rules = await storedRules(sb);
+  const rules = (await customerRules(sb, state, await storedRules(sb)))?.rules;
   if (!rules) return d.err(503, "limit_check_unavailable", "The customer's level rules could not be read. Nothing was done.");
   const refuse = (no: NonNullable<ReturnType<typeof levelGate>>) => d.json({ error: no.code, message: no.message, level: no.level, required_level: no.required_level }, 403);
   const amount = opts.amount === undefined ? undefined : toUnits(opts.amount);
@@ -106,7 +134,7 @@ export async function signupRefusal(sb: any, p: Partner, level: 0 | 1, product: 
 export async function handleLevels(m: string, seg: string[], p: Partner, customerOf: (id: string) => Promise<any | null>, d: LevelDeps): Promise<Response | null> {
   const sb = await d.db();
   if (m === "GET" && seg.length === 1 && seg[0] === "levels") {
-    return d.json({ levels: publicLadder(await levelRules(sb)), enforcement: p.level_enforcement ?? "off" });
+    return d.json({ levels: publicLadder(await levelRules(sb)), verified_wallet: publicWalletTier(await shownWalletTier(sb)), enforcement: p.level_enforcement ?? "off" });
   }
   if (m !== "GET" || seg[0] !== "customers" || seg.length !== 3 || seg[2] !== "level") return null;
   const c = await customerOf(seg[1]!);
@@ -114,7 +142,7 @@ export async function handleLevels(m: string, seg: string[], p: Partner, custome
   if (!hasLevels(c)) return d.err(422, "individuals_only", "Levels apply to individual customers.");
   const state = await levelState(sb, c.id, c);
   if (!state) return d.err(404, "not_found");
-  return d.json({ customer_id: c.id, level: publicLevel(state.customer, state.evidence, await levelRules(sb)), enforced: enforcedFor(p, c) });
+  return d.json({ customer_id: c.id, level: await shownLevel(sb, state), enforced: enforcedFor(p, c) });
 }
 
 /** Owner routes: read and change what each level unlocks and its limits. A change applies within a minute. */

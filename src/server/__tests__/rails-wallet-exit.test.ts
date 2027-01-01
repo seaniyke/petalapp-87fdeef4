@@ -8,7 +8,8 @@ const state = vi.hoisted(() => ({ tables: {} as Record<string, any[]>, balance: 
 vi.mock("../rails/providers.server", () => ({ sha256Hex: async (v: string) => v, hmacHex: async (_s: string, v: string) => v, safeEqual: (a: string, b: string) => a === b, safeHaven: state.provider }));
 vi.mock("../rails/levels.server", async (original) => ({
   ...await original<typeof import("../rails/levels.server")>(), storedRules: async () => DEFAULT_LEVELS,
-  levelState: async (_sb: any, _id: string, c: any) => ({ level: c.safehaven_account_number ? 1 : 0, customer: c, evidence: { identity: false, address: false } }),
+  // The customer without a bank account has passed the ID check (a verified wallet) unless a test marks them a starter.
+  levelState: async (_sb: any, _id: string, c: any) => ({ level: c.safehaven_account_number ? 1 : 0, customer: c, evidence: { identity: !c.starter, address: false }, tier: c.safehaven_account_number || c.starter ? null : "verified_wallet" }),
 }));
 vi.mock("../rails/partner-credit.server", () => ({ chargeCreditNgn: vi.fn() }));
 
@@ -76,7 +77,8 @@ const guest = () => state.tables["rails_customers"]![0]!;
 const sentRows = () => state.tables["rails_transactions"] ?? [];
 
 beforeEach(() => {
-  state.tables = { rails_customers: [{ id: A, partner_id: P, pooled: false, account_type: "individual", safehaven_account_number: null, first_name: "Ada", last_name: "Okafor", phone: "08030000000", email: "ada@example.com", external_ref: "u1" }] };
+  state.tables = { rails_customers: [{ id: A, partner_id: P, pooled: false, account_type: "individual", safehaven_account_number: null, first_name: "Ada", last_name: "Okafor", phone: "08030000000", email: "ada@example.com", external_ref: "u1" }],
+    rails_tier_rules: [{ tier: "verified_wallet", rule: { max_balance_ngn: "500000", daily_wallet_transfer_ngn: "200000", daily_own_bank_ngn: "100000", daily_crypto_send_usd: "500" } }] };
   state.balance = 60000; state.seq = 0;
   transfer.mockReset().mockResolvedValue("confirmed"); send.mockReset().mockResolvedValue("confirmed");
   resolve.mockReset().mockResolvedValue({ name: "OKAFOR ADA CHIOMA", session: "sess-1" });
@@ -84,7 +86,7 @@ beforeEach(() => {
   process.env["SAFEHAVEN_REVENUE_ACCOUNT"] = MASTER;
 });
 
-describe("a starter wallet pays out only to its owner's own bank account", () => {
+describe("a verified wallet pays out only to its owner's own bank account", () => {
   it("knows an own-name account from someone else's", () => {
     const ada = { first_name: "Ada", last_name: "Okafor" };
     expect(ownBankAccount(ada, "OKAFOR ADA CHIOMA")).toBe(true);
@@ -139,6 +141,16 @@ describe("a starter wallet pays out only to its owner's own bank account", () =>
     expect(send).not.toHaveBeenCalled();
   });
 
+  it("a starter whose ID has not been checked cannot withdraw at all", async () => {
+    (guest() as any).starter = true;
+    const res = await withdrawToOwnBank(req(ask), partner, guest(), deps);
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("level_required");
+    expect(resolve).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(sentRows()).toHaveLength(0);
+  });
+
   it("refuses when the level rules do not unlock it, and when the business is not given it", async () => {
     const off = await withdrawToOwnBank(req(ask), { ...partner, blocked_products: ["own_bank_withdrawal"] }, guest(), deps);
     expect(off.status).toBe(403);
@@ -148,7 +160,7 @@ describe("a starter wallet pays out only to its owner's own bank account", () =>
   it("never pays out more than the wallet holds, nor more in a day than the wallet may hold", async () => {
     const tooMuch = await withdrawToOwnBank(req({ ...ask, amount: "60000.01" }), partner, guest(), deps);
     expect((await tooMuch.json()).error).toBe("insufficient_wallet_balance");
-    // ₦100,000 is what a starter wallet may hold: 60,000 out, then 50,000 more the same day is refused.
+    // ₦100,000 a day is this verified wallet's own-bank limit: 60,000 out, then 50,000 more the same day is refused.
     expect((await withdrawToOwnBank(req({ ...ask, amount: "60000.00" }), partner, guest(), deps)).status).toBe(201);
     state.balance = 50000;
     const second = await withdrawToOwnBank(req({ ...ask, amount: "50000.00", idempotency_key: "cash-out-0002" }), partner, guest(), deps);

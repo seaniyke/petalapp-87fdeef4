@@ -215,7 +215,7 @@ beforeEach(() => {
   state.wallet = false;
   delete process.env["SAFEHAVEN_REVENUE_ACCOUNT"];
   state.provider.mockReset();
-  state.rpc.mockReset();
+  state.rpc.mockReset().mockImplementation(async (name: string) => ({ data: name === "rails_wallet_cap" ? 100000 : null, error: null }));
   state.fetch.mockReset();
   vi.stubGlobal("fetch", state.fetch);
   process.env["RAILS_WEBHOOK_TOKEN"] = "secret-token-long";

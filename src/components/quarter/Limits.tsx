@@ -46,7 +46,7 @@ export function LimitsView({ levels, wallet }: { levels: readonly LevelLimitsRow
             </div>
             <button type="button" className={`${quietBtn} shrink-0`} aria-expanded={open === "wallet"} onClick={() => setOpen(open === "wallet" ? null : "wallet")}>{open === "wallet" ? "Close" : "Change"}</button>
           </div>
-          <p className="mt-3 inline-flex rounded-md bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">Not in use yet</p>
+          <p className="mt-3 text-sm text-muted-foreground">Opens bills, sending to other customers, withdrawing to their own bank and a dollar card.</p>
           <Figures fields={WALLET_FIELDS} limits={wallet.limits} columns="grid-cols-2" />
           {open === "wallet" ? <LimitEditor title="Verified wallet" fields={WALLET_FIELDS} limits={wallet.limits} done={() => setOpen(null)} /> : null}
         </section>

@@ -10,8 +10,9 @@ import { publicCard } from "./cards";
 import { brandColor, brandLogo, onColor, frameAncestors, hostedAccount, hostedActivity, hostedCards, showsWallet, supportAgent, upgradeState, type UpgradeState } from "./hosted";
 import { customerInsights, type Insight } from "./insights";
 import { moneyFacts, pinState, type PinState } from "./bank.server";
-import { nextStep, publicLadder, publicLevel } from "./levels";
-import { levelRules, levelState } from "./levels.server";
+import { nextStep, publicLadder } from "./levels";
+import type { publicLevel } from "./levels";
+import { levelRules, levelState, shownLevel } from "./levels.server";
 import { safeHaven, sha256Hex } from "./providers.server";
 import { beginCheck, hostedSession, latest, liveSession, syncVerification, type HostedView, type VerificationDeps } from "./verification.server";
 
@@ -76,7 +77,7 @@ export async function hostedWalletOf(s: any, sb: any, forward: Forward): Promise
   const wallet: HostedWallet = {
     partner: { id: String(s.partner_id), live: partner?.status === "active", name: partner?.name ?? null, color, on_color: color ? onColor(color) : null, logo: brandLogo(partner?.logo_url), ...(design ? { design } : {}) },
     first_name: c.first_name ?? null, username: typeof c.username === "string" ? c.username : null, customer_id: String(s.customer_id), return_url: s.return_url ?? null, has_bank: Boolean(c.safehaven_account_id),
-    level: held ? publicLevel(c, ev, await levelRules(sb)) : null,
+    level: held ? await shownLevel(sb, held) : null,
     upgrade: { state, verify_url: state === "in_progress" && typeof open?.provider_url === "string" && open.provider_url.startsWith("https://") ? open.provider_url : null },
     support: has(s, "support") && supportAgent(partner?.support_agent_id) ? { agent: supportAgent(partner?.support_agent_id)! } : null,
     payments: has(s, "payments") && held ? await pinState(sb, c) : null,
