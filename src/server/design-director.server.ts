@@ -174,6 +174,8 @@ export type DesignDirection = {
   layout_archetype?: LayoutArchetypeId;
   /** Look (design-system package slug) the caller chose explicitly via the public API. */
   look?: string;
+  /** The caller's own brand colour (#rrggbb), committed with the look on the first build. */
+  brand?: string;
   /** Software-product personality committed on the first build (see design/product-personalities). */
   personality?: string;
 };
@@ -313,7 +315,7 @@ export function withCommittedStyle(
   d: DesignDirection,
   brief: string,
   seed: string | null | undefined,
-  style?: { layout?: string; look?: string } | null,
+  style?: { layout?: string; look?: string; brand?: string } | null,
 ): DesignDirection {
   const choice = sanitizeStyleChoice(style);
   const layout = choice?.layout ?? (isLayoutArchetype(d.layout_archetype) ? d.layout_archetype : pickLayoutArchetype(brief, seed ?? brief));
@@ -324,6 +326,7 @@ export function withCommittedStyle(
     const personality = pickProductPersonality(brief, seed ?? null);
     if (personality) next.personality = personality.id;
   }
+  if (choice?.brand) next.brand = choice.brand;
   if (choice?.look) next.look = choice.look;
   else if (next.look && !isPublicLook(next.look)) delete next.look;
   return next;
@@ -538,7 +541,7 @@ export async function pickDesignDirection(args: {
   memoryEntries: MemoryEntry[];
   /** Optional caller style choice (public API). Unknown values are dropped.
    *  Applies only before a direction is committed. */
-  style?: { layout?: string; look?: string } | null;
+  style?: { layout?: string; look?: string; brand?: string } | null;
 }): Promise<DesignDirection | null> {
   const cached = readDirectionFromMemory(args.memoryEntries);
   if (cached) return cached;

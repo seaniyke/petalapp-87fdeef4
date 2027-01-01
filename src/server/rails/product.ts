@@ -79,6 +79,18 @@ const LOOKS: Record<"dark" | "editorial" | "crisp" | "round" | "soft", Look[]> =
  * builder is told this is a starting direction it may leave. Without a design, coins get the dark look and
  * everything else the colour-led one.
  */
+/**
+ * The colour a built product wears: the business's own brand colour first, else the colour its app design was
+ * given. The same order the customer app uses, so the website and the app never disagree.
+ */
+export function productColor(b: { brand_color?: unknown; app_design?: { color?: unknown } | null } | null | undefined): string | null {
+  const hex = (v: unknown) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : null);
+  return hex(b?.brand_color) ?? hex(b?.app_design?.color);
+}
+/** What the builder is handed beside the brief: the starting look, and the colour to install as the primary colour. */
+export const productStyle = (parts: Part[] | null, design: AppDesign | null | undefined, seed: string, color: string | null): Look & { brand?: string } =>
+  ({ ...productLook(parts, design, seed), ...(color ? { brand: color } : {}) });
+
 export function productLook(parts: Part[] | null, design?: AppDesign | null, seed = ""): Look {
   if (!design) return programOf(parts) === "wallet" ? { look: "obsidian", layout: "bento-showcase" } : { look: "vivid", layout: "split-screen" };
   const family = design.surface === "dark" ? "dark" : design.type === "editorial" ? "editorial" : design.shape === "crisp" ? "crisp" : design.shape === "round" ? "round" : "soft";
@@ -95,7 +107,7 @@ export function productLook(parts: Part[] | null, design?: AppDesign | null, see
  * what may be claimed are fixed. Nothing here is written for the business's owner, so none of it can be
  * copied onto the website by mistake.
  */
-export function productPrompt(b: { name: string; brief: string; parts: Part[] | null; bank: string; thrift?: boolean; remit?: boolean; wallet?: boolean; crypto?: boolean; savings?: boolean; akawo?: boolean; design?: AppDesign | null }): string {
+export function productPrompt(b: { name: string; brief: string; parts: Part[] | null; bank: string; thrift?: boolean; remit?: boolean; wallet?: boolean; crypto?: boolean; savings?: boolean; akawo?: boolean; design?: AppDesign | null; color?: string | null }): string {
   const on = PARTS.filter((p) => shows(b.parts, p)), off = PARTS.filter((p) => !shows(b.parts, p));
   // A built product is its own product: its buttons open its app, never one service inside it.
   const address = serviceAddress(b.bank, b.parts, true);
@@ -111,7 +123,9 @@ export function productPrompt(b: { name: string; brief: string; parts: Part[] | 
     "Pictures: use what shows this product best, mixed freely: photographs of real people and places, and the product's own app drawn in code as designed screens, cards and moments. A drawn screen uses example figures that look ordinary, and never states a live rate, a price, a return or a promise the business has not made.",
     "First screen of the home page: in the same section as the headline and its main button there is always one large picture of the product, at least 320px wide and 240px tall on a computer, showing without scrolling on a computer and at least partly on a phone. It is a loaded photograph, or the app drawn in code. When it is drawn in code, its outermost element carries the attribute data-product-preview: the check that reviews the finished website cannot tell a drawing made of boxes and text from ordinary page content without it.",
     "Footer: the copyright line is the last thing in the footer. Nothing is written after or beneath it: no sentence about where accounts are opened, no disclaimer, no tagline and no second line.",
-    b.design ? `The customers' app this website opens is already designed, and the website should feel like the same product: ${b.design.color ? `its colour is ${b.design.color}, ` : ""}${designLine(b.design)}. Draw the app that way wherever it appears.` : "",
+    b.design ? `The customers' app this website opens is already designed, and the website should feel like the same product: ${designLine(b.design)}. Draw the app that way wherever it appears.` : "",
+    (b.color ?? b.design?.color) ? `Colour: the business's colour is ${(b.color ?? b.design?.color ?? "").toLowerCase()}. It is already installed as the primary colour, with a text colour measured to be readable on it. Use that pair for the main buttons and brand surfaces, and never write this or any other colour value by hand.` : "",
+    "Readable everywhere: the finished website is measured in a browser, on a phone and a computer, on every page. Every piece of text, and every button's label, must stand out from what is behind it by at least 4.5 to 1 (3 to 1 for text of 24px or more, or 19px and bold). Text on a coloured button uses the text colour made for that button's colour, never the text colour of another surface.",
     `Accounts and money: customers open and use their accounts in the business's own app at ${address}. Every "Open an account", "Sign in", "Get started" or similar button is a plain link to ${address}. The website itself never takes sign-in details, a PIN, a card number or a payment, and keeps no customer records.`,
     on.length ? `Customers can use these today, and the website may describe them: ${on.map((p) => PART_WORDS[p].name.toLowerCase()).join(", ")}.` : "",
     b.thrift ? "Customers save together in thrift groups after they sign in: everyone in a group pays the same amount on a schedule and each person takes a turn receiving it, and each payment goes straight to the person whose turn it is. The website may present this as its main service. Never say money is held, locked or pooled, and never call it a loan, an investment or interest." : "",
@@ -124,6 +138,7 @@ export function productPrompt(b: { name: string; brief: string; parts: Part[] | 
     `Payment links, QR codes and sharing a payment between sellers are described only when the founder's own words ask for them. ${on.includes("dollars") ? "A dollar card is never offered, and dollars are described only as receiving and holding them." : "A dollar card and a multicurrency wallet are never offered."} The customer assistant prepares steps for the customer to approve; never say it acts by itself.`,
     "",
     'Never name Quarter, a bank, a card company, a crypto exchange or any other provider. Say "infrastructure", never "rails". Make no claim about licences, returns or interest. No demo or sample notice, and no badge of any platform.',
+    ...HOUSE_RULES,
     "Do not ask questions. Decide what is sensible and build it.",
   ].filter((line, i, all) => line !== "" || all[i - 1] !== "").join("\n");
 }
@@ -136,7 +151,40 @@ const LEAKS: Array<{ re: RegExp; what: string }> = [
   { re: /\bQuarter\b/, what: "names Quarter" },
   { re: /\bCustard AI\b/i, what: "names Custard AI" },
   { re: /connect the services you chose|ready made app|banking portal|\bMoney, Get paid\b/i, what: "repeats wording written for the business's owner" },
+  { re: /\b(Safe ?Haven|Quidax|Maplerad|Onramp\.money|Didit)\b/, what: "names a provider" },
+  { re: /\b(demo only|for demonstration( purposes)?|this is a demo|simulated data|not real money)\b/i, what: "carries a demo notice" },
 ];
+
+/**
+ * What every built product keeps to, whatever its design. Said to the builder before it writes and checked in
+ * what it wrote (`forbiddenParts`), in the same words.
+ */
+export const HOUSE_RULES = [
+  "What is never built: no admin, back office, staff area or owner's dashboard, and no page for the business's owner to manage customers, money or settings. The owner runs the business somewhere else. A page that previews the app is named for what it shows, never \"Dashboard\" or \"Admin\".",
+  "No sign-in form, password box, PIN box, one-time code box, card number or security code field, and no form that takes a payment or an identity number. Those live only in the business's app; the website links to it.",
+  "A list shows at most four lines at a time and pages to the rest. A payment drawn on a screen is shown as received, sent or being processed, never as failed.",
+  "No light and dark switch unless the founder asked for one. The business's real name and a logo mark on every page.",
+] as const;
+
+const OWN_ROUTE = /^src\/(?:routes|pages)\/(?:.*[./])?(admin|back-?office|staff|cms|owner|console|manage(?:ment)?)(?:[./]|$)/i;
+const SECRET_FIELD = /<(?:input|Input)\b[^>]*?(?:type=["']password["']|autoComplete=["'](?:one-time-code|cc-number|cc-csc|current-password|new-password)["']|(?:name|id|placeholder|aria-label)=["'][^"']*\b(?:password|passcode|pin|otp|cvv|cvc|card number|bvn|nin)\b[^"']*["'])/i;
+/**
+ * Parts a built product must never contain, found in what was written: a place for the business's owner to
+ * manage things, or a field that takes a password, a PIN, a code, a card or an identity number. Each finding
+ * names the file. Kit files (`components/ui`, `integrations`) are the builder's own parts and are not read.
+ */
+export function forbiddenParts(files: Array<{ path: string; content: string }>): string[] {
+  const out: string[] = [];
+  for (const f of files) {
+    if (!/^src\/.+\.(tsx|ts)$/.test(f.path) || /^src\/(integrations|components\/(ui|examples|blocks))\//.test(f.path)) continue;
+    const route = OWN_ROUTE.exec(f.path);
+    if (route) out.push(`${f.path}: admin: the website has a "${(route[1] ?? "").toLowerCase()}" page. A built product never has an admin, back office or staff area.`);
+    else if (/\b(admin (panel|dashboard|console|area)|back office|staff (portal|login))\b/i.test(f.content.replace(/https?:\/\/[^\s"'`)]+/g, " "))) out.push(`${f.path}: admin: the website offers an admin or back office. A built product never has one.`);
+    const field = SECRET_FIELD.exec(f.content);
+    if (field) out.push(`${f.path}: own form: the website has a field that takes a password, a PIN, a code, a card or an identity number ("${clean(field[0], 70)}"). Those are only ever typed in the business's app.`);
+  }
+  return out.slice(0, 6);
+}
 export function leakedWording(files: Array<{ path: string; content: string }>): string[] {
   const out: string[] = [];
   for (const f of files) {
@@ -231,6 +279,9 @@ export const fixesItself = (findings: string[], done: number) => Number.isIntege
  */
 const HOW_MEASURED: Array<[RegExp, string]> = [
   [/no loaded photograph or substantial product visual/, "How the first screen is measured: inside the same section as the headline and its main button there must be a picture at least 120px wide and 80px tall that shows without scrolling. A loaded photograph (an img element of that size) counts. The product drawn in code counts only when its outermost element carries the attribute data-product-preview: a drawing made of boxes and text is not seen without it. Add that attribute to the drawn product, or enlarge the photograph, and keep it in the headline's own section."],
+  [/colour contrast:/, "How readability is measured: for each piece of text the browser compares the text's colour with the colour actually behind it. The result must be at least 4.5 to 1, or 3 to 1 for text of 24px or more (19px when bold). Fix it with the matching pair of colours: on the primary colour use the primary text colour, on a card the card text colour, and so on. Do not write a colour value by hand, and do not change the primary colour."],
+  [/: admin: /, "How this is read: no file under the pages folder may be named admin, back office, staff, cms, owner, console or manage, and no page may offer one in words. Remove the page and every link to it; do not rename it."],
+  [/: own form: /, "How this is read: no input on the website may be a password, PIN, one-time code, card or identity number field. Remove the form and put a plain link to the business's app in its place."],
   [/wording follows the copyright line/, "How the footer is read: after the element that holds the copyright line, no sentence may appear before the footer closes. Remove the sentence; do not move it above the copyright line."],
 ];
 

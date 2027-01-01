@@ -238,17 +238,16 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
   // Before there is a product to launch, going live is not offered: building is the only thing to do.
   const early = building && !ready && stage === "none";
   const productCard = ready?.url ? (
-    <>
-      <div className="qs-launch" data-testid="product-ready">
-        <p><b>{paused ? "Preview paused" : "Your web app is ready"}</b><small>{ready.paid ? "Launched." : paused ? "Launch it to bring it back." : `${ready.trial.days_left ?? 14} days left to try it.`}</small></p>
-        <a className="qs-live" href={ready.url} target="_blank" rel="noreferrer">{ready.paid || paused ? "Open" : "View your product"}</a>
-      </div>
-      {paused ? null : (
-        <div className="qs-tracks" data-testid="launch-tracks">
-          <p><b>Your phone app</b><small>Optional. Same customer accounts. <Link to="/dashboard/install" hash="phone-app">Prepare app</Link></small></p>
-        </div>
-      )}
-    </>
+    <div className="qs-launch" data-testid="product-ready">
+      <p><b>{paused ? "Preview paused" : "Your web app is ready"}</b><small>{ready.paid ? "Launched." : paused ? "Launch it to bring it back." : `${ready.trial.days_left ?? 14} days left to try it.`}</small></p>
+      <a className="qs-live" href={ready.url} target="_blank" rel="noreferrer">{ready.paid || paused ? "Open" : "View your product"}</a>
+    </div>
+  ) : null;
+  // The phone app is a step after going live, not part of "your product is ready": it is offered once the owner has applied.
+  const phoneApp = ready?.url && !paused && (ready.paid || (stage !== "none" && stage !== "draft")) ? (
+    <div className="qs-tracks" data-testid="launch-tracks">
+      <p><b>Your phone app</b><small>Optional. Same customer accounts. <Link to="/dashboard/install" hash="phone-app">Prepare app</Link></small></p>
+    </div>
   ) : null;
   // Where going live stands, and the one way on. Once a product is built it sits right under "View your product".
   const goLiveState = (
@@ -297,6 +296,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
         <p className="qs-intro">{intro}</p>
         {building ? productCard : null}
         {builtReady ? <div className="qs-go-live" data-testid="go-live-first">{goLiveState}</div> : null}
+        {building ? phoneApp : null}
         {!live && standalone ? <p className="qs-said" data-testid="program-guide"><span>How it works</span>{programGuide(partner.parts, partner.card_float, own)}</p> : null}
         {building && partner.brief && !approved && !writing && !product ? (
           <p className="qs-said" data-testid="kept-idea"><span>Your idea</span>{partner.brief} <button type="button" onClick={() => { setRewrite(true); setText(partner.brief ?? ""); }}>Change</button></p>

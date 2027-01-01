@@ -13,6 +13,7 @@
  */
 import type { ProjectFile } from "@/server/generate.server";
 import { isValidAccent, type DesignSystemPackage } from "./loader";
+import { brandOverrides } from "./brand";
 
 export const TOKENS_START = "/* petal-design-system:start */";
 export const TOKENS_END = "/* petal-design-system:end */";
@@ -68,12 +69,13 @@ export function isDarkFirst(tokensCss: string): boolean {
   return m ? Number(m[1]) < 0.5 : false;
 }
 
-export function renderTokenBlock(pkg: DesignSystemPackage, accent: string): string {
-  const a = pkg.accents[accent]!;
+/** `brand`, when given, is the caller's own colour installed as `primary` with a measured text colour (`brand.ts`). */
+export function renderTokenBlock(pkg: DesignSystemPackage, accent: string, brand?: string | null): string {
+  const a = (brand ? brandOverrides(pkg, accent, brand) : null) ?? pkg.accents[accent]!;
   const rootAccent = a.dark && isDarkFirst(pkg.tokensCss) ? a.dark : a.light;
   return [
     TOKENS_START,
-    `/* ${pkg.meta.slug}@${pkg.meta.version} accent=${accent} — managed by Petal; edit the package, not this block */`,
+    `/* ${pkg.meta.slug}@${pkg.meta.version} accent=${accent}${brand ? ` brand=${brand}` : ""} — managed by Petal; edit the package, not this block */`,
     pkg.tokensCss.trim(),
     block(":root", rootAccent),
     a.dark ? block(".dark", a.dark) : "",
@@ -90,8 +92,8 @@ function replaceRegion(src: string, start: string, end: string, body: string): s
   return src.slice(0, s) + body + src.slice(e + endLen);
 }
 
-export function applyTokens(css: string, pkg: DesignSystemPackage, accent: string): string {
-  const body = renderTokenBlock(pkg, accent);
+export function applyTokens(css: string, pkg: DesignSystemPackage, accent: string, brand?: string | null): string {
+  const body = renderTokenBlock(pkg, accent, brand);
   const replaced = replaceRegion(css, TOKENS_START, TOKENS_END, body);
   if (replaced !== null) return replaced;
   return `${css.replace(/\s*$/, "")}\n\n${body}\n`;
@@ -136,7 +138,7 @@ export function applyHtmlFonts(html: string, pkg: DesignSystemPackage): string |
   return `${html.slice(0, at)}${body}\n  ${html.slice(at)}`;
 }
 
-export function applyDesignSystem(files: ProjectFile[], pkg: DesignSystemPackage, accent: string): ApplyResult {
+export function applyDesignSystem(files: ProjectFile[], pkg: DesignSystemPackage, accent: string, brand?: string | null): ApplyResult {
   if (!isValidAccent(pkg, accent)) return { ok: false, error: `accent "${accent}" does not belong to ${pkg.meta.slug}` };
   const styles = STYLE_PATHS.map((p) => files.find((f) => f.path === p)).find(Boolean);
   if (!styles) return { ok: false, error: "project has no stylesheet (src/styles.css)" };
@@ -159,7 +161,7 @@ export function applyDesignSystem(files: ProjectFile[], pkg: DesignSystemPackage
     return { ok: false, error: `project has neither ${ROOT_PATH} nor ${HTML_PATH}` };
   }
 
-  updates.set(styles.path, applyTokens(styles.content, pkg, accent));
+  updates.set(styles.path, applyTokens(styles.content, pkg, accent, brand));
 
   for (const [rel, content] of Object.entries(pkg.components)) {
     updates.set(`src/components/design-system/${pkg.meta.slug}/${rel}`, content);

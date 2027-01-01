@@ -12,12 +12,15 @@ import { pickProductPersonality } from "@/server/design/product-personalities";
 import type { ProjectFile } from "@/server/generate.server";
 import type { PicDesignSystem, PicColorRole } from "@/server/pic/pic-types";
 import { applyDesignSystem } from "./apply";
+import { brandOverrides, isBrandHex } from "./brand";
 import type { DesignSystemPackage } from "./loader";
 import { getDesignSystem, listDesignSystems } from "./registry";
 
 export interface PackageSelection {
   systemId: string;
   accent: string;
+  /** The caller's own colour (#rrggbb), installed as `primary` over the accent. */
+  brand?: string;
 }
 
 /** The house style. Every project starts here unless the brief says otherwise. */
@@ -265,11 +268,11 @@ export function resolvePackageForIntent(
 
 
 /** A selection is usable only when the package is installed and the accent belongs to it. */
-export function resolveSelection(sel: PackageSelection | null | undefined): { pkg: DesignSystemPackage; accent: string } | null {
+export function resolveSelection(sel: PackageSelection | null | undefined): { pkg: DesignSystemPackage; accent: string; brand?: string } | null {
   if (!sel) return null;
   const pkg = getDesignSystem(sel.systemId);
   if (!pkg || !pkg.accents[sel.accent]) return null;
-  return { pkg, accent: sel.accent };
+  return { pkg, accent: sel.accent, ...(isBrandHex(sel.brand) ? { brand: sel.brand } : {}) };
 }
 
 function firstFamily(value: string | undefined, fallback: string): string {
@@ -283,10 +286,11 @@ function firstFamily(value: string | undefined, fallback: string): string {
 export function visualsFromPackage(
   pkg: DesignSystemPackage,
   accent: string,
+  brand?: string | null,
 ): Pick<PicDesignSystem, "typography" | "colors" | "radius" | "package"> & { direction: string } {
   const root = pkg.tokens.root;
   const dark = pkg.tokens.dark;
-  const a = pkg.accents[accent] ?? { light: {}, dark: undefined };
+  const a = (brand ? brandOverrides(pkg, accent, brand) : null) ?? pkg.accents[accent] ?? { light: {}, dark: undefined };
   const pick = (name: string, fallback: string): PicColorRole => {
     const light = a.light[name] ?? root[name] ?? fallback;
     return { light, dark: a.dark?.[name] ?? dark[name] ?? light };
@@ -334,13 +338,13 @@ export function visualsFromPackage(
       lg: root["kimble-radius-lg"] ?? "1rem",
       full: "9999px",
     },
-    package: { systemId: pkg.meta.slug, accent },
+    package: { systemId: pkg.meta.slug, accent, ...(isBrandHex(brand) ? { brand } : {}) },
   };
 }
 
 /** Overlay the package's visuals onto a design record. */
-export function withPackageVisuals(design: PicDesignSystem, pkg: DesignSystemPackage, accent: string): PicDesignSystem {
-  const v = visualsFromPackage(pkg, accent);
+export function withPackageVisuals(design: PicDesignSystem, pkg: DesignSystemPackage, accent: string, brand?: string | null): PicDesignSystem {
+  const v = visualsFromPackage(pkg, accent, brand);
   const { migration: _m, ...rest } = design;
   return { ...rest, typography: v.typography, colors: v.colors, radius: v.radius, package: v.package, source: "package" };
 }
@@ -357,7 +361,7 @@ export type TreeApplyResult =
 export function applyPackageToTree(files: ProjectFile[], design: PicDesignSystem | null | undefined): TreeApplyResult {
   const sel = resolveSelection(design?.package);
   if (!sel) return { applied: false, files, reason: design?.package ? "selected package not installed" : "no package selected" };
-  const r = applyDesignSystem(files, sel.pkg, sel.accent);
+  const r = applyDesignSystem(files, sel.pkg, sel.accent, sel.brand);
   if (!r.ok) return { applied: false, files, reason: r.error };
   return { applied: true, files: r.files, changedPaths: r.changedPaths };
 }

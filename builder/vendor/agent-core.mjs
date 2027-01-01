@@ -1016,9 +1016,9 @@ var require_react_development = __commonJS({
               false === didWarnAboutMessageChannel && (didWarnAboutMessageChannel = true, "undefined" === typeof MessageChannel && console.error(
                 "This browser does not have a MessageChannel implementation, so enqueuing tasks via await act(async () => ...) will fail. Please file an issue at https://github.com/facebook/react/issues if you encounter this warning."
               ));
-              var channel = new MessageChannel();
-              channel.port1.onmessage = callback;
-              channel.port2.postMessage(void 0);
+              var channel2 = new MessageChannel();
+              channel2.port1.onmessage = callback;
+              channel2.port2.postMessage(void 0);
             };
           }
         return enqueueTaskImpl(task);
@@ -8600,8 +8600,8 @@ var require_phoenix_cjs = __commonJS({
        * @param {() => Record<string, unknown>} payload - The payload, for example `{user_id: 123}`
        * @param {number} timeout - The push timeout in milliseconds
        */
-      constructor(channel, event, payload, timeout) {
-        this.channel = channel;
+      constructor(channel2, event, payload, timeout) {
+        this.channel = channel2;
         this.event = event;
         this.payload = payload || function() {
           return {};
@@ -9321,12 +9321,12 @@ var require_phoenix_cjs = __commonJS({
        * @param {Channel} channel - The Channel
        * @param {PresenceOptions} [opts] - The options, for example `{events: {state: "state", diff: "diff"}}`
        */
-      constructor(channel, opts = {}) {
+      constructor(channel2, opts = {}) {
         let events = opts.events || /** @type {PresenceEvents} */
         { state: "presence_state", diff: "presence_diff" };
         this.state = {};
         this.pendingDiffs = [];
-        this.channel = channel;
+        this.channel = channel2;
         this.joinRef = null;
         this.caller = {
           onJoin: function() {
@@ -10127,9 +10127,9 @@ var require_phoenix_cjs = __commonJS({
        * @private
        */
       triggerChanError() {
-        this.channels.forEach((channel) => {
-          if (!(channel.isErrored() || channel.isLeaving() || channel.isClosed())) {
-            channel.trigger(CHANNEL_EVENTS.error);
+        this.channels.forEach((channel2) => {
+          if (!(channel2.isErrored() || channel2.isLeaving() || channel2.isClosed())) {
+            channel2.trigger(CHANNEL_EVENTS.error);
           }
         });
       }
@@ -10158,9 +10158,9 @@ var require_phoenix_cjs = __commonJS({
        *
        * @param {Channel} channel
        */
-      remove(channel) {
-        this.off(channel.stateChangeRefs);
-        this.channels = this.channels.filter((c) => c !== channel);
+      remove(channel2) {
+        this.off(channel2.stateChangeRefs);
+        this.channels = this.channels.filter((c) => c !== channel2);
       }
       /**
        * Removes `onOpen`, `onClose`, `onError,` and `onMessage` registrations.
@@ -10265,11 +10265,11 @@ var require_phoenix_cjs = __commonJS({
           }
           if (this.hasLogger()) this.log("receive", `${payload.status || ""} ${topic} ${event} ${ref && "(" + ref + ")" || ""}`.trim(), payload);
           for (let i = 0; i < this.channels.length; i++) {
-            const channel = this.channels[i];
-            if (!channel.isMember(topic, event, payload, join_ref)) {
+            const channel2 = this.channels[i];
+            if (!channel2.isMember(topic, event, payload, join_ref)) {
               continue;
             }
-            channel.trigger(event, payload, ref, join_ref);
+            channel2.trigger(event, payload, ref, join_ref);
           }
           this.triggerStateCallbacks("message", msg);
         });
@@ -10313,19 +10313,19 @@ var require_presenceAdapter = __commonJS({
     Object.defineProperty(exports, "__esModule", { value: true });
     var phoenix_1 = require_phoenix_cjs();
     var PresenceAdapter = class _PresenceAdapter {
-      constructor(channel, opts) {
+      constructor(channel2, opts) {
         const phoenixOptions = phoenixPresenceOptions(opts);
-        this.presence = new phoenix_1.Presence(channel.getChannel(), phoenixOptions);
+        this.presence = new phoenix_1.Presence(channel2.getChannel(), phoenixOptions);
         this.presence.onJoin((key, currentPresence, newPresence) => {
           const onJoinPayload = _PresenceAdapter.onJoinPayload(key, currentPresence, newPresence);
-          channel.getChannel().trigger("presence", onJoinPayload);
+          channel2.getChannel().trigger("presence", onJoinPayload);
         });
         this.presence.onLeave((key, currentPresence, leftPresence) => {
           const onLeavePayload = _PresenceAdapter.onLeavePayload(key, currentPresence, leftPresence);
-          channel.getChannel().trigger("presence", onLeavePayload);
+          channel2.getChannel().trigger("presence", onLeavePayload);
         });
         this.presence.onSync(() => {
-          channel.getChannel().trigger("presence", { event: "sync" });
+          channel2.getChannel().trigger("presence", { event: "sync" });
         });
       }
       get state() {
@@ -10440,8 +10440,8 @@ var require_RealtimePresence = __commonJS({
        * })
        * ```
        */
-      constructor(channel, opts) {
-        this.channel = channel;
+      constructor(channel2, opts) {
+        this.channel = channel2;
         this.presenceAdapter = new presenceAdapter_1.default(this.channel.channelAdapter, opts);
       }
     };
@@ -11590,10 +11590,10 @@ Option 2: Install and provide the "ws" package:
        *
        * @category Realtime
        */
-      async removeChannel(channel) {
-        const status = await channel.unsubscribe();
+      async removeChannel(channel2) {
+        const status = await channel2.unsubscribe();
         if (status === "ok") {
-          channel.teardown();
+          channel2.teardown();
         }
         if (this.channels.length === 0) {
           this.disconnect();
@@ -11606,9 +11606,9 @@ Option 2: Install and provide the "ws" package:
        * @category Realtime
        */
       async removeAllChannels() {
-        const promises = this.channels.map(async (channel) => {
-          const result2 = await channel.unsubscribe();
-          channel.teardown();
+        const promises = this.channels.map(async (channel2) => {
+          const result2 = await channel2.unsubscribe();
+          channel2.teardown();
           return result2;
         });
         const result = await Promise.all(promises);
@@ -11757,8 +11757,8 @@ Option 2: Install and provide the "ws" package:
        *
        * @internal
        */
-      _remove(channel) {
-        this.channels = this.channels.filter((c) => c.topic !== channel.topic);
+      _remove(channel2) {
+        this.channels = this.channels.filter((c) => c.topic !== channel2.topic);
       }
       /**
        * Perform the actual auth operation
@@ -11787,14 +11787,14 @@ Option 2: Install and provide the "ws" package:
         }
         if (this.accessTokenValue != tokenToSend) {
           this.accessTokenValue = tokenToSend;
-          this.channels.forEach((channel) => {
+          this.channels.forEach((channel2) => {
             const payload = {
               access_token: tokenToSend,
               version: constants_1.DEFAULT_VERSION
             };
-            tokenToSend && channel.updateJoinPayload(payload);
-            if (channel.joinedOnce && channel.channelAdapter.isJoined()) {
-              channel.channelAdapter.push(constants_1.CHANNEL_EVENTS.access_token, {
+            tokenToSend && channel2.updateJoinPayload(payload);
+            if (channel2.joinedOnce && channel2.channelAdapter.isJoined()) {
+              channel2.channelAdapter.push(constants_1.CHANNEL_EVENTS.access_token, {
                 access_token: tokenToSend
               });
             }
@@ -23220,8 +23220,8 @@ var init_dist4 = __esm({
       * supabase.removeChannel(myChannel)
       * ```
       */
-      removeChannel(channel) {
-        return this.realtime.removeChannel(channel);
+      removeChannel(channel2) {
+        return this.realtime.removeChannel(channel2);
       }
       /**
       * Unsubscribes and removes all Realtime channels from Realtime client.
@@ -70749,7 +70749,8 @@ function sanitizeStyleChoice(raw) {
   const out = {};
   if (isLayoutArchetype(r.layout)) out.layout = r.layout;
   if (isPublicLook(r.look)) out.look = r.look;
-  return out.layout || out.look ? out : null;
+  if (typeof r.brand === "string" && /^#[0-9a-f]{6}$/i.test(r.brand)) out.brand = r.brand.toLowerCase();
+  return out.layout || out.look || out.brand ? out : null;
 }
 function styleSeedHash(seed) {
   let h = 2166136261;
@@ -70762,7 +70763,6 @@ function styleSeedHash(seed) {
 var LAYOUT_ARCHETYPE_IDS, PUBLIC_LOOK_SLUGS;
 var init_style_catalog = __esm({
   "src/server/design/style-catalog.ts"() {
-    "use strict";
     init_define_import_meta_env();
     LAYOUT_ARCHETYPE_IDS = [
       "bento-showcase",
@@ -71058,6 +71058,62 @@ var init_loader = __esm({
   }
 });
 
+// src/server/design-systems/brand.ts
+function offCanvas(hex, canvas) {
+  if (contrast(hex, canvas) >= SHAPE_CONTRAST) return hex;
+  const to = canvas < 0.18 ? 255 : 0;
+  const c = rgb(hex);
+  for (let t = 0.08; t <= 1; t += 0.08) {
+    const next = hexOf({ r: c.r + (to - c.r) * t, g: c.g + (to - c.g) * t, b: c.b + (to - c.b) * t });
+    if (contrast(next, canvas) >= SHAPE_CONTRAST) return next;
+  }
+  return to === 255 ? LIGHT_TEXT : DARK_TEXT;
+}
+function brandOverrides(pkg, accent, brand) {
+  const base = pkg.accents[accent];
+  if (!base || !isBrandHex(brand)) return null;
+  const mode = (own, canvas, fallback) => {
+    const l = canvasLight(canvas);
+    const fill = offCanvas(brand.toLowerCase(), l === null ? fallback : canvasLuminance(l));
+    return { ...own, primary: fill, "primary-foreground": readableOn(fill), ring: fill };
+  };
+  const light = mode(base.light, pkg.tokens.root["background"], 1);
+  const darkCanvas = pkg.tokens.dark["background"];
+  return base.dark || darkCanvas ? { light, dark: mode(base.dark ?? base.light, darkCanvas ?? pkg.tokens.root["background"], 0) } : { light };
+}
+var HEX, isBrandHex, rgb, hexOf, channel, luminance, contrast, SHAPE_CONTRAST, LIGHT_TEXT, DARK_TEXT, readableOn, canvasLight, canvasLuminance;
+var init_brand = __esm({
+  "src/server/design-systems/brand.ts"() {
+    "use strict";
+    init_define_import_meta_env();
+    HEX = /^#[0-9a-f]{6}$/i;
+    isBrandHex = (v) => typeof v === "string" && HEX.test(v);
+    rgb = (hex) => ({ r: parseInt(hex.slice(1, 3), 16), g: parseInt(hex.slice(3, 5), 16), b: parseInt(hex.slice(5, 7), 16) });
+    hexOf = ({ r, g, b }) => `#${[r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("")}`;
+    channel = (v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    luminance = (hex) => {
+      const c = rgb(hex);
+      return 0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
+    };
+    contrast = (a2, b) => {
+      const la = typeof a2 === "number" ? a2 : luminance(a2), lb = typeof b === "number" ? b : luminance(b);
+      return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+    };
+    SHAPE_CONTRAST = 3;
+    LIGHT_TEXT = "#ffffff";
+    DARK_TEXT = "#000000";
+    readableOn = (fill) => contrast(fill, LIGHT_TEXT) >= contrast(fill, DARK_TEXT) ? LIGHT_TEXT : DARK_TEXT;
+    canvasLight = (value) => {
+      const m = /oklch\(\s*([\d.]+)/.exec(value ?? "");
+      return m ? Number(m[1]) : null;
+    };
+    canvasLuminance = (l) => Math.pow(Math.max(0, Math.min(1, l)), 3);
+  }
+});
+
 // src/server/design-systems/apply.ts
 function markerIndex(src2, marker) {
   const i = src2.indexOf(marker);
@@ -71077,12 +71133,12 @@ function isDarkFirst(tokensCss) {
   const m = /--background:\s*oklch\(\s*([\d.]+)/.exec(root);
   return m ? Number(m[1]) < 0.5 : false;
 }
-function renderTokenBlock(pkg, accent) {
-  const a2 = pkg.accents[accent];
+function renderTokenBlock(pkg, accent, brand) {
+  const a2 = (brand ? brandOverrides(pkg, accent, brand) : null) ?? pkg.accents[accent];
   const rootAccent = a2.dark && isDarkFirst(pkg.tokensCss) ? a2.dark : a2.light;
   return [
     TOKENS_START,
-    `/* ${pkg.meta.slug}@${pkg.meta.version} accent=${accent} \u2014 managed by Petal; edit the package, not this block */`,
+    `/* ${pkg.meta.slug}@${pkg.meta.version} accent=${accent}${brand ? ` brand=${brand}` : ""} \u2014 managed by Petal; edit the package, not this block */`,
     pkg.tokensCss.trim(),
     block(":root", rootAccent),
     a2.dark ? block(".dark", a2.dark) : "",
@@ -71097,8 +71153,8 @@ function replaceRegion(src2, start, end, body) {
   const endLen = src2.startsWith(end, e) ? end.length : (LEGACY[end] ?? end).length;
   return src2.slice(0, s) + body + src2.slice(e + endLen);
 }
-function applyTokens(css, pkg, accent) {
-  const body = renderTokenBlock(pkg, accent);
+function applyTokens(css, pkg, accent, brand) {
+  const body = renderTokenBlock(pkg, accent, brand);
   const replaced = replaceRegion(css, TOKENS_START, TOKENS_END, body);
   if (replaced !== null) return replaced;
   return `${css.replace(/\s*$/, "")}
@@ -71139,7 +71195,7 @@ function applyHtmlFonts(html, pkg) {
   return `${html.slice(0, at)}${body}
   ${html.slice(at)}`;
 }
-function applyDesignSystem(files, pkg, accent) {
+function applyDesignSystem(files, pkg, accent, brand) {
   if (!isValidAccent(pkg, accent)) return { ok: false, error: `accent "${accent}" does not belong to ${pkg.meta.slug}` };
   const styles = STYLE_PATHS.map((p2) => files.find((f) => f.path === p2)).find(Boolean);
   if (!styles) return { ok: false, error: "project has no stylesheet (src/styles.css)" };
@@ -71157,7 +71213,7 @@ function applyDesignSystem(files, pkg, accent) {
   } else {
     return { ok: false, error: `project has neither ${ROOT_PATH} nor ${HTML_PATH}` };
   }
-  updates.set(styles.path, applyTokens(styles.content, pkg, accent));
+  updates.set(styles.path, applyTokens(styles.content, pkg, accent, brand));
   for (const [rel, content] of Object.entries(pkg.components)) {
     updates.set(`src/components/design-system/${pkg.meta.slug}/${rel}`, content);
   }
@@ -71174,6 +71230,7 @@ var init_apply = __esm({
     "use strict";
     init_define_import_meta_env();
     init_loader();
+    init_brand();
     TOKENS_START = "/* petal-design-system:start */";
     TOKENS_END = "/* petal-design-system:end */";
     FONTS_START = "/* petal-fonts:start */";
@@ -71330,7 +71387,7 @@ function resolveSelection(sel) {
   if (!sel) return null;
   const pkg = getDesignSystem(sel.systemId);
   if (!pkg || !pkg.accents[sel.accent]) return null;
-  return { pkg, accent: sel.accent };
+  return { pkg, accent: sel.accent, ...isBrandHex(sel.brand) ? { brand: sel.brand } : {} };
 }
 function firstFamily(value, fallback) {
   if (!value) return fallback;
@@ -71338,10 +71395,10 @@ function firstFamily(value, fallback) {
   const name = (m?.[1] ?? m?.[2] ?? m?.[3] ?? "").trim();
   return name && !name.startsWith("var(") ? name : fallback;
 }
-function visualsFromPackage(pkg, accent) {
+function visualsFromPackage(pkg, accent, brand) {
   const root = pkg.tokens.root;
   const dark = pkg.tokens.dark;
-  const a2 = pkg.accents[accent] ?? { light: {}, dark: void 0 };
+  const a2 = (brand ? brandOverrides(pkg, accent, brand) : null) ?? pkg.accents[accent] ?? { light: {}, dark: void 0 };
   const pick2 = (name, fallback) => {
     const light = a2.light[name] ?? root[name] ?? fallback;
     return { light, dark: a2.dark?.[name] ?? dark[name] ?? light };
@@ -71389,18 +71446,18 @@ function visualsFromPackage(pkg, accent) {
       lg: root["kimble-radius-lg"] ?? "1rem",
       full: "9999px"
     },
-    package: { systemId: pkg.meta.slug, accent }
+    package: { systemId: pkg.meta.slug, accent, ...isBrandHex(brand) ? { brand } : {} }
   };
 }
-function withPackageVisuals(design3, pkg, accent) {
-  const v = visualsFromPackage(pkg, accent);
+function withPackageVisuals(design3, pkg, accent, brand) {
+  const v = visualsFromPackage(pkg, accent, brand);
   const { migration: _m, ...rest } = design3;
   return { ...rest, typography: v.typography, colors: v.colors, radius: v.radius, package: v.package, source: "package" };
 }
 function applyPackageToTree(files, design3) {
   const sel = resolveSelection(design3?.package);
   if (!sel) return { applied: false, files, reason: design3?.package ? "selected package not installed" : "no package selected" };
-  const r = applyDesignSystem(files, sel.pkg, sel.accent);
+  const r = applyDesignSystem(files, sel.pkg, sel.accent, sel.brand);
   if (!r.ok) return { applied: false, files, reason: r.error };
   return { applied: true, files: r.files, changedPaths: r.changedPaths };
 }
@@ -71410,6 +71467,7 @@ var init_authority = __esm({
     init_define_import_meta_env();
     init_product_personalities();
     init_apply();
+    init_brand();
     init_registry();
     DEFAULT_PACKAGE_SLUG = "substrate";
     ACCENT_RULES = [
@@ -141315,7 +141373,7 @@ function hslToHex(h, s, l) {
   const to = (n) => Math.round(255 * f(n)).toString(16).padStart(2, "0");
   return `#${to(0)}${to(8)}${to(4)}`;
 }
-function readableOn(hex) {
+function readableOn2(hex) {
   const h = hex.replace("#", "");
   const full = h.length === 3 ? h.split("").map((c) => c + c).join("") : h.slice(0, 6);
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16) / 255);
@@ -141337,7 +141395,7 @@ function markGlyphFrom(files) {
   return { body, viewBox: vb[1] };
 }
 function faviconDataUri(initials, primary, glyph) {
-  const fg = readableOn(primary);
+  const fg = readableOn2(primary);
   const svg = glyph ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${glyph.viewBox}" fill="none" color="${primary}">${glyph.body.replace(/currentColor/g, primary)}</svg>` : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="13" fill="${primary}"/><text x="24" y="32" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif" font-size="22" font-weight="700" fill="${fg}">${initials}</text></svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
@@ -141728,6 +141786,7 @@ function fixJsxAttrLiterals(files) {
 var SOURCE_RX;
 var init_jsx_attr_literal_fixer_server = __esm({
   "src/server/jsx-attr-literal-fixer.server.ts"() {
+    "use strict";
     init_define_import_meta_env();
     SOURCE_RX = /\.(tsx|jsx)$/i;
   }
@@ -143222,7 +143281,6 @@ function checkProductUsefulness(prd, files) {
 var SURFACE_EVIDENCE, ROUTE_SURFACES, CORE_SURFACES, HARD_CODED_RESULT, SIDEBAR_SHELL2, STATE_EVIDENCE, INTERACTIVE, DEAD_HANDLER, DEAD_LINK, PLACEHOLDER_COPY;
 var init_prd_acceptance_server = __esm({
   "src/server/prd/prd-acceptance.server.ts"() {
-    "use strict";
     init_define_import_meta_env();
     SURFACE_EVIDENCE = {
       // A landing surface is whatever renders "/". Generators name it Home.tsx,
@@ -143700,6 +143758,7 @@ function withRequiredPeers(names) {
 var KNOWN_PACKAGES, PACKAGE_ALIASES, COMMON_LUCIDE_ICONS, SAFE_ICON_FALLBACK, REACT_ICONS_TO_LUCIDE, REQUIRED_PEERS;
 var init_known_packages = __esm({
   "src/server/known-packages.ts"() {
+    "use strict";
     init_define_import_meta_env();
     init_dynamicIconImports2();
     KNOWN_PACKAGES = {
@@ -145551,7 +145610,6 @@ function deterministicPrd(brief) {
 var CALCULATORS, GENERIC_UTILITY, TYPE_RULES, SURFACES2, PERSISTENCE, AUTH, MULTI_USER, ENTITY_RULES, STOP_WORDS, TYPE_LABEL;
 var init_prd_deterministic = __esm({
   "src/server/prd/prd-deterministic.ts"() {
-    "use strict";
     init_define_import_meta_env();
     init_prompt_limits();
     CALCULATORS = [
@@ -148570,10 +148628,10 @@ function deterministicDesignSystem(_brief, understanding, _opts = {}) {
     source: "deterministic"
   };
   const def = resolvePackageForIntent(_brief, { seed: _opts.seed, look: _opts.look }) ?? resolveDefaultPackage();
-  return def ? withPackageVisuals(base, def.pkg, def.accent) : base;
+  return def ? withPackageVisuals(base, def.pkg, def.accent, _opts.brand ?? null) : base;
 }
 function designSystemFromDirection(brief, understanding, direction, seed) {
-  const base = deterministicDesignSystem(brief, understanding, { seed, look: direction.look ?? null });
+  const base = deterministicDesignSystem(brief, understanding, { seed, look: direction.look ?? null, brand: direction.brand ?? null });
   const density = direction.density === "minimal" ? "spacious" : direction.density === "dense" ? "compact" : "comfortable";
   const motionLevel = direction.motion === "still" ? "none" : direction.motion === "subtle" ? "subtle" : "expressive";
   return {
@@ -148829,12 +148887,12 @@ function preserveDesignPackage(prev, next) {
   if (!prev) return next;
   if (prev.package) {
     const sel = resolveSelection(prev.package);
-    return sel ? withPackageVisuals({ ...next }, sel.pkg, sel.accent) : { ...next, typography: prev.typography, colors: prev.colors, radius: prev.radius, package: prev.package, source: prev.source };
+    return sel ? withPackageVisuals({ ...next }, sel.pkg, sel.accent, sel.brand) : { ...next, typography: prev.typography, colors: prev.colors, radius: prev.radius, package: prev.package, source: prev.source };
   }
   const { package: _drop, ...rest } = next;
   return { ...rest, typography: prev.typography, colors: prev.colors, radius: prev.radius, source: prev.source, migration: "legacy-unmapped" };
 }
-function renderDesignSystemContext(pkg, accent) {
+function renderDesignSystemContext(pkg, accent, brand) {
   const names = Object.keys(pkg.tokens.root);
   const custom2 = names.filter((n) => n.startsWith("kimble-"));
   const roles = names.filter((n) => !n.startsWith("kimble-"));
@@ -148847,6 +148905,8 @@ function renderDesignSystemContext(pkg, accent) {
     `Precedence: the user's explicit request > project requirements > this design system > generic design defaults. Follow it unless the user asks otherwise. Do not change or replace the design system, its tokens block or its font links \u2014 they are applied by Kimble.`,
     `About: ${pkg.meta.description}`,
     `Accent: ${accent}${a2 ? ` (overrides ${Object.keys(a2.light).join(", ")})` : ""}`,
+    brand ? `Brand colour: ${brand} is already installed as \`primary\`, with \`primary-foreground\` measured to be readable on it. Use the two together (bg-primary with text-primary-foreground) for the main buttons and brand surfaces. Never write this colour, or any other colour value, in a class, a style or an SVG fill: a hand-written fill keeps a text colour that was measured for a different fill.` : "",
+    `Every text colour sits on its own surface: foreground on background, card-foreground on card, primary-foreground on primary, secondary-foreground on secondary, accent-foreground on accent, muted-foreground on background, card or muted. Never combine a "-foreground" token with a surface it was not named for.`,
     `Fonts: ${pkg.meta.fonts.join(", ") || "none"} (already loaded)`,
     `Semantic roles available: ${roles.join(", ")}`,
     custom2.length ? `System tokens (use var(--name) instead of raw values): ${custom2.map((n) => `--${n}`).join(", ")}` : "",
@@ -148861,7 +148921,7 @@ function designSystemBlockFor(design3) {
   if (!sel) return "";
   const pkg = getDesignSystem(sel.systemId);
   if (!pkg || !pkg.accents[sel.accent]) return "";
-  return renderDesignSystemContext(pkg, sel.accent);
+  return renderDesignSystemContext(pkg, sel.accent, isBrandHex(sel.brand) ? sel.brand : null);
 }
 var init_context = __esm({
   "src/server/design-systems/context.ts"() {
@@ -148869,6 +148929,7 @@ var init_context = __esm({
     init_registry();
     init_authority();
     init_craft_baseline();
+    init_brand();
   }
 });
 
@@ -166176,6 +166237,7 @@ init_authority();
 init_define_import_meta_env();
 init_style_catalog();
 init_product_personalities();
+init_style_catalog();
 var LAYOUT_ARCHETYPES = {
   "bento-showcase": {
     name: "Bento showcase",
@@ -166450,6 +166512,7 @@ function withCommittedStyle(d, brief, seed, style) {
     const personality = pickProductPersonality(brief, seed ?? null);
     if (personality) next.personality = personality.id;
   }
+  if (choice?.brand) next.brand = choice.brand;
   if (choice?.look) next.look = choice.look;
   else if (next.look && !isPublicLook(next.look)) delete next.look;
   return next;
@@ -173790,6 +173853,7 @@ init_define_import_meta_env();
 // src/server/verify-plan.server.ts
 init_define_import_meta_env();
 init_ai_provider_server();
+init_prd_acceptance_server();
 
 // src/server/verify-scope.server.ts
 init_define_import_meta_env();
@@ -175526,7 +175590,7 @@ function toHex({ r, g, b }) {
   const c = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
   return `#${c(r)}${c(g)}${c(b)}`;
 }
-function luminance(hex) {
+function luminance2(hex) {
   const { r, g, b } = hexToRgb(hex);
   return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 }
@@ -175540,11 +175604,11 @@ function mix(a2, b, amount) {
   });
 }
 function onColor(bg) {
-  return luminance(bg) > 0.55 ? "#0d0d0f" : "#fbfbfd";
+  return luminance2(bg) > 0.55 ? "#0d0d0f" : "#fbfbfd";
 }
 function buildPaletteBlocks(pick2) {
   const [c0, c1, primary, glow] = pick2.palette.colors;
-  const lightBase = luminance(c0) > 0.5;
+  const lightBase = luminance2(c0) > 0.5;
   const bg = lightBase ? c0 : "#ffffff";
   const card = lightBase ? mix(c1, "#ffffff", 0.35) : "#ffffff";
   const fg = onColor(bg);
@@ -181961,7 +182025,7 @@ Satisfy this exact outcome; do not substitute a different feature, page, or prod
                   if (!pkg) return null;
                   return {
                     name: pkg.meta.name,
-                    accent: sel.accent,
+                    accent: sel.brand ? `${sel.accent}, with the brand colour ${sel.brand} installed as primary` : sel.accent,
                     displayFont: picContext?.design?.typography?.displayFont ?? pkg.meta.fonts[0] ?? "serif",
                     bodyFont: picContext?.design?.typography?.bodyFont ?? pkg.meta.fonts[1] ?? "sans-serif",
                     playbook: pkg.designMd

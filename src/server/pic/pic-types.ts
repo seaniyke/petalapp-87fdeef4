@@ -168,7 +168,7 @@ export interface PicDesignSystem {
    * Selected design-system package + accent. Set on the first build, then
    * changed only by the deterministic re-theme path.
    */
-  package?: { systemId: string; accent: string };
+  package?: { systemId: string; accent: string; brand?: string };
   /**
    * Legacy projects created before packages keep their stored look and are
    * marked here instead of being silently re-themed.

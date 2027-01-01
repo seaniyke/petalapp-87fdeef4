@@ -228,7 +228,8 @@ describe("one coherent financial website brief", () => {
   it("tells the builder how the app is designed, so the website matches it", () => {
     const design = designFor("11111111-1111-4111-8111-111111111111", "A playful purple savings app", "wallet");
     const prompt = productPrompt({ name: "Ajo Circle", brief: "A playful purple savings app", parts: null, bank: "https://usequarter.com/bank/ajo", design });
-    expect(prompt).toContain("its colour is #5B2EE5");
+    expect(prompt).toContain("the business's colour is #5b2ee5");
+    expect(prompt).toContain("never write this or any other colour value by hand");
     expect(prompt).toContain("moving colours balance card that swipes");
   });
   it("starts the website from a look that fits the app's design, and differs between businesses", () => {

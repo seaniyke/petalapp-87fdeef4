@@ -301,6 +301,89 @@ export function inspectDom(): DomProbeResult {
   return { blank, errorScreen, problems, textLength: text.length };
 }
 
+/**
+ * Readability, measured rather than judged: each piece of visible text against the colour really behind it
+ * (WCAG contrast). Runs in the page and is self-contained, because Playwright serialises it. Text over a
+ * picture or a gradient cannot be measured this way and is left to the screenshot review. At most three
+ * findings, the least readable first, one per pair of colours.
+ */
+export function contrastProblems(): string[] {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 1;
+  const cx = cv.getContext('2d', { willReadFrequently: true });
+  if (!cx) return [];
+  type C = { r: number; g: number; b: number; a: number };
+  const memo = new Map<string, C>();
+  // The canvas reads every colour format a browser reports (rgb, oklch, oklab, color()).
+  const parse = (value: string): C => {
+    const known = memo.get(value);
+    if (known) return known;
+    cx.clearRect(0, 0, 1, 1);
+    cx.fillStyle = 'rgba(0,0,0,0)';
+    cx.fillStyle = value;
+    cx.fillRect(0, 0, 1, 1);
+    const d = cx.getImageData(0, 0, 1, 1).data;
+    const a = (d[3] ?? 0) / 255;
+    // Canvas pixels are premultiplied on read-back only in rounding; divide out a partial alpha.
+    const c = a === 0 ? { r: 0, g: 0, b: 0, a: 0 } : { r: d[0] ?? 0, g: d[1] ?? 0, b: d[2] ?? 0, a };
+    memo.set(value, c);
+    return c;
+  };
+  const over = (top: C, under: C): C => ({ r: top.r * top.a + under.r * (1 - top.a), g: top.g * top.a + under.g * (1 - top.a), b: top.b * top.a + under.b * (1 - top.a), a: 1 });
+  const lum = (c: C) => {
+    const f = (v: number) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+  };
+  const hex = (c: C) => '#' + [c.r, c.g, c.b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+  // What is behind an element: its own and its ancestors' fills, bottom up. Null when a picture or gradient is in the way.
+  const behind = (el: Element): C | null => {
+    const stack: C[] = [];
+    for (let n: Element | null = el; n; n = n.parentElement) {
+      const s = getComputedStyle(n);
+      if (s.backgroundImage && s.backgroundImage !== 'none') return null;
+      if (Number(s.opacity) < 1) return null;
+      const c = parse(s.backgroundColor);
+      if (c.a > 0) { stack.push(c); if (c.a >= 1) break; }
+    }
+    let base: C = { r: 255, g: 255, b: 255, a: 1 };
+    for (const c of stack.reverse()) base = over(c, base);
+    return base;
+  };
+  const found: Array<{ ratio: number; need: number; key: string; said: string; fg: string; bg: string }> = [];
+  const seen = new Set<string>();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let looked = 0;
+  for (let node = walker.nextNode(); node && looked < 900; node = walker.nextNode()) {
+    const said = (node.nodeValue || '').replace(/\s+/g, ' ').trim();
+    const el = node.parentElement;
+    if (said.length < 2 || !el || !/[A-Za-z0-9]/.test(said)) continue;
+    if (el.closest('[disabled], [aria-disabled="true"], [aria-hidden="true"], script, style, noscript, [data-petal-badge], [data-custard-widget]')) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4) continue;
+    const s = getComputedStyle(el);
+    if (s.visibility === 'hidden' || s.display === 'none' || Number(s.opacity) === 0) continue;
+    const clip = s.getPropertyValue('background-clip') || s.getPropertyValue('-webkit-background-clip');
+    if (clip === 'text') continue;
+    looked++;
+    const bg = behind(el);
+    if (!bg) continue;
+    const fg = over(parse(s.color), bg);
+    const a = lum(fg), b = lum(bg);
+    const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const px = parseFloat(s.fontSize) || 16;
+    const need = px >= 24 || (px >= 18.66 && Number(s.fontWeight) >= 700) ? 3 : 4.5;
+    if (ratio >= need - 0.05) continue;
+    const key = hex(fg) + ' on ' + hex(bg);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    found.push({ ratio, need, key, said: said.slice(0, 40), fg: hex(fg), bg: hex(bg) });
+  }
+  return found
+    .sort((x, y) => x.ratio / x.need - y.ratio / y.need)
+    .slice(0, 3)
+    .map((f) => 'colour contrast: "' + f.said + '" is ' + f.fg + ' text on ' + f.bg + ', ' + f.ratio.toFixed(1) + ' to 1 where ' + f.need + ' to 1 is needed at ' + window.innerWidth + 'px wide. Use the text colour made for that surface.');
+}
+
 interface PageWatch {
   consoleErrors: string[];
   pageErrors: string[];
@@ -544,6 +627,11 @@ async function visitRoute(
       finding.blank = probe.blank === true;
       finding.errorScreen = probe.errorScreen === true;
       finding.layout = Array.isArray(probe.problems) ? probe.problems.slice(0, 6) : [];
+      // Readability is measured apart from layout, so a page with many layout findings still reports it.
+      if (!finding.blank && !finding.errorScreen) {
+        const unreadable = await page.evaluate(contrastProblems).catch(() => [] as string[]);
+        if (Array.isArray(unreadable)) finding.layout.push(...unreadable.slice(0, 3));
+      }
     } else {
       console.warn(`[verify] DOM probe returned no result for ${path} — skipping DOM checks`);
     }

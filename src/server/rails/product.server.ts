@@ -16,7 +16,7 @@ import { archetype } from "@/lib/quarter-archetypes";
 import { isProductPrice } from "@/lib/quarter-product-price";
 import { cleanParts, ownWords } from "@/lib/quarter-plan";
 import { partitionVerificationDefects } from "@/lib/verification-report";
-import { AUTO_FIXES, DAILY_BUILDS, MAX_ATTEMPTS, fixableFindings, fixesItself, NO_REVIEW, bankAddress, holdNote, leakedWording, nextStep, priceFor, pricingFor, productLook, productPrompt, publicProduct, isHeld, needsApproval, polishPrompt, type Step } from "./product";
+import { AUTO_FIXES, DAILY_BUILDS, MAX_ATTEMPTS, fixableFindings, fixesItself, NO_REVIEW, bankAddress, holdNote, leakedWording, nextStep, priceFor, pricingFor, productColor, productStyle, forbiddenParts, productPrompt, publicProduct, isHeld, needsApproval, polishPrompt, type Step } from "./product";
 
 const BUILDER_EMAIL = "builds@usequarter.com";
 const COLS = "id, partner_id, project_id, turn_id, build_id, state, url, brief, credits, price_usd, attempts, note, told_at, created_at, updated_at, paid_at, trial_started_at, live_project_id, live_url, price_fixed";
@@ -48,9 +48,10 @@ const internal = (userId: string) => ({ "Content-Type": "application/json", "x-p
 /** Hands the writing to the build server, which keeps going after this request ends. True when it was accepted. */
 async function send(sb: any, row: { id: string; partner_id: string; project_id: string; brief: string }, userId: string, origin: string): Promise<boolean> {
   const turnId = crypto.randomUUID();
-    const { data: business } = await sb.from("rails_partners").select("parts, app_design").eq("id", row.partner_id).maybeSingle();
+    const { data: business } = await sb.from("rails_partners").select("parts, app_design, brand_color").eq("id", row.partner_id).maybeSingle();
   // The website starts from the look that fits the app's own design, so the two read as one product.
-  const designStyle = productLook(cleanParts(business?.parts), cleanDesign(business?.app_design), row.partner_id);
+  // The business's own colour is installed as the primary colour, with its text colour measured, so it is never written by hand.
+  const designStyle = productStyle(cleanParts(business?.parts), cleanDesign(business?.app_design), row.partner_id, productColor(business));
   const { data: files } = await sb.from("project_files").select("path, content").eq("project_id", row.project_id).order("path");
   try {
     const res = await fetch(new URL("/api/generate", origin), {
@@ -100,7 +101,7 @@ async function look(sb: any, row: any): Promise<Step> {
   if (row.state === "shipping" && build?.status === "ready") {
     const { data: files, error } = await sb.from("project_files").select("path, content").eq("project_id", row.project_id).like("path", "src/%");
     if (error || !files?.length) findings.push("design review: website wording could not be checked.");
-    findings.push(...leakedWording(files ?? []));
+    findings.push(...leakedWording(files ?? []), ...forbiddenParts(files ?? []));
   }
   const rev = (v: unknown) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
   return nextStep(row, turn ? { status: String(turn.status), committed: turn.committed_revision != null, ended_at: turn.ended_at ?? null, revision: rev(turn.committed_revision) } : null, build ? { status: String(build.status), url, revision: rev(build.project_revision), findings, reviewed, ready_at: typeof build.ready_at === "string" ? build.ready_at : null } : null);
@@ -226,7 +227,7 @@ async function promptFor(p: any, brief: string, bank: string, keep: boolean): Pr
     if (named && !saved) await sb.from("rails_partners").update({ product_type: named }).eq("id", p.id).is("product_type", null);
     if (!had) await sb.from("rails_partners").update({ app_design: design }).eq("id", p.id).is("app_design", null);
   };
-  return { prompt: productPrompt({ name: String(p.name), brief, parts, bank, thrift, remit, wallet, crypto, savings, akawo, design }), settle };
+  return { prompt: productPrompt({ name: String(p.name), brief, parts, bank, thrift, remit, wallet, crypto, savings, akawo, design, color: productColor({ brand_color: p.brand_color, app_design: design }) }), settle };
 }
 
 export async function startProduct(sb: any, partnerId: string, origin: string): Promise<Started> {
@@ -236,7 +237,7 @@ export async function startProduct(sb: any, partnerId: string, origin: string): 
   const have = await existing();
   if (have) return { ok: true, product: have };
   if (!durableAgentEnabled() || !process.env["BUILDER_SHARED_SECRET"]) return no("not_here", "Building runs on Quarter's live site. Open your dashboard at usequarter.com and start it there.");
-  const { data: p } = await sb.from("rails_partners").select("id, name, status, brief, parts, site_slug, site_host, site_host_status, product_type, app_design").eq("id", partnerId).maybeSingle();
+  const { data: p } = await sb.from("rails_partners").select("id, name, status, brief, parts, site_slug, site_host, site_host_status, product_type, app_design, brand_color").eq("id", partnerId).maybeSingle();
   if (!p || (p.status !== "testing" && p.status !== "active")) return no("unavailable", "This business cannot build just now.");
   const { readProductBrief } = await import("./custard-api.server");
   const { buildBrief } = await import("@/lib/quarter-venture");
@@ -351,7 +352,7 @@ export async function rebuildProduct(sb: any, actor: string, partnerId: string, 
   if (!online && !isHeld(row)) return no("This product is still being built. Wait until it has finished.");
   const { durableAgentEnabled } = await import("@/server/durable-agent.server");
   if (!durableAgentEnabled() || !process.env["BUILDER_SHARED_SECRET"]) return no("Building runs on Quarter's live site. Open the dashboard at usequarter.com and start it there.");
-  const { data: p } = await sb.from("rails_partners").select("id, name, status, brief, parts, site_slug, site_host, site_host_status, product_type, app_design").eq("id", partnerId).maybeSingle();
+  const { data: p } = await sb.from("rails_partners").select("id, name, status, brief, parts, site_slug, site_host, site_host_status, product_type, app_design, brand_color").eq("id", partnerId).maybeSingle();
   if (!p || (p.status !== "testing" && p.status !== "active")) return no("This business cannot build just now.");
   let facts;
   try { facts = await (await import("./custard-api.server")).readProductBrief(sb, partnerId); } catch { return no("Its approved brief could not be checked. Try again."); }

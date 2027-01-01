@@ -1,3 +1,13 @@
+# Build: full creative freedom on a sealed foundation (plan approved 1 Jan 2027)
+- [x] Phase 1, the gate and the design standard: cause of the unreadable button found on the real Queens Savers website (its orange written by hand beside a text colour meant for a white button, 3.8 to 1); a business's colour is now installed as the primary colour with a measured text colour; the build server measures text contrast on every page it checks, phone and computer; the builder is told and checked: no admin, no password, PIN, code, card or identity field, no provider name, no demo notice. Akawo.ng's red brand colour was being ignored by its website; the brand colour now comes first, as in the app. Rule tests pass.
+- [ ] Phase 1 is live only after publishing AND after the build server takes the new engine (version 2027-01-01-brand-contrast-v10); until then new builds use the old rules. Not measured: a button while pointed at or pressed; lists of four lines, the light and dark switch and the logo are told to the builder but not checked mechanically. The existing Queens Savers and Akawo.ng websites are unchanged until they are built again (Phase 5 pilot).
+- [x] Home card: "Your phone app" no longer sits in the ready card; it appears after the owner has applied to go live. Not seen signed in.
+- [ ] Phase 2, editing by chat (website): "Change something", targeted edit on the same project, live version kept until the change passes, undo, ten a day, cost recorded.
+- [ ] Phase 3, John's controls: ask for a change, read status, undo, suggest thrift, Akawo, savings, rewards and the app's look; guidance rewritten inside the allowance.
+- [ ] Phase 4, the sealed foundation: one catalogue, view-only pass, sign-in handover, approval step for every change, practice mode, locked-down addresses.
+- [ ] Phase 5, the builder writes the customer app; signed-in review; pilot on Queens Savers then Akawo.ng.
+- [ ] Phase 6, after the pilot: the reference-video interactions.
+
 # Assistant pricing and KeshPay compensation (1 Jan 2027)
 - [x] Shared live assistant markup reduced from 50% to 10%; fallback aligned and 43 pricing/credit tests passed.
 - [x] Added KeshPay's $20 compensation once; verified one credit entry and a $37.07 balance immediately afterward.

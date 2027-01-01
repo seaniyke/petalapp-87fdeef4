@@ -42,6 +42,8 @@ export function isPublicLook(v: unknown): v is PublicLookSlug {
 export interface DesignStyleChoice {
   layout?: LayoutArchetypeId;
   look?: PublicLookSlug;
+  /** The caller's own brand colour, #rrggbb: installed as the primary colour with a measured text colour. */
+  brand?: string;
 }
 
 /** Keep only recognised values; anything else is dropped, never an error downstream. */
@@ -51,7 +53,8 @@ export function sanitizeStyleChoice(raw: unknown): DesignStyleChoice | null {
   const out: DesignStyleChoice = {};
   if (isLayoutArchetype(r.layout)) out.layout = r.layout;
   if (isPublicLook(r.look)) out.look = r.look;
-  return out.layout || out.look ? out : null;
+  if (typeof r.brand === "string" && /^#[0-9a-f]{6}$/i.test(r.brand)) out.brand = r.brand.toLowerCase();
+  return out.layout || out.look || out.brand ? out : null;
 }
 
 /** Stable 32-bit FNV-1a hash so one seed always resolves to the same pick. */

@@ -49,7 +49,7 @@ const TYPE_SCALES = {
 export function deterministicDesignSystem(
   _brief: string,
   understanding: PicUnderstanding,
-  _opts: { seed?: string; look?: string | null } = {},
+  _opts: { seed?: string; look?: string | null; brand?: string | null } = {},
 ): PicDesignSystem {
   const density: PicDesignSystem["density"] =
     understanding.surfaces.application || understanding.surfaces.admin ? "compact" : "comfortable";
@@ -122,7 +122,7 @@ export function deterministicDesignSystem(
   // With a project seed, similar briefs on different projects rotate within
   // the brief's family of fitting looks; an explicit caller look wins.
   const def = resolvePackageForIntent(_brief, { seed: _opts.seed, look: _opts.look }) ?? resolveDefaultPackage();
-  return def ? withPackageVisuals(base, def.pkg, def.accent) : base;
+  return def ? withPackageVisuals(base, def.pkg, def.accent, _opts.brand ?? null) : base;
 
 }
 
@@ -137,7 +137,7 @@ export function designSystemFromDirection(
   direction: DesignDirection,
   seed?: string,
 ): PicDesignSystem {
-  const base = deterministicDesignSystem(brief, understanding, { seed, look: direction.look ?? null });
+  const base = deterministicDesignSystem(brief, understanding, { seed, look: direction.look ?? null, brand: direction.brand ?? null });
   const density: PicDesignSystem["density"] =
     direction.density === "minimal"
       ? "spacious"

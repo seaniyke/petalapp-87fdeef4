@@ -266,7 +266,7 @@ type Body = {
   /** Public API: optional style choice ({ layout, look }) for a project's
    *  first build. Unknown values are dropped; ignored once a design
    *  direction is committed. */
-  designStyle?: { layout?: string; look?: string };
+  designStyle?: { layout?: string; look?: string; brand?: string };
   /** Canonical restatement from triage. Supplementary context only; the
    * original user message remains authoritative for detail. */
   intentBrief?: string;
@@ -5050,7 +5050,7 @@ async function handleGenerateRequestCore(
                   if (!pkg) return null;
                   return {
                     name: pkg.meta.name,
-                    accent: sel.accent,
+                    accent: sel.brand ? `${sel.accent}, with the brand colour ${sel.brand} installed as primary` : sel.accent,
                     displayFont: picContext?.design?.typography?.displayFont ?? pkg.meta.fonts[0] ?? "serif",
                     bodyFont: picContext?.design?.typography?.bodyFont ?? pkg.meta.fonts[1] ?? "sans-serif",
                     playbook: pkg.designMd,

@@ -12,7 +12,7 @@ describe("first-build cleanup scope", () => {
   it("cleans only changed files and excludes untouched starter files", () => {
     const result = runScopedBuildCleanup(files, ["src/pages/Home.tsx"]);
     expect(result.scope).toEqual(["src/pages/Home.tsx"]);
-    expect(result.files.find((f) => f.path === "src/pages/Home.tsx")?.content).toContain("© 2026");
+    expect(result.files.find((f) => f.path === "src/pages/Home.tsx")?.content).toContain(`© ${new Date().getFullYear()}`);
     expect(result.files.find((f) => f.path === "src/pages/About.tsx")?.content).toContain("© 2024");
   });
 

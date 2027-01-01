@@ -9,10 +9,12 @@ import { getDesignSystem } from "./registry";
 import type { DesignSystemPackage } from "./loader";
 import { resolveSelection, withPackageVisuals } from "./authority";
 import { CRAFT_BASELINE } from "./craft-baseline";
+import { isBrandHex } from "./brand";
 
 export interface DesignPackageSelection {
   systemId: string;
   accent: string;
+  brand?: string;
 }
 
 /**
@@ -33,14 +35,14 @@ export function preserveDesignPackage(
   if (!prev) return next;
   if (prev.package) {
     const sel = resolveSelection(prev.package);
-    return sel ? withPackageVisuals({ ...next }, sel.pkg, sel.accent) : { ...next, typography: prev.typography, colors: prev.colors, radius: prev.radius, package: prev.package, source: prev.source };
+    return sel ? withPackageVisuals({ ...next }, sel.pkg, sel.accent, sel.brand) : { ...next, typography: prev.typography, colors: prev.colors, radius: prev.radius, package: prev.package, source: prev.source };
   }
   const { package: _drop, ...rest } = next;
   return { ...rest, typography: prev.typography, colors: prev.colors, radius: prev.radius, source: prev.source, migration: "legacy-unmapped" };
 }
 
 /** Compact, AI-readable context. Token names + roles, never the raw CSS. */
-export function renderDesignSystemContext(pkg: DesignSystemPackage, accent: string): string {
+export function renderDesignSystemContext(pkg: DesignSystemPackage, accent: string, brand?: string | null): string {
   const names = Object.keys(pkg.tokens.root);
   const custom = names.filter((n) => n.startsWith("kimble-"));
   const roles = names.filter((n) => !n.startsWith("kimble-"));
@@ -51,6 +53,8 @@ export function renderDesignSystemContext(pkg: DesignSystemPackage, accent: stri
     `Precedence: the user's explicit request > project requirements > this design system > generic design defaults. Follow it unless the user asks otherwise. Do not change or replace the design system, its tokens block or its font links — they are applied by Kimble.`,
     `About: ${pkg.meta.description}`,
     `Accent: ${accent}${a ? ` (overrides ${Object.keys(a.light).join(", ")})` : ""}`,
+    brand ? `Brand colour: ${brand} is already installed as \`primary\`, with \`primary-foreground\` measured to be readable on it. Use the two together (bg-primary with text-primary-foreground) for the main buttons and brand surfaces. Never write this colour, or any other colour value, in a class, a style or an SVG fill: a hand-written fill keeps a text colour that was measured for a different fill.` : "",
+    `Every text colour sits on its own surface: foreground on background, card-foreground on card, primary-foreground on primary, secondary-foreground on secondary, accent-foreground on accent, muted-foreground on background, card or muted. Never combine a "-foreground" token with a surface it was not named for.`,
     `Fonts: ${pkg.meta.fonts.join(", ") || "none"} (already loaded)`,
     `Semantic roles available: ${roles.join(", ")}`,
     custom.length ? `System tokens (use var(--name) instead of raw values): ${custom.map((n) => `--${n}`).join(", ")}` : "",
@@ -67,5 +71,5 @@ export function designSystemBlockFor(design: PicDesignSystem | null | undefined)
   if (!sel) return "";
   const pkg = getDesignSystem(sel.systemId);
   if (!pkg || !pkg.accents[sel.accent]) return "";
-  return renderDesignSystemContext(pkg, sel.accent);
+  return renderDesignSystemContext(pkg, sel.accent, isBrandHex(sel.brand) ? sel.brand : null);
 }

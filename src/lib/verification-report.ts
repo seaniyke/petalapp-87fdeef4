@@ -24,13 +24,13 @@ const SPECULATIVE_FLOW_PATTERNS = [
 // deployment offline — it queues a polish pass instead.
 const VISUAL_DEFECT_PREFIX = /^(?:Visual|Craft) QA \(/i;
 
-/** Measured first-screen failures from the build server's browser (a headline
+/** Measured failures from the build server's browser: the first screen (a headline
  * that wraps too far, a main button below the fold). The page works, so they
  * never take a deployment offline, but they are provable, so they are repaired
  * like any other visual finding instead of being filed as advice. */
-const FIRST_SCREEN_DEFECT = /: first screen: /i;
+const FIRST_SCREEN_DEFECT = /: (?:first screen|colour contrast): /i;
 
-/** A measured first-screen finding: always visual, whatever a reviewer model says. */
+/** A measured finding (first screen or colour contrast): always visual, whatever a reviewer model says. */
 export function isFirstScreenDefect(value: string): boolean {
   return FIRST_SCREEN_DEFECT.test(value);
 }
