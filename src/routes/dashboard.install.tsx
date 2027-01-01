@@ -4,7 +4,7 @@ import { Check } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type FormEvent } from "react";
-import { quarterCreateKey, quarterDeveloperAccess, quarterInstall, quarterKeys, quarterRevokeKey, quarterRotateAlertSecret, quarterSaveSettings, quarterTestAlert, quarterUpdateKey } from "@/lib/quarter-console.functions";
+import { quarterAlertHistory, quarterCreateKey, quarterDeveloperAccess, quarterInstall, quarterKeys, quarterRevokeKey, quarterRotateAlertSecret, quarterSaveSettings, quarterTestAlert, quarterUpdateKey } from "@/lib/quarter-console.functions";
 import { DEFAULT_RATE_PER_MINUTE, MAX_RATE_PER_MINUTE, defaultScope, splitIps, type KeyScope } from "@/lib/quarter-keys";
 import { toast } from "@/lib/notify";
 import { PROGRAM_WORDS, connectionOf, ownProduct, programGuide, serviceAddress, serviceCapabilities, standaloneOf } from "@/lib/quarter-plan";
@@ -167,7 +167,7 @@ function Checklist({ rows, onOpen, scope, live, asked }: { rows: { id: string | 
           return <li key={r.name} data-done={r.done}>{id ? <button type="button" className="qd-step-row" onClick={() => onOpen(id)}>{inner}</button> : <div className="qd-step-row">{inner}</div>}</li>;
         })}
       </ol>
-      {live ? null : <p className="mt-4 text-sm text-muted-foreground">In test mode a key creates test customers and opens your customer pages with practice money. Nothing reaches a bank, and no real money moves.</p>}
+      {live ? null : <p className="mt-4 text-sm text-muted-foreground">In test mode a key creates test customers, cards, crypto payment requests and payments, and opens your customer pages with practice money. Nothing reaches a bank, and no real money moves.</p>}
       {/* The owner can send company details while the developer is still connecting. */}
       {!live && !asked ? <Link to="/dashboard/go-live" search={scope} className={`${primaryBtn} mt-4`} data-testid="connect-golive">Apply to go live</Link> : null}
     </section>
@@ -319,7 +319,7 @@ function Keys({ scope, live, path, access }: { scope: Scope; live: boolean; path
       {making ? (
         <form onSubmit={(e) => { void make(e); }} className="mt-4 space-y-4 rounded-xl border border-border p-4" aria-label={`New ${making} key`}>
           <p className="font-semibold text-foreground">New {making} key</p>
-          {making === "live" ? <p className="text-sm text-muted-foreground">A live key starts as read only. Choose full access only for the server that moves money.</p> : <p className="text-sm text-muted-foreground">A test key creates test customers and opens your customer pages. It cannot reach real money.</p>}
+          {making === "live" ? <p className="text-sm text-muted-foreground">A live key starts as read only. Choose full access only for the server that moves money.</p> : <p className="text-sm text-muted-foreground">A test key makes test customers, cards and payments and opens your customer pages. It cannot reach real money.</p>}
           <KeyLimitsForm value={draft} onChange={setDraft} name="new" />
           <div className="flex flex-wrap gap-2">
             <button type="submit" className={primaryBtn} disabled={busy}>{busy ? "Creating…" : "Create key"}</button>
@@ -418,6 +418,9 @@ function AlertForm({ partner, scope }: { partner: P; scope: Scope }) {
   const [busy, setBusy] = useState<"test" | "rotate" | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const loadHistory = useServerFn(quarterAlertHistory);
+  const history = useQuery({ queryKey: ["quarter-alerts", scope.partner ?? null], queryFn: () => loadHistory({ data: scope }), enabled: Boolean(partner.webhook_url) });
+  const sent = history.data?.ok ? history.data.alerts : [];
   async function test() {
     setBusy("test"); setNote(null);
     try {
@@ -455,6 +458,23 @@ function AlertForm({ partner, scope }: { partner: P; scope: Scope }) {
         {partner.webhook_url ? <button type="button" className={quietBtn} disabled={busy !== null} onClick={() => { void test(); }}>{busy === "test" ? "Sending…" : "Send a test alert"}</button> : null}
         {partner.webhook_url && !confirming ? <button type="button" className={quietBtn} disabled={busy !== null} onClick={() => setConfirming(true)}>Replace signing secret</button> : null}
       </div>
+      {partner.webhook_url ? (
+        <div data-testid="alert-history">
+          <p className="font-semibold text-foreground">Recent alerts about payments</p>
+          {history.isPending ? <p role="status" className="mt-2 text-sm text-muted-foreground">Loading…</p>
+            : history.isError || (history.data && !history.data.ok) ? <p role="alert" className="mt-2 text-sm text-destructive">Your alerts could not be loaded. Refresh to try again.</p>
+            : sent.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">None yet. They appear here once a real payment settles. Test alerts are not kept.</p> : (
+              <PagedList className="mt-2 divide-y divide-border">
+                {sent.map((a) => (
+                  <li key={a.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2.5 text-sm">
+                    <span className="min-w-0"><span className="block truncate font-mono text-xs text-foreground">{a.event}</span><span className="block truncate text-xs text-muted-foreground">{a.delivered_at ? `Your server accepted it ${when(a.delivered_at)}` : a.attempts > 0 ? `Not accepted yet after ${a.attempts} ${a.attempts === 1 ? "try" : "tries"}. Quarter keeps trying.` : "Waiting to be sent"}</span></span>
+                    <span className="shrink-0 text-xs font-semibold text-foreground">{a.delivered_at ? "Delivered" : "Waiting"}</span>
+                  </li>
+                ))}
+              </PagedList>
+            )}
+        </div>
+      ) : null}
       {confirming ? (
         <div className="rounded-xl border border-border p-4">
           <p className="text-sm text-foreground">The current secret stops working at once. Your server must use the new one to check alerts.</p>
@@ -472,14 +492,17 @@ function AlertForm({ partner, scope }: { partner: P; scope: Scope }) {
 function Reference({ api, live }: { api: string; live: boolean }) {
   const now = live ? "" : " Works in test mode.";
   const later = live ? "" : " Opens once Quarter approves you.";
+  const test = live ? "" : " In test mode it answers with test data: no card number, address or bank account.";
   const groups: [string, string, string[]][] = [
     ["Customers", `Create each of your users once and keep the id.${now}`, ["POST /customers", "GET /customers?q=", "GET /customers/{id}"]],
     ["Customer pages", `A short-lived link to show one customer their pages.${now}`, ["POST /sessions"]],
     ["Payment links", `Links you share to get paid.${live ? "" : " Can be made in test mode; they take money once you are live."}`, ["POST /links", "GET /links", "GET /links/{id}", "PATCH /links/{id}"]],
     ["Prices and levels", `What you charge and what each customer level allows.${now}`, ["GET /fees", "GET /levels"]],
-    ["Cards", `Cards for a customer.${later}`, ["POST /customers/{id}/cardholder", "POST /customers/{id}/cards", "GET /customers/{id}/cards", "GET /cards/{id}", "PATCH /cards/{id}"]],
-    ["Crypto", `A customer's wallet and checkout.${later}`, ["POST /customers/{id}/crypto/activate", "POST /crypto/checkouts", "GET /crypto/checkouts/{id}"]],
-    ["Payments and sellers", `Take a payment from your own checkout and pay sellers.${later}`, ["POST /connect/payments", "POST /connect/accounts", "GET /connect/balance", "POST /connect/payouts", "POST /connect/payments/{id}/refunds"]],
+    ["Cards", `Naira cards for a customer.${test}`, ["POST /customers/{id}/cardholder", "POST /customers/{id}/cards", "GET /customers/{id}/cards", "GET /cards/{id}", "PATCH /cards/{id}"]],
+    ["Crypto", `A customer's wallet and payment requests.${test}`, ["POST /customers/{id}/crypto/activate", "POST /crypto/checkouts", "GET /crypto/checkouts/{id}"]],
+    ["Payments from your checkout", `Take a payment and read how it stands.${test}`, ["POST /connect/payments", "GET /connect/payments/{id}"]],
+    ...(live ? [] : [["Marking a test as paid", "Test mode only. Send payment_id or checkout_id. A test payment also sends your server one signed alert marked test.", ["POST /test/pay"]] as [string, string, string[]]]),
+    ["Sellers, payouts and refunds", `Pay sellers out and send a payment back.${later}`, ["POST /connect/accounts", "GET /connect/balance", "POST /connect/payouts", "POST /connect/payments/{id}/refunds"]],
   ];
   return (
     <div className="space-y-5 text-sm" data-testid="api-reference">

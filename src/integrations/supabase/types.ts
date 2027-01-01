@@ -9162,6 +9162,52 @@ export type Database = {
           },
         ]
       }
+      rails_test_objects: {
+        Row: {
+          created_at: string
+          customer_id: string | null
+          data: NonNullable<Json>
+          id: string
+          idempotency_key: string
+          kind: string
+          partner_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          customer_id?: string | null
+          data?: NonNullable<Json>
+          id?: string
+          idempotency_key: string
+          kind: string
+          partner_id: string
+        }
+        Update: {
+          created_at?: string
+          customer_id?: string | null
+          data?: NonNullable<Json>
+          id?: string
+          idempotency_key?: string
+          kind?: string
+          partner_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_test_objects_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_test_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_test_objects_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_thrift_groups: {
         Row: {
           amount: number

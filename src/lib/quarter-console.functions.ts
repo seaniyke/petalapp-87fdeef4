@@ -229,6 +229,17 @@ export const quarterRotateAlertSecret = createServerFn({ method: "POST" })
     return rotateAlertSecret(sb, partner.id);
   });
 
+/** The last alerts Quarter kept for this business and whether its server took each. Read only. */
+export const quarterAlertHistory = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { alertHistory } = await import("@/server/rails/console.server");
+    return alertHistory(sb, partner.id);
+  });
+
 /** Sends one signed test alert to the business's own server. */
 export const quarterTestAlert = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

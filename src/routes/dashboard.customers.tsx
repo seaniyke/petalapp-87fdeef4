@@ -57,6 +57,7 @@ function CustomersPage() {
   return (
     <div>
       <PageHead title="Customers" {...(total !== null && total > 0 ? { sub: `${total.toLocaleString("en-NG")} ${search.q || level !== null ? "found" : "so far"}` } : {})} />
+      {c.data?.partner && c.data.partner.status !== "active" && c.data.partner.path === "embed" ? <p className="mb-4 text-sm text-muted-foreground" data-testid="test-customers-note">These are test customers your product made with its test key. Real customers appear here once you are live.</p> : null}
       <CustomerTabs scope={c.scope} on="customers" />
       <div className="space-y-4">
       <form onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">

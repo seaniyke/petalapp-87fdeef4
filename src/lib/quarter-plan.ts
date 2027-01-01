@@ -158,7 +158,7 @@ export function servicesLine(parts: Part[] | null): string {
  *  - Live businesses always see the full menu.
  *  - Build businesses in test mode see only Home until their web app is built and ready.
  *  - Launch businesses in test mode see only Home (their setup steps live right there) until live.
- *  - Embed businesses in test mode see Home and Connect so they can integrate right away.
+ *  - Embed businesses in test mode see Home, Customers (their test customers) and Connect so they can integrate right away.
  */
 export function dashboardMenusFor(b: { status: string; path: StartPath; productReady: boolean }): "full" | "embed_setup" | "home_only" {
   if (b.status === "active") return "full";

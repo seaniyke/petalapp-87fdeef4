@@ -67,7 +67,7 @@ export const PARTNER_TAB_MEANS: Record<PartnerTab, string> = {
  */
 export function tabsOpenFor(menus: "full" | "embed_setup" | "home_only", path: "launch" | "build" | "embed"): readonly PartnerTab[] {
   if (menus === "full") return PARTNER_TABS;
-  if (menus === "embed_setup") return ["overview", "services", "integration", "go_live"];
+  if (menus === "embed_setup") return ["overview", "customers", "services", "integration", "go_live"];
   return path === "launch" ? ["overview", "services", "go_live"] : ["overview"];
 }
 /**

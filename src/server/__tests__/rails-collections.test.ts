@@ -126,7 +126,7 @@ describe("unverified wallet collections", () => {
   it("opens a temporary account settling into Hashit and deducts a flat 100 naira", async () => {
     state.wallet = true;
     process.env["SAFEHAVEN_REVENUE_ACCOUNT"] = "0110000009";
-    state.provider.mockResolvedValue({ ok: true, status: 200, data: { data: { _id: "wallet-va", accountNumber: "1111111111", accountName: "Wallet", expiryDate: "2027-01-01T00:00:00Z" } } });
+    state.provider.mockResolvedValue({ ok: true, status: 200, data: { data: { _id: "wallet-va", accountNumber: "1111111111", accountName: "Wallet", expiryDate: "2099-01-01T00:00:00Z" } } });
     const res = await post({ ...input, amount: "50000.00" });
     expect(res.status).toBe(201);
     const result = await res.json();
@@ -161,7 +161,7 @@ const account = {
   _id: "provider-va",
   accountNumber: "1111111111",
   accountName: "CUSTARD MERCHANT",
-  expiryDate: "2027-01-01T00:00:00Z",
+  expiryDate: "2099-01-01T00:00:00Z",
 };
 const c = {
   id,

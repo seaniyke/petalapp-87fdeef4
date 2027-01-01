@@ -82,7 +82,7 @@ describe("what the co-founder knows about rewards, keys and prices (owner, 30 De
   it("opens only the screens an owner's own menu shows at its stage", () => {
     expect(tabsOpenFor("home_only", "build")).toEqual(["overview"]);
     expect(tabsOpenFor("home_only", "launch")).toEqual(["overview", "services", "go_live"]);
-    expect(tabsOpenFor("embed_setup", "embed")).toEqual(["overview", "services", "integration", "go_live"]);
+    expect(tabsOpenFor("embed_setup", "embed")).toEqual(["overview", "customers", "services", "integration", "go_live"]);
     expect(tabsOpenFor("full", "build")).toEqual(PARTNER_TABS);
     for (const [menus, path] of [["home_only", "build"], ["home_only", "launch"], ["embed_setup", "embed"]] as const) expect(tabsOpenFor(menus, path)).not.toContain("rewards");
   });

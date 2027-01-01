@@ -5,13 +5,52 @@
  */
 export const MAX_TEST_CUSTOMERS = 50;
 
-export type SandboxCall = "create_customer" | "list_customers" | "read_customer" | "open_session";
-/** The calls test mode answers with test data. Anything else keeps its own test-mode rule. */
+/** How many test cards, payment requests and payments one business may keep. */
+export const MAX_TEST_OBJECTS = 200;
+export const MAX_TEST_CARDS_PER_CUSTOMER = 5;
+
+export type SandboxCall = "create_customer" | "list_customers" | "read_customer" | "open_session"
+  | "cardholder" | "create_card" | "list_cards" | "read_card" | "set_card" | "activate_crypto"
+  | "create_checkout" | "read_checkout" | "create_payment" | "read_payment" | "test_pay";
+const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/**
+ * The calls test mode answers with test data. Anything else keeps its own test-mode rule: moving money, bank
+ * accounts, identity checks, card details, loading a card, sellers, payouts and refunds all wait for approval.
+ */
 export function sandboxCall(method: string, seg: readonly string[]): SandboxCall | null {
-  if (seg[0] === "customers" && seg.length === 1) return method === "POST" ? "create_customer" : method === "GET" ? "list_customers" : null;
-  if (seg[0] === "customers" && seg.length === 2) return method === "GET" ? "read_customer" : null;
-  if (seg[0] === "sessions" && seg.length === 1) return method === "POST" ? "open_session" : null;
+  const [a, b, c, d] = seg, n = seg.length, get = method === "GET", post = method === "POST";
+  if (a === "customers") {
+    if (n === 1) return post ? "create_customer" : get ? "list_customers" : null;
+    if (n === 2) return get ? "read_customer" : null;
+    if (n === 3 && c === "cardholder") return post ? "cardholder" : null;
+    if (n === 3 && c === "cards") return post ? "create_card" : get ? "list_cards" : null;
+    if (n === 4 && c === "crypto" && d === "activate") return post ? "activate_crypto" : null;
+    return null;
+  }
+  if (a === "sessions" && n === 1) return post ? "open_session" : null;
+  if (a === "cards" && n === 2 && ID.test(b ?? "")) return get ? "read_card" : method === "PATCH" ? "set_card" : null;
+  if (a === "crypto" && b === "checkouts") return n === 2 && post ? "create_checkout" : n === 3 && get ? "read_checkout" : null;
+  if (a === "connect" && b === "payments") return n === 2 && post ? "create_payment" : n === 3 && get && ID.test(c ?? "") ? "read_payment" : null;
+  if (a === "test" && b === "pay" && n === 2) return post ? "test_pay" : null;
   return null;
+}
+
+export type TestObjectRow = { id: string; customer_id: string | null; kind: string; data: Record<string, any>; created_at: string };
+/** A test card as a stored card row: no number that could be mistaken for a real one, and nothing to spend. */
+export function testCardRow(o: TestObjectRow) {
+  return { id: o.id, customer_id: o.customer_id, card_name: null, brand: o.data["brand"] ?? "Verve", masked_pan: "000000******0000", expiry_month: "12", expiry_year: "2099", status: o.data["status"] === "inactive" ? "inactive" : "active", frozen_reason: null, currency: "NGN", type: "virtual", funding: o.data["funding"] === "float" ? "float" : "account", created_at: o.created_at };
+}
+/** A test crypto payment request as a stored one: it never has an address, because a real address could take real coins. */
+export function testCheckoutRow(o: TestObjectRow) {
+  return { ...o.data, id: o.id, customer_id: o.customer_id, address: null, destination_tag: null, sale_id: null, created_at: o.created_at };
+}
+/** A test payment as a stored one: it never has a bank account to pay into. */
+export function testPaymentRow(o: TestObjectRow) {
+  return { ...o.data, id: o.id, link_id: null, fee: "0", refunded: "0", account_number: null, payer: null, created_at: o.created_at };
+}
+/** The signed alert sent when a test payment is marked as paid: the real event's name and fields, marked as a test. */
+export function testPaidAlert(v: { id: string; reference: string | null; amount: string; fee: string; net: string; status: string; paid_at: string | null }) {
+  return { type: "connect.payment.paid", test: true, data: { id: v.id, reference: v.reference, amount: v.amount, fee: v.fee, net: v.net, currency: "ngn", status: v.status, paid_at: v.paid_at } };
 }
 
 export type TestCustomerRow = { id: string; external_ref: string; first_name: string; last_name: string; email: string; phone: string; country: string | null; created_at: string };
@@ -39,7 +78,7 @@ export function testSession(input: { id: string; url: string; capabilities: stri
 }
 
 /** What a test-mode business is told when it asks for something that waits for approval. */
-export const TEST_REFUSAL = "This business is in test mode. Test customers (POST and GET /customers), the hosted page (POST /sessions), payment links and reward rules work now. Bank accounts, cards, crypto and money open once Quarter approves it.";
+export const TEST_REFUSAL = "This business is in test mode. Test customers, the hosted page, test cards, test crypto payment requests, test payments, payment links and reward rules work now. Bank accounts, card details, moving money, sellers, payouts and refunds open once Quarter approves it.";
 
 /** The alert a business sends itself to prove its server hears Quarter and checks the signature. */
 export function testAlert(now: number) {

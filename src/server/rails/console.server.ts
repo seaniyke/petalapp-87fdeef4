@@ -501,6 +501,14 @@ export async function rotateAlertSecret(sb: any, partnerId: string) {
   return { ok: true as const, webhook_secret: secret };
 }
 
+/** The alerts about payments Quarter has kept for this business, newest first: what each was and whether its server took it. */
+export async function alertHistory(sb: any, partnerId: string) {
+  const { data, error } = await sb.from("rails_wallet_events").select("id, payload, delivered_at, attempts, next_attempt_at").eq("partner_id", partnerId).order("next_attempt_at", { ascending: false }).limit(20);
+  if (error) return fail("unavailable", "Your alerts could not be loaded. Try again in a moment.");
+  const name = (p: any): string => { const v = typeof p?.type === "string" ? p.type : typeof p?.event === "string" ? p.event : ""; return /^[a-z_.]{3,60}$/.test(v) ? v : "payment"; };
+  return { ok: true as const, alerts: ((data ?? []) as any[]).map((r) => ({ id: String(r.id), event: name(r.payload), delivered_at: (r.delivered_at as string | null) ?? null, attempts: Number(r.attempts) || 0, next_attempt_at: (r.next_attempt_at as string | null) ?? null })) };
+}
+
 /** Sends one signed test alert to the business's own server and says how that server answered. Never a real event. */
 export async function sendTestAlert(sb: any, partnerId: string) {
   const { data: p, error } = await sb.from("rails_partners").select("webhook_url, webhook_secret").eq("id", partnerId).maybeSingle();

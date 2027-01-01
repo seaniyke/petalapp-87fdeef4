@@ -330,7 +330,8 @@ function DashboardLayout() {
   const menu: Item[] = !tenant ? [OWNER]
     : staff ? [INBOX, CUSTOMERS, ...(roleMay(role, "payments") ? [PAYMENTS] : [])]
     : menuMode === "home_only" ? [HOME]
-    : menuMode === "embed_setup" ? [HOME, { ...SETUP, label: "Connect", to: "/dashboard/install" }]
+    // Customers shows the test customers its product makes, so the owner sees the connection working.
+    : menuMode === "embed_setup" ? [HOME, CUSTOMERS, { ...SETUP, label: "Connect", to: "/dashboard/install" }]
     // A business adding Quarter to its own product opens Set up on Connect.
     : [HOME, INBOX, CUSTOMERS, MONEY, tenant.path === "embed" ? { ...SETUP, to: "/dashboard/install" } : SETUP];
   const showDock = menu.length > 1 || here !== "/dashboard";

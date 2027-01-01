@@ -419,7 +419,7 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
   // A business still in test mode can look around but cannot reach a bank, a card or anyone's money.
   if (p.status !== "active") {
     // Its first calls (a customer, then the hosted page) are answered with test data kept apart from real customers.
-    const tried = await (await import("./sandbox.server")).handleSandbox(req, m, seg, p, { json, err, body: body as import("./sandbox.server").SandboxDeps["body"], db, origin: embedOrigin });
+    const tried = await (await import("./sandbox.server")).handleSandbox(req, m, seg, p, { json, err, body: body as import("./sandbox.server").SandboxDeps["body"], db, origin: embedOrigin, forward: forwardToPartner });
     if (tried) return tried;
     if (!testRouteAllowed(m, seg)) return err(403, "approval_required", (await import("./sandbox")).TEST_REFUSAL);
   }

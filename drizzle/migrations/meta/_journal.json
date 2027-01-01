@@ -995,6 +995,13 @@
       "when": 1798799859794,
       "tag": "0141_rails_test_customers",
       "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1798800468173,
+      "tag": "0142_rails_test_objects",
+      "breakpoints": true
     }
   ]
 }
