@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { toUnits } from "../rails/economics";
 import { DEFAULT_LEVELS, DEFAULT_WALLET_TIER, evidenceOf, levelGate, publicLevel, publicWalletTier, rulesFor, walletTierOf } from "../rails/levels";
 import { walletGate, walletTerms } from "../rails/wallet";
+import { resetLevelCache, walletRefusal } from "../rails/levels.server";
 
 const passed = { document: "passed", liveness: "passed", face_match: "passed", sanctions: "passed" };
 const idCheck = { status: "verified", reason: null, result: { checks: passed } };
@@ -60,6 +61,32 @@ describe("owner's rules, 1 Jan 2027: the starter level and the verified wallet",
   });
 });
 
+describe("a wallet's own rule decides, whatever the business's level switch says", () => {
+  const rows = (tables: Record<string, any[]>) => ({ from(table: string) {
+    const q: any = { select: () => q, eq: () => q, update: () => q, maybeSingle: async () => ({ data: (tables[table] ?? [])[0] ?? null, error: null }), then: (yes: any) => Promise.resolve({ data: tables[table] ?? [], error: null }).then(yes) };
+    return q;
+  } });
+  const d = { json: (data: unknown, status = 200) => Response.json(data, { status }), err: (status: number, code: string) => Response.json({ error: code }, { status }) };
+  const levels = [0, 1, 2, 3].map((level) => ({ level, rule: DEFAULT_LEVELS[level as 0] }));
+  const person = { id: "c1", ...ng, kyc_level: 0 };
+  it("a starter is refused a dollar card; a verified wallet is not; a bank customer is not asked here", async () => {
+    resetLevelCache();
+    const starter = await walletRefusal(rows({ rails_level_rules: levels, rails_verifications: [] }), { ...person }, "usd_card", d);
+    expect(starter?.status).toBe(403);
+    expect((await starter!.json()).error).toBe("level_required");
+    resetLevelCache();
+    const verified = rows({ rails_level_rules: levels, rails_verifications: [idCheck], rails_tier_rules: [{ rule: tier }] });
+    expect(await walletRefusal(verified, { ...person }, "usd_card", d)).toBeNull();
+    expect((await walletRefusal(verified, { ...person }, "ngn_card", d))?.status).toBe(403);
+    expect(await walletRefusal(verified, { ...person, ...banked }, "usd_card", d)).toBeNull();
+  });
+  it("refuses instead of guessing when the verified wallet's figures cannot be read", async () => {
+    resetLevelCache();
+    const res = await walletRefusal(rows({ rails_level_rules: levels, rails_verifications: [idCheck] }), { ...person }, "usd_card", d);
+    expect(res?.status).toBe(503);
+  });
+});
+
 describe("what a wallet may hold, decided by the database (real PostgreSQL)", () => {
   let sql: PGlite;
   const P = "00000000-0000-0000-0000-000000000001";
@@ -83,6 +110,9 @@ describe("what a wallet may hold, decided by the database (real PostgreSQL)", ()
     await check(3, "verified", { ...passed, face_match: "failed" });
     await check(4, "in_review", passed);
     await check(5, "verified", { ...passed, sanctions: "review" }, "owner_approved");
+    await sql.query("INSERT INTO rails_customers(id,partner_id) VALUES($1,$2)", [id(7), P]);
+    await check(7, "verified", { ...passed, sanctions: "review" }); // left for review, nobody approved it
+    await sql.exec(readFileSync("drizzle/migrations/0152_rails_wallet_cap_everywhere.sql", "utf8").split("-- A paid deposit")[0]!);
   }, 60000);
   afterAll(async () => { await sql?.close(); });
 
@@ -95,6 +125,10 @@ describe("what a wallet may hold, decided by the database (real PostgreSQL)", ()
   it("a failed part, or a check still in review, is not a proof", async () => {
     expect(await cap(3)).toBe(100000);
     expect(await cap(4)).toBe(100000);
+  });
+  it("a part left for review that nobody approved is not a proof, even with the verified wallet's figures set", async () => {
+    await sql.query("INSERT INTO rails_tier_rules VALUES('verified_wallet',$1) ON CONFLICT(tier) DO UPDATE SET rule=EXCLUDED.rule", [JSON.stringify(tier)]);
+    expect(await cap(7)).toBe(100000);
   });
   it("a passed ID check, or one the owner approved, holds the verified wallet's figure", async () => {
     await sql.query("INSERT INTO rails_tier_rules VALUES('verified_wallet',$1) ON CONFLICT(tier) DO UPDATE SET rule=EXCLUDED.rule", [JSON.stringify(tier)]);

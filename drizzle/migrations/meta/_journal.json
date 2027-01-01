@@ -1065,6 +1065,13 @@
       "when": 1798837776944,
       "tag": "0151_rails_verified_wallet_and_starter_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 152,
+      "version": "7",
+      "when": 1798838233864,
+      "tag": "0152_rails_wallet_cap_everywhere",
+      "breakpoints": true
     }
   ]
 }

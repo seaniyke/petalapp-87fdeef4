@@ -8,6 +8,7 @@ import {
   levelRulesFromRows, publicLadder, publicLevel, publicWalletTier, rulesFor, walletTierFromRow, walletTierOf,
   type Evidence, type Level, type LevelRules, type Product, type Tier, type WalletTier,
 } from "./levels";
+import { fundingOf, walletGate } from "./wallet";
 
 const TTL_MS = 60_000;
 let cache: { at: number; rules: LevelRules } | null = null;
@@ -110,6 +111,21 @@ export async function levelRefusal(sb: any, p: Partner, c: any, product: Product
   if (data.ok) return null;
   const over = levelGate(state.level, rules, product, amount, toUnits(String(data.spent ?? "0")));
   return over ? refuse(over) : d.err(503, "limit_check_unavailable", "The customer's daily limit could not be checked. Nothing was sent.");
+}
+
+/**
+ * The gate a wallet always passes, whatever the business's level switch says: a person with no bank account uses
+ * `product` only when their own rule (a starter's, or a verified wallet's) opens it. Null for everyone else.
+ */
+export async function walletRefusal(sb: any, c: any, product: Product, d: Pick<LevelDeps, "json" | "err">): Promise<Response | null> {
+  if (!c || fundingOf(c) !== "wallet") return null;
+  const unread = () => d.err(503, "limit_check_unavailable", "The customer's level rules could not be read. Nothing was done.");
+  const state = await levelState(sb, c.id, c);
+  if (!state || state.level === null) return unread();
+  const rules = (await customerRules(sb, state, await storedRules(sb)))?.rules;
+  if (!rules) return unread();
+  const no = walletGate(state.level, rules, product);
+  return no ? d.json({ error: no.code, message: no.message, level: no.level, required_level: no.required_level }, 403) : null;
 }
 
 /** Gives back a held allowance after the bank definitely refused the transfer. A no-op while the switch is off. */

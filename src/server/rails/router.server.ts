@@ -22,7 +22,7 @@ import { handlePartnerWallet, handleWalletAdmin } from "./partner-wallet.server"
 import { chargeCreditNgn, handleCreditAdmin } from "./partner-credit.server";
 import type { VerificationDeps } from "./verification.server";
 import { attachCheck, keepIdentity, recordCheckOutcome } from "./identity-vault.server";
-import { handleLevelAdmin, handleLevels, levelRefusal, releaseTransferHold, signupRefusal, type LevelDeps } from "./levels.server";
+import { handleLevelAdmin, handleLevels, levelRefusal, releaseTransferHold, signupRefusal, walletRefusal, type LevelDeps } from "./levels.server";
 import { hasLevels, lagosDayStart } from "./levels";
 import { embedOrigin as embedSite, supportAgent } from "./hosted";
 import { customerSearchTerm, mayCall, testRouteAllowed } from "./console";
@@ -827,7 +827,8 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     let peek: any = null;
     try { peek = await req.clone().json(); } catch { /* reported by the schema below */ }
     if (typeof peek?.currency === "string" && peek.currency.toUpperCase() === "USD") {
-      const no = await levelRefusal(sb, p, c, "usd_card", levelDeps);
+      // A wallet's own rule decides first, whatever the business's level switch says: a starter has no dollar card.
+      const no = (await walletRefusal(sb, c, "usd_card", levelDeps)) ?? (await levelRefusal(sb, p, c, "usd_card", levelDeps));
       return no ?? (await import("./usd-cards.server")).issueUsdCard(req, p, c, usdDeps);
     }
     if (isPooled(c)) return err(403, "not_available_for_pooled_account", POOLED_REFUSAL);

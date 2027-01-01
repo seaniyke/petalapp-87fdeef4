@@ -10,6 +10,7 @@ import { publicCard, readsBalance, withBalance } from "./cards";
 import { usdSpreadBps, computeFee, fromUnits, markupOf, ruleFor, toUnits, usdCustomerRate, usdToNgn, type FeeSchedule, type Operation } from "./economics";
 import { isPooled, pooledBalanceUnits } from "./pooled";
 import { fundingOf, onLedger, walletMark } from "./wallet";
+import { walletRefusal } from "./levels.server";
 import { platformSchedule } from "./pricing.server";
 import { maplerad, mapleradConfigured } from "./providers.server";
 import {
@@ -386,6 +387,7 @@ export async function usdCardRoute(req: Request, m: string, seg: string[], p: Pa
     if (!liveId || (card.status !== "active" && !wake)) return d.err(409, "card_not_active");
     const c = await customer();
     if (!c || (!onLedger(c) && !c.safehaven_account_number)) return d.err(409, "customer_has_no_bank_account");
+    { const no = await walletRefusal(sb, c, "usd_card", d); if (no) return no; }
     const settlement = settlementAccount();
     if (!settlement) return d.err(503, "usd_cards_not_configured", "The account that receives USD card payments is not set.");
     if (toUnits(b.amount) <= 0n) return d.err(400, "invalid_amount");
