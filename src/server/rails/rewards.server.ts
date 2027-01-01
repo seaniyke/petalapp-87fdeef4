@@ -111,6 +111,18 @@ async function writeProgram(sb: any, partnerId: string, was: { row: any } | null
   }, { onConflict: "partner_id" }).select("*").single();
 }
 
+/**
+ * Rewards switched on by a live business that did not launch with them are added by invoice first. Rewards that
+ * are already on, a business still testing and one that went live before services were priced are never stopped.
+ */
+async function unpaid(sb: any, partnerId: string, was: { program: { cashback: { on: boolean }; referral: { on: boolean } } }, cashback: unknown, referral: unknown, d: RewardDeps): Promise<Response | null> {
+  if (rewardsOn(was.program.cashback, was.program.referral) || !rewardsOn(cashback as { on: boolean }, referral as { on: boolean })) return null;
+  const { serviceLocked, LOCKED_WORDS } = await import("./launch-price.server");
+  const locked = await serviceLocked(sb, partnerId, ["rewards"]);
+  if (locked === null) return d.err(503, "rewards_unavailable");
+  return locked.length ? d.err(402, "upgrade_needed", LOCKED_WORDS(locked)) : null;
+}
+
 /** One of the two switches under Services. Everything else in the programme stays as it was. */
 async function saveSwitches(req: Request, sb: any, p: Partner, d: RewardDeps): Promise<Response> {
   const b = await d.body(req, SwitchInput);
@@ -119,6 +131,8 @@ async function saveSwitches(req: Request, sb: any, p: Partner, d: RewardDeps): P
   if (!was) return d.err(503, "rewards_unavailable");
   const cashback = b.cashback === undefined ? was.program.cashback : b.cashback ? starterCashback({ ...was.program.cashback, on: true }) : { ...was.program.cashback, on: false };
   const referral = b.referral === undefined ? was.program.referral : { ...was.program.referral, on: b.referral };
+  const stop = await unpaid(sb, p.id, was, cashback, referral, d);
+  if (stop) return stop;
   const { data, error } = await writeProgram(sb, p.id, was, { cashback, referral });
   if (error || !data) return d.err(503, "rewards_unavailable");
   return d.json({ program: cleanProgram(data), saved: true });
@@ -144,6 +158,8 @@ async function saveProgram(req: Request, sb: any, p: Partner, d: RewardDeps): Pr
   if (cb.starts_at && cb.ends_at && Date.parse(cb.ends_at) <= Date.parse(cb.starts_at)) return d.err(422, "invalid_dates", "The end date is before the start date.");
   const was = await programOf(sb, p.id);
   if (!was) return d.err(503, "rewards_unavailable");
+  const stop = await unpaid(sb, p.id, was, b.cashback, b.referral, d);
+  if (stop) return stop;
   const { data, error } = await writeProgram(sb, p.id, was, {
     cashback: b.cashback, referral: b.referral, min_redeem: b.min_redeem,
     ...(b.low_alert !== undefined ? { low_alert: b.low_alert } : {}), ...(b.auto_fund_pct !== undefined ? { auto_fund_pct: b.auto_fund_pct } : {}),

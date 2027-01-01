@@ -12,6 +12,7 @@ import { Answers, REVIEW_HOURS, approvalOutcome, asksDomain, cleanDraft, type Go
 import { publicConsolePartner } from "./console";
 import { DOC_WORDS, missingDocs } from "@/lib/quarter-documents";
 import { documentsOf, listDocuments } from "./documents.server";
+import { modulesOn, standardPrice, standardPriced } from "@/lib/quarter-product-price";
 import { DOMAIN_PRICE_USD, invoiceFile, invoiceKind, invoiceLine, paidWords, usd, type InvoiceKind } from "@/lib/quarter-invoice";
 import { QuarterApplicationReceivedEmail, QuarterApplicationReplyEmail, receivedSubject, replySubject } from "@/lib/email-templates/quarter-golive";
 import { QuarterInvoiceEmail, QuarterInvoicePaidEmail, invoiceSubject } from "@/lib/email-templates/quarter-invoice";
@@ -173,11 +174,20 @@ export async function listApplications(sb: any) {
   const ids = rows.map((r) => r.partner_id);
   if (ids.length === 0) return { ok: true as const, rows: [] };
   const [{ data: partners }, { data: products }, { data: invoices }] = await Promise.all([
-    sb.from("rails_partners").select("id, name, status").in("id", ids),
+    sb.from("rails_partners").select("id, name, status, parts, product_type, start_path, launch_paid_at").in("id", ids),
     sb.from("quarter_products").select("partner_id, state, price_usd, paid_at, url").in("partner_id", ids),
     sb.from("quarter_invoices").select("*").in("partner_id", ids).eq("kind", "launch").neq("status", "void"),
   ]);
   const documents = await documentsOf(sb, ids);
+  const { data: programs } = await sb.from("rails_reward_programs").select("partner_id, enabled").in("partner_id", ids);
+  // What approving leads to: Launch and Build pay the standard price for what is switched on; anyone else goes live on first credits.
+  const outcomeFor = (partner: any, product: any) => {
+    const first = approvalOutcome(product);
+    if (first.kind === "wait" || !partner || partner.launch_paid_at || (product && product.paid_at)) return first;
+    if (!product && !standardPriced(partner.start_path)) return first;
+    const rewards = (programs ?? []).some((r: any) => r.partner_id === partner.id && r.enabled === true);
+    return { kind: "invoice" as const, amount: standardPrice(modulesOn({ parts: partner.parts, rewards }), partner.product_type) };
+  };
   if (!documents) return fail("not_read", "The applications could not be loaded. Refresh to try again.");
   const owners = await Promise.all((waiting ?? []).map((r: any) => ownerAddress(sb, r.partner_id).then((o) => o?.to ?? null, () => null)));
   return {
@@ -191,7 +201,7 @@ export async function listApplications(sb: any) {
         partner_id: String(r.partner_id), business: String(partner?.name ?? "A business"), business_status: String(partner?.status ?? ""),
         status: STATUS(r.status), answers: cleanDraft(r.answers), note: typeof r.note === "string" ? r.note : null,
         submitted_at: typeof r.submitted_at === "string" ? r.submitted_at : null, decided_at: typeof r.decided_at === "string" ? r.decided_at : null,
-        owner_email: i < owners.length ? owners[i] ?? null : null, outcome: approvalOutcome(product),
+        owner_email: i < owners.length ? owners[i] ?? null : null, outcome: outcomeFor(partner, product),
         product_url: typeof product?.url === "string" ? product.url : null, invoice: invoice ? publicInvoice(invoice) : null,
       };
     }),
@@ -307,6 +317,8 @@ export async function settleFromTopup(sb: any, topup: { invoice_id?: unknown; pa
     await emailPaid(sb, String(row.partner_id), String(row.id));
     // Whatever this payment opened for the business's domain name starts now: connecting it, or registering one just paid for.
     try { await within((await import("./domain-order.server")).advanceFor(sb, String(row.partner_id)), undefined, 12_000); } catch { /* the scheduled pass carries on */ }
+    // A custom app that was just paid for starts being built now; the scheduled pass starts it if this cannot.
+    if (invoiceKind(row.kind) === "custom") { try { await within((await import("./product.server")).buildPaidApp(sb, String(row.partner_id), origin()), undefined, 20_000); } catch { /* the scheduled pass carries on */ } }
   }
 }
 

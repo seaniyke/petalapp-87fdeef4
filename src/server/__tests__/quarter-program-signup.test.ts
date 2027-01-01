@@ -19,7 +19,7 @@ function backend() {
 }
 
 describe("service program signup", () => {
-  for (const [program, parts] of [["bank", null], ["cards", ["cards"]], ["wallet", ["crypto"]]] as const) {
+  for (const [program, parts] of [["bank", []], ["cards", ["cards"]], ["wallet", ["crypto"]]] as const) {
     it(`saves ${program} atomically with the business, without live approval`, async () => {
       const db = backend();
       const result = await signUp(db.sb, "own-user", { name: "Program Example", program, brief: "Add this to my existing app" });
@@ -30,10 +30,11 @@ describe("service program signup", () => {
       expect(db.saved()).not.toHaveProperty("launch_paid_at");
     });
   }
-  it("keeps legacy registration as the full bank", async () => {
+  // The standard app starts with the added services off: each is switched on under Services, where its price shows.
+  it("keeps legacy registration as the bank, with the added services off", async () => {
     const db = backend();
     await signUp(db.sb, "own-user", { name: "Existing Client" });
-    expect(db.saved()).toMatchObject({ parts: null, brief: null, status: "testing" });
+    expect(db.saved()).toMatchObject({ parts: [], brief: null, status: "testing" });
   });
   it("rejects unknown programs instead of silently enabling everything", () => {
     expect(SignUpInput.safeParse({ name: "Example", program: "anything" }).success).toBe(false);

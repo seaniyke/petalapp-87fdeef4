@@ -5,9 +5,9 @@
  */
 import { creditsForPurchase, showCredits } from "./credit-units";
 
-export const INVOICE_KINDS = ["launch", "domain", "credit", "name"] as const;
+export const INVOICE_KINDS = ["launch", "domain", "credit", "name", "upgrade", "custom"] as const;
 export type InvoiceKind = (typeof INVOICE_KINDS)[number];
-export const invoiceKind = (v: unknown): InvoiceKind => (v === "domain" || v === "credit" || v === "name" ? v : "launch");
+export const invoiceKind = (v: unknown): InvoiceKind => (v === "domain" || v === "credit" || v === "name" || v === "upgrade" || v === "custom" ? v : "launch");
 
 /** What Quarter charges, in dollars, to put a ready-made bank on the business's own domain name. */
 export const DOMAIN_PRICE_USD = "199.99";
@@ -28,7 +28,10 @@ export function invoiceLine(kind: InvoiceKind, amountUsd: unknown, what?: string
   // A domain name bought through Quarter: `what` is the name itself.
   if (kind === "name") return { title: what ? `Domain name: ${what}` : "Domain name", detail: "Registered for one year and connected to your product by Quarter." };
   if (kind === "credit") return { title: `${invoiceCredits(amountUsd)} Quarter credits`, detail: "Added to your balance as soon as your transfer arrives." };
+  if (kind === "upgrade") return { title: "Added services", detail: "More for your customers, switched on as soon as your transfer arrives." };
+  if (kind === "custom") return { title: "Custom app", detail: "An app designed and built for your business alone, on Quarter's financial services. Work starts when this is paid." };
   if (kind === "domain") return { title: "Your own domain name", detail: "Your financial app on your own domain name. The domain itself is paid where you buy it." };
+  if (what === "App launch") return { title: "App launch", detail: "Your app and financial services, live for real customers. Your own domain name and phone app included." };
   return { title: "Product launch", detail: "Your website and financial services, live for real customers. Phone app included." };
 }
 
@@ -39,6 +42,8 @@ export function paidWords(kind: InvoiceKind, amountUsd: unknown, business: strin
     if (live) return { title: `${business} is live`, detail: `${business} is open to real customers and real money, with ${credits} credits in its balance.`, subject: `${business} is live` };
     return { title: `${credits} credits added`, detail: `They are in ${business}'s balance, ready to use.`, subject: `${credits} credits added to ${business}` };
   }
+  if (kind === "upgrade") return { title: "Paid. Thank you.", detail: `${business}'s added services are ready. Anything that is part of the app is already on; rewards are switched on under Set up, Services.`, subject: `Payment received for ${business}` };
+  if (kind === "custom") return { title: "Paid. Thank you.", detail: `Quarter is building ${business}'s custom app now. We will email you when it is ready to try.`, subject: `Payment received for ${business}` };
   if (kind === "name") return { title: "Paid. Thank you.", detail: `We are registering ${business}'s domain name and connecting it. We will email you when it is live.`, subject: `Payment received for ${business}` };
   if (kind === "domain") return { title: "Paid. Thank you.", detail: `${business} can now use its own domain name. Add it under Set up, Connect.`, subject: `Payment received for ${business}` };
   if (live) return { title: `${business} is live`, detail: `${business} is open to real customers and real money. Your product no longer carries the preview mark or its limits.`, subject: `${business} is live` };
@@ -46,5 +51,5 @@ export function paidWords(kind: InvoiceKind, amountUsd: unknown, business: strin
 }
 
 /** Where the dashboard sends a business after an invoice is paid. */
-export const afterPaidPath = (kind: InvoiceKind): "/dashboard" | "/dashboard/install" | "/dashboard/credit" =>
-  kind === "credit" ? "/dashboard/credit" : kind === "domain" ? "/dashboard/install" : "/dashboard";
+export const afterPaidPath = (kind: InvoiceKind): "/dashboard" | "/dashboard/install" | "/dashboard/credit" | "/dashboard/settings" =>
+  kind === "credit" ? "/dashboard/credit" : kind === "domain" ? "/dashboard/install" : kind === "upgrade" ? "/dashboard/settings" : "/dashboard";

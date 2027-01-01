@@ -9,6 +9,7 @@ import { IDEA_MIN, clearIdea, readIdea } from "@/lib/quarter-idea";
 import { useAuth } from "@/lib/auth";
 import { cleanText, textUntouched, type TextProgress } from "@/lib/saved-progress";
 import { useSavedProgress } from "@/lib/use-saved-progress";
+import { LaunchPriceLine } from "./LaunchPrice";
 import { BRIEF_MAX, PARTS, PART_WORDS, PATH_WORDS, PROGRAM_WORDS, connectionOf, ownProduct, programGuide, programOf, serviceAddress, standaloneOf, servicesLine, shows, type Part, type StartPath } from "@/lib/quarter-plan";
 import { toast } from "@/lib/notify";
 import { DESK_PART_NAME } from "@/lib/quarter-product-desk";
@@ -329,7 +330,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
         <h2>{title}</h2>
         <p className="qs-intro">{intro}</p>
         {building ? <>{productCard}{changeBox}</> : null}
-        {builtReady ? <div className="qs-go-live" data-testid="go-live-first">{goLiveState}</div> : null}
+        {builtReady ? <div className="qs-go-live" data-testid="go-live-first">{goLiveState}{!live ? <LaunchPriceLine scope={scope} /> : null}</div> : null}
         {building ? phoneApp : null}
         {!live && standalone ? <p className="qs-said" data-testid="program-guide"><span>How it works</span>{programGuide(partner.parts, partner.card_float, own)}</p> : null}
         {building && partner.brief && !approved && !writing && !product ? (
@@ -491,6 +492,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
         {live || writing || early || builtReady ? null : (
           <div className="qs-go-live">
             {goLiveState}
+            <LaunchPriceLine scope={scope} />
           </div>
         )}
         {live && launch && launch.slots_left !== null ? <p className="qs-slots">{launch.customers} of {launch.customers + launch.slots_left} preview accounts used.</p> : null}

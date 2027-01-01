@@ -131,7 +131,7 @@ describe("Quarter's receptionist on the public pages (owner, 30 Dec 2026)", () =
     expect(words).toContain("from $199.99");
     expect(words).toContain("first $20 of credit");
     expect(words).toContain("Give only these prices");
-    expect(words.match(/[$₦]\s?[\d,.]+/g)?.map((p) => p.replace(/[.,]$/, "")).sort()).toEqual(["$199.99", "$199.99", "$20", "$20", "₦100"].sort());
+    expect(words.match(/[$₦]\s?[\d,.]+/g)?.map((p) => p.replace(/[.,]$/, "")).sort()).toEqual(["$199.99", "$199.99", "$20", "$299.99", "$699.99", "₦100"].sort());
   });
   it("knows rewards, the three ways and never names who is behind Quarter", () => {
     for (const w of ["Launch", "Build", "Embed", "Cashback", "Referrals", "Never name or confirm any bank"]) expect(words).toContain(w);

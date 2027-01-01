@@ -257,6 +257,9 @@ export function publicConsolePartner(p: any) {
     app_design: cleanDesign(p?.app_design),
     // Whether this business has paid to put its bank on its own web address.
     launch_paid_at: typeof p?.launch_paid_at === "string" ? p.launch_paid_at : null,
+    // The added services its launch paid for (null: it went live before services were priced), and whether a custom app is paid for.
+    launch_scope: Array.isArray(p?.launch_scope) ? (p.launch_scope as unknown[]).filter((x): x is string => typeof x === "string") : null,
+    custom_app_paid: typeof p?.custom_app_paid_at === "string",
   };
 }
 export type ConsolePartner = ReturnType<typeof publicConsolePartner>;

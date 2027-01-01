@@ -143,6 +143,48 @@ function collectUnsafeIdents(src: string): Set<string> {
 }
 
 
+/**
+ * Marks every character that sits inside a string or a comment. A name inside quoted text is a word, not a value:
+ * `quarter.ask("thrift.join")` must never become `"(thrift ?? []).join"`. Quoted text ends at its line's end, so
+ * an apostrophe in page wording can only make the rest of that line be left alone, never be rewritten.
+ */
+export function quotedMask(src: string): Uint8Array {
+  const mask = new Uint8Array(src.length);
+  // Template text is quoted; what sits inside `${ }` is code again. The stack remembers which we are in.
+  const stack: Array<"tpl" | number> = [];
+  let i = 0;
+  const n = src.length;
+  while (i < n) {
+    const c = src[i], d = src[i + 1];
+    const top = stack[stack.length - 1];
+    if (top === "tpl") {
+      if (c === "\\") { mask[i] = 1; if (i + 1 < n) mask[i + 1] = 1; i += 2; continue; }
+      if (c === "`") { mask[i] = 1; stack.pop(); i++; continue; }
+      if (c === "$" && d === "{") { stack.push(0); i += 2; continue; }
+      mask[i] = 1; i++; continue;
+    }
+    if (c === "/" && d === "/") { while (i < n && src[i] !== "\n") mask[i++] = 1; continue; }
+    if (c === "/" && d === "*") {
+      const end = src.indexOf("*/", i + 2), stop = end === -1 ? n : end + 2;
+      while (i < stop) mask[i++] = 1;
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      mask[i++] = 1;
+      while (i < n && src[i] !== c && src[i] !== "\n") { if (src[i] === "\\" && i + 1 < n) mask[i++] = 1; mask[i++] = 1; }
+      if (i < n && src[i] === c) mask[i++] = 1;
+      continue;
+    }
+    if (c === "`") { mask[i] = 1; stack.push("tpl"); i++; continue; }
+    if (typeof top === "number") {
+      if (c === "{") stack[stack.length - 1] = top + 1;
+      else if (c === "}") { if (top === 0) stack.pop(); else stack[stack.length - 1] = top - 1; }
+    }
+    i++;
+  }
+  return mask;
+}
+
 function rewriteFile(src: string, idents: Set<string>): { src: string; rewrites: number } {
   if (idents.size === 0) return { src, rewrites: 0 };
   let out = src;
@@ -158,7 +200,10 @@ function rewriteFile(src: string, idents: Set<string>): { src: string; rewrites:
       `(^|[^\\w.?\\]])${id}\\.(${methodAlt})\\b`,
       "g",
     );
-    out = out.replace(re, (_match, lead, method) => {
+    const quoted = quotedMask(out);
+    out = out.replace(re, (match: string, lead: string, method: string, at: number) => {
+      // The name itself starts after the lead character; inside quoted text or a comment it is left as written.
+      if (quoted[at + lead.length] === 1) return match;
       rewrites++;
       return `${lead}(${id} ?? []).${method}`;
     });
@@ -192,7 +237,9 @@ export function fixArraySafety(files: ProjectFile[]): ArraySafetyResult {
     // Only matches when preceded by `{` (JSX expression start) and the ident
     // is bare (not `obj.IDENT`, not `IDENT?.`, not already wrapped).
     const jsxRe = /(\{|\{\s)([A-Za-z_$][\w$]*)\.(map|filter|forEach|reduce|some|every|find|flatMap|slice|sort)\(/g;
-    src = src.replace(jsxRe, (_m, lead: string, id: string, method: string) => {
+    const quoted = quotedMask(src);
+    src = src.replace(jsxRe, (_m, lead: string, id: string, method: string, at: number) => {
+      if (quoted[at] === 1 || quoted[at + lead.length] === 1) return _m;
       // Skip if identifier is a known global / safe name
       if (["Array", "Object", "JSON", "Math", "React", "console"].includes(id)) {
         return _m;

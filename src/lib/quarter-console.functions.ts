@@ -1569,3 +1569,36 @@ export const quarterRewardsDo = createServerFn({ method: "POST" })
       promo: (ok && r.data?.promo ? r.data.promo : null) as PublicPromo | null,
     };
   });
+
+/** What going live costs this business for the services switched on now, what a live one must pay to add, and its custom app quote. */
+export const quarterPricing = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner } = await open(context.userId, data.partner);
+    if (!partner) return NOT_YOURS;
+    const { pricingOf } = await import("@/server/rails/launch-price.server");
+    return pricingOf(sb, partner.id);
+  });
+
+/** A live business adds services it did not launch with: opens their invoice. Nothing is switched on until it is paid. Owner only. */
+export const quarterAddServices = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ modules: z.array(z.enum(["cards", "dollars", "crypto", "rewards"])).min(1).max(4) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { addServices } = await import("@/server/rails/launch-price.server");
+    return addServices(sb, partner.id, data.modules);
+  });
+
+/** Opens the invoice for a custom app at its quote. Nothing is built until it is paid. Owner only. */
+export const quarterCustomApp = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { askCustomApp } = await import("@/server/rails/launch-price.server");
+    return askCustomApp(sb, partner.id);
+  });

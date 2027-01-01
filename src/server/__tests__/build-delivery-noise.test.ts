@@ -33,3 +33,25 @@ describe("what a finished product's check must not blame on the product", () => 
     expect(isPropagating(null)).toBe(false);
   });
 });
+
+describe("the array safety fixer", () => {
+  it("never rewrites a name inside quoted text or a comment", async () => {
+    const { fixArraySafety } = await import("@/server/array-safety-fixer.server");
+    const src = [
+      'function Groups({ thrift }) {',
+      '  // thrift.join is the request, thrift.map is not',
+      '  const a = await quarter.ask("thrift.join", { code });',
+      "  const b = await quarter.ask('thrift.join', { code });",
+      '  const c = `thrift.join ${thrift.length}`;',
+      '  return <ul>{thrift.map((g) => <li key={g.id}>{g.name}</li>)}</ul>;',
+      '}',
+    ].join("\n");
+    const out = fixArraySafety([{ path: "src/pages/CustomerApp.tsx", content: src }]).files[0]?.content ?? "";
+    expect(out).toContain('quarter.ask("thrift.join", { code })');
+    expect(out).toContain("quarter.ask('thrift.join', { code })");
+    expect(out).toContain("// thrift.join is the request, thrift.map is not");
+    expect(out).toContain("`thrift.join ${(thrift ?? []).length}`");
+    expect(out).toContain("{(thrift ?? []).map(");
+    expect(out).not.toContain('"(thrift');
+  });
+});

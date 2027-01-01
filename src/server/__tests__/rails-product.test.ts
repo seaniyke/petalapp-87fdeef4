@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { advance } from "@/server/rails/product.server";
 import { launchFeeFor, LAUNCH_FEE_USD } from "@/server/rails/launch";
-import { afterCopyright, productPrompt as promptOf, AUTO_FIXES, fixableFindings, fixesItself, MAX_ATTEMPTS, RESEND_MINUTES, REVIEW_WAIT_MINUTES, NO_REVIEW, isHeld, leakedWording, productLook, bankAddress, nextStep, polishPrompt, needsApproval, priceFor, pricingFor, productPrompt, publicProduct, type ProductRow } from "@/server/rails/product";
+import { afterCopyright, productPrompt as promptOf, AUTO_FIXES, fixableFindings, fixesItself, MAX_ATTEMPTS, RESEND_MINUTES, REVIEW_WAIT_MINUTES, NO_REVIEW, isHeld, leakedWording, productLook, bankAddress, nextStep, polishPrompt, needsApproval, pricingFor, productPrompt, publicProduct, type ProductRow } from "@/server/rails/product";
 import { designFor } from "@/lib/quarter-app-design";
 import { isProductPrice } from "@/lib/quarter-product-price";
 import { render } from "@react-email/render";
@@ -16,38 +16,28 @@ const ago = (minutes: number) => new Date(at - minutes * 60_000).toISOString();
 const row = (over: Partial<{ state: string; turn_id: string | null; build_id: string | null; attempts: number; updated_at: string }> = {}) => ({ state: "building", turn_id: "t", build_id: null, attempts: 1, updated_at: ago(1), ...over });
 
 describe("a built product's go-live price", () => {
-  it("starts at $199.99 and rises a little with the work, never past $2,999.99", () => {
-    expect([0, 27.85, 29.72, 40].map(priceFor)).toEqual(Array(4).fill("199.99"));
-    // Akawo.ng's first finished build measured 56.38 build credits.
-    expect(priceFor(56.38)).toBe("249.99");
-    expect([40.01, 43.33, 43.34, 65, 100, 300, 973, 974, 5000, "56.38"].map(priceFor)).toEqual(["209.99", "209.99", "219.99", "279.99", "379.99", "979.99", "2999.99", "2999.99", "2999.99", "249.99"]);
+  it("is the standard price for the services switched on, never the build's work", () => {
+    // Akawo.ng's first finished build measured 56.38 build credits; its price is the standard app's.
+    expect(pricingFor({ credits: null }, 56.38, "199.99")).toEqual({ credits: 56.38, price_usd: "199.99", price_fixed: true });
+    expect(pricingFor({ credits: null }, 900, "349.99")).toEqual({ credits: 900, price_usd: "349.99", price_fixed: true });
   });
-  it("never falls as the work grows, and never jumps by more than $10 for a small step", () => {
-    let last = 0;
-    for (let w = 0; w <= 1200; w += 0.5) {
-      const p = Number(priceFor(w));
-      expect(p).toBeGreaterThanOrEqual(last);
-      expect(p - last).toBeLessThanOrEqual(w === 0 ? 200 : 10.001);
-      expect(isProductPrice(priceFor(w))).toBe(true);
-      last = p;
-    }
-  });
-  it("accepts only a price the rule can produce", () => {
-    expect(["199.99", "249.99", "2999.99"].every(isProductPrice)).toBe(true);
+  it("accepts only a price Quarter can invoice", () => {
+    expect(["199.99", "249.99", "699.99", "2999.99"].every(isProductPrice)).toBe(true);
     expect(["189.99", "3009.99", "250.00", "249.9", "0", " 249.99", null, 249.99].some(isProductPrice)).toBe(false);
   });
-  it("is fixed by the first finished build: a correction afterwards never raises it", () => {
-    expect(pricingFor({ credits: null, price_usd: null }, 56.38)).toEqual({ credits: 56.38, price_usd: "249.99" });
-    expect(pricingFor({ credits: 56.38, price_usd: "249.99" }, 60.73)).toEqual({ credits: 56.38, price_usd: "249.99" });
-    expect(pricingFor({ credits: null, price_usd: null }, null)).toBeNull();
+  it("keeps the first build's work when a correction finishes, and follows the services switched on now", () => {
+    expect(pricingFor({ credits: 56.38 }, 60.73, "349.99")).toEqual({ credits: 56.38, price_usd: "349.99", price_fixed: true });
+  });
+  it("records nothing when the work or the price could not be read", () => {
+    expect(pricingFor({ credits: null }, null, "199.99")).toBeNull();
+    expect(pricingFor({ credits: null }, 12, null)).toBeNull();
+    expect(pricingFor({ credits: null }, 12, "150.00")).toBeNull();
+    expect([undefined, "abc", -3, Number.NaN].map((w) => pricingFor({ credits: null }, w, "199.99"))).toEqual(Array(4).fill(null));
   });
   it("leaves the price out of the email that says a product is ready", async () => {
     const { QuarterProductReadyEmail } = await import("@/lib/email-templates/quarter-account");
     const html = await render(React.createElement(QuarterProductReadyEmail, { businessName: "Akawo.ng", url: "https://x.pages.dev", dashboard: "https://usequarter.com/dashboard" }));
     expect(html).not.toMatch(/\$\s*\d|bank transfer|to go live|charged/i);
-  });
-  it("refuses a price when the amount of work is not known", () => {
-    expect([null, undefined, "abc", -3, Number.NaN].map(priceFor)).toEqual(Array(5).fill(null));
   });
   it("replaces the own-address fee only for a product that is ready", () => {
     expect(launchFeeFor(null)).toBe(LAUNCH_FEE_USD);
@@ -157,12 +147,12 @@ describe("atomic product readiness", () => {
     const { sb, writes } = fake("65");
     await advance(sb, shipping, "https://usequarter.com");
     expect(writes).toHaveLength(1);
-    expect(writes[0]).toMatchObject({ state: "ready", url: "https://product.example", credits: 65, price_usd: "279.99" });
+    expect(writes[0]).toMatchObject({ state: "ready", url: "https://product.example", credits: 65, price_usd: "649.99" });
   });
   it("keeps the first build's price through a later correction", async () => {
     const { sb, writes } = fake("65");
     await advance(sb, { ...shipping, credits: 30, price_usd: "199.99" }, "https://usequarter.com");
-    expect(writes[0]).toMatchObject({ state: "ready", credits: 30, price_usd: "199.99" });
+    expect(writes[0]).toMatchObject({ state: "ready", credits: 30, price_usd: "649.99" });
   });
   it("does not claim readiness after a failed or absent economics read", async () => {
     for (const [work, error] of [[null, null], [0, { message: "down" }], ["NaN", null]]) {
@@ -390,11 +380,9 @@ describe("building a product again", () => {
 });
 
 describe("a rebuilt product's price", () => {
-  it("keeps what the first build fixed, and still prices a first build from its work", async () => {
+  it("is the standard price again, whatever the new build took", async () => {
     const { pricingFor } = await import("@/server/rails/product");
-    expect(pricingFor({ credits: 80, price_usd: "499.99", price_fixed: true }, 12)).toEqual({ credits: 80, price_usd: "499.99" });
-    expect(pricingFor({ credits: null, price_usd: null, price_fixed: false }, 12)).toEqual({ credits: 12, price_usd: "199.99" });
-    expect(pricingFor({ credits: null, price_usd: null, price_fixed: true }, 12)).toEqual({ credits: 12, price_usd: "199.99" });
+    expect(pricingFor({ credits: 80 }, 12, "199.99")).toEqual({ credits: 80, price_usd: "199.99", price_fixed: true });
   });
 });
 

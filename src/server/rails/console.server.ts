@@ -14,7 +14,7 @@ import { partnerFeeCapBps, partnerFeeCapUsdt } from "./economics";
 import { partnerInsights } from "./insights";
 import type { ConsoleRole } from "@/lib/quarter-team";
 
-const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, web_host, web_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, customer_alerts_enabled, auto_convert, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in, brief, parts, go_live_requested_at, launch_paid_at, custard_workspace_id, custard_link_state, card_funding, start_path, custard_mode, developer_access, thrift, savings, akawo, product_type, app_design";
+const PARTNER = "id, name, status, revenue_share_pct, webhook_url, level_enforcement, support_agent_id, brand_color, logo_url, embed_origins, owner_user_id, site_slug, site_host, site_host_status, web_host, web_host_status, exchange_fee_bps, exchange_fee_usdt, assistant_enabled, signup_enabled, customer_alerts_enabled, auto_convert, sender_name, reply_to_email, owner_email, markups, owner_verified_name, email_from, email_key, marketing_opt_in, brief, parts, go_live_requested_at, launch_paid_at, custard_workspace_id, custard_link_state, card_funding, start_path, custard_mode, developer_access, thrift, savings, akawo, product_type, app_design, launch_scope, custom_app_paid_at";
 export type Fail = { ok: false; code: string; message: string };
 const fail = (code: string, message: string): Fail => ({ ok: false, code, message });
 
@@ -560,7 +560,9 @@ export async function signUp(sb: any, userId: string, input: unknown) {
   // No alert secret yet: it is made, and shown once, when the first alert address is saved.
   const { data, error } = await sb.from("rails_partners").insert({
     name: parsed.data.name, status: "testing", revenue_share_pct: 0, fee_schedule: {}, owner_user_id: userId,
-    parts: parsed.data.program ? programParts(parsed.data.program) : parsed.data.brief ? cleanParts(planFromBrief(parsed.data.brief).parts) : null,
+    // Launch and Build start on the standard app with the added services off: each is switched on under Services,
+    // where its price shows. A business adding one service to its own product starts with that service.
+    parts: parsed.data.program && parsed.data.program !== "bank" ? programParts(parsed.data.program) : parsed.data.path !== "launch" && parsed.data.path !== "build" && parsed.data.brief && planFromBrief(parsed.data.brief).kind === "existing" ? cleanParts(planFromBrief(parsed.data.brief).parts) : [],
     brief: parsed.data.brief ?? null, start_path: parsed.data.path ?? null,
     marketing_opt_in: Boolean(marketingEmail), marketing_email: marketingEmail, marketing_opted_at: marketingEmail ? new Date().toISOString() : null,
   }).select(PARTNER).single();
@@ -590,7 +592,17 @@ export async function saveStudio(sb: any, partner: { id: string; name: string; s
     patch["brief"] = d.brief;
     // The owner selects services explicitly; an idea never changes them.
   }
-  if (d.parts !== undefined) patch["parts"] = cleanParts(d.parts);
+  if (d.parts !== undefined) {
+    // A live business switches on only what its launch paid for; anything else is added by invoice first.
+    const adding = d.parts.filter((x) => !shows(partner.parts, x));
+    if (adding.length && partner.status === "active") {
+      const { serviceLocked, LOCKED_WORDS } = await import("./launch-price.server");
+      const locked = await serviceLocked(sb, partner.id, adding);
+      if (locked === null) return fail("not_saved", "That could not be saved. Try again.");
+      if (locked.length) return fail("upgrade_needed", LOCKED_WORDS(locked));
+    }
+    patch["parts"] = cleanParts(d.parts);
+  }
   if (d.helper !== undefined) patch["assistant_enabled"] = d.helper;
   if (d.savings !== undefined) patch["savings"] = d.savings;
   if (d.akawo !== undefined) {

@@ -1030,6 +1030,13 @@
       "when": 1798810366783,
       "tag": "0146_quarter_product_app_and_review",
       "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "7",
+      "when": 1798818527030,
+      "tag": "0147_quarter_standard_price_and_custom_quote",
+      "breakpoints": true
     }
   ]
 }

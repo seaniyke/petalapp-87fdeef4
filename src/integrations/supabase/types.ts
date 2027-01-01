@@ -5559,6 +5559,7 @@ export type Database = {
           paid_at: string | null
           partner_id: string
           ref: string
+          scope: string[] | null
           status: string
           went_live: boolean
         }
@@ -5575,6 +5576,7 @@ export type Database = {
           paid_at?: string | null
           partner_id: string
           ref: string
+          scope?: string[] | null
           status?: string
           went_live?: boolean
         }
@@ -5590,6 +5592,7 @@ export type Database = {
           paid_at?: string | null
           partner_id?: string
           ref?: string
+          scope?: string[] | null
           status?: string
           went_live?: boolean
         }
@@ -8107,6 +8110,7 @@ export type Database = {
           custard_link_state: string | null
           custard_mode: string | null
           custard_workspace_id: string | null
+          custom_app_paid_at: string | null
           customer_alerts_enabled: boolean
           developer_access: boolean | null
           email_from: string | null
@@ -8121,6 +8125,7 @@ export type Database = {
           identity_details: boolean
           identity_workflow_id: string | null
           launch_paid_at: string | null
+          launch_scope: string[] | null
           level_enforced_from: string | null
           level_enforcement: string
           logo_url: string | null
@@ -8178,6 +8183,7 @@ export type Database = {
           custard_link_state?: string | null
           custard_mode?: string | null
           custard_workspace_id?: string | null
+          custom_app_paid_at?: string | null
           customer_alerts_enabled?: boolean
           developer_access?: boolean | null
           email_from?: string | null
@@ -8192,6 +8198,7 @@ export type Database = {
           identity_details?: boolean
           identity_workflow_id?: string | null
           launch_paid_at?: string | null
+          launch_scope?: string[] | null
           level_enforced_from?: string | null
           level_enforcement?: string
           logo_url?: string | null
@@ -8248,6 +8255,7 @@ export type Database = {
           custard_link_state?: string | null
           custard_mode?: string | null
           custard_workspace_id?: string | null
+          custom_app_paid_at?: string | null
           customer_alerts_enabled?: boolean
           developer_access?: boolean | null
           email_from?: string | null
@@ -8262,6 +8270,7 @@ export type Database = {
           identity_details?: boolean
           identity_workflow_id?: string | null
           launch_paid_at?: string | null
+          launch_scope?: string[] | null
           level_enforced_from?: string | null
           level_enforcement?: string
           logo_url?: string | null
@@ -12003,6 +12012,11 @@ export type Database = {
         }
         Returns: Json
       }
+      quarter_module_usd: {
+        Args: { p_module: string; p_type: string }
+        Returns: number
+      }
+      quarter_modules_on: { Args: { p_partner: string }; Returns: string[] }
       quarter_note_unmet: {
         Args: { p_surface: string; p_topic: string }
         Returns: undefined
@@ -12019,6 +12033,19 @@ export type Database = {
           p_wholesale: number
         }
         Returns: Json
+      }
+      quarter_open_scope_invoice: {
+        Args: {
+          p_amount?: number
+          p_kind: string
+          p_modules?: string[]
+          p_partner: string
+        }
+        Returns: Json
+      }
+      quarter_parts_within: {
+        Args: { p_parts: string[]; p_scope: string[] }
+        Returns: string[]
       }
       quarter_product_price_ok: { Args: { p_price: string }; Returns: boolean }
       quarter_product_work: { Args: { p_project: string }; Returns: number }
@@ -12053,6 +12080,10 @@ export type Database = {
           p_version: string
         }
         Returns: Json
+      }
+      quarter_standard_price: {
+        Args: { p_scope: string[]; p_type: string }
+        Returns: number
       }
       quarter_store_product_brief: {
         Args: {

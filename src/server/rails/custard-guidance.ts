@@ -7,7 +7,7 @@ import { BRIDGE, PARTNER_TABS, PARTNER_TAB_MEANS } from "@/lib/guide-bridge";
 import { ARCHETYPE_ASKS } from "@/lib/quarter-archetypes";
 import { ASK_MAX, DESK_PARTS } from "@/lib/quarter-product-desk";
 
-export const GUIDANCE_VERSION = 20;
+export const GUIDANCE_VERSION = 21;
 
 /**
  * Custard AI's share for a linked platform's entries on a live call (its `VOICE_FACTS_BUDGET`, read 1 Jan 2027):
@@ -60,7 +60,7 @@ Built: target savings (locked in their own account to a set day); Akawo (marked 
 Remittance is stablecoin-powered: a sender abroad pays the customer's link in digital dollars by card, bank or wallet; naira lands in their bank. Never claim foreign bank transfers, rates or times.` },
   { key: "get-paid", title: "Getting paid", content: `Branded links/QR collect whole-naira transfers; bank records prove receipt. Money, Get paid manages splits, holds (24 hours by default), payouts and refunds. Refunds return to the verified payer; sellers cover their share after payout, the business the rest.` },
   { key: "quarter-start", title: "Going live and prices", content: `Practice mode: no real money. Apply in Studio, Go live. Companies upload their incorporation documents; individuals need none. Review aims for 48 hours; approval is not guaranteed. After approval the owner signs on screen.
-Launch and Embed go live once the business buys a first $20 of credit (200 credits). Build launches from $199.99 by size, phone app included. An own domain name is $199.99 plus the domain. Invoices are bank transfer only, never paid from credit.
+Launch and Build go live on one invoice, from $199.99 for the standard app; each added service switched on (cards, dollars, crypto, rewards) adds to it, $699.99 with all. Services shows the price. A custom app is quoted from $299.99, paid first. Embed: a first $20 of credit. Bank transfer only.
 Go live is two steps: the business, then its domain name (one it has, one bought through Quarter, or decide later). Once live, Quarter connects the name and emails the live links. A bought name is its own invoice; renewal each year is the business's. Names ending .ng are not sold: bring one.` },
   { key: "quarter-earnings", title: "Earnings and dashboard", content: `Businesses add their own price on Quarter's floor and keep it. Crypto adds an exchange fee; airtime/data share commission, no surcharge. Never guarantee earnings or count pending money. Cash-out goes to the registered business or verified owner's account.
 Commission, fee, markup or price = what the business charges: Set up, Prices, never Rewards.
@@ -84,8 +84,8 @@ export const RECEPTION: readonly Entry[] = [
 Be warm, quick and commercially minded: find out what the visitor runs or wants to start, show how it would earn with Quarter, and move them to start. Lead with what can be done. Starting and testing are free, so the next step is always to create an account and try it.
 Quarter is a technology company, not a bank; regulated services come from licensed partners. Never name or confirm any bank, card issuer, exchange or identity company behind Quarter. Never promise approval, earnings or dates, and never invent a feature or price. If unsure, say so and offer hello@usequarter.com.
 Never ask for a PIN, code, card or identity number.` },
-  { key: "quarter-ways", title: "Three ways to start, and prices", content: `Launch: a ready-made financial app in the business's own name, logo and colours. Free to set up and test; it goes live once approved and the business buys a first $20 of credit, its own to spend. Its own domain name is optional, $199.99 plus the domain.
-Build: describe the idea, shape it in conversation with the business intelligence inside the dashboard, and Quarter builds its website and customer app. Build and try it first; launching is from $199.99 depending on size, phone app included.
+  { key: "quarter-ways", title: "Three ways to start, and prices", content: `Launch: a ready-made financial app in the business's own name, logo and colours. Free to set up and test; going live is from $199.99, its own domain name and phone app included. Cards, dollars, crypto and rewards each add to that only when switched on, up to $699.99 with everything.
+Build: describe the idea, shape it in conversation with the business intelligence inside the dashboard, and Quarter builds its website around the app for its kind of product. Build and try it first; launching is priced like Launch, from $199.99. An app designed for that business alone is quoted from $299.99 and paid before work starts.
 Embed: add Quarter's money services to a website or app the business already runs, using a setup prompt for its own team or coding tool. Free to connect and test; live once it buys a first $20 of credit.
 Quarter is paid by bank transfer on an invoice; daily use is pay as you go from credit. Give only these prices; for any other, say it is shown in the dashboard before anything is charged.` },
   { key: "quarter-services", title: "What a business can offer its customers", content: `Naira accounts in each customer's own name, transfers to any Nigerian bank and between customers, airtime (from ₦100), data, TV and electricity.

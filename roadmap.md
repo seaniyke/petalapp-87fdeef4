@@ -1126,3 +1126,15 @@ Everything discussed 21 Dec, in the order a founder meets it.
 - [ ] Yearly renewal of a bought name by invoice (owner: the business pays): decided, not built
 - [ ] Not checked on screen: the two steps, the Home card (they need a signed-in owner)
 - [ ] Owner: publish so the live site has all of this
+
+## Quarter: standard price, custom app quote and the held build (1 Jan 2027, 15:40)
+- [x] Found why Queens Savers was held: a safety fixer rewrote the app's "join a group" request name, and the wording check read unused starter files
+- [x] Both fixed in code
+- [x] Standard launch price: $199.99 plus each added service, $699.99 with all; priced again by the database when the invoice opens
+- [x] Launch and Build pay it to go live; a business adding Quarter to its own product still goes live on $20 of credit
+- [x] A live business adds a service by invoice; only what was paid for stays on at launch
+- [x] Custom app: quoted $299.99 to $2,999.99, its own invoice, built only once paid; new builds are the website with the standard app
+- [x] Akawo.ng set to $199.99; Toluwase, Josh pay and korney start with extras off (owner's answer)
+- [ ] Put Queens Savers through again once this is live
+- [ ] Not checked on screen: the price box, adding a service and the custom app offer (they need a signed-in owner)
+- [ ] Owner: publish so the live site has all of this

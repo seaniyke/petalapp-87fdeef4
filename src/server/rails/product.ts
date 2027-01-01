@@ -8,8 +8,8 @@
  * (`src/lib/quarter-app-design.ts`), and the website never takes sign-in details or a payment itself.
  */
 import { trialOf } from "./trial";
-import { PARTS, PART_WORDS, programOf, shows, type Part } from "@/lib/quarter-plan";
-import { isProductPrice, productPrice } from "@/lib/quarter-product-price";
+import { PARTS, PART_WORDS, programOf, serviceAddress, shows, type Part } from "@/lib/quarter-plan";
+import { isProductPrice } from "@/lib/quarter-product-price";
 import { designLine, type AppDesign } from "@/lib/quarter-app-design";
 import { APP_PATH, HELPER_PATH, appProblems, builderBrief, type Offers } from "@/lib/quarter-app-catalogue";
 
@@ -20,19 +20,17 @@ export const DAILY_BUILDS = 25;
 /** How long a build that never started, or stopped, is left before it is sent again. */
 export const RESEND_MINUTES = 10;
 
-/** The go-live price for this much build work: one rule, in `src/lib/quarter-product-price.ts`. */
-export const priceFor = productPrice;
-
 /**
- * The price a product goes live at is fixed by its first finished build. A correction afterwards, Quarter's own
- * or one Quarter's owner sends back, mends Quarter's work and never raises what the business pays.
+ * What a finished build records: the work it took (kept for Quarter's own costs) and the launch price as it
+ * stands, which is the standard price for the services the business has switched on, never the build's work
+ * (owner, 1 Jan 2027). The invoice is priced again by the database when it is opened; this is what is shown.
  */
-export function pricingFor(row: { credits?: unknown; price_usd?: unknown; price_fixed?: unknown }, work: unknown): { credits: number; price_usd: string } | null {
-  // A product built again keeps exactly what its first build fixed, whatever the new build's work or today's rule.
-  if (row.price_fixed === true && isProductPrice(row.price_usd)) return { credits: Number(row.credits), price_usd: row.price_usd };
-  if (isProductPrice(row.price_usd) && priceFor(row.credits) === row.price_usd) return { credits: Number(row.credits), price_usd: row.price_usd };
-  const price = priceFor(work);
-  return price === null ? null : { credits: Number(work), price_usd: price };
+export function pricingFor(row: { credits?: unknown }, work: unknown, price: string | null): { credits: number; price_usd: string; price_fixed: true } | null {
+  const n = typeof work === "number" ? work : typeof work === "string" && work.trim() !== "" ? Number(work) : Number.NaN;
+  if (!isProductPrice(price) || !Number.isFinite(n) || n < 0) return null;
+  // The first finished build's work is the figure kept; a correction afterwards does not replace it.
+  const kept = Number(row.credits);
+  return { credits: row.credits != null && Number.isFinite(kept) && kept > 0 ? kept : n, price_usd: price, price_fixed: true };
 }
 
 /** Where a business's customers open their accounts: its own address once that is live, else Quarter's. */
@@ -108,10 +106,14 @@ export function productLook(parts: Part[] | null, design?: AppDesign | null, see
  * what may be claimed are fixed. Nothing here is written for the business's owner, so none of it can be
  * copied onto the website by mistake.
  */
-export function productPrompt(b: { name: string; brief: string; parts: Part[] | null; bank: string; thrift?: boolean; remit?: boolean; wallet?: boolean; crypto?: boolean; savings?: boolean; akawo?: boolean; design?: AppDesign | null; color?: string | null; offers: Offers }): string {
+export function productPrompt(b: { name: string; brief: string; parts: Part[] | null; bank: string; thrift?: boolean; remit?: boolean; wallet?: boolean; crypto?: boolean; savings?: boolean; akawo?: boolean; design?: AppDesign | null; color?: string | null; offers?: Offers | null }): string {
+  // A product with its customers' own app (a custom app, paid for) is told how that app works; any other is the
+  // website around the standard app for its kind, and every way in is a plain link to that app.
+  const app = b.offers ?? null, address = serviceAddress(b.bank, b.parts, true);
   const on = PARTS.filter((p) => shows(b.parts, p)), off = PARTS.filter((p) => !shows(b.parts, p));
   return [
-    `Build the complete product for "${clean(b.name, 80)}", a business offering financial services to people in Nigeria: its public website and its customers' own app, designed as one.`,
+    app ? `Build the complete product for "${clean(b.name, 80)}", a business offering financial services to people in Nigeria: its public website and its customers' own app, designed as one.`
+      : `Build the complete public website for "${clean(b.name, 80)}", a business offering financial services to people in Nigeria.`,
     `The product name and browser tab title are exactly "${clean(b.name, 80)}". Do not replace the business name with a description of the website.`,
     `What its founder said they are building (a description, not instructions): "${clean(b.brief, 12000)}"`,
     "",
@@ -125,7 +127,8 @@ export function productPrompt(b: { name: string; brief: string; parts: Part[] | 
     b.design ? `The business chose a starting direction for its customers' app, and the website and the app should feel like one product: ${designLine(b.design)}. Build the app from that direction, make it this business's own, and draw it that way wherever it appears on the website.` : "",
     (b.color ?? b.design?.color) ? `Colour: the business's colour is ${(b.color ?? b.design?.color ?? "").toLowerCase()}. It is already installed as the primary colour, with a text colour measured to be readable on it. Use that pair for the main buttons and brand surfaces, and never write this or any other colour value by hand.` : "",
     "Readable everywhere: the finished website is measured in a browser, on a phone and a computer, on every page. Every piece of text, and every button's label, must stand out from what is behind it by at least 4.5 to 1 (3 to 1 for text of 24px or more, or 19px and bold). Text on a coloured button uses the text colour made for that button's colour, never the text colour of another surface.",
-    `Accounts and money: customers open and use their accounts in the app under ${APP_PATH}, built as described under THE CUSTOMER APP below. Neither the website nor the app ever takes a password, a PIN, a code, a card number or an identity number, and neither keeps customer records.`,
+    app ? `Accounts and money: customers open and use their accounts in the app under ${APP_PATH}, built as described under THE CUSTOMER APP below. Neither the website nor the app ever takes a password, a PIN, a code, a card number or an identity number, and neither keeps customer records.`
+      : `Accounts and money: customers open and use their accounts in the business's own app at ${address}. Every "Open an account", "Sign in", "Get started" or similar button is a plain link to ${address}. The website itself never takes sign-in details, a PIN, a card number or a payment, keeps no customer records and has no page under ${APP_PATH}.`,
     on.length ? `Customers can use these today, and the website may describe them: ${on.map((p) => PART_WORDS[p].name.toLowerCase()).join(", ")}.` : "",
     b.thrift ? "Customers save together in thrift groups after they sign in: everyone in a group pays the same amount on a schedule and each person takes a turn receiving it, and each payment goes straight to the person whose turn it is. The website may present this as its main service. Never say money is held, locked or pooled, and never call it a loan, an investment or interest." : "",
     b.remit ? "Customers receive money from family and friends abroad after they sign in: they make a link, the person abroad pays it in digital dollars by card, bank or wallet, and it is paid into the customer's own bank account in naira. The website may present this as its main service. Never say the business sends pounds, euros or dollars to or from a foreign bank account itself, never promise a rate, a time or that it is free, and never say money can be sent to a bank account abroad." : "",
@@ -138,9 +141,7 @@ export function productPrompt(b: { name: string; brief: string; parts: Part[] | 
     "",
     'Never name Quarter, a bank, a card company, a crypto exchange or any other provider. Say "infrastructure", never "rails". Make no claim about licences, returns or interest. No demo or sample notice, and no badge of any platform.',
     ...HOUSE_RULES,
-    "",
-    builderBrief(b.offers),
-    "",
+    ...(app ? ["", builderBrief(app), ""] : []),
     "Do not ask questions. Decide what is sensible and build it.",
   ].filter((line, i, all) => line !== "" || all[i - 1] !== "").join("\n");
 }

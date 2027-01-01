@@ -169923,6 +169923,71 @@ function collectUnsafeIdents(src2) {
   }
   return idents;
 }
+function quotedMask(src2) {
+  const mask = new Uint8Array(src2.length);
+  const stack = [];
+  let i = 0;
+  const n = src2.length;
+  while (i < n) {
+    const c = src2[i], d = src2[i + 1];
+    const top2 = stack[stack.length - 1];
+    if (top2 === "tpl") {
+      if (c === "\\") {
+        mask[i] = 1;
+        if (i + 1 < n) mask[i + 1] = 1;
+        i += 2;
+        continue;
+      }
+      if (c === "`") {
+        mask[i] = 1;
+        stack.pop();
+        i++;
+        continue;
+      }
+      if (c === "$" && d === "{") {
+        stack.push(0);
+        i += 2;
+        continue;
+      }
+      mask[i] = 1;
+      i++;
+      continue;
+    }
+    if (c === "/" && d === "/") {
+      while (i < n && src2[i] !== "\n") mask[i++] = 1;
+      continue;
+    }
+    if (c === "/" && d === "*") {
+      const end = src2.indexOf("*/", i + 2), stop = end === -1 ? n : end + 2;
+      while (i < stop) mask[i++] = 1;
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      mask[i++] = 1;
+      while (i < n && src2[i] !== c && src2[i] !== "\n") {
+        if (src2[i] === "\\" && i + 1 < n) mask[i++] = 1;
+        mask[i++] = 1;
+      }
+      if (i < n && src2[i] === c) mask[i++] = 1;
+      continue;
+    }
+    if (c === "`") {
+      mask[i] = 1;
+      stack.push("tpl");
+      i++;
+      continue;
+    }
+    if (typeof top2 === "number") {
+      if (c === "{") stack[stack.length - 1] = top2 + 1;
+      else if (c === "}") {
+        if (top2 === 0) stack.pop();
+        else stack[stack.length - 1] = top2 - 1;
+      }
+    }
+    i++;
+  }
+  return mask;
+}
 function rewriteFile(src2, idents) {
   if (idents.size === 0) return { src: src2, rewrites: 0 };
   let out = src2;
@@ -169933,7 +169998,9 @@ function rewriteFile(src2, idents) {
       `(^|[^\\w.?\\]])${id}\\.(${methodAlt})\\b`,
       "g"
     );
-    out = out.replace(re, (_match, lead, method) => {
+    const quoted = quotedMask(out);
+    out = out.replace(re, (match, lead, method, at) => {
+      if (quoted[at + lead.length] === 1) return match;
       rewrites++;
       return `${lead}(${id} ?? []).${method}`;
     });
@@ -169956,7 +170023,9 @@ function fixArraySafety(files) {
       rewrites += r.rewrites;
     }
     const jsxRe = /(\{|\{\s)([A-Za-z_$][\w$]*)\.(map|filter|forEach|reduce|some|every|find|flatMap|slice|sort)\(/g;
-    src2 = src2.replace(jsxRe, (_m, lead, id, method) => {
+    const quoted = quotedMask(src2);
+    src2 = src2.replace(jsxRe, (_m, lead, id, method, at) => {
+      if (quoted[at] === 1 || quoted[at + lead.length] === 1) return _m;
       if (["Array", "Object", "JSON", "Math", "React", "console"].includes(id)) {
         return _m;
       }
