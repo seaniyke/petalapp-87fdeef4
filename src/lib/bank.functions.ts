@@ -56,13 +56,8 @@ export const getBank = createServerFn({ method: "POST" })
         const { data: program } = await sb.from("rails_reward_programs").select("enabled, referral").eq("partner_id", site.id).maybeSingle();
         return { site: publicSite(site), wallet: null, invites: program?.enabled === true && (program.referral as { on?: unknown } | null)?.on === true };
       }
-      const [{ publicLadder }, { levelRules }, { cleanParts, shows }, { cleanProgram, publicProgram }] = await Promise.all([import("@/server/rails/levels"), import("@/server/rails/levels.server"), import("@/lib/quarter-plan"), import("@/lib/quarter-rewards")]);
-      // The business's own reward rules, so its practice app earns the way its real one will.
-      const { data: rewards } = await sb.from("rails_reward_programs").select("enabled, cashback, referral, min_redeem, low_alert").eq("partner_id", site.id).maybeSingle();
-      const { data: offers } = await sb.from("rails_partners").select("thrift, savings, akawo, product_type, markups").eq("id", site.id).maybeSingle();
-      const parts = cleanParts(site.parts);
-      const levels = publicLadder(await levelRules(sb)).filter((l) => l.level >= 1).map((l) => ({ level: l.level as number, name: l.name, unlocks: l.unlocks as string[], limits: l.limits, requires: l.requires as string[] }));
-      return { site: publicSite(site), wallet: null, practice: { levels, parts: { cards: shows(parts, "cards"), crypto: shows(parts, "crypto"), dollars: shows(parts, "dollars") }, rewards: rewards ? publicProgram(cleanProgram(rewards)) : null, thrift: offers?.thrift === true, savings: offers?.savings === true, akawo: offers?.akawo === true, savings_early: (await import("@/server/rails/economics")).cleanMarkups(offers?.markups).savings_break ?? null, lead: (await import("@/lib/quarter-thrift")).leadOf(offers) } };
+      const { practiceSetupFor } = await import("@/server/rails/bank.server");
+      return { site: publicSite(site), wallet: null, practice: await practiceSetupFor(sb, site) };
     }
     const { hostedPage } = await import("@/server/rails/hosted.server");
     const { forwardToPartner } = await import("@/server/rails/router.server");
@@ -266,4 +261,63 @@ export const hostedAsk = createServerFn({ method: "POST" })
     const { askAssistant } = await import("@/server/rails/assistant.server");
     const { forwardToPartner } = await import("@/server/rails/router.server");
     return askAssistant(sb, await tokenOf(data.token), data.text, forwardToPartner);
+  });
+
+// ───── A business's own built app: sign-in handed over, and changes approved, on this sealed address ─────
+const Door = Slug.extend({ return: z.string().min(8).max(600), c: z.string().min(1).max(80) });
+async function door(slug: string | undefined) {
+  const { sb, host, url } = await open();
+  const [{ siteFor }, { sealedAddress, quarterOrigin }, { PRACTICE_COOKIE }] = await Promise.all([import("@/server/rails/bank.server"), import("@/server/rails/app-door.server"), import("@/lib/quarter-app-catalogue")]);
+  const site = await siteFor(sb, slug ? { slug } : { host });
+  const tokens = { session: await tokenOf(undefined), practice: getCookie(PRACTICE_COOKIE) ?? null };
+  return { sb, host, url, site, tokens, sealed: site ? sealedAddress(site, quarterOrigin()) ?? "" : "" };
+}
+
+/** A built app sent its visitor here to sign in: the way back with a one-time code, or what this page must show first. */
+export const appEnter = createServerFn({ method: "POST" })
+  .inputValidator((d) => Door.parse(d))
+  .handler(async ({ data }) => {
+    setResponseHeader("Cache-Control", "no-store");
+    const { sb, site, tokens } = await door(data.slug);
+    if (!site) return { kind: "refused" as const };
+    const { enterApp } = await import("@/server/rails/app-door.server");
+    return enterApp(sb, site, tokens, { returnUrl: data.return, challenge: data.c });
+  });
+
+/** A testing business's built app: carry on as a practice customer, with practice money and nothing real. */
+export const appPractice = createServerFn({ method: "POST" })
+  .inputValidator((d) => Door.parse(d))
+  .handler(async ({ data }) => {
+    setResponseHeader("Cache-Control", "no-store");
+    const { sb, host, site } = await door(data.slug);
+    if (!site) return { kind: "refused" as const };
+    const { enterApp, startPractice } = await import("@/server/rails/app-door.server");
+    const made = await startPractice(sb, site);
+    if (!made) return { kind: "refused" as const };
+    const { PRACTICE_COOKIE } = await import("@/lib/quarter-app-catalogue");
+    setCookie(PRACTICE_COOKIE, made.token, cookieOptions(host, made.maxAge));
+    return enterApp(sb, site, { practice: made.token }, { returnUrl: data.return, challenge: data.c });
+  });
+
+const Proposal = Slug.extend({ token: z.string().min(1).max(60) });
+/** What the sealed approval screen shows for a change a built app asked for. */
+export const appProposal = createServerFn({ method: "POST" })
+  .inputValidator((d) => Proposal.parse(d))
+  .handler(async ({ data }) => {
+    setResponseHeader("Cache-Control", "no-store");
+    const { sb, url, site, tokens, sealed } = await door(data.slug);
+    if (!site) return { state: "gone" as const, explained: { title: "There's no bank at this address", body: "Go back to the app and try again.", nothingMoved: true, actions: [] as never[] } };
+    const { proposalView } = await import("@/server/rails/app-door.server");
+    return proposalView(sb, site, tokens, data.token, url, sealed);
+  });
+
+/** The customer's answer: approve with their PIN, or cancel. */
+export const appDecide = createServerFn({ method: "POST" })
+  .inputValidator((d) => Proposal.extend({ approve: z.boolean(), pin: z.string().max(8).optional() }).parse(d))
+  .handler(async ({ data }) => {
+    setResponseHeader("Cache-Control", "no-store");
+    const { sb, url, site, tokens, sealed } = await door(data.slug);
+    if (!site) return { ok: false as const, explained: { title: "There's no bank at this address", body: "Go back to the app and try again.", nothingMoved: true, actions: [] as never[] } };
+    const { decide } = await import("@/server/rails/app-door.server");
+    return decide(sb, site, tokens, data.token, { approve: data.approve, ...(data.pin ? { pin: data.pin } : {}) }, url, sealed);
   });

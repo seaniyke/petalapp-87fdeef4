@@ -5,7 +5,7 @@
  * anything that moves money, and never lets a customer touch a card that is not theirs.
  */
 import { BILL_ROUTE, BillInput, BuyQuoteRequest, BuyRequest, RECEIVABLE, SellQuoteRequest, SellRequest, SEND_NETWORKS, SendCryptoCheck, SendCryptoInput, addressProblem, CardCloseRequest, CardFreezeInput, CardLimitsInput, CardPinChangeInput, CardReportInput, CardSecretInput, CardTopupRequest, DollarAccountInput, DollarCardInput, DollarConvertInput, NairaCardInput, SwapInput, SwapQuoteInput, billBody, cardName, lastFour, nairaCardBody, paymentKey, type BillKind } from "./bank";
-import { EXPIRED, call, checkPin, done, gate, has, refusalContext, type Gate, type PaymentResult } from "./bank.server";
+import { EXPIRED, call, checkPin, done, gate, gateOf, has, refusalContext, type Gate, type PaymentResult } from "./bank.server";
 import { computeFee, fromUnits, type FeeRule } from "./economics";
 import { explainRefusal, type Explained } from "./insights";
 import { withinDisputeWindow } from "./card-controls";
@@ -856,6 +856,15 @@ export async function bankAction(sb: any, token: string, action: string, input: 
   const a = ACTIONS[action];
   if (!a) return no("That isn't available", "Nothing was done.");
   const g = await gate(sb, token, a.cap);
+  if (!g) return { ok: false, expired: true, explained: EXPIRED };
+  return a.run({ sb, g, baseUrl, returnUrl }, input);
+}
+
+/** The same door for a session already found by a built app's view-only pass. The caller decides which actions a pass may name. */
+export async function bankActionFor(sb: any, session: unknown, action: string, input: unknown, baseUrl: string, returnUrl: string): Promise<unknown> {
+  const a = ACTIONS[action];
+  if (!a) return no("That isn't available", "Nothing was done.");
+  const g = await gateOf(sb, session, a.cap);
   if (!g) return { ok: false, expired: true, explained: EXPIRED };
   return a.run({ sb, g, baseUrl, returnUrl }, input);
 }

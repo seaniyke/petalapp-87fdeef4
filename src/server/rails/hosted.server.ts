@@ -58,6 +58,10 @@ const has = (s: { capabilities?: unknown }, cap: string) => Array.isArray(s.capa
 export async function hostedPage(token: string, sb: any, forward: Forward): Promise<HostedPage> {
   const s = await liveSession(token, sb);
   if (!s || !showsWallet(s.capabilities)) return { kind: "identity", view: await hostedSession(token, sb, forward) };
+  return { kind: "wallet", wallet: await hostedWalletOf(s, sb, forward) };
+}
+/** The wallet view of a session already found: the same allow-listed projection, for the page and for a built app's view-only pass. */
+export async function hostedWalletOf(s: any, sb: any, forward: Forward): Promise<HostedWallet> {
   void sb.from("rails_sessions").update({ last_seen_at: new Date().toISOString() }).eq("id", s.id).then(() => undefined, () => undefined);
 
   const { data: partner } = await sb.from("rails_partners").select("name, status, brand_color, logo_url, support_agent_id, assistant_enabled, thrift, savings, akawo, product_type, app_design").eq("id", s.partner_id).maybeSingle();
@@ -108,7 +112,7 @@ export async function hostedPage(token: string, sb: any, forward: Forward): Prom
       payments: wallet.payments !== null, hasPin: wallet.payments?.has_pin ?? false,
     });
   }
-  return { kind: "wallet", wallet };
+  return wallet;
 }
 
 export type UpgradeStart = { url: string | null; error: "expired" | "not_allowed" | "nothing_to_do" | "in_review" | "too_many_attempts" | "unavailable" | null };

@@ -43,6 +43,23 @@ export async function siteFor(sb: any, by: { slug?: string | null; host?: string
   return serves(data) ? data : null;
 }
 
+/** The business with this id, when its app is being served at all. */
+export async function siteById(sb: any, id: string): Promise<Site | null> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
+  const { data } = await sb.from("rails_partners").select(SITE).eq("id", id).maybeSingle();
+  return serves(data) ? data : null;
+}
+
+/** What a testing business's practice app is made of: the real levels, the parts it switched on and its own reward rules. */
+export async function practiceSetupFor(sb: any, site: Site): Promise<import("@/lib/bank-practice").PracticeSetup> {
+  const [{ publicLadder }, { levelRules }, { cleanParts, shows }, { cleanProgram, publicProgram }] = await Promise.all([import("./levels"), import("./levels.server"), import("@/lib/quarter-plan"), import("@/lib/quarter-rewards")]);
+  const { data: rewards } = await sb.from("rails_reward_programs").select("enabled, cashback, referral, min_redeem, low_alert").eq("partner_id", site.id).maybeSingle();
+  const { data: offers } = await sb.from("rails_partners").select("thrift, savings, akawo, product_type, markups").eq("id", site.id).maybeSingle();
+  const parts = cleanParts(site.parts);
+  const levels = publicLadder(await levelRules(sb)).filter((l) => l.level >= 1).map((l) => ({ level: l.level as number, name: l.name, unlocks: l.unlocks as string[], limits: l.limits, requires: l.requires as string[] }));
+  return { levels, parts: { cards: shows(parts, "cards"), crypto: shows(parts, "crypto"), dollars: shows(parts, "dollars") }, rewards: rewards ? publicProgram(cleanProgram(rewards)) : null, thrift: offers?.thrift === true, savings: offers?.savings === true, akawo: offers?.akawo === true, savings_early: (await import("./economics")).cleanMarkups(offers?.markups).savings_break ?? null, lead: leadOf(offers) };
+}
+
 const hostCache = new Map<string, { at: number; is: boolean }>();
 /**
  * Whether this host is some business's own banking address; remembered for a minute per worker. When it cannot
@@ -228,7 +245,10 @@ export const has = (s: { capabilities?: unknown }, cap: string) => Array.isArray
 export type Gate = { s: any; customer: any; partner: Sender };
 /** Who is asking to pay: a live session allowed to move money, for an individual customer. */
 export async function gate(sb: any, token: string, cap = "payments"): Promise<Gate | null> {
-  const s = await liveSession(token, sb);
+  return gateOf(sb, await liveSession(token, sb), cap);
+}
+/** The same check for a session already found (a built app's view-only pass names its session, not the session's secret). */
+export async function gateOf(sb: any, s: any, cap = "payments"): Promise<Gate | null> {
   if (!s || !has(s, cap)) return null;
   const [{ data: customer }, { data: partner }] = await Promise.all([
     sb.from("rails_customers").select("*").eq("id", s.customer_id).eq("partner_id", s.partner_id).maybeSingle(),
@@ -343,7 +363,9 @@ export async function refusalContext(sb: any, g: Gate, extra: { amount?: string;
 export const EXPIRED: Explained = { title: "This page has expired", body: "Open it again to carry on. Nothing was sent.", nothingMoved: true, actions: [] };
 
 export async function listBanks(sb: any, token: string, baseUrl: string): Promise<{ code: string; name: string }[]> {
-  const g = await gate(sb, token);
+  return banksFor(await gate(sb, token), baseUrl);
+}
+export async function banksFor(g: Gate | null, baseUrl: string): Promise<{ code: string; name: string }[]> {
   if (!g) return [];
   const r = await call(g.partner.id, baseUrl, "GET", "/banks");
   const seen = new Set<string>();

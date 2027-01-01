@@ -6038,6 +6038,240 @@ export type Database = {
         }
         Relationships: []
       }
+      rails_app_entries: {
+        Row: {
+          challenge: string
+          code_hash: string
+          created_at: string
+          expires_at: string
+          id: string
+          origin: string
+          partner_id: string
+          practice_id: string | null
+          session_id: string | null
+          used_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          challenge: string
+          code_hash: string
+          created_at?: string
+          expires_at: string
+          id?: string
+          origin: string
+          partner_id: string
+          practice_id?: string | null
+          session_id?: string | null
+          used_at?: string | null
+        }
+        Update: {
+          challenge?: string
+          code_hash?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          origin?: string
+          partner_id?: string
+          practice_id?: string | null
+          session_id?: string | null
+          used_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_app_entries_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_app_entries_practice_id_fkey"
+            columns: ["practice_id"]
+            isOneToOne: false
+            referencedRelation: "rails_app_practice"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_app_entries_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "rails_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_app_passes: {
+        Row: {
+          created_at: string
+          expires_at: string
+          hits: number
+          id: string
+          origin: string
+          partner_id: string
+          practice_id: string | null
+          session_id: string | null
+          token_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          expires_at: string
+          hits?: number
+          id?: string
+          origin: string
+          partner_id: string
+          practice_id?: string | null
+          session_id?: string | null
+          token_hash: string
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          hits?: number
+          id?: string
+          origin?: string
+          partner_id?: string
+          practice_id?: string | null
+          session_id?: string | null
+          token_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_app_passes_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_app_passes_practice_id_fkey"
+            columns: ["practice_id"]
+            isOneToOne: false
+            referencedRelation: "rails_app_practice"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_app_passes_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "rails_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_app_practice: {
+        Row: {
+          created_at: string
+          expires_at: string
+          id: string
+          partner_id: string
+          state: NonNullable<Json>
+          token_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          expires_at: string
+          id?: string
+          partner_id: string
+          state: NonNullable<Json>
+          token_hash: string
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          id?: string
+          partner_id?: string
+          state?: NonNullable<Json>
+          token_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_app_practice_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_app_proposals: {
+        Row: {
+          ask: string
+          created_at: string
+          customer_id: string | null
+          decided_at: string | null
+          expires_at: string
+          facts: Json | null
+          id: string
+          input: NonNullable<Json>
+          origin: string
+          outcome: Json | null
+          partner_id: string
+          practice_id: string | null
+          return_url: string
+          state: string
+          token_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          ask: string
+          created_at?: string
+          customer_id?: string | null
+          decided_at?: string | null
+          expires_at: string
+          facts?: Json | null
+          id?: string
+          input?: NonNullable<Json>
+          origin: string
+          outcome?: Json | null
+          partner_id: string
+          practice_id?: string | null
+          return_url: string
+          state?: string
+          token_hash: string
+        }
+        Update: {
+          ask?: string
+          created_at?: string
+          customer_id?: string | null
+          decided_at?: string | null
+          expires_at?: string
+          facts?: Json | null
+          id?: string
+          input?: NonNullable<Json>
+          origin?: string
+          outcome?: Json | null
+          partner_id?: string
+          practice_id?: string | null
+          return_url?: string
+          state?: string
+          token_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_app_proposals_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_app_proposals_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_app_proposals_practice_id_fkey"
+            columns: ["practice_id"]
+            isOneToOne: false
+            referencedRelation: "rails_app_practice"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_bank_openings: {
         Row: {
           account_id: string | null
@@ -11871,6 +12105,16 @@ export type Database = {
           p_today: string
         }
         Returns: boolean
+      }
+      rails_app_pass_hit: {
+        Args: { p_hash: string; p_max: number }
+        Returns: {
+          id: string
+          origin: string
+          partner_id: string
+          practice_id: string
+          session_id: string
+        }[]
       }
       rails_assistant_use: {
         Args: { p_max: number; p_session: string }

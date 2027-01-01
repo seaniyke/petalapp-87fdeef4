@@ -1009,6 +1009,20 @@
       "when": 1798805904977,
       "tag": "0143_quarter_product_changes",
       "breakpoints": true
+    },
+    {
+      "idx": 144,
+      "version": "7",
+      "when": 1798808805111,
+      "tag": "0144_rails_app_door",
+      "breakpoints": true
+    },
+    {
+      "idx": 145,
+      "version": "7",
+      "when": 1798809601491,
+      "tag": "0145_rails_app_door_indexes",
+      "breakpoints": true
     }
   ]
 }
