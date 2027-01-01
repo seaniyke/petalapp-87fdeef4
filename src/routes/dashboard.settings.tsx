@@ -178,7 +178,7 @@ type B = {
   sender_name: string | null; reply_to_email: string | null; brand_color: string | null; logo_url: string | null; support_agent_id: string | null; embed_origins: string[]; webhook_url: string | null;
   markups: Record<string, { flat?: string; percent?: number }>;
   marketing_opt_in: boolean; customer_alerts_enabled: boolean; auto_convert: boolean; parts?: Part[] | null;
-  on_color: string | null; brief: string | null; product_type: string | null; app_design: AppDesign | null;
+  on_color: string | null; brief: string | null; product_type: string | null; app_design: AppDesign | null; path?: string;
 };
 type Price = { op: string; label: string; currency: string; quarter: string; max_flat: string; max_percent: number };
 type Own = Record<string, { unit: "flat" | "percent"; value: string }>;
@@ -217,6 +217,9 @@ function BankSettings({ partner, scope, prices, show }: { partner: B; scope: { p
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const live = partner.status === "active";
+  // A business adding Quarter to its own product has no Quarter-made app and no Quarter sign-up page: its brand
+  // only dresses what Quarter shows or sends in its name.
+  const embed = partner.path === "embed";
   // The assistant may fill in a new exchange fee or colour; the owner still presses Save changes.
   const tell = useProposal(["update_fee", "update_brand_color"], (p) => {
     if (p.change === "update_fee" && p.fee_percent !== undefined) { setFeeUnit("percent"); setFee(String(p.fee_percent)); }
@@ -250,6 +253,7 @@ function BankSettings({ partner, scope, prices, show }: { partner: B; scope: { p
     <form onSubmit={(e) => { void submit(e); }} className="space-y-5">
       <section aria-labelledby="bank-h" className={panel} hidden={show !== "brand"}>
         <h2 id="bank-h" className={heading}>Your look</h2>
+        {embed ? <p className={hint}>On your customers' emails, payment links, cards and identity checks.</p> : null}
         <LogoSetting name={partner.name} logo={partner.logo_url} scope={scope} />
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3">
@@ -262,13 +266,13 @@ function BankSettings({ partner, scope, prices, show }: { partner: B; scope: { p
           </div>
         </div>
         <div className="mt-3 divide-y divide-border border-t border-border">
-          <Toggle label="Let new customers join" {...(live ? {} : { hint: "Starts once you're approved." })} checked={signup} onChange={setSignup} />
+          {embed ? null : <Toggle label="Let new customers join" {...(live ? {} : { hint: "Starts once you're approved." })} checked={signup} onChange={setSignup} />}
           <Toggle label="Email customers when money moves" hint="Security emails always go out." checked={alerts} onChange={setAlerts} />
           {shows(partner.parts ?? null, "crypto") ? <Toggle label="Turn arriving crypto into naira" hint="Paid to each customer's own bank account. A customer can choose to keep theirs as crypto." checked={autoConvert} onChange={setAutoConvert} /> : null}
         </div>
       </section>
 
-      {show === "brand" ? <AppLook key={`look-${partner.id}`} partner={partner} scope={scope} panel={panel} heading={heading} hint={hint} field={field} /> : null}
+      {show === "brand" && !embed ? <AppLook key={`look-${partner.id}`} partner={partner} scope={scope} panel={panel} heading={heading} hint={hint} field={field} /> : null}
 
       <section aria-labelledby="mail-h" className={panel} hidden={show !== "brand"}>
         <h2 id="mail-h" className={heading}>Emails to your customers</h2>
