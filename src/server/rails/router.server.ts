@@ -21,6 +21,7 @@ import { platformSchedule, resetPricingCache, withPricing } from "./pricing.serv
 import { handlePartnerWallet, handleWalletAdmin } from "./partner-wallet.server";
 import { chargeCreditNgn, handleCreditAdmin } from "./partner-credit.server";
 import type { VerificationDeps } from "./verification.server";
+import { attachCheck, keepIdentity, recordCheckOutcome } from "./identity-vault.server";
 import { handleLevelAdmin, handleLevels, levelRefusal, releaseTransferHold, signupRefusal, type LevelDeps } from "./levels.server";
 import { hasLevels, lagosDayStart } from "./levels";
 import { embedOrigin as embedSite, supportAgent } from "./hosted";
@@ -659,14 +660,19 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       kyc_level: b.account_type !== "business" && sh ? 1 : 0, // a bank account means the bank confirmed the BVN or NIN
     }).select("*").single();
     if (error) return err(500, "db_error", error.message);
+    // Quarter's own record: whose number this is, and whether the bank confirmed it by opening the account.
+    if (b.identity_id) await recordCheckOutcome(sb, { partner_id: p.id, identity_id: b.identity_id, kind: identity?.type, number: identity?.number, customer_id: c.id, verified: person && Boolean(sh) });
     return json({ customer: publicCustomer(c) }, 201);
   }
 
-  // Provider-owned consent flow; retain only partner ownership/type and a hash, never identity numbers or OTPs.
+  // The bank runs the consent flow. The number is kept sealed in Quarter's own record (identity-vault) before the
+  // bank is asked; the session row keeps only ownership, type and a hash, and a code is never kept anywhere.
   if (m === "POST" && at("identity", "verify")) {
     const b = await body(req, VerifyIdentity);
     if (b instanceof Response) return b;
     if (!process.env["SAFEHAVEN_DEBIT_ACCOUNT"]) return err(503, "identity_not_configured");
+    const kept = await keepIdentity(sb, { partner_id: p.id, kind: b.type, number: b.number });
+    if (!kept) return err(503, "identity_store_unavailable", "This number could not be recorded, so nothing was checked and nothing was charged. Try again in a moment.");
     const r = await safeHaven("POST", "/identity/v2", {
       type: providerIdentityType(b.type), number: b.number, debitAccountNumber: process.env["SAFEHAVEN_DEBIT_ACCOUNT"], async: false,
       ...(b.otp ? { otp: b.otp } : {}), ...(b.verifier_id ? { verifierId: b.verifier_id } : {}),
@@ -684,11 +690,12 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       return json({ error: refusal.error, provider: "safehaven", provider_status: refusal.provider_status, message: refusal.message, success: false }, refusal.status);
     }
     const id = r.data.data._id as string;
+    await attachCheck(sb, kept, id);
     const instant = b.type === "VNIN" || b.type === "BVN_USSD" ? identityResult(r.data, b.type).success : false;
     const { error } = await sb.from("rails_identity_sessions").insert({ identity_id: id, partner_id: p.id, identity_type: b.type, number_hash: await sha256Hex(`${b.type}:${b.number}`), ...(instant ? { verified_at: new Date().toISOString() } : {}) });
     if (error) return err(503, "identity_store_unavailable", "Identity initiation could not be recorded. Do not automatically retry a billable verification.");
     // A check that needs no code is finished here, so it is charged here.
-    if (instant) await chargeLookup(sb, p, id);
+    if (instant) { await chargeLookup(sb, p, id); await recordCheckOutcome(sb, { partner_id: p.id, identity_id: id, verified: true, details: identityResult(r.data, b.type).data }); }
     return json({ identity_id: id, status: r.data?.data?.status ?? null, identity_type: b.type,
       requires_validation: b.type === "BVN" || b.type === "NIN",
       ...(b.type === "VNIN" || b.type === "BVN_USSD" ? identityResult(r.data, b.type) : {}),
@@ -708,6 +715,7 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     if (result.success) {
       await sb.from("rails_identity_sessions").update({ verified_at: new Date().toISOString() }).eq("identity_id", b.identity_id).eq("partner_id", p.id);
       await chargeLookup(sb, p, b.identity_id);
+      await recordCheckOutcome(sb, { partner_id: p.id, identity_id: b.identity_id, verified: true, details: result.data });
     }
     return json({ ...result, identity_id: b.identity_id }, result.success ? 200 : result.status === "pending" ? 202 : 422);
   }

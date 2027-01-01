@@ -23,6 +23,8 @@ export async function openWalletBankAccount(req: Request, p: { id: string; fee_s
     const { data: saved, error: saveError } = await sb.from("rails_customers").update({ safehaven_account_id: accountId, safehaven_account_number: accountNumber, kyc_level: 1, status: "active" }).eq("id", c.id).eq("partner_id", p.id).is("safehaven_account_number", null).select("*").maybeSingle();
     if (saveError || !saved) return reply({ status: "pending", reconciliation_required: true }, 202);
     await sb.from("rails_bank_openings").update({ status: "successful", updated_at: new Date().toISOString() }).eq("customer_id", c.id);
+    // Quarter's own record: the bank opened the account on this number, so it is this customer's and confirmed.
+    await (await import("./identity-vault.server")).recordCheckOutcome(sb, { partner_id: p.id, identity_id: b.data.identity_id, kind: type, number, customer_id: c.id, verified: true });
     await chargeCreditNgn(sb, p.id, "kyc_lookup", computeFee("0", ruleFor("kyc_lookup", p.fee_schedule)), `lookup-${b.data.identity_id}`);
     // One balance, never two: what the wallet holds moves into the new account now. The account stands whatever
     // happens to this payment; an unclear answer is looked up in the background and never sent again.

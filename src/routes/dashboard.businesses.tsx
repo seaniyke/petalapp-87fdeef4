@@ -13,6 +13,7 @@ import { Agreements } from "@/components/quarter/Agreements";
 import { Invoices } from "@/components/quarter/Invoices";
 import { OwnerConnect, OwnerRequests } from "@/components/quarter/OwnerWork";
 import { Treasury } from "@/components/quarter/Treasury";
+import { CustomerIdentity, FindNumber } from "@/components/quarter/IdentityRecords";
 import { Choices, Empty, OwnerTabs, PageHead } from "@/components/quarter/Shell";
 import { field, heading, naira, panel, primaryBtn, quietBtn, useQuarterConsole, when } from "@/components/quarter/use-console";
 
@@ -95,7 +96,7 @@ function BusinessesPage() {
       {view === "float" ? <Treasury /> : null}
       {view === "invoices" ? <Invoices scope={c.scope} all /> : null}
       {view === "agreements" ? <Agreements /> : null}
-      {view === "people" ? <Everyone /> : null}
+      {view === "people" ? <><Everyone /><FindNumber /></> : null}
       {view === "activity" ? <Service /> : null}
       {view === "requests" ? <OwnerRequests /> : null}
       {view === "connect" ? <OwnerConnect /> : null}
@@ -318,6 +319,7 @@ function Everyone() {
                     </div>
                     <p className="mt-1 break-words text-sm text-muted-foreground">{[c.email, c.phone, `Joined ${when(c.created_at)}`].filter(Boolean).join(" · ")}</p>
                     {c.holdable ? <HoldControl id={c.id} name={c.name} held={c.held} /> : null}
+                    <CustomerIdentity id={c.id} />
                   </li>
                 );
               }) : ((found.data?.rows ?? []) as unknown[]).map((r) => {

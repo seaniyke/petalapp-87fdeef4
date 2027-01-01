@@ -561,6 +561,54 @@ export const quarterOwnerSavePrice = createServerFn({ method: "POST" })
     return savePrice(supabaseAdmin, context.userId, data.operation, data.rule);
   });
 
+/** Platform owner only: every level's limits and the verified wallet's. */
+export const quarterOwnerLimits = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { consoleAccess } = await import("@/server/rails/console.server");
+    if (!(await consoleAccess(supabaseAdmin, context.userId)).admin) return { ok: false as const, levels: [], wallet: null };
+    const { listLimits } = await import("@/server/rails/owner-actions.server");
+    return listLimits(supabaseAdmin);
+  });
+
+const LimitText = z.string().max(20).nullable();
+/** Platform owner only: saves one level's limits, or the verified wallet's. The server checks every figure again. */
+export const quarterOwnerSaveLimits = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ level: z.number().int().min(0).max(3).optional(), limits: z.record(z.string().max(40), LimitText) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { consoleAccess } = await import("@/server/rails/console.server");
+    if (!(await consoleAccess(supabaseAdmin, context.userId)).admin) return NOT_YOURS;
+    const { saveLevelLimits, saveWalletLimits } = await import("@/server/rails/owner-actions.server");
+    return data.level === undefined ? saveWalletLimits(supabaseAdmin, context.userId, data.limits) : saveLevelLimits(supabaseAdmin, context.userId, data.level, data.limits);
+  });
+
+/** Platform owner only: a customer's kept identity records, or every record of one number. Never the numbers. */
+export const quarterOwnerIdentity = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ customer: z.string().uuid().optional(), number: z.string().max(60).optional(), page: z.number().int().min(1).max(5000).optional() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { consoleAccess } = await import("@/server/rails/console.server");
+    if (!(await consoleAccess(supabaseAdmin, context.userId)).admin) return { ok: false as const, code: "not_yours", rows: [], total: 0, page: 1 };
+    const { listRecords } = await import("@/server/rails/identity-vault.server");
+    return listRecords(supabaseAdmin, context.userId, data);
+  });
+
+/** Platform owner only: opens one record's number. Who opened it and why is written down before anything is shown. */
+export const quarterOwnerIdentityOpen = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ record: z.string().uuid(), reason: z.string().trim().min(4).max(200) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { consoleAccess } = await import("@/server/rails/console.server");
+    if (!(await consoleAccess(supabaseAdmin, context.userId)).admin) return NOT_YOURS;
+    const { openRecord } = await import("@/server/rails/identity-vault.server");
+    return openRecord(supabaseAdmin, context.userId, data.record, data.reason);
+  });
+
 /** Platform owner only: adds a business and invites its owner by email. */
 export const quarterAddBusiness = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

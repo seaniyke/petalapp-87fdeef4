@@ -7662,6 +7662,42 @@ export type Database = {
         }
         Relationships: []
       }
+      rails_identity_access_log: {
+        Row: {
+          actor_user_id: string
+          created_at: string
+          customer_id: string | null
+          id: string
+          reason: string
+          record_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_user_id: string
+          created_at?: string
+          customer_id?: string | null
+          id?: string
+          reason: string
+          record_id: string
+        }
+        Update: {
+          actor_user_id?: string
+          created_at?: string
+          customer_id?: string | null
+          id?: string
+          reason?: string
+          record_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_identity_access_log_record_id_fkey"
+            columns: ["record_id"]
+            isOneToOne: false
+            referencedRelation: "rails_identity_vault"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_identity_sessions: {
         Row: {
           created_at: string
@@ -7694,6 +7730,80 @@ export type Database = {
             columns: ["partner_id"]
             isOneToOne: false
             referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rails_identity_vault: {
+        Row: {
+          created_at: string
+          customer_id: string | null
+          details_sealed: string | null
+          id: string
+          identity_id: string | null
+          kind: string
+          last4: string
+          number_mac: string
+          number_sealed: string
+          partner_id: string | null
+          status: string
+          updated_at: string
+          verification_id: string | null
+          verified_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          customer_id?: string | null
+          details_sealed?: string | null
+          id?: string
+          identity_id?: string | null
+          kind: string
+          last4: string
+          number_mac: string
+          number_sealed: string
+          partner_id?: string | null
+          status?: string
+          updated_at?: string
+          verification_id?: string | null
+          verified_at?: string | null
+        }
+        Update: {
+          created_at?: string
+          customer_id?: string | null
+          details_sealed?: string | null
+          id?: string
+          identity_id?: string | null
+          kind?: string
+          last4?: string
+          number_mac?: string
+          number_sealed?: string
+          partner_id?: string | null
+          status?: string
+          updated_at?: string
+          verification_id?: string | null
+          verified_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_identity_vault_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "rails_customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_identity_vault_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rails_identity_vault_verification_id_fkey"
+            columns: ["verification_id"]
+            isOneToOne: false
+            referencedRelation: "rails_verifications"
             referencedColumns: ["id"]
           },
         ]
@@ -9738,6 +9848,25 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      rails_tier_rules: {
+        Row: {
+          rule: NonNullable<Json>
+          tier: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          rule: NonNullable<Json>
+          tier: string
+          updated_at?: string
+        }
+        Update: {
+          rule?: NonNullable<Json>
+          tier?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       rails_transactions: {
         Row: {

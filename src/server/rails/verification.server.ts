@@ -93,6 +93,7 @@ async function settle(sb: any, row: any, next: { status: VerificationStatus; rea
   if (kyc && kyc !== c?.kyc_status) {
     await sb.from("rails_customers").update({ kyc_status: kyc, kyc_verified_at: kyc === "verified" ? (saved.decided_at ?? now()) : null }).eq("id", row.customer_id);
   }
+  if (saved.status === "verified") await (await import("./identity-vault.server")).confirmDocument(sb, row.id);
   // The customer's level follows the evidence, so it is worked out again before the partner is told.
   await levelState(sb, row.customer_id);
   // The person is told the result alongside the partner; a check still being looked at tells them nothing yet.
@@ -111,6 +112,8 @@ export async function syncVerification(sb: any, row: any, forward: VerificationD
   const { data: c } = await sb.from("rails_customers").select("first_name, last_name").eq("id", row.customer_id).maybeSingle();
   if (!c) return { row, delivered: true, read: false };
   const out = outcome(c, r.data);
+  // Quarter's own record of the document, kept once the provider has decided; the business never receives it from here.
+  if (isDecision(r.data.status)) await (await import("./identity-vault.server")).keepDocument(sb, row, documentDetails(r.data), out.result, out.status);
   if (!mayApply(row, out.status)) return { row, delivered: await notify(sb, row, forward), read: true };
   const key = documentKey(r.data);
   if (out.status === row.status && (out.reason ?? null) === (row.reason ?? null)) return { row, delivered: await notify(sb, row, forward), read: true };

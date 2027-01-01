@@ -1165,3 +1165,14 @@ Everything discussed 21 Dec, in the order a founder meets it.
 - [ ] Put Queens Savers through again once this is live
 - [ ] Not checked on screen: the price box, adding a service and the custom app offer (they need a signed-in owner)
 - [ ] Owner: publish so the live site has all of this
+
+## Quarter: starter level, two upgrade paths and the verified wallet (1 Jan 2027, 20:43)
+- [x] Phase 1: every BVN, NIN and ID document number kept sealed for Quarter alone; confirmed or not; tied to the customer; owner finds a number or opens a customer's records, each look written down
+- [x] Limits screen beside Prices: each level's three limits and the verified wallet's four
+- [ ] Phase 2: level 0 becomes bills only; the verified wallet (ID checked, no bank account) with its limits in force
+- [ ] Phase 3: crypto bought from the wallet balance
+- [ ] Phase 4: float naira card on the wallet, address typed when the card is asked for
+- [ ] Phase 5: the seamless upgrade screens (BVN, then NIN, then ID check) and matching support wording
+- [ ] Not kept: the pictures of an ID check (they stay with the check provider), and numbers from checks made before today
+- [ ] Not checked on screen with a signed-in owner: Limits saving, identity records
+- [ ] Owner: publish so the live site has all of this

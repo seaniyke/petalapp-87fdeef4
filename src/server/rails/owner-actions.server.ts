@@ -6,6 +6,8 @@
 import { FeeRuleZ, OPERATIONS, ruleFor, type FeeRule, type Operation } from "./economics";
 import { businessMove } from "./owner-actions";
 import { platformSchedule, resetPricingCache } from "./pricing.server";
+import { LEVELS, LevelLimitsZ, LevelRuleZ, WalletTierZ, walletTierFromRow, type Level } from "./levels";
+import { resetLevelCache, storedRules } from "./levels.server";
 
 const fail = (code: string, message: string) => ({ ok: false as const, code, message });
 async function note(sb: any, actor: string, action: string, ids: { partner_id?: string; customer_id?: string }, detail: unknown): Promise<void> {
@@ -61,4 +63,56 @@ export async function savePrice(sb: any, actor: string, operation: string, rule:
   resetPricingCache();
   await note(sb, actor, "price", {}, { operation, from: before, to: next });
   return { ok: true as const, operation };
+}
+
+const LIMIT_KEYS = ["single_transfer_ngn", "daily_transfer_ngn", "max_balance_ngn"] as const;
+const WALLET_TIER = "verified_wallet";
+
+/** Every level's limits as they are enforced now, and the verified wallet's. Read from the database, never the fallback. */
+export async function listLimits(sb: any) {
+  resetLevelCache();
+  const [rules, stamps, tier] = await Promise.all([
+    storedRules(sb),
+    sb.from("rails_level_rules").select("level, updated_at"),
+    sb.from("rails_tier_rules").select("rule, updated_at").eq("tier", WALLET_TIER).maybeSingle(),
+  ]);
+  const wallet = walletTierFromRow(tier.data);
+  if (!rules || stamps.error || tier.error || !wallet) return { ok: false as const, levels: [], wallet: null };
+  const at = new Map<number, string>((stamps.data ?? []).map((r: any) => [Number(r.level), String(r.updated_at ?? "")]));
+  return {
+    ok: true as const,
+    levels: LEVELS.map((l) => ({ level: l as number, name: rules[l].name, opens: [...rules[l].products] as string[], limits: { single_transfer_ngn: rules[l].single_transfer_ngn, daily_transfer_ngn: rules[l].daily_transfer_ngn, max_balance_ngn: rules[l].max_balance_ngn }, updated_at: at.get(l) ?? null })),
+    wallet: { limits: wallet, updated_at: typeof tier.data?.updated_at === "string" ? tier.data.updated_at : null },
+  };
+}
+
+/** Saves one level's three limits. Its name and what it opens stay as they are; in force within a minute. */
+export async function saveLevelLimits(sb: any, actor: string, level: number, input: unknown) {
+  if (!(LEVELS as readonly number[]).includes(level)) return fail("unknown", "That level does not exist.");
+  const parsed = LevelLimitsZ.safeParse(input);
+  if (!parsed.success) return fail("invalid", "One of those figures is not valid. Use plain numbers, or leave a box empty for no limit.");
+  resetLevelCache();
+  const rules = await storedRules(sb);
+  if (!rules) return fail("not_read", "The limits could not be read, so nothing was changed. Try again.");
+  const before = rules[level as Level];
+  const next = LevelRuleZ.safeParse({ ...before, ...parsed.data });
+  if (!next.success) return fail("invalid", "One of those figures is not valid. Use plain numbers.");
+  const { error } = await sb.from("rails_level_rules").upsert({ level, rule: next.data, updated_at: new Date().toISOString() }, { onConflict: "level" });
+  if (error) return fail("not_saved", "Those limits could not be saved. Nothing changed.");
+  resetLevelCache();
+  const pick = (r: Record<string, unknown>) => Object.fromEntries(LIMIT_KEYS.map((k) => [k, r[k] ?? null]));
+  await note(sb, actor, "level_limits", {}, { level, from: pick(before), to: pick(next.data) });
+  return { ok: true as const, level };
+}
+
+/** Saves the verified wallet's limits. */
+export async function saveWalletLimits(sb: any, actor: string, input: unknown) {
+  const parsed = WalletTierZ.safeParse(input);
+  if (!parsed.success) return fail("invalid", "One of those figures is not valid. Use plain numbers, or leave a box empty for no limit.");
+  const { data: now, error: unread } = await sb.from("rails_tier_rules").select("rule").eq("tier", WALLET_TIER).maybeSingle();
+  if (unread) return fail("not_read", "The limits could not be read, so nothing was changed. Try again.");
+  const { error } = await sb.from("rails_tier_rules").upsert({ tier: WALLET_TIER, rule: parsed.data, updated_at: new Date().toISOString() }, { onConflict: "tier" });
+  if (error) return fail("not_saved", "Those limits could not be saved. Nothing changed.");
+  await note(sb, actor, "wallet_limits", {}, { from: now?.rule ?? null, to: parsed.data });
+  return { ok: true as const };
 }

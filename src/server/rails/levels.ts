@@ -42,6 +42,26 @@ export const DEFAULT_LEVELS: LevelRules = {
   3: { name: "Full", products: [...L2, "usd_account"], single_transfer_ngn: "5000000", daily_transfer_ngn: "25000000", max_balance_ngn: null },
 };
 
+/** The three limits Quarter's owner edits on a level; what a level opens is not changed from that screen. */
+export const LevelLimitsZ = z.object({ single_transfer_ngn: Money.nullable(), daily_transfer_ngn: Money.nullable(), max_balance_ngn: Money.nullable() }).strict();
+export type LevelLimits = z.infer<typeof LevelLimitsZ>;
+
+/**
+ * The verified wallet: a customer whose ID check passed but who has no bank account (owner, 1 Jan 2027). Its
+ * limits are the owner's, kept in `rails_tier_rules`; the figures here are only Quarter's starting guess.
+ */
+const Dollars = z.string().regex(/^\d{1,9}(\.\d{1,2})?$/, 'dollars as a decimal string, e.g. "500"');
+export const WalletTierZ = z.object({
+  max_balance_ngn: Money.nullable(), daily_wallet_transfer_ngn: Money.nullable(), daily_own_bank_ngn: Money.nullable(), daily_crypto_send_usd: Dollars.nullable(),
+}).strict();
+export type WalletTier = z.infer<typeof WalletTierZ>;
+export const DEFAULT_WALLET_TIER: WalletTier = { max_balance_ngn: "500000", daily_wallet_transfer_ngn: "200000", daily_own_bank_ngn: "500000", daily_crypto_send_usd: "500" };
+/** The stored verified-wallet limits; null when the row is missing or not valid (never silently the fallback). */
+export function walletTierFromRow(row: unknown): WalletTier | null {
+  const parsed = WalletTierZ.safeParse((row as { rule?: unknown } | null)?.rule);
+  return parsed.success ? parsed.data : null;
+}
+
 const isLevel = (v: unknown): v is Level => typeof v === "number" && (LEVELS as readonly number[]).includes(v);
 export const asLevel = (v: unknown): Level => (isLevel(v) ? v : 0);
 

@@ -75,7 +75,7 @@ const PAYMENTS: Item = { to: "/dashboard/payments", label: "Payments", icon: Wal
 /** The bank's look, prices, the team, adding it to a product, and the owner's own account. */
 const SETUP: Item = { to: "/dashboard/settings", label: "Set up", icon: SlidersHorizontal, under: ["/dashboard/settings", "/dashboard/install"] };
 /** Shown to the platform owner only. */
-const OWNER: Item = { to: "/dashboard/businesses", label: "Businesses", icon: Building2, under: ["/dashboard/businesses", "/dashboard/prices"] };
+const OWNER: Item = { to: "/dashboard/businesses", label: "Businesses", icon: Building2, under: ["/dashboard/businesses", "/dashboard/prices", "/dashboard/limits"] };
 const GUIDE_IDEAS = ["Make a payment link", "Cash out my earnings", "Connect financial services to my app", "Change my colour", "Set my exchange fee"] as const;
 /** Where the guide's answers lead. */
 const GUIDE_TO: Record<string, To> = { earnings: "/dashboard/cashout", getpaid: "/dashboard/connect", customers: "/dashboard/customers", install: "/dashboard/install", settings: "/dashboard/settings", keys: "/dashboard/install" };

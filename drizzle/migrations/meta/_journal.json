@@ -1044,6 +1044,13 @@
       "when": 1798833134480,
       "tag": "0148_rails_wallet_own_name_exit_and_sweep",
       "breakpoints": true
+    },
+    {
+      "idx": 149,
+      "version": "7",
+      "when": 1798836397812,
+      "tag": "0149_rails_identity_vault_and_tier_limits",
+      "breakpoints": true
     }
   ]
 }

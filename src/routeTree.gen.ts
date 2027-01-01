@@ -73,6 +73,7 @@ import { Route as DashboardGroupsRouteImport } from './routes/dashboard.groups'
 import { Route as DashboardInboxRouteImport } from './routes/dashboard.inbox'
 import { Route as DashboardInstallRouteImport } from './routes/dashboard.install'
 import { Route as DashboardInvoicesRouteImport } from './routes/dashboard.invoices'
+import { Route as DashboardLimitsRouteImport } from './routes/dashboard.limits'
 import { Route as DashboardPayRouteImport } from './routes/dashboard.pay'
 import { Route as DashboardPaymentsRouteImport } from './routes/dashboard.payments'
 import { Route as DashboardPricesRouteImport } from './routes/dashboard.prices'
@@ -514,6 +515,11 @@ const DashboardInstallRoute = DashboardInstallRouteImport.update({
 const DashboardInvoicesRoute = DashboardInvoicesRouteImport.update({
   id: '/invoices',
   path: '/invoices',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const DashboardLimitsRoute = DashboardLimitsRouteImport.update({
+  id: '/limits',
+  path: '/limits',
   getParentRoute: () => DashboardRoute,
 } as any)
 const DashboardPayRoute = DashboardPayRouteImport.update({
@@ -1249,6 +1255,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/inbox': typeof DashboardInboxRoute
   '/dashboard/install': typeof DashboardInstallRoute
   '/dashboard/invoices': typeof DashboardInvoicesRoute
+  '/dashboard/limits': typeof DashboardLimitsRoute
   '/dashboard/pay': typeof DashboardPayRoute
   '/dashboard/payments': typeof DashboardPaymentsRoute
   '/dashboard/prices': typeof DashboardPricesRoute
@@ -1436,6 +1443,7 @@ export interface FileRoutesByTo {
   '/dashboard/inbox': typeof DashboardInboxRoute
   '/dashboard/install': typeof DashboardInstallRoute
   '/dashboard/invoices': typeof DashboardInvoicesRoute
+  '/dashboard/limits': typeof DashboardLimitsRoute
   '/dashboard/pay': typeof DashboardPayRoute
   '/dashboard/payments': typeof DashboardPaymentsRoute
   '/dashboard/prices': typeof DashboardPricesRoute
@@ -1625,6 +1633,7 @@ export interface FileRoutesById {
   '/dashboard/inbox': typeof DashboardInboxRoute
   '/dashboard/install': typeof DashboardInstallRoute
   '/dashboard/invoices': typeof DashboardInvoicesRoute
+  '/dashboard/limits': typeof DashboardLimitsRoute
   '/dashboard/pay': typeof DashboardPayRoute
   '/dashboard/payments': typeof DashboardPaymentsRoute
   '/dashboard/prices': typeof DashboardPricesRoute
@@ -1815,6 +1824,7 @@ export interface FileRouteTypes {
     | '/dashboard/inbox'
     | '/dashboard/install'
     | '/dashboard/invoices'
+    | '/dashboard/limits'
     | '/dashboard/pay'
     | '/dashboard/payments'
     | '/dashboard/prices'
@@ -2002,6 +2012,7 @@ export interface FileRouteTypes {
     | '/dashboard/inbox'
     | '/dashboard/install'
     | '/dashboard/invoices'
+    | '/dashboard/limits'
     | '/dashboard/pay'
     | '/dashboard/payments'
     | '/dashboard/prices'
@@ -2190,6 +2201,7 @@ export interface FileRouteTypes {
     | '/dashboard/inbox'
     | '/dashboard/install'
     | '/dashboard/invoices'
+    | '/dashboard/limits'
     | '/dashboard/pay'
     | '/dashboard/payments'
     | '/dashboard/prices'
@@ -2907,6 +2919,13 @@ declare module '@tanstack/react-router' {
       path: '/invoices'
       fullPath: '/dashboard/invoices'
       preLoaderRoute: typeof DashboardInvoicesRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/limits': {
+      id: '/dashboard/limits'
+      path: '/limits'
+      fullPath: '/dashboard/limits'
+      preLoaderRoute: typeof DashboardLimitsRouteImport
       parentRoute: typeof DashboardRoute
     }
     '/dashboard/pay': {
@@ -3782,6 +3801,7 @@ interface DashboardRouteChildren {
   DashboardInboxRoute: typeof DashboardInboxRoute
   DashboardInstallRoute: typeof DashboardInstallRoute
   DashboardInvoicesRoute: typeof DashboardInvoicesRoute
+  DashboardLimitsRoute: typeof DashboardLimitsRoute
   DashboardPayRoute: typeof DashboardPayRoute
   DashboardPaymentsRoute: typeof DashboardPaymentsRoute
   DashboardPricesRoute: typeof DashboardPricesRoute
@@ -3807,6 +3827,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardInboxRoute: DashboardInboxRoute,
   DashboardInstallRoute: DashboardInstallRoute,
   DashboardInvoicesRoute: DashboardInvoicesRoute,
+  DashboardLimitsRoute: DashboardLimitsRoute,
   DashboardPayRoute: DashboardPayRoute,
   DashboardPaymentsRoute: DashboardPaymentsRoute,
   DashboardPricesRoute: DashboardPricesRoute,

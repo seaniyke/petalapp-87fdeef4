@@ -105,14 +105,15 @@ export function SetupTabs({ scope, on }: { scope: Scope; on: SetupTab | "connect
   );
 }
 
-/** The platform owner's two areas: the businesses on Quarter and Quarter's own prices. */
-export function OwnerTabs({ scope, on }: { scope: Scope; on: "businesses" | "prices" }) {
+/** The platform owner's areas: the businesses on Quarter, Quarter's own prices and the customer limits. */
+export function OwnerTabs({ scope, on }: { scope: Scope; on: "businesses" | "prices" | "limits" }) {
   const ref = useSlider<HTMLElement>(on);
-  const mark = (id: "businesses" | "prices") => ({ "data-on": on === id, ...(on === id ? { "aria-current": "page" as const } : {}) });
+  const mark = (id: "businesses" | "prices" | "limits") => ({ "data-on": on === id, ...(on === id ? { "aria-current": "page" as const } : {}) });
   return (
     <nav aria-label="Owner tools" className="qd-seg" ref={ref}>
       <Link to="/dashboard/businesses" search={scope} {...mark("businesses")}>Businesses</Link>
       <Link to="/dashboard/prices" search={scope} {...mark("prices")}>Prices</Link>
+      <Link to="/dashboard/limits" search={scope} {...mark("limits")}>Limits</Link>
     </nav>
   );
 }

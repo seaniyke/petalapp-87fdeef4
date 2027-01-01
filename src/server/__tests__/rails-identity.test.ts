@@ -4,7 +4,26 @@ import { CustomerInput, customerIdentity, identityRefusal, identityResult, provi
 const state = vi.hoisted(() => ({
   partner: "partner-a", sessions: new Map<string, Record<string, unknown>>(), customers: [] as Record<string, unknown>[],
   provider: vi.fn(), crypto: vi.fn(),
+  vault: [] as Record<string, unknown>[],
 }));
+/** Quarter's own identity records: a small store that inserts, finds and patches rows the way the real table does. */
+function vaultQuery() {
+  const eq: Record<string, unknown> = {}, nulls: string[] = [], not: Record<string, unknown> = {};
+  let inserted: Record<string, unknown> | null = null, patch: Record<string, unknown> | null = null;
+  const hit = (r: Record<string, unknown>) => Object.entries(eq).every(([k, v]) => r[k] === v) && nulls.every((k) => r[k] == null) && Object.entries(not).every(([k, v]) => r[k] !== v);
+  const run = () => {
+    if (inserted) { const row = { id: `rec-${state.vault.length + 1}`, ...inserted }; state.vault.push(row); return { data: row, error: null }; }
+    const rows = state.vault.filter(hit);
+    if (patch) for (const r of rows) Object.assign(r, patch);
+    return { data: rows[0] ?? null, error: null };
+  };
+  const q = {
+    select: (_?: string) => q, eq: (k: string, v: unknown) => { eq[k] = v; return q; }, is: (k: string, _: null) => { nulls.push(k); return q; }, neq: (k: string, v: unknown) => { not[k] = v; return q; },
+    insert: (v: Record<string, unknown>) => { inserted = v; return q; }, update: (v: Record<string, unknown>) => { patch = v; return q; },
+    maybeSingle: async () => run(), then: (yes: (v: unknown) => unknown, no?: (e: unknown) => unknown) => Promise.resolve(run()).then(yes, no),
+  };
+  return q;
+}
 vi.mock("@/server/service-api.server", () => ({ json: (data: unknown, status = 200) => Response.json(data, { status }), verifyServiceKey: () => null }));
 vi.mock("../rails/providers.server", () => ({
   safeHaven: state.provider, quidax: state.crypto,
@@ -16,6 +35,7 @@ vi.mock("../rails/providers.server", () => ({
 }));
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {
   from(table: string) {
+    if (table === "rails_identity_vault") return vaultQuery();
     const filters: Record<string, unknown> = {};
     let inserted: Record<string, unknown> | null = null;
     const resolve = () => {
@@ -51,6 +71,7 @@ async function post(path: string, payload: unknown) {
 beforeEach(() => {
   state.partner = "partner-a"; state.sessions.clear(); state.customers = []; state.provider.mockReset(); state.crypto.mockReset();
   process.env["SAFEHAVEN_DEBIT_ACCOUNT"] = "0000000000";
+  state.vault.length = 0; process.env["QUARTER_IDENTITY_VAULT_SECRET"] = "k".repeat(64);
 });
 
 describe("Monex identity contracts", () => {
@@ -132,6 +153,54 @@ describe("partner-scoped Rails identity flows", () => {
     expect((await post("customers", { ...customer, nin: "12345678901", identity_id: "unknown", otp: "123456" })).status).toBe(404);
   });
 });
+describe("Quarter's own record of every number", () => {
+  it("keeps the number sealed before the bank is asked and confirms it when the code is right", async () => {
+    state.provider.mockImplementation(async () => { expect(state.vault).toHaveLength(1); return { ok: true, status: 200, data: verified }; });
+    const started = await post("identity/verify", { type: "NIN", number: "12345678901" });
+    expect(state.vault[0]).toMatchObject({ partner_id: "partner-a", kind: "NIN", last4: "8901", status: "unverified", identity_id: "identity", customer_id: null });
+    const done = await post("identity/validate", { identity_id: "identity", otp: "123456" });
+    expect(state.vault).toHaveLength(1);
+    expect(state.vault[0]).toMatchObject({ status: "verified" });
+    expect(typeof state.vault[0]!["details_sealed"]).toBe("string");
+    // The number is kept, but never readable in the row, and never handed back to the business.
+    expect(JSON.stringify(state.vault)).not.toContain("12345678901");
+    expect(JSON.stringify(state.vault)).not.toContain("Okafor");
+    expect(JSON.stringify([await started.json(), await done.json()])).not.toContain("12345678901");
+  });
+  it("keeps a number whose code never arrives, as not confirmed", async () => {
+    state.provider.mockResolvedValueOnce({ ok: true, status: 200, data: verified }).mockResolvedValueOnce({ ok: false, status: 400, data: { message: "wrong code" } });
+    await post("identity/verify", { type: "BVN", number: "22233344455" });
+    expect((await post("identity/validate", { identity_id: "identity", otp: "000000" })).status).toBe(422);
+    expect(state.vault).toHaveLength(1);
+    expect(state.vault[0]).toMatchObject({ kind: "BVN", last4: "4455", status: "unverified" });
+  });
+  it("asks no bank about a number it could not keep", async () => {
+    delete process.env["QUARTER_IDENTITY_VAULT_SECRET"];
+    const r = await post("identity/verify", { type: "BVN", number: "12345678901" });
+    expect(r.status).toBe(503); expect(await r.json()).toMatchObject({ error: "identity_store_unavailable" });
+    expect(state.provider).not.toHaveBeenCalled(); expect(state.vault).toHaveLength(0);
+  });
+  it("ties the record to the customer once the bank opens their account", async () => {
+    state.provider.mockResolvedValueOnce({ ok: true, status: 200, data: verified }).mockResolvedValueOnce({ ok: true, status: 200, data: { data: { _id: "bank", accountNumber: "0000000001" } } });
+    await post("identity/verify", { type: "NIN", number: "12345678901" });
+    expect((await post("customers", { ...customer, identity_type: "NIN", identity_number: "12345678901", identity_id: "identity", otp: "123456" })).status).toBe(201);
+    expect(state.vault).toHaveLength(1);
+    expect(state.vault[0]).toMatchObject({ customer_id: "customer", status: "verified" });
+  });
+  it("leaves a number not confirmed when the bank refuses the account", async () => {
+    state.provider.mockResolvedValueOnce({ ok: true, status: 200, data: verified }).mockResolvedValueOnce({ ok: true, status: 201, data: { statusCode: 400, message: "no" } });
+    await post("identity/verify", { type: "NIN", number: "12345678901" });
+    await post("customers", { ...customer, identity_type: "NIN", identity_number: "12345678901", identity_id: "identity", otp: "123456" });
+    expect(state.vault[0]).toMatchObject({ customer_id: "customer", status: "unverified" });
+  });
+  it("keeps a number from a check made before records were kept", async () => {
+    state.provider.mockResolvedValue({ ok: true, status: 200, data: { data: { _id: "bank", accountNumber: "0000000001" } } });
+    expect((await post("customers", { ...customer, bvn: "12345678901", identity_id: "legacy", otp: "123456" })).status).toBe(201);
+    expect(state.vault).toHaveLength(1);
+    expect(state.vault[0]).toMatchObject({ kind: "BVN", identity_id: "legacy", customer_id: "customer", status: "verified", last4: "8901" });
+  });
+});
+
 describe("business (corporate) accounts", () => {
   const biz = { ...customer, external_ref: "acme", account_type: "business", business: { company_name: "Acme Ltd", registration_number: "RC 1234567" }, identity_id: "director" };
   it("requires company details and a director identity", () => {
