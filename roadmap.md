@@ -25,7 +25,8 @@
   - Also done: a business's phone app opens its own built app when the business has its own live domain name (otherwise Quarter's standard app, because a built product's own address changes with every change); Quarter's own check now signs in as a customer with a running group, a goal and a marked card, not empty screens; the receptionist's notes are measured against its real 8,000 room.
   - Left out on purpose: the check pressing buttons inside an app (every app's screens are invented, so a press cannot be checked reliably; what the app may ask for is checked in its code instead). Not built: card colour chosen by the customer, passkey unlock, receipt scanning.
 - [ ] Phase 6 not exercised: a real build using these touches; a real year in review for a real customer; a phone app package opening a built app.
-- [ ] Owner approved (1 Jan, 14:02 UTC): publish, then Build again for Queens Savers, then Akawo.ng.
+- [x] Published 1 Jan, 14:10 UTC; the live site answers the app door and the build server runs version 2027-01-01-app-touches-v12.
+- [ ] Pilot: Queens Savers started building again at 14:12 UTC (its current website stays online). Akawo.ng starts once Queens Savers has finished.
 
 # Assistant pricing and KeshPay compensation (1 Jan 2027)
 - [x] Shared live assistant markup reduced from 50% to 10%; fallback aligned and 43 pricing/credit tests passed.
