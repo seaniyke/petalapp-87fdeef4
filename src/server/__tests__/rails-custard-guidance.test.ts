@@ -68,7 +68,8 @@ describe("what the co-founder knows about rewards, keys and prices (owner, 30 De
     for (const list of [GUIDANCE, RECEPTION]) expect(all(list)).not.toMatch(/safe ?haven|quidax|sudo|maplerad|didit|hashit/i);
   });
   it("keeps Quarter's own staff within their room", () => {
-    expect(RECEPTION.reduce((n, g) => n + g.content.length, 0)).toBeLessThanOrEqual(RECEPTION_ALLOWANCE);
+    expect(RECEPTION_ALLOWANCE).toBe(8000);
+    expect(spokenSize(RECEPTION)).toBeLessThanOrEqual(RECEPTION_ALLOWANCE);
   });
   it("never answers commission, a fee or a price with Rewards (owner, 30 Dec 2026)", () => {
     const open = COFOUNDER_TOOLS.find((t) => t.name === "quarter_partner_action")!;

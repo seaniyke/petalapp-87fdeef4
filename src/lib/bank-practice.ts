@@ -11,7 +11,7 @@ import { LIST_PAGE } from "./paging";
 import { practiceThrift, type Lead, type PracticeThrift } from "./quarter-thrift";
 import { practiceSavings, type EarlyPrice, type PracticeGoal } from "./quarter-savings";
 import { practiceRemit, practiceRemitSend, type PracticeRemit, type RemitSend } from "./quarter-remit";
-import { practiceBeneficiaries, type Beneficiary } from "./quarter-neobank";
+import { practiceBeneficiaries, reviewYear, yearReview, type Beneficiary } from "./quarter-neobank";
 import { cashbackFor, type Cashback, type PublicProgram, type RewardGroup } from "./quarter-rewards";
 
 export const PRACTICE_CODE = "123456";
@@ -271,6 +271,7 @@ export function practiceAnswer(s: PracticeState, fn: string, input: Record<strin
     case "cards.home": return out({ cards: a.cards.map((c) => ({ id: c.id, currency: c.currency, brand: c.brand, last4: c.last4, name: c.name, expiry: c.expiry, status: c.status, empty: false, balance: two(a.naira), linked: true })), naira_card_fee: two(PRACTICE_CARD_FEE_NGN), needs_profile: !a.cardProfile, has_bank: true, can_pay: true });
     case "cards.activity": return out({ items: [] });
     case "activity.list": { const p = Math.max(0, Math.floor(Number(input["page"]) || 0)); return out({ lines: a.activity.slice(p * HISTORY_PAGE, (p + 1) * HISTORY_PAGE), more: a.activity.length > (p + 1) * HISTORY_PAGE }); }
+    case "activity.year": return out(yearReview(a.activity, reviewYear(input["last_year"] === true, Date.parse(ctx.now)), true));
     case "beneficiaries.list": return out({ ok: true, items: a.beneficiaries ?? practiceBeneficiaries(ctx.now) });
     case "beneficiaries.remove": {
       const id = text(input["id"], 80);

@@ -109,6 +109,52 @@ export function summarizeSpending(lines: readonly HistoryLine[], nowMs: number):
   return { monthKey, monthLabel, moneyIn, moneyOut, net: cents(moneyIn - moneyOut), count, categories };
 }
 
+/** Statement lines a year in review reads at most. Beyond this the answer says it is not the whole year. */
+export const YEAR_LINES = 500;
+export type YearReview = {
+  ok: true; year: number; /** False when the year had more payments than were read: the figures then cover the latest ones only. */ complete: boolean;
+  payments: number; money_in: string; money_out: string;
+  months: Array<{ month: string; money_in: string; money_out: string }>;
+  busiest_month: string | null;
+  top: { label: string; amount: string; count: number } | null;
+  biggest: { amount: string; narration: string; at: string | null } | null;
+};
+/** The Lagos year a review is for: this year, or the one before when asked. */
+export function reviewYear(lastYear: boolean, nowMs: number): number {
+  return new Date(nowMs + 3_600_000).getUTCFullYear() - (lastYear ? 1 : 0);
+}
+/** One year of a customer's own payments in a few figures. Only what is in `lines` is counted; nothing is estimated. */
+export function yearReview(lines: readonly HistoryLine[], year: number, complete: boolean): YearReview {
+  const months = new Map<string, { in: number; out: number; n: number }>();
+  const spent = new Map<SpendCategory, { amount: number; count: number }>();
+  let moneyIn = 0, moneyOut = 0, payments = 0, biggest: YearReview["biggest"] = null, most = 0;
+  for (const l of lines) {
+    const key = lagosMonthKey(l.at), amt = Number(l.amount);
+    if (!key || !key.startsWith(`${year}-`) || !Number.isFinite(amt) || amt <= 0) continue;
+    payments += 1;
+    const m = months.get(key) ?? { in: 0, out: 0, n: 0 };
+    m.n += 1;
+    if (l.direction === "credit") { moneyIn += amt; m.in += amt; }
+    else {
+      moneyOut += amt; m.out += amt;
+      const cat = categorizeLine(l), c = spent.get(cat) ?? { amount: 0, count: 0 };
+      spent.set(cat, { amount: c.amount + amt, count: c.count + 1 });
+      if (amt > most) { most = amt; biggest = { amount: amt.toFixed(2), narration: l.narration.slice(0, 80), at: l.at }; }
+    }
+    months.set(key, m);
+  }
+  const ordered = [...months.entries()].sort((x, y) => x[0].localeCompare(y[0]));
+  const busiest = ordered.reduce<[string, number] | null>((best, [k, v]) => (!best || v.n > best[1] ? [k, v.n] : best), null);
+  const top = [...spent.entries()].sort((x, y) => y[1].amount - x[1].amount)[0];
+  return {
+    ok: true, year, complete, payments, money_in: cents(moneyIn).toFixed(2), money_out: cents(moneyOut).toFixed(2),
+    months: ordered.map(([month, v]) => ({ month, money_in: cents(v.in).toFixed(2), money_out: cents(v.out).toFixed(2) })),
+    busiest_month: busiest ? busiest[0] : null,
+    top: top ? { label: SPEND_LABELS[top[0]], amount: cents(top[1].amount).toFixed(2), count: top[1].count } : null,
+    biggest,
+  };
+}
+
 /** Initials for a recipient avatar, e.g. "Chidi Eze" -> "CE". */
 export function initialsOf(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);

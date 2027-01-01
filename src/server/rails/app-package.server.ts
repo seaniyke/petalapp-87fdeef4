@@ -5,7 +5,7 @@
  * The upload key is made once per business and never leaves the server: Google Play ties every later update to
  * it, so it is sealed with its own secret, never regenerated when it cannot be read, and never returned to a page.
  */
-import { PACKAGE_CAPS, linkStale, packageRefusal, packageRequest, packageView, suggestBundleId, versionEnv, type PackageKind, type PackageRow } from "./app-package";
+import { PACKAGE_CAPS, linkStale, packageRefusal, packageRequest, packageView, phoneAddress, suggestBundleId, versionEnv, type PackageKind, type PackageRow } from "./app-package";
 import { goLink, quarterBankGoUrl, testflightLink } from "@/server/custard-go";
 import { brandColor, onColor } from "./hosted";
 import { cleanParts, shows } from "@/lib/quarter-plan";
@@ -100,6 +100,17 @@ async function storeRow(sb: any, partnerId: string) {
   return (data ?? null) as { app_name: string | null; bundle_id: string | null } | null;
 }
 
+/** The address this business's phone app opens, and what else it may show inside itself. When it cannot be read, the standard app's address stands. */
+async function addressOf(sb: any, partner: Business): Promise<{ url: string | null; allowedHosts: string[] }> {
+  const bank = bankAddress(partner);
+  const [own, product] = await Promise.all([
+    sb.from("rails_partners").select("web_host, web_host_status").eq("id", partner.id).maybeSingle(),
+    sb.from("quarter_products").select("app, state, live_project_id").eq("partner_id", partner.id).maybeSingle(),
+  ]);
+  if (own.error || product.error) return { url: bank, allowedHosts: [] };
+  return phoneAddress({ bank, webHost: own.data?.web_host, webHostStatus: own.data?.web_host_status, product: product.data });
+}
+
 const closed = async (sb: any, id: string, failure: string) => {
   await sb.from("quarter_app_builds").update({ status: "failed", failure, finished_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", id).in("status", ["reserved", "queued", "running"]);
 };
@@ -107,16 +118,16 @@ const closed = async (sb: any, id: string, failure: string) => {
 /** Starts one package. Reserved in the database first, so a double tap or two people never start two. */
 export async function startPackage(sb: any, partner: Business, kind: PackageKind, userId: string) {
   const { launchPaid } = await import("./launch.server");
-  const [store, paid] = await Promise.all([storeRow(sb, partner.id), launchPaid(sb, partner)]);
+  const [store, paid, address] = await Promise.all([storeRow(sb, partner.id), launchPaid(sb, partner), addressOf(sb, partner)]);
   if (paid === null) return LATER;
-  const url = bankAddress(partner);
+  const url = address.url;
   const refusal = packageRefusal({ kind, paid, url, bundleId: store?.bundle_id ?? null, appName: store?.app_name ?? null });
   if (refusal) return refusal;
   const secret = process.env["MOBILE_CODEMAGIC_WEBHOOK_SECRET"];
   const runner = process.env["MOBILE_WRAPPER_CODEMAGIC_APP_ID"] || process.env["CODEMAGIC_APP_ID"];
   const base = process.env["PETAL_PUBLIC_BASE_URL"];
   if (!secret || !runner || !base || !process.env["CODEMAGIC_API_TOKEN"]) return LATER;
-  const want = packageRequest({ kind, paid, appName: store!.app_name!, url: url!, bundleId: store!.bundle_id!, color: partner.brand_color, logo: partner.logo_url });
+  const want = packageRequest({ kind, paid, appName: store!.app_name!, url: url!, bundleId: store!.bundle_id!, color: partner.brand_color, logo: partner.logo_url, allowedHosts: address.allowedHosts });
 
   const { data: held, error } = await sb.rpc("quarter_reserve_app_build", { p_partner: partner.id, p_kind: kind, p_bundle: want.bundleId, p_url: want.url, p_marked: want.watermark, p_by: userId, p_cap: PACKAGE_CAPS[kind] });
   const status = held && typeof held === "object" ? (held as { status?: unknown }).status : null;
@@ -166,9 +177,9 @@ export async function startPackage(sb: any, partner: Business, kind: PackageKind
 /** Starts the iPhone package: signed as the business with its own Apple key and sent to its own TestFlight. */
 export async function startIphone(sb: any, partner: Business, userId: string) {
   const { launchPaid } = await import("./launch.server");
-  const [store, paid] = await Promise.all([storeRow(sb, partner.id), launchPaid(sb, partner)]);
+  const [store, paid, address] = await Promise.all([storeRow(sb, partner.id), launchPaid(sb, partner), addressOf(sb, partner)]);
   if (paid === null) return LATER;
-  const url = bankAddress(partner);
+  const url = address.url;
   const { iphoneGate, iphoneSigning } = await import("./store-accounts.server");
   const refusal = await iphoneGate(sb, partner, { paid, url, bundleId: store?.bundle_id ?? null, appName: store?.app_name ?? null });
   if (refusal) return refusal;
@@ -176,7 +187,7 @@ export async function startIphone(sb: any, partner: Business, userId: string) {
   const runner = process.env["MOBILE_WRAPPER_CODEMAGIC_APP_ID"] || process.env["CODEMAGIC_APP_ID"];
   const base = process.env["PETAL_PUBLIC_BASE_URL"];
   if (!secret || !runner || !base || !process.env["CODEMAGIC_API_TOKEN"]) return LATER;
-  const want = { ...packageRequest({ kind: "store", paid, appName: store!.app_name!, url: url!, bundleId: store!.bundle_id!, color: partner.brand_color, logo: partner.logo_url }), platform: "ios" as const, delivery: "testflight" as const };
+  const want = { ...packageRequest({ kind: "store", paid, appName: store!.app_name!, url: url!, bundleId: store!.bundle_id!, color: partner.brand_color, logo: partner.logo_url, allowedHosts: address.allowedHosts }), platform: "ios" as const, delivery: "testflight" as const };
 
   const { data: held, error } = await sb.rpc("quarter_reserve_app_build", { p_partner: partner.id, p_kind: "store", p_bundle: want.bundleId, p_url: want.url, p_marked: false, p_by: userId, p_cap: PACKAGE_CAPS.store });
   const status = held && typeof held === "object" ? (held as { status?: unknown }).status : null;
@@ -246,8 +257,8 @@ async function refresh(sb: any, row: PackageRow & { runner_id: string | null }):
 /** Everything the store guide shows: where the product is live, what the app will be called, and each package. */
 export async function packageFacts(sb: any, partner: Business) {
   const { launchPaid } = await import("./launch.server");
-  const [store, paid, builds, key, product] = await Promise.all([
-    storeRow(sb, partner.id), launchPaid(sb, partner),
+  const [store, paid, address, builds, key, product] = await Promise.all([
+    storeRow(sb, partner.id), launchPaid(sb, partner), addressOf(sb, partner),
     sb.from("quarter_app_builds").select(ROW).eq("partner_id", partner.id).order("created_at", { ascending: false }).limit(12),
     sb.from("quarter_app_keys").select("bundle_id").eq("partner_id", partner.id).maybeSingle(),
     sb.from("quarter_products").select("state, paid_at, trial_started_at").eq("partner_id", partner.id).maybeSingle(),
@@ -261,7 +272,7 @@ export async function packageFacts(sb: any, partner: Business) {
   const color = brandColor(partner.brand_color), parts = cleanParts(partner.parts), goUrl = quarterBankGoUrl(partner.site_slug);
   return {
     ok: true as const,
-    live_url: bankAddress(partner),
+    live_url: address.url,
     web,
     paid: paid === true,
     name: partner.name,

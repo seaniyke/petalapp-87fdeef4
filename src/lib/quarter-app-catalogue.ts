@@ -44,10 +44,13 @@ export const READS = {
   "thrift.home": { gives: `{ ok: boolean; groups?: Array<{ id: string; name: string; amount: string; frequency: "daily" | "weekly" | "monthly"; slots: number; status: "open" | "running" | "closed"; order: "joined" | "random"; code: string | null; mine: boolean; starts_on: string | null; fee?: string; members: Array<{ id: string; name: string; position: number | null; me: boolean; owner: boolean }>; rounds: Array<{ round: number; due: string; open: boolean; to: string; yours: boolean; paid: number; state: "yours" | "paid" | "processing" | "due" | "upcoming" }> }> }`, says: "the customer's thrift groups: members, rounds, whose turn, what is due", when: (o) => o.thrift },
   "savings.home": { gives: `{ ok: boolean; locked?: string; paused_cards?: number; goals?: Array<{ id: string; name: string; target: string; saved: string; release_on: string; every: "daily" | "weekly" | "monthly" | null; step: string | null; started_on: string; status: "saving" | "released"; adds: number; kind?: "goal" | "akawo"; keep?: string | null; auto?: boolean; breaking?: boolean; early_fee?: string | null }> }`, says: "the customer's savings goals and daily cards, and what is set aside", when: (o) => o.savings || o.akawo },
   "savings.break_quote": { gives: `{ ok: boolean; saved?: string; fee?: string; get?: string }`, takes: `{ goal: string }`, says: "what opening a goal early would cost ({ goal })", when: (o) => o.savings || o.akawo, input: z.object({ goal: z.string().uuid() }).strict() },
-  "rewards.home": { gives: `{ ok: boolean; balance?: { available: string; waiting: string; moving: string; earned: string; moved: string }; can_move?: boolean; invite?: { code: string; invited: number; joined: number } | null; entries?: Array<{ id: string; kind: string; amount: string; state: string; title: string; at: string }> }`, says: "rewards earned, what can be moved, and the invite code", when: (o) => o.rewards },
+  "rewards.home": { gives: `{ ok: boolean; program?: { cashback: { rules: Array<{ group: string; label: string; mode: string; value: number }>; first_boost: number } | null; streak: { days: number; bonus: string } | null; referral: { you: string; friend: string; min_payment: string } | null; promo: boolean; min_redeem: string }; streak?: { done: number; of: number; paid_today: boolean; bonus: string } | null; balance?: { available: string; waiting: string; moving: string; earned: string; moved: string }; can_move?: boolean; invite?: { code: string; invited: number; joined: number } | null; entries?: Array<{ id: string; kind: string; amount: string; state: string; title: string; at: string }> }`, says: "rewards earned, what can be moved, the invite code, and what the business is giving now (its cashback rules, streak bonus, invite reward and whether a promo code can be entered)", when: (o) => o.rewards },
   "cards.home": { gives: `{ cards: Array<{ id: string; currency: string; brand: string | null; last4: string | null; name: string | null; expiry: string | null; status: string; balance: string | null; linked: boolean }> }`, says: "the customer's cards: last four digits, status and balance, never the full number", when: (o) => o.cards },
+  "cards.controls": { gives: `{ ok: boolean; channels?: { atm: boolean; pos: boolean; web: boolean; mobile: boolean }; daily?: string; monthly?: string }`, takes: `{ card_id: string }`, says: "where one naira card works and its own daily and monthly limits, \"\" when it has none ({ card_id })", when: (o) => o.cards, input: z.object({ card_id: z.string().uuid() }).strict() },
+  "cards.activity": { gives: `{ items: Array<{ what: string; direction: "debit" | "credit"; amount: string; currency: string; at: string | null; refused: string | null }> | null }`, takes: `{ card_id: string }`, says: "one card's latest payments and money added, with the reason when one was refused ({ card_id })", when: (o) => o.cards, input: z.object({ card_id: z.string().uuid() }).strict() },
   "crypto.home": { gives: `{ open: boolean; wallets: Array<{ coin: string; balance: string }> | null; prices: Array<{ coin: string; buy: string; sell: string; market: string }> }`, says: "the customer's coins and what they are worth", when: (o) => o.crypto },
   "dollars.home": { gives: `{ state: string; balance?: string | null }`, says: "the customer's dollar account", when: (o) => o.dollars },
+  "activity.year": { gives: `{ ok: boolean; year?: number; complete?: boolean; payments?: number; money_in?: string; money_out?: string; months?: Array<{ month: string; money_in: string; money_out: string }>; busiest_month?: string | null; top?: { label: string; amount: string; count: number } | null; biggest?: { amount: string; narration: string; at: string | null } | null }`, takes: `{ last_year?: boolean }`, says: "the customer's year in a few figures: money in and out, each month, the busiest month, what most was spent on and the biggest payment ({ last_year? }); complete is false when the year had more payments than were counted", when: always, input: z.object({ last_year: z.boolean().optional() }).strict() },
   proposal: { gives: `{ ok: boolean; id?: string; ask?: string; state?: "pending" | "working" | "done" | "refused" | "unclear" | "cancelled" | "expired"; title?: string; body?: string }`, takes: `{ id: string }`, says: "how a change the app asked for ended ({ id })", when: always, input: z.object({ id: z.string().uuid() }).strict() },
 } as const satisfies Record<string, Read>;
 export type ReadName = keyof typeof READS;
@@ -125,6 +128,10 @@ export const ASKS = {
     takes: `Record<string, never>`, says: "move earned rewards into the customer's own balance ({})", when: (o) => o.rewards, money: false, input: z.object({}).strict(),
     summary: () => ({ title: "Move my rewards to my balance", lines: [] }),
   },
+  "rewards.promo": {
+    takes: `{ code: string }`, says: "use a promo code the customer typed ({ code })", when: (o) => o.rewards, money: false, input: z.object({ code: z.string().trim().min(1).max(40) }).strict(),
+    summary: (i) => ({ title: "Use a promo code", lines: [{ label: "Code", value: String(i.code) }] }),
+  },
 } as const satisfies Record<string, Ask>;
 export type AskName = keyof typeof ASKS;
 export const isAsk = (v: unknown): v is AskName => typeof v === "string" && Object.prototype.hasOwnProperty.call(ASKS, v);
@@ -193,6 +200,21 @@ const LEADS: Record<string, string> = {
   remittance: "Build it around the naira account money from abroad is paid into: the balance, what has arrived, sending money on and bills. Making a link for someone abroad happens in the secure area (`quarter.secure()`).",
 };
 
+/**
+ * Small interactions that make an app feel made rather than assembled. Each is offered only where this product
+ * has what it shows, and each is an invitation: the builder uses the ones that suit the business.
+ */
+function touches(c: { reads: ReadName[]; asks: AskName[] }): string[] {
+  const has = (n: ReadName) => c.reads.includes(n);
+  return [
+    "TOUCHES THAT SUIT A MONEY APP. Use the ones that fit this business, in its own style; none is required, and none may show a figure that was not read:",
+    "- Sending money: a keypad of your own for the amount (large digits, no system keyboard), \"Balance after this\" updating as the amount is typed (the balance read from `home` less the amount; say plainly when it would not be enough), and a row of purpose chips such as Family, Rent, School fees or Business that fill the narration (60 characters at most).",
+    ...(has("cards.controls") ? ["- A card: a bar showing how much of its monthly limit is used, from `cards.controls` (the limit) and this month's debits in `cards.activity`. With no limit set, show no bar; changing a limit is done in the secure area."] : []),
+    ...(has("rewards.home") ? ["- A banner for what the business is giving now, written only from `rewards.home` (its cashback rules, streak and invite reward). Where `program.promo` is true, a box for a promo code that asks `rewards.promo`. Show no banner when nothing is on."] : []),
+    "- A year in review from `activity.year`: a few full-screen cards the customer taps through (money in, money out, the busiest month, what most was spent on, the biggest payment). Offer it only when `payments` is above zero, and say \"your latest payments\" instead of \"your year\" when `complete` is false.",
+  ];
+}
+
 /** The builder's instructions for the signed-in part of a product, for this business's switches. */
 export function builderBrief(o: Offers): string {
   const c = catalogueFor(o);
@@ -211,6 +233,7 @@ export function builderBrief(o: Offers): string {
     "- Everything else about the account (the PIN, identity checks, cards, and anything not listed above) is opened with `quarter.secure()`, which takes the customer to the secure area. Offer it as one plain entry, such as \"Account and security\".",
     "- Never call the network yourself (no fetch, no other client), never keep anything about the customer in the browser's storage, and never show a balance, a name, a group, a goal or a payment that did not come from `quarter.read`. No sample figures in the app, and no button that does nothing.",
     "- A list shows four lines at a time and pages to the rest. Money on its way is shown as being processed, never as failed.",
+    ...touches(c),
   ].join("\n");
 }
 

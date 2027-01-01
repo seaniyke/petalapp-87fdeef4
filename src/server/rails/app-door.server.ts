@@ -171,6 +171,31 @@ async function newPractice(sb: any, site: Site, d: Deps): Promise<PracticeState 
   return state.account?.signedIn && state.account.pin === PRACTICE_PIN ? state : null;
 }
 
+/**
+ * Gives the customer Quarter's own check signs in as something to look at: a running thrift group, a goal with
+ * money set aside, a daily card with days marked, a payment sent. A check of empty screens alone would never
+ * measure the screens customers actually use. Only what the business has switched on is made; a step that is
+ * refused is skipped.
+ */
+export function withSomethingToSee(state: PracticeState, setup: PracticeSetup, nowMs: number): PracticeState {
+  const ctx = { now: iso(nowMs), id: () => crypto.randomUUID(), setup };
+  const step = (fn: string, input: Record<string, unknown>): any => { const r = practiceAnswer(state, fn, input, ctx); state = r.state; return r.result; };
+  const day = (n: number) => iso(nowMs + n * 86_400_000).slice(0, 10);
+  if (setup.thrift) {
+    const g = step("thrift.create", { name: "Family circle", amount: "5000", frequency: "weekly", slots: 4, order: "random" });
+    if (g?.ok && typeof g.id === "string") step("thrift.start", { group: g.id });
+  }
+  if (setup.savings) {
+    const g = step("savings.create", { name: "New shop rent", target: "120000", release_on: day(90), every: "weekly", step: "10000" });
+    if (g?.ok && typeof g.id === "string") step("savings.add", { goal: g.id, amount: "30000", pin: PRACTICE_PIN, key: "review-goal" });
+  }
+  if (setup.akawo) {
+    const g = step("akawo.create", { name: "Daily card", amount: "1000", days: 30 });
+    if (g?.ok && typeof g.id === "string") step("savings.add", { goal: g.id, amount: "4000", pin: PRACTICE_PIN, key: "review-card" });
+  }
+  return state;
+}
+
 export async function startPractice(sb: any, site: Site, d: Deps = realDeps): Promise<{ token: string; maxAge: number } | null> {
   if (site.status !== "testing") return null;
   const { count, error } = await sb.from("rails_app_practice").select("id", { count: "exact", head: true }).eq("partner_id", site.id).eq("review", false).gt("expires_at", iso(d.now()));
@@ -201,8 +226,9 @@ export const isLoopback = (origin: string | null | undefined): origin is string 
 export async function reviewPass(sb: any, site: Site, d: Deps = realDeps): Promise<{ pass: string; seconds: number } | null> {
   const { count, error } = await sb.from("rails_app_practice").select("id", { count: "exact", head: true }).eq("partner_id", site.id).eq("review", true).gt("expires_at", iso(d.now()));
   if (error || (count ?? 0) >= REVIEW_SESSIONS) return null;
-  const state = await newPractice(sb, site, d);
-  if (!state) return null;
+  const fresh = await newPractice(sb, site, d);
+  if (!fresh) return null;
+  const state = withSomethingToSee(fresh, await d.setup(sb, site), d.now());
   const until = iso(d.now() + REVIEW_MINUTES * 60_000);
   const { data: row, error: e } = await sb.from("rails_app_practice").insert({ partner_id: site.id, token_hash: await sha256Hex(randomToken("qt_", 40)), state, review: true, expires_at: until }).select("id").single();
   if (e || !row) return null;

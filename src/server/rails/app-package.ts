@@ -36,8 +36,24 @@ export function packageRefusal(a: { kind: PackageKind; paid: boolean; url: strin
   return null;
 }
 
+/**
+ * The address a business's phone app opens. A product built with its customers' own app opens that app, but only
+ * on the business's own live domain name: a package keeps its address for good, and the address a built product
+ * is kept at changes with every change to it. Anything else opens the standard app at the business's own bank
+ * address, as before. The bank's host is always allowed inside the app, because sign-in and approvals happen there.
+ */
+export function phoneAddress(a: { bank: string | null; webHost: unknown; webHostStatus: unknown; product: { app?: unknown; state?: unknown; live_project_id?: unknown } | null | undefined }): { url: string | null; allowedHosts: string[] } {
+  const own = typeof a.webHost === "string" && /^[a-z0-9.-]{4,253}$/.test(a.webHost) && a.webHostStatus === "active" ? a.webHost : null;
+  // `live_project_id` is set while an older version is the one online; the app is opened only once the built one is.
+  const built = a.product?.app === true && a.product.state === "ready" && !a.product.live_project_id;
+  if (!a.bank?.startsWith("https://") || !own || !built) return { url: a.bank, allowedHosts: [] };
+  let sealed: string;
+  try { sealed = new URL(a.bank).hostname; } catch { return { url: a.bank, allowedHosts: [] }; }
+  return { url: `https://${own}/app`, allowedHosts: [sealed] };
+}
+
 /** What the builder is asked for. An unpaid test app carries the preview mark; a paid one never does. */
-export function packageRequest(a: { kind: PackageKind; paid: boolean; appName: string; url: string; bundleId: string; color: unknown; logo: unknown }) {
+export function packageRequest(a: { kind: PackageKind; paid: boolean; appName: string; url: string; bundleId: string; color: unknown; logo: unknown; allowedHosts?: string[] }) {
   const color = typeof a.color === "string" && /^#[0-9a-fA-F]{6}$/.test(a.color) ? a.color : "#FFFFFF";
   const logo = typeof a.logo === "string" && a.logo.startsWith("https://") && a.logo.length <= 1000 ? a.logo : null;
   return {
@@ -50,6 +66,7 @@ export function packageRequest(a: { kind: PackageKind; paid: boolean; appName: s
     features: ["biometrics", "haptics", "camera", "sharing"] as const,
     backgroundColor: color,
     ...(logo ? { iconUrl: logo } : {}),
+    ...(a.allowedHosts?.length ? { allowedHosts: a.allowedHosts } : {}),
   };
 }
 

@@ -13,9 +13,9 @@ import { z } from "zod";
 import { ThriftCreateInput, ThriftJoinInput } from "@/lib/quarter-thrift";
 import { AkawoCreateInput, SavingsAddInput, SavingsCreateInput } from "@/lib/quarter-savings";
 import { RemitCreateInput, RemitSendInput, RemitSendQuoteInput } from "@/lib/quarter-remit";
-import { BeneficiaryRemoveInput } from "@/lib/quarter-neobank";
+import { BeneficiaryRemoveInput, YEAR_LINES, reviewYear, yearReview } from "@/lib/quarter-neobank";
 import { HISTORY_PAGE } from "@/lib/bank-history";
-import { hostedHistory } from "./hosted";
+import { hostedActivity, hostedHistory } from "./hosted";
 
 type Reply = { status: number; data: any };
 type Ctx = { sb: any; g: Gate; baseUrl: string; returnUrl: string };
@@ -527,6 +527,26 @@ async function activityList(c: Ctx, input: unknown) {
   return hostedHistory(r.data, b.data.page, c.g.s.opened_by === "customer");
 }
 
+/**
+ * The customer's year in a few figures, counted from their own statement. At most `YEAR_LINES` payments are
+ * read; a year with more says so (`complete: false`) instead of passing a part off as the whole.
+ */
+async function activityYear(c: Ctx, input: unknown) {
+  const b = z.object({ last_year: z.boolean().optional() }).safeParse(input ?? {});
+  if (!b.success) return { ok: false as const };
+  const year = reviewYear(b.data.last_year === true, Date.now());
+  if (!c.g.customer.safehaven_account_id) return yearReview([], year, true);
+  const page = (n: number) => call(c.g.partner.id, c.baseUrl, "GET", `${me(c)}/statement?page=${n}&limit=100&from=${year}-01-01&to=${year}-12-31`);
+  const first = await page(0);
+  if (first.status !== 200 || !Array.isArray(first.data?.data)) return { ok: false as const };
+  const total = Number(first.data?.pagination?.total);
+  const pages = Number.isFinite(total) ? Math.min(YEAR_LINES / 100, Math.ceil(total / 100)) : 1;
+  const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => page(i + 1)));
+  if (rest.some((r) => r.status !== 200 || !Array.isArray(r.data?.data))) return { ok: false as const };
+  const lines = [first, ...rest].flatMap((r) => hostedActivity(r.data.data, 100, false));
+  return yearReview(lines, year, Number.isFinite(total) && total <= YEAR_LINES);
+}
+
 // ───── Rewards ─────
 /** What the customer earned, what is on, and their invite. Read for this session's own customer only. */
 async function rewardsHome(c: Ctx) {
@@ -840,6 +860,7 @@ const ACTIONS: Record<string, { cap: string; run: (c: Ctx, input: unknown) => Pr
   "crypto.buy_quote": { cap: "crypto", run: buyQuote }, "crypto.buy": { cap: "crypto", run: buy },
   "crypto.sell_quote": { cap: "crypto", run: sellQuote }, "crypto.sell": { cap: "crypto", run: sell }, "crypto.sale": { cap: "crypto", run: saleNow }, "crypto.auto": { cap: "crypto", run: autoConvertNow }, "crypto.auto_set": { cap: "crypto", run: autoConvertSet }, "crypto.networks": { cap: "crypto", run: receiveNetworks }, "crypto.send_check": { cap: "crypto", run: sendCheck }, "crypto.send": { cap: "crypto", run: sendCrypto },
   "activity.list": { cap: "account", run: activityList },
+  "activity.year": { cap: "account", run: activityYear },
   "beneficiaries.list": { cap: "account", run: beneficiariesList },
   "beneficiaries.remove": { cap: "account", run: beneficiariesRemove },
   "thrift.home": { cap: "account", run: thriftHome }, "thrift.create": { cap: "account", run: thriftCreate }, "thrift.join": { cap: "account", run: thriftJoin }, "thrift.start": { cap: "account", run: thriftStart }, "thrift.leave": { cap: "account", run: thriftLeave }, "thrift.pay": { cap: "account", run: thriftPay },

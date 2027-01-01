@@ -15,8 +15,11 @@ export const GUIDANCE_VERSION = 20;
  * that does not fit is not cut there: the co-founder is told to look it up, which is slower, so nothing is left to that.
  */
 export const VOICE_ALLOWANCE = 8000;
-/** Quarter's own staff on Custard AI (the receptionist and support) keep the earlier, smaller room. */
-export const RECEPTION_ALLOWANCE = 6000;
+/**
+ * Quarter's own staff on Custard AI (the receptionist and support) speak from Quarter's own workspace, whose
+ * share on a live call is a business's own 8,000 characters (Custard AI's code, read 1 Jan 2027), counted the same way.
+ */
+export const RECEPTION_ALLOWANCE = 8000;
 /** What Custard AI keeps of an action: longer words are cut without a word, so nothing here may be longer. */
 export const ACTION_LIMITS = { description: 300, field: 160, fields: 8, options: 20, option: 40, actions: 20, text: 600 } as const;
 

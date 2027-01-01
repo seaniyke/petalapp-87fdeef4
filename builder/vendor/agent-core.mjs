@@ -143761,7 +143761,6 @@ function withRequiredPeers(names) {
 var KNOWN_PACKAGES, PACKAGE_ALIASES, COMMON_LUCIDE_ICONS, SAFE_ICON_FALLBACK, REACT_ICONS_TO_LUCIDE, REQUIRED_PEERS;
 var init_known_packages = __esm({
   "src/server/known-packages.ts"() {
-    "use strict";
     init_define_import_meta_env();
     init_dynamicIconImports2();
     KNOWN_PACKAGES = {
@@ -160026,10 +160025,13 @@ var READS = {
   "thrift.home": { gives: `{ ok: boolean; groups?: Array<{ id: string; name: string; amount: string; frequency: "daily" | "weekly" | "monthly"; slots: number; status: "open" | "running" | "closed"; order: "joined" | "random"; code: string | null; mine: boolean; starts_on: string | null; fee?: string; members: Array<{ id: string; name: string; position: number | null; me: boolean; owner: boolean }>; rounds: Array<{ round: number; due: string; open: boolean; to: string; yours: boolean; paid: number; state: "yours" | "paid" | "processing" | "due" | "upcoming" }> }> }`, says: "the customer's thrift groups: members, rounds, whose turn, what is due", when: (o) => o.thrift },
   "savings.home": { gives: `{ ok: boolean; locked?: string; paused_cards?: number; goals?: Array<{ id: string; name: string; target: string; saved: string; release_on: string; every: "daily" | "weekly" | "monthly" | null; step: string | null; started_on: string; status: "saving" | "released"; adds: number; kind?: "goal" | "akawo"; keep?: string | null; auto?: boolean; breaking?: boolean; early_fee?: string | null }> }`, says: "the customer's savings goals and daily cards, and what is set aside", when: (o) => o.savings || o.akawo },
   "savings.break_quote": { gives: `{ ok: boolean; saved?: string; fee?: string; get?: string }`, takes: `{ goal: string }`, says: "what opening a goal early would cost ({ goal })", when: (o) => o.savings || o.akawo, input: external_exports.object({ goal: external_exports.string().uuid() }).strict() },
-  "rewards.home": { gives: `{ ok: boolean; balance?: { available: string; waiting: string; moving: string; earned: string; moved: string }; can_move?: boolean; invite?: { code: string; invited: number; joined: number } | null; entries?: Array<{ id: string; kind: string; amount: string; state: string; title: string; at: string }> }`, says: "rewards earned, what can be moved, and the invite code", when: (o) => o.rewards },
+  "rewards.home": { gives: `{ ok: boolean; program?: { cashback: { rules: Array<{ group: string; label: string; mode: string; value: number }>; first_boost: number } | null; streak: { days: number; bonus: string } | null; referral: { you: string; friend: string; min_payment: string } | null; promo: boolean; min_redeem: string }; streak?: { done: number; of: number; paid_today: boolean; bonus: string } | null; balance?: { available: string; waiting: string; moving: string; earned: string; moved: string }; can_move?: boolean; invite?: { code: string; invited: number; joined: number } | null; entries?: Array<{ id: string; kind: string; amount: string; state: string; title: string; at: string }> }`, says: "rewards earned, what can be moved, the invite code, and what the business is giving now (its cashback rules, streak bonus, invite reward and whether a promo code can be entered)", when: (o) => o.rewards },
   "cards.home": { gives: `{ cards: Array<{ id: string; currency: string; brand: string | null; last4: string | null; name: string | null; expiry: string | null; status: string; balance: string | null; linked: boolean }> }`, says: "the customer's cards: last four digits, status and balance, never the full number", when: (o) => o.cards },
+  "cards.controls": { gives: `{ ok: boolean; channels?: { atm: boolean; pos: boolean; web: boolean; mobile: boolean }; daily?: string; monthly?: string }`, takes: `{ card_id: string }`, says: 'where one naira card works and its own daily and monthly limits, "" when it has none ({ card_id })', when: (o) => o.cards, input: external_exports.object({ card_id: external_exports.string().uuid() }).strict() },
+  "cards.activity": { gives: `{ items: Array<{ what: string; direction: "debit" | "credit"; amount: string; currency: string; at: string | null; refused: string | null }> | null }`, takes: `{ card_id: string }`, says: "one card's latest payments and money added, with the reason when one was refused ({ card_id })", when: (o) => o.cards, input: external_exports.object({ card_id: external_exports.string().uuid() }).strict() },
   "crypto.home": { gives: `{ open: boolean; wallets: Array<{ coin: string; balance: string }> | null; prices: Array<{ coin: string; buy: string; sell: string; market: string }> }`, says: "the customer's coins and what they are worth", when: (o) => o.crypto },
   "dollars.home": { gives: `{ state: string; balance?: string | null }`, says: "the customer's dollar account", when: (o) => o.dollars },
+  "activity.year": { gives: `{ ok: boolean; year?: number; complete?: boolean; payments?: number; money_in?: string; money_out?: string; months?: Array<{ month: string; money_in: string; money_out: string }>; busiest_month?: string | null; top?: { label: string; amount: string; count: number } | null; biggest?: { amount: string; narration: string; at: string | null } | null }`, takes: `{ last_year?: boolean }`, says: "the customer's year in a few figures: money in and out, each month, the busiest month, what most was spent on and the biggest payment ({ last_year? }); complete is false when the year had more payments than were counted", when: always, input: external_exports.object({ last_year: external_exports.boolean().optional() }).strict() },
   proposal: { gives: `{ ok: boolean; id?: string; ask?: string; state?: "pending" | "working" | "done" | "refused" | "unclear" | "cancelled" | "expired"; title?: string; body?: string }`, takes: `{ id: string }`, says: "how a change the app asked for ended ({ id })", when: always, input: external_exports.object({ id: external_exports.string().uuid() }).strict() }
 };
 var Naira = external_exports.string().regex(/^\d{1,9}(\.\d{1,2})?$/, "an amount in naira");
@@ -160149,6 +160151,14 @@ var ASKS = {
     money: false,
     input: external_exports.object({}).strict(),
     summary: () => ({ title: "Move my rewards to my balance", lines: [] })
+  },
+  "rewards.promo": {
+    takes: `{ code: string }`,
+    says: "use a promo code the customer typed ({ code })",
+    when: (o) => o.rewards,
+    money: false,
+    input: external_exports.object({ code: external_exports.string().trim().min(1).max(40) }).strict(),
+    summary: (i) => ({ title: "Use a promo code", lines: [{ label: "Code", value: String(i.code) }] })
   }
 };
 var HELPER_PATH = "src/lib/quarter.ts";
