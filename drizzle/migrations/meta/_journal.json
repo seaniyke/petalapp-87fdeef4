@@ -1037,6 +1037,13 @@
       "when": 1798818527030,
       "tag": "0147_quarter_standard_price_and_custom_quote",
       "breakpoints": true
+    },
+    {
+      "idx": 148,
+      "version": "7",
+      "when": 1798833134480,
+      "tag": "0148_rails_wallet_own_name_exit_and_sweep",
+      "breakpoints": true
     }
   ]
 }

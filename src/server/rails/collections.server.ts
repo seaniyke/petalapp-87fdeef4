@@ -5,6 +5,7 @@ import { safeHaven, safeHavenBaseUrl, hmacHex, safeEqual, sha256Hex } from "./pr
 import { toUnits, fromUnits, computeFee } from "./economics";
 import { platformSchedule } from "./pricing.server";
 import { fundingOf } from "./wallet";
+import { payerOf } from "./connect";
 import { isRetryableStatus, nextRetryDelayMs } from "../webhook-outbox";
 
 const Input = z
@@ -296,6 +297,11 @@ async function reconcileCollection(c: any): Promise<Response | null> {
     p_paid_at: payment.paidAt,
   });
   if (saveError || !receipt) return error(503, "collection_confirmation_unavailable");
+  // Where the money came from, as the bank recorded it: kept so the owner's own account can be offered when they take money out.
+  try {
+    const payer = payerOf(result.data?.data);
+    if (payer && receipt.id) await sb.from("rails_collection_receipts").update({ payer }).eq("id", receipt.id).is("payer", null);
+  } catch { /* a courtesy; the deposit is already booked */ }
   if (!receipt.delivered_at && Date.parse(receipt.next_delivery_at) <= Date.now())
     await deliverCollectionReceipt(receipt, c);
   return null;

@@ -283,9 +283,15 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
       const b = await body(req, z.object({ status: z.enum(["successful", "failed"]), provider_reference: z.string().min(1).max(100), fee_collected: z.boolean().default(false) }).strict());
       if (b instanceof Response) return b;
       if (!UUID.test(seg[2]!)) return err(422, "invalid_transaction_id");
-      const { data: tx, error: lookupError } = await sb.from("rails_transactions").select("*").eq("id", seg[2]!).eq("kind", "wallet_transfer").maybeSingle();
+      const { data: tx, error: lookupError } = await sb.from("rails_transactions").select("*").eq("id", seg[2]!).in("kind", ["wallet_transfer", "wallet_withdrawal"]).maybeSingle();
       if (lookupError) return err(503, "transaction_store_unavailable");
       if (!tx) return err(404, "not_found");
+      if (tx.kind === "wallet_withdrawal") {
+        // A wallet payout the bank never answered for: the owner says what really happened, once.
+        const { data: closed, error: closeError } = await sb.rpc("rails_close_wallet_withdrawal", { p_tx: tx.id, p_status: b.status });
+        if (closeError || !closed) return err(503, "wallet_settlement_unavailable");
+        return json({ transaction: closed });
+      }
       const { data: result, error } = await sb.rpc("rails_close_wallet_transfer", { p_partner: tx.partner_id, p_tx: tx.id, p_status: b.status, p_provider_ref: b.provider_reference, p_collected: b.fee_collected });
       if (error || !result?.transaction) return err(503, "wallet_settlement_unavailable");
       try { await (await import("./wallet.server")).drainWalletEvents(2, tx.partner_id); } catch { /* queued */ }
@@ -439,7 +445,7 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
   if (m === "POST" && seg[0] === "customers" && seg.length === 3 && seg[2] === "bank-account") {
     const c = await customerOf(p, seg[1]!);
     if (!c) return err(404, "not_found");
-    return (await import("./wallet-account.server")).openWalletBankAccount(req, p, c, publicCustomer);
+    return (await import("./wallet-account.server")).openWalletBankAccount(req, p, c, publicCustomer, transferOutcome);
   }
   if (m === "GET" && seg[0] === "customers" && seg.length === 4 && seg[2] === "wallet" && seg[3] === "balance") {
     const c = await customerOf(p, seg[1]!);
@@ -450,6 +456,14 @@ async function route(req: Request, path: string, actor: Partner | null): Promise
     const c = await customerOf(p, seg[1]!);
     if (!c) return err(404, "not_found");
     return (await import("./wallet.server")).moveWalletToOwnAccount(req, p, c, { transfer: transferOutcome, forward: forwardToPartner });
+  }
+
+  // A wallet pays out only to a bank account in its owner's own name: the bank's name for it is read on every request.
+  if (m === "POST" && seg[0] === "customers" && seg[2] === "wallet" && seg[3] === "withdraw" && (seg.length === 4 || (seg.length === 5 && seg[4] === "resolve"))) {
+    const c = await customerOf(p, seg[1]!);
+    if (!c || isPooled(c)) return err(404, "not_found");
+    const w = await import("./wallet.server"), deps = { transfer: transferOutcome, resolve: resolveBankAccount, send: sendBankOutcome };
+    return seg.length === 5 ? w.checkOwnBank(req, p, c, deps) : w.withdrawToOwnBank(req, p, c, deps);
   }
 
   // ───── A customer's conversation with the business's own team: words only, never money. ─────
@@ -1769,6 +1783,10 @@ const cryptoDeps: import("./crypto-orders.server").CryptoOrderDeps = { json, err
 const walletDeps = { json, err, body, db, resolveBank: resolveBankAccount, sendBank: sendBankOutcome };
 const rewardDeps: import("./rewards.server").RewardDeps = { json, err, body: body as any, db, customerOf, transfer: transferOutcome };
 /** Rewards in the background: deposits whose alert never came, moves to a bank account still waiting, and low-pool emails. */
+/** Wallet payouts nobody is watching, and old wallets of customers who now have a bank account. */
+export async function sweepWalletPayouts() {
+  return (await import("./wallet.server")).settleWalletPayouts(await db(), transferOutcome);
+}
 export async function sweepRewards() {
   return (await import("./rewards.server")).sweepRewards(await db(), transferOutcome);
 }

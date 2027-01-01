@@ -6614,6 +6614,7 @@ export type Database = {
           id: string
           next_delivery_at: string
           paid_at: string
+          payer: Json | null
           reason: string | null
           session_id: string
           status: string
@@ -6629,6 +6630,7 @@ export type Database = {
           id?: string
           next_delivery_at?: string
           paid_at: string
+          payer?: Json | null
           reason?: string | null
           session_id: string
           status: string
@@ -6643,6 +6645,7 @@ export type Database = {
           id?: string
           next_delivery_at?: string
           paid_at?: string
+          payer?: Json | null
           reason?: string | null
           session_id?: string
           status?: string
@@ -11606,6 +11609,7 @@ export type Database = {
           id: string
           next_delivery_at: string
           paid_at: string
+          payer: Json | null
           reason: string | null
           session_id: string
           status: string
@@ -12212,6 +12216,10 @@ export type Database = {
         }
         Returns: Json
       }
+      rails_close_wallet_withdrawal: {
+        Args: { p_status: string; p_tx: string }
+        Returns: Json
+      }
       rails_code_attempt: {
         Args: { p_id: string; p_max: number }
         Returns: boolean
@@ -12589,6 +12597,20 @@ export type Database = {
           p_partner: string
           p_route: string
           p_to: string
+        }
+        Returns: Json
+      }
+      rails_reserve_wallet_withdrawal: {
+        Args: {
+          p_amount: number
+          p_customer: string
+          p_day_cap: number
+          p_details: Json
+          p_fee: number
+          p_hash: string
+          p_key: string
+          p_partner: string
+          p_since: string
         }
         Returns: Json
       }
@@ -13022,6 +13044,12 @@ export type Database = {
       rails_wallet_settle_transfer: {
         Args: { p_cap: number; p_partner: string; p_to: string; p_tx: string }
         Returns: Json
+      }
+      rails_wallets_to_sweep: {
+        Args: { p_limit: number }
+        Returns: {
+          customer_id: string
+        }[]
       }
       read_email_batch: {
         Args: { batch_size: number; queue_name: string; vt: number }

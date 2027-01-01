@@ -42,6 +42,10 @@ export async function handleBuildWatchdog(request: Request): Promise<Response> {
   await import("@/server/rails/wallet.server").then((m) => m.drainWalletEvents())
     .catch(() => { console.error("[cron/build-watchdog] wallet delivery unavailable"); });
 
+  // Wallet payouts: unanswered ones are looked up, and an upgraded customer's old wallet is moved into their bank account.
+  await import("@/server/rails/router.server").then((m) => m.sweepWalletPayouts())
+    .catch(() => { console.error("[cron/build-watchdog] wallet payouts unavailable"); });
+
   // Quarter Connect: holds that ran out are released, queued payouts sent, unclear ones looked up, waiting payments checked.
   await import("@/server/rails/connect.server").then((m) => m.sweepConnect())
     .catch(() => { console.error("[cron/build-watchdog] connect pass unavailable"); });

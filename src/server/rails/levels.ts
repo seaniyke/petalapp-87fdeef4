@@ -15,7 +15,7 @@ import { fromUnits, toUnits } from "./economics";
 
 export const LEVELS = [0, 1, 2, 3] as const;
 export type Level = (typeof LEVELS)[number];
-export const PRODUCTS = ["bank_account", "bill_payments", "bank_transfer", "ngn_card", "crypto", "usd_account", "usd_card", "wallet_transfer"] as const;
+export const PRODUCTS = ["bank_account", "bill_payments", "bank_transfer", "ngn_card", "crypto", "usd_account", "usd_card", "wallet_transfer", "own_bank_withdrawal"] as const;
 export type Product = (typeof PRODUCTS)[number];
 
 const Money = z.string().regex(/^\d{1,13}(\.\d{1,2})?$/, 'naira as a decimal string, e.g. "50000"');
@@ -30,9 +30,9 @@ export const LevelRuleZ = z.object({
 export type LevelRule = z.infer<typeof LevelRuleZ>;
 export type LevelRules = Record<Level, LevelRule>;
 
-/** Level 0 is a wallet (19 Dec 2026): loaded by bank transfer, held up to its limit, spent on bills and a dollar card, never sent out. */
-const L0: Product[] = ["bill_payments", "usd_card"];
-const L1: Product[] = ["bank_account", "bill_payments", "bank_transfer", "wallet_transfer", "usd_card", "ngn_card"];
+/** Level 0 is a wallet (19 Dec 2026): loaded by bank transfer, held up to its limit, spent on bills and a dollar card, and paid out only to its owner's own bank account (1 Jan 2027). */
+const L0: Product[] = ["bill_payments", "usd_card", "own_bank_withdrawal"];
+const L1: Product[] = ["bank_account", "bill_payments", "bank_transfer", "wallet_transfer", "usd_card", "ngn_card", "own_bank_withdrawal"];
 const L2: Product[] = [...L1, "crypto"];
 /** Fallback only, used for a level whose stored row is missing or invalid. Amounts follow what Kuda, Moniepoint and OPay publish (16 Dec 2026). */
 export const DEFAULT_LEVELS: LevelRules = {

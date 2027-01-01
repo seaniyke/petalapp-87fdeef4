@@ -1,14 +1,16 @@
 /** Partner-scoped customer wallets and durable in-app transfer reservations. */
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { fromUnits, markupOf, toUnits, type FeeSchedule } from "./economics";
-import { fundingOf, publicRecipient, publicWalletBalance, recipientQuery, transferRoute, walletGate, walletTerms, WalletResolveInput, WalletTransferInput, WalletWithdrawInput } from "./wallet";
+import { computeFee, fromUnits, markupOf, ruleFor, toUnits, type FeeSchedule } from "./economics";
+import { blocksProduct, fundingOf, hasFullName, ownBankAccount, paidInFrom, payoutStep, publicRecipient, publicWalletBalance, recipientQuery, transferRoute, walletGate, walletTerms, WalletCashOutCheck, WalletCashOutInput, WalletResolveInput, WalletTransferInput, WalletWithdrawInput } from "./wallet";
+import { maskAccount } from "./usd-accounts";
+import { bankTransferStatus } from "./bank-transfer.server";
 import { levelState, storedRules } from "./levels.server";
-import { hmacHex, sha256Hex } from "./providers.server";
+import { hmacHex, safeHaven, sha256Hex } from "./providers.server";
 import { lagosDayStart } from "./levels";
 import { transactionEvent, depositEvent } from "./transaction-event";
 import { connectEvent } from "./connect";
 
-type Partner = { id: string; fee_schedule: FeeSchedule };
+type Partner = { id: string; fee_schedule: FeeSchedule; blocked_products?: unknown };
 type Deps = {
   transfer: (from: string, to: string, amount: bigint, ref: string, narration: string) => Promise<"confirmed" | "failed" | "uncertain">;
   forward: (id: string, event: unknown) => Promise<boolean>;
@@ -31,7 +33,10 @@ export async function walletFigures(sb: any, c: any) {
 
 export async function readWallet(c: any) {
   const figures = await walletFigures(supabaseAdmin, c);
-  return figures ? reply({ customer_id: c.id, balance: publicWalletBalance(figures.balance, figures.cap, figures.committed) }) : err(503, "wallet_balance_unavailable");
+  if (!figures) return err(503, "wallet_balance_unavailable");
+  // A customer with a bank account of their own has no wallet to load: it is emptied into the account and stays shut.
+  const shut = fundingOf(c) === "account" ? { can_credit: false, ...(figures.balance <= 0n ? { status: "closed", can_debit: false } : {}) } : {};
+  return reply({ customer_id: c.id, balance: { ...publicWalletBalance(figures.balance, figures.cap, figures.committed), ...shut } });
 }
 
 /** Only a recorded result is replayed. Reserved/uncertain work is returned pending, never sent again. */
@@ -134,6 +139,67 @@ export async function handleCustomerTransfers(req: Request, seg: string[], p: Pa
   return reply({ transaction: closed.transaction }, outcome === "confirmed" ? 201 : 422);
 }
 
+type Outcome = "confirmed" | "failed" | "uncertain";
+type Transfer = Deps["transfer"];
+export type PayoutDeps = {
+  transfer: Transfer;
+  resolve: (bankCode: string, account: string) => Promise<{ name: string | null; session: string } | null>;
+  send: (from: string, session: string, bankCode: string, to: string, amount: bigint, ref: string, narration: string) => Promise<Outcome>;
+};
+const masterAccount = () => { const m = process.env["SAFEHAVEN_REVENUE_ACCOUNT"] ?? ""; return /^\d{10}$/.test(m) ? m : null; };
+
+type Reserved = { result: "reserved" | "replayed"; transaction: any } | { result: "conflict" | "not_found" | "invalid" | "in_flight" | "empty" | "insufficient" | "daily_limit" | "unavailable" };
+/** Sets a wallet payout aside in the database: one at a time per customer, never more than the wallet holds. `amount` null means everything. */
+async function reservePayout(sb: any, partnerId: string, customerId: string, a: { key: string; amount: bigint | null; fee: bigint; hash: string; details: Record<string, unknown>; dayCap: bigint | null }): Promise<Reserved> {
+  const { data, error } = await sb.rpc("rails_reserve_wallet_withdrawal", {
+    p_partner: partnerId, p_customer: customerId, p_key: a.key, p_amount: a.amount === null ? null : fromUnits(a.amount, 2), p_fee: fromUnits(a.fee, 2),
+    p_hash: a.hash, p_details: a.details, p_day_cap: a.dayCap === null ? null : fromUnits(a.dayCap, 2), p_since: lagosDayStart(Date.now()),
+  });
+  if (error || !data || typeof data.result !== "string") return { result: "unavailable" };
+  return data as Reserved;
+}
+
+const closePayout = async (sb: any, id: string, status: "successful" | "failed"): Promise<any | null> => {
+  const { data, error } = await sb.rpc("rails_close_wallet_withdrawal", { p_tx: id, p_status: status });
+  return error || !data ? null : data;
+};
+
+/**
+ * Hands one reserved payout to the bank, once. The row is claimed first, so a payout that is already with the bank
+ * (or already closed as not sent) is never sent by a second caller; an unclear answer leaves it open to be looked up.
+ */
+async function payOut(sb: any, tx: any, send: (reference: string, amount: bigint) => Promise<Outcome>): Promise<any> {
+  const { data: claimed, error } = await sb.from("rails_transactions").update({ details: { ...tx.details, payout: "claimed" }, updated_at: new Date().toISOString() })
+    .eq("id", tx.id).eq("status", "pending").eq("details->>payout", "queued").select("*").maybeSingle();
+  if (error || !claimed) return tx;
+  let outcome: Outcome;
+  try { outcome = await send(String(claimed.provider_ref), toUnits(String(claimed.amount))); } catch { outcome = "uncertain"; }
+  if (outcome === "uncertain") return claimed;
+  return (await closePayout(sb, claimed.id, outcome === "confirmed" ? "successful" : "failed")) ?? claimed;
+}
+
+const payoutReply = (tx: any, replayed = false) =>
+  reply({ transaction: tx, ...(replayed ? { replayed: true } : {}), ...(tx.status === "pending" ? { reconciliation_required: true } : {}) }, tx.status === "pending" ? 202 : tx.status === "failed" ? 422 : replayed ? 200 : 201);
+const refusal = (result: string) =>
+  result === "conflict" ? err(409, "idempotency_conflict") : result === "in_flight" ? err(409, "wallet_payout_in_progress") : result === "empty" ? err(422, "wallet_empty")
+    : result === "insufficient" ? err(422, "insufficient_wallet_balance") : result === "daily_limit" ? err(403, "daily_withdrawal_limit") : result === "not_found" ? err(404, "not_found")
+      : result === "invalid" ? err(422, "invalid_request") : err(503, "wallet_payout_unavailable");
+
+export type WalletMove = { status: "nothing" | "moved" | "being_processed" | "not_moved"; amount?: string; transaction?: any; result?: string };
+/**
+ * Empties a wallet into its owner's own new bank account. Everything left goes, in one payment under one reference;
+ * an unclear answer stays "being processed" and is only looked up. The account is never touched when this fails.
+ */
+export async function moveOwnWallet(sb: any, partnerId: string, c: any, transfer: Transfer, key: string): Promise<WalletMove> {
+  const master = masterAccount();
+  if (!master || !c?.safehaven_account_number || c.pooled) return { status: "not_moved", result: "unavailable" };
+  const r = await reservePayout(sb, partnerId, c.id, { key, amount: null, fee: 0n, hash: "own_bank_account", details: { destination: "own_bank_account" }, dayCap: null });
+  if (r.result === "empty") return { status: "nothing" };
+  if (r.result !== "reserved" && r.result !== "replayed") return { status: r.result === "in_flight" ? "being_processed" : "not_moved", result: r.result };
+  const tx = r.result === "replayed" ? r.transaction : await payOut(sb, r.transaction, (reference, amount) => transfer(master, c.safehaven_account_number, amount, reference, "Your wallet balance"));
+  return { status: tx.status === "successful" ? "moved" : tx.status === "failed" ? "not_moved" : "being_processed", amount: String(tx.amount), transaction: tx, result: r.result };
+}
+
 /** After verification only: move the remaining wallet balance into this same customer's own new bank account. */
 export async function moveWalletToOwnAccount(req: Request, p: Partner, c: any, d: Deps) {
   if (!c.safehaven_account_number || c.pooled) return err(403, "verification_required_to_send");
@@ -141,24 +207,120 @@ export async function moveWalletToOwnAccount(req: Request, p: Partner, c: any, d
   try { raw = await req.json(); } catch { return err(400, "invalid_json"); }
   const b = WalletWithdrawInput.safeParse(raw);
   if (!b.success) return err(422, "invalid_request");
-  const sb: any = supabaseAdmin;
-  const { data: prev, error: pe } = await sb.from("rails_transactions").select("*").eq("partner_id", p.id).eq("idempotency_key", b.data.idempotency_key).maybeSingle();
+  if (!masterAccount()) return err(503, "wallet_not_configured");
+  const moved = await moveOwnWallet(supabaseAdmin, p.id, c, d.transfer, b.data.idempotency_key);
+  if (moved.transaction) return payoutReply(moved.transaction, moved.result === "replayed");
+  return moved.status === "nothing" ? err(422, "wallet_empty") : refusal(moved.result ?? "unavailable");
+}
+
+async function ownAccountsPaidFrom(sb: any, c: any) {
+  const { data: made } = await sb.from("rails_collections").select("id").eq("customer_id", c.id).eq("wallet", true).order("created_at", { ascending: false }).limit(50);
+  const ids = (made ?? []).map((r: any) => r.id);
+  if (!ids.length) return [];
+  const { data: receipts } = await sb.from("rails_collection_receipts").select("payer").in("collection_id", ids).limit(100);
+  return paidInFrom(c, (receipts ?? []).map((r: any) => r.payer));
+}
+
+/** Whether this customer's wallet may pay out to a bank account, and the figures that decide how much. */
+async function cashOutGate(sb: any, p: Partner, c: any) {
+  if (c.pooled || fundingOf(c) !== "wallet") return { no: err(409, "has_bank_account") };
+  const figures = await walletFigures(sb, c);
+  if (!figures) return { no: err(503, "limit_check_unavailable") };
+  if (blocksProduct(p, "own_bank_withdrawal")) return { no: err(403, "not_available") };
+  const no = walletGate(figures.level, figures.rules, "own_bank_withdrawal");
+  if (no) return { no: reply({ error: no.code, message: no.message, required_level: no.required_level }, 403) };
+  if (!hasFullName(c)) return { no: reply({ error: "customer_name_required", message: "A wallet pays out only to its owner's own bank account, so the customer needs a first and a last name." }, 422) };
+  return { figures };
+}
+const MISMATCH = "A wallet pays out only to a bank account in its owner's own name. The name on that account is not the customer's.";
+
+/** Before paying out: the bank's name for an account, whether it is the owner's own, the fee, and their own accounts the wallet was loaded from. */
+export async function checkOwnBank(req: Request, p: Partner, c: any, d: PayoutDeps) {
+  let raw: unknown;
+  try { raw = await req.json(); } catch { return err(400, "invalid_json"); }
+  const b = WalletCashOutCheck.safeParse(raw);
+  if (!b.success) return err(422, "invalid_request");
+  const sb: any = supabaseAdmin, gate = await cashOutGate(sb, p, c);
+  if (gate.no) return gate.no;
+  const fee = b.data.amount ? computeFee(b.data.amount, ruleFor("wallet_withdrawal", p.fee_schedule)) : null;
+  const base = { available: fromUnits(gate.figures.balance > 0n ? gate.figures.balance : 0n, 2), fee: fee === null ? null : fromUnits(fee, 2), paid_in_from: await ownAccountsPaidFrom(sb, c) };
+  if (!b.data.bank_code || !b.data.account_number) return reply(base);
+  const found = await d.resolve(b.data.bank_code, b.data.account_number);
+  if (!found?.name) return reply({ error: "account_not_found", message: "That account could not be looked up. Nothing was sent." }, 422);
+  const matches = ownBankAccount(c, found.name);
+  return reply({ ...base, bank_code: b.data.bank_code, account_number: b.data.account_number, account_name: found.name, matches, ...(matches ? {} : { message: MISMATCH }) });
+}
+
+/**
+ * A wallet pays out to a bank account in its owner's own name and nowhere else. The bank is asked whose account it
+ * is on every request, the amount and fee are set aside before the bank is asked to pay, and the day's total out
+ * never passes what the wallet may hold.
+ */
+export async function withdrawToOwnBank(req: Request, p: Partner, c: any, d: PayoutDeps) {
+  let raw: unknown;
+  try { raw = await req.json(); } catch { return err(400, "invalid_json"); }
+  const parsed = WalletCashOutInput.safeParse(raw);
+  if (!parsed.success) return err(422, "invalid_request");
+  const b = parsed.data, amount = toUnits(b.amount), sb: any = supabaseAdmin;
+  if (amount <= 0n) return err(422, "invalid_request");
+  const hash = await sha256Hex(JSON.stringify({ bank: b.bank_code, account: b.account_number, amount: fromUnits(amount, 2) }));
+  const { data: prev, error: pe } = await sb.from("rails_transactions").select("*").eq("partner_id", p.id).eq("idempotency_key", b.idempotency_key).maybeSingle();
   if (pe) return err(503, "transfer_store_unavailable");
-  if (prev) return prev.kind === "wallet_withdrawal" && prev.customer_id === c.id ? reply({ transaction: prev, replayed: true }, prev.status === "pending" ? 202 : 200) : err(409, "idempotency_conflict");
-  const master = process.env["SAFEHAVEN_REVENUE_ACCOUNT"] ?? "";
-  if (!/^\d{10}$/.test(master)) return err(503, "wallet_not_configured");
-  const { data: left, error } = await sb.rpc("rails_wallet_balance", { p_customer: c.id });
-  if (error || left === null) return err(503, "wallet_balance_unavailable");
-  const amount = toUnits(String(left));
-  if (amount <= 0n) return err(422, "wallet_empty");
-  const reference = `wallet-bank-${crypto.randomUUID()}`;
-  const { data: tx, error: reserveError } = await sb.from("rails_transactions").insert({ partner_id: p.id, customer_id: c.id, kind: "wallet_withdrawal", provider: "safehaven", idempotency_key: b.data.idempotency_key, provider_ref: reference, currency: "ngn", amount: fromUnits(amount, 2), fee: 0, partner_share: 0, platform_share: 0, status: "pending", details: { funding: "wallet", destination: "own_bank_account", provider_reference: reference } }).select("*").single();
-  if (reserveError || !tx) return err(409, "wallet_transfer_not_reserved");
-  let outcome: "confirmed" | "failed" | "uncertain";
-  try { outcome = await d.transfer(master, c.safehaven_account_number, amount, reference, "Your wallet balance"); } catch { outcome = "uncertain"; }
-  if (outcome === "uncertain") return reply({ transaction: tx, reconciliation_required: true }, 202);
-  const { data: saved, error: saveError } = await sb.from("rails_transactions").update({ status: outcome === "confirmed" ? "successful" : "failed", updated_at: new Date().toISOString() }).eq("id", tx.id).eq("status", "pending").select("*").maybeSingle();
-  return saveError || !saved ? reply({ transaction: tx, reconciliation_required: true }, 202) : reply({ transaction: saved }, outcome === "confirmed" ? 201 : 422);
+  if (prev) return prev.kind === "wallet_withdrawal" && prev.customer_id === c.id && prev.details?.request_hash === hash ? payoutReply(prev, true) : err(409, "idempotency_conflict");
+  const gate = await cashOutGate(sb, p, c);
+  if (gate.no) return gate.no;
+  const master = masterAccount();
+  if (!master) return err(503, "wallet_not_configured");
+  const found = await d.resolve(b.bank_code, b.account_number);
+  if (!found?.name) return reply({ error: "account_not_found", message: "That account could not be looked up. Nothing was sent." }, 422);
+  if (!ownBankAccount(c, found.name)) return reply({ error: "destination_name_mismatch", message: MISMATCH }, 422);
+  const fee = computeFee(b.amount, ruleFor("wallet_withdrawal", p.fee_schedule));
+  const r = await reservePayout(sb, p.id, c.id, {
+    key: b.idempotency_key, amount, fee, hash, dayCap: gate.figures.cap,
+    details: { destination: "external_bank", bank_code: b.bank_code, account: maskAccount(b.account_number), account_name: found.name, narration: b.narration ?? "Wallet withdrawal" },
+  });
+  if (r.result === "replayed") return payoutReply(r.transaction, true);
+  if (r.result !== "reserved") return refusal(r.result);
+  const tx = await payOut(sb, r.transaction, (reference, sum) => d.send(master, found.session, b.bank_code, b.account_number, sum, reference, b.narration ?? "Wallet withdrawal"));
+  try { await drainWalletEvents(2, p.id); } catch { /* the authenticated watchdog retries */ }
+  return payoutReply(tx);
+}
+
+/**
+ * The background pass: a payout set aside and never handed to the bank is closed as not sent, one the bank was asked
+ * about is looked up (never sent again), and a customer who now has a bank account has what is left in their old
+ * wallet moved into it.
+ */
+export async function settleWalletPayouts(sb: any, transfer: Transfer, limit = 10): Promise<{ unsent: number; looked: number; moved: number }> {
+  const out = { unsent: 0, looked: 0, moved: 0 }, now = Date.now();
+  const { data: open } = await sb.from("rails_transactions").select("*").eq("kind", "wallet_withdrawal").eq("status", "pending").order("updated_at").limit(limit);
+  for (const tx of open ?? []) {
+    const step = payoutStep(tx, now);
+    if (step === "unsent") {
+      const { data } = await sb.from("rails_transactions").update({ status: "failed", fee: 0, platform_share: 0, details: { ...tx.details, payout: "unsent" }, updated_at: new Date().toISOString() })
+        .eq("id", tx.id).eq("status", "pending").eq("details->>payout", "queued").select("id").maybeSingle();
+      if (data) out.unsent += 1;
+    } else if (step === "look_up") {
+      out.looked += 1;
+      let status: "pending" | "successful" | "failed" = "pending";
+      try {
+        const r = await safeHaven("POST", "/transfers/status", { paymentReference: tx.provider_ref });
+        // A not-found answer is not proof that an unanswered payment did not happen.
+        if (r.ok && Number(r.data?.statusCode ?? 200) === 200 && r.data?.data) status = bankTransferStatus(r.data.data);
+      } catch { /* looked at again on a later pass */ }
+      if (status !== "pending") await closePayout(sb, tx.id, status);
+      else await sb.from("rails_transactions").update({ updated_at: new Date().toISOString() }).eq("id", tx.id).eq("status", "pending");
+    }
+  }
+  const { data: due } = await sb.rpc("rails_wallets_to_sweep", { p_limit: limit });
+  const ids = (Array.isArray(due) ? due : []).map((r: any) => r?.customer_id).filter((v: unknown) => typeof v === "string");
+  if (ids.length) {
+    const { data: customers } = await sb.from("rails_customers").select("*").in("id", ids);
+    for (const c of customers ?? []) {
+      try { if ((await moveOwnWallet(sb, c.partner_id, c, transfer, `wallet-sweep-${crypto.randomUUID()}`)).status === "moved") out.moved += 1; } catch { /* tried again on a later pass */ }
+    }
+  }
+  return out;
 }
 
 /** Stable delivery IDs, the existing timestamped Rails signature, and durable exponential backoff. */

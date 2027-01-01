@@ -4,12 +4,14 @@
  * A person with no bank account of their own (nothing proved yet, or a customer outside Nigeria) still has a
  * wallet: their naira sits in the platform's own bank account and is tracked only by the ledger. It is loaded
  * through a temporary collection account, capped by the customer's level, spent inside the business's app, and
- * never paid out to a bank. Customers of one business can send to each other; where the money really moves
+ * paid out only to a bank account in its owner's own name. Once the owner has a bank account of their own the
+ * wallet is emptied into it and takes nothing more. Customers of one business can send to each other; where the money really moves
  * depends on whether each side holds a wallet or a bank account.
  */
 import { z } from "zod";
 import { fromUnits, toUnits } from "./economics";
 import { LEVELS, type Level, type LevelRules, type Product } from "./levels";
+import { sameHolder } from "./usd-accounts";
 
 export type Funding = "pooled" | "wallet" | "account";
 type Facts = { pooled?: unknown; account_type?: unknown; safehaven_account_number?: unknown } | null | undefined;
@@ -72,6 +74,11 @@ export const WalletTransferInput = z.object({
 }).strict();
 export const WalletResolveInput = z.object({ recipient: z.string().trim().min(3).max(200), amount: Money.optional() }).strict();
 export const WalletWithdrawInput = z.object({ idempotency_key: Key }).strict();
+const BankCode = z.string().regex(/^\d{3,6}$/), AccountNumber = z.string().regex(/^\d{10}$/);
+/** A wallet paying out to a bank account: always the owner's own, so the only choices are which account and how much. */
+export const WalletCashOutInput = z.object({ bank_code: BankCode, account_number: AccountNumber, amount: Money, narration: z.string().trim().max(100).optional(), idempotency_key: Key }).strict();
+export const WalletCashOutCheck = z.object({ bank_code: BankCode.optional(), account_number: AccountNumber.optional(), amount: Money.optional() }).strict()
+  .refine((b) => Boolean(b.bank_code) === Boolean(b.account_number), "Send bank_code and account_number together");
 export const WalletSettleInput = z.object({ status: z.enum(["successful", "failed"]) }).strict();
 
 export type RecipientQuery = { by: "id" | "account" | "phone" | "email" | "username"; value: string };
@@ -121,3 +128,35 @@ export function definiteRefusal(r: { ok: boolean; status: number; data?: any }):
 /** Services a business is not given, whatever its customers' levels. */
 export const blocksProduct = (p: { blocked_products?: unknown } | null | undefined, product: Product): boolean =>
   Array.isArray(p?.blocked_products) && p.blocked_products.includes(product);
+
+type Named = { first_name?: unknown; last_name?: unknown };
+const words = (v: unknown) => String(v ?? "").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Z ]/g, " ").split(/\s+/).filter((x) => x.length >= 2);
+/** A wallet pays out only for a customer held under at least two names: one name alone matches too many accounts. */
+export const hasFullName = (c: Named): boolean => new Set([...words(c.first_name), ...words(c.last_name)]).size >= 2;
+/** Whether the bank's name for an account is the wallet owner's own: two of their names must appear in it. */
+export const ownBankAccount = (c: Named, lookedUpName: unknown): boolean => hasFullName(c) && sameHolder(c, lookedUpName);
+
+export type Payer = { account_number?: unknown; account_name?: unknown; bank_code?: unknown } | null | undefined;
+/** Accounts this wallet was loaded from that are in the owner's own name: offered first when they take money out. */
+export function paidInFrom(c: Named, payers: readonly Payer[]): { bank_code: string; account_number: string; account_name: string }[] {
+  const out = new Map<string, { bank_code: string; account_number: string; account_name: string }>();
+  for (const p of payers) {
+    const number = p?.account_number, bank = p?.bank_code, name = p?.account_name;
+    if (typeof number !== "string" || !/^\d{10}$/.test(number) || typeof bank !== "string" || !/^\d{3,6}$/.test(bank) || typeof name !== "string") continue;
+    if (ownBankAccount(c, name)) out.set(`${bank}:${number}`, { bank_code: bank, account_number: number, account_name: name });
+  }
+  return [...out.values()].slice(0, 5);
+}
+
+export type PayoutState = "queued" | "claimed" | "done" | "unsent";
+/**
+ * What the background check does with a payout still open. One set aside and never handed to the bank is closed as
+ * not sent after two minutes; one the bank was asked about is only ever looked up, never sent again.
+ */
+export function payoutStep(tx: { status?: unknown; updated_at?: unknown; details?: { payout?: unknown } | null }, nowMs: number): "wait" | "unsent" | "look_up" {
+  if (tx.status !== "pending") return "wait";
+  const age = nowMs - Date.parse(String(tx.updated_at ?? ""));
+  if (!Number.isFinite(age)) return "wait";
+  if (tx.details?.payout === "queued") return age > 120_000 ? "unsent" : "wait";
+  return age > 60_000 ? "look_up" : "wait";
+}

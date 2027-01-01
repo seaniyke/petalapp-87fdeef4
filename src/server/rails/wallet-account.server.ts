@@ -7,7 +7,8 @@ import { chargeCreditNgn } from "./partner-credit.server";
 import { computeFee, ruleFor, type FeeSchedule } from "./economics";
 const Input = z.object({ identity_id: z.string().min(1).max(100), otp: z.string().regex(/^\d{4,8}$/), bvn: z.string().regex(/^\d{11}$/).optional(), nin: z.string().regex(/^\d{11}$/).optional() }).strict().refine((b) => Boolean(b.bvn) !== Boolean(b.nin), "Send exactly one of bvn or nin");
 const reply = (data: unknown, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
-export async function openWalletBankAccount(req: Request, p: { id: string; fee_schedule: FeeSchedule }, c: any, project: (c: any) => unknown) {
+type Transfer = (from: string, to: string, amount: bigint, ref: string, narration: string) => Promise<"confirmed" | "failed" | "uncertain">;
+export async function openWalletBankAccount(req: Request, p: { id: string; fee_schedule: FeeSchedule }, c: any, project: (c: any) => unknown, transfer?: Transfer) {
   if (c.safehaven_account_number) return reply({ customer: project(c), replayed: true });
   if (fundingOf(c) !== "wallet") return reply({ error: "individuals_only" }, 403);
   let raw: unknown;
@@ -23,7 +24,16 @@ export async function openWalletBankAccount(req: Request, p: { id: string; fee_s
     if (saveError || !saved) return reply({ status: "pending", reconciliation_required: true }, 202);
     await sb.from("rails_bank_openings").update({ status: "successful", updated_at: new Date().toISOString() }).eq("customer_id", c.id);
     await chargeCreditNgn(sb, p.id, "kyc_lookup", computeFee("0", ruleFor("kyc_lookup", p.fee_schedule)), `lookup-${b.data.identity_id}`);
-    return reply({ customer: project(saved), wallet_balance_preserved: true }, 201);
+    // One balance, never two: what the wallet holds moves into the new account now. The account stands whatever
+    // happens to this payment; an unclear answer is looked up in the background and never sent again.
+    let wallet: { status: string; amount?: string } = { status: "being_processed" };
+    if (transfer) {
+      try {
+        const moved = await (await import("./wallet.server")).moveOwnWallet(sb, p.id, saved, transfer, `wallet-sweep-${crypto.randomUUID()}`);
+        wallet = { status: moved.status === "not_moved" ? "being_processed" : moved.status, ...(moved.amount ? { amount: moved.amount } : {}) };
+      } catch { /* the background pass moves it */ }
+    }
+    return reply({ customer: project(saved), wallet_balance_preserved: true, wallet }, 201);
   };
   const { error: reserved } = await sb.from("rails_bank_openings").insert({ customer_id: c.id, partner_id: p.id });
   if (reserved) {

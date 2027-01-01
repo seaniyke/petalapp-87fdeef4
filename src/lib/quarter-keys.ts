@@ -93,7 +93,7 @@ export type KeySpend =
 export function keySpend(method: string, seg: readonly string[], body: unknown): KeySpend {
   if (method === "GET") return { kind: "none" };
   const at = (...parts: string[]) => seg.length === parts.length && parts.every((x, i) => x === "*" || x === seg[i]);
-  const counted = method === "POST" && (at("transfers", "bank") || at("transfers", "wallet") || (seg[0] === "vas" && seg.length === 2 && BILLS.includes(seg[1] ?? "")));
+  const counted = method === "POST" && (at("transfers", "bank") || at("transfers", "wallet") || at("customers", "*", "wallet", "withdraw") || (seg[0] === "vas" && seg.length === 2 && BILLS.includes(seg[1] ?? "")));
   if (counted) {
     const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
     const amount = b["amount"], ref = b["idempotency_key"];

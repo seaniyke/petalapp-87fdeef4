@@ -1,3 +1,11 @@
+# Starter wallet: own-name way out and one balance (owner, 1 Jan 2027, 19:46 UTC)
+- [x] A level 0 wallet pays out only to a bank account in its owner's own name (the bank's name is read on every request); a day's total never passes what the wallet may hold; names lock once the wallet is funded
+- [x] Opening a bank account moves the whole wallet into it; money reaching the old wallet later follows; unclear answers are looked up, never sent again
+- [x] Checked: 20 new rule tests, the database's own rules on a throwaway customer (undone), partner guide updated
+- [ ] Not checked: a real payout or a real upgrade with money in the wallet (needs a live customer and publishing)
+- [ ] Not built: starting Launch and Build customers at level 0 (sign-up still asks for BVN or NIN first), and the wallet steps inside the standard and custom apps
+- [ ] Postman file for partners still lacks the two new requests
+
 # Custom apps: the customer never leaves the app (owner, 1 Jan 2027, 18:22 UTC)
 - [x] Batch 1, foundation: sign-in with an emailed code, opening an account (BVN or NIN and the bank's code), first PIN, changing the PIN, approving with the PIN (bank transfer, bills, thrift, savings, Akawo, rewards), the customer's level and identity check, sign-out. All inside the custom app, as Quarter's own finished parts that wear each app's design; nothing sends a customer to usequarter.com. The builder is also told how a money app is laid out on a phone and a computer.
   - Checked here: 3,923 tests pass, the parts compile as shipped, and a sample app was driven in a real browser on a computer and a phone (sign in, wrong and right code, open an account, first PIN, approve with wrong then right PIN, cancel, change PIN, sign out) with the address never changing.

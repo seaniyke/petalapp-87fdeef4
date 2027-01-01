@@ -31,7 +31,7 @@ import { lagosMoment, receiptFacts, receiptText } from "@/lib/bank-history";
 import { receiptImage } from "@/lib/receipt-image";
 
 export type BankTab = "home" | "cards" | "crypto" | "dollars" | "me";
-const UNLOCKS: Record<string, string> = { bank_account: "Bank account", bill_payments: "Bills and airtime", bank_transfer: "Transfers", wallet_transfer: "Sending to other customers", ngn_card: "Naira card", crypto: "Crypto", usd_account: "Dollar account", usd_card: "Dollar card" };
+const UNLOCKS: Record<string, string> = { own_bank_withdrawal: "Withdrawing to your own bank account", bank_account: "Bank account", bill_payments: "Bills and airtime", bank_transfer: "Transfers", wallet_transfer: "Sending to other customers", ngn_card: "Naira card", crypto: "Crypto", usd_account: "Dollar account", usd_card: "Dollar card" };
 const NEEDS: Record<string, string> = { bvn_or_nin: "your BVN or NIN", id_document_and_selfie: "a photo of your ID and a short selfie", proof_of_address: "a recent utility bill or bank statement" };
 const UPGRADE_ERRORS: Record<string, string> = {
   expired: "This page has expired. Open it again.", not_allowed: "Upgrades aren't available from this page. Go back to the app to continue.", nothing_to_do: "There's nothing to upgrade right now.",
