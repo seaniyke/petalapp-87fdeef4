@@ -65,6 +65,11 @@ export function testCustomer(c: TestCustomerRow) {
   };
 }
 
+/** The signed alert sent when a test crypto payment request is marked as paid: a deposit alert with its `checkout` block, marked as a test. */
+export function testDepositAlert(v: { id: string; customer_id: string | null; coin: string; network: string; amount: string | null; received: string; reference: string | null; metadata: Record<string, unknown>; status: string }) {
+  return { type: "deposit.successful", test: true, data: { id: `test_${v.id}`, customer_id: v.customer_id, kind: "crypto_deposit", amount: v.received, currency: v.coin, fee: "0", status: "successful", coin: v.coin, network: v.network, txid: null, checkout: { id: v.id, reference: v.reference, metadata: v.metadata, amount: v.amount, received: v.received, status: v.status } } };
+}
+
 /** What every test answer says beside its data, so nobody mistakes it for a real customer or real money. */
 export const TEST_NOTE = "Test mode: this is a test customer. No bank, card, identity check or money is involved until Quarter approves this business.";
 

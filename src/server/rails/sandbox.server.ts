@@ -10,7 +10,7 @@ import { CardInput, CardStatusInput, CardholderInput, brandOffered, BRAND_REFUSA
 import { CheckoutInput, publicCheckout } from "./crypto-ramp";
 import { PaymentInput, paymentView } from "./connect";
 import { z } from "zod";
-import { MAX_TEST_CARDS_PER_CUSTOMER, MAX_TEST_CUSTOMERS, MAX_TEST_OBJECTS, TEST_NOTE, sandboxCall, testCardRow, testCheckoutRow, testCustomer, testPaidAlert, testPaymentRow, testSession, type TestCustomerRow, type TestObjectRow } from "./sandbox";
+import { MAX_TEST_CARDS_PER_CUSTOMER, MAX_TEST_CUSTOMERS, MAX_TEST_OBJECTS, TEST_NOTE, sandboxCall, testCardRow, testCheckoutRow, testCustomer, testDepositAlert, testPaidAlert, testPaymentRow, testSession, type TestCustomerRow, type TestObjectRow } from "./sandbox";
 
 export type SandboxDeps = {
   json: (data: unknown, status?: number) => Response;
@@ -208,10 +208,15 @@ export async function handleSandbox(req: Request, m: string, seg: readonly strin
       if (error) return d.err(503, "test_store_unavailable");
     }
     const row = { ...o, data };
-    if (kind === "checkout") return d.json({ checkout: checkoutView(row), ...(paid ? { replayed: true } : {}), test: true, note: NOTHING_REAL });
-    const view = paymentOf(row);
     // One signed alert, in the real event's shape, the first time only; whether the business's server took it is said plainly.
-    const alert = paid ? "not_repeated" : !p.webhook_url ? "no_address_saved" : (await d.forward(p.id, testPaidAlert(view))) ? "delivered" : "not_accepted";
+    const tell = async (event: unknown) => paid ? "not_repeated" : !p.webhook_url ? "no_address_saved" : (await d.forward(p.id, event)) ? "delivered" : "not_accepted";
+    if (kind === "checkout") {
+      const checkout = checkoutView(row);
+      const alert = await tell(testDepositAlert(checkout));
+      return d.json({ checkout, ...(paid ? { replayed: true } : {}), alert, test: true, note: NOTHING_REAL });
+    }
+    const view = paymentOf(row);
+    const alert = await tell(testPaidAlert(view));
     return d.json({ payment: view, ...(paid ? { replayed: true } : {}), alert, test: true, note: NOTHING_REAL });
   }
 

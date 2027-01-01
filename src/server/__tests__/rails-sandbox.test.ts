@@ -129,6 +129,17 @@ describe("test mode answers a customer and the hosted page without a provider", 
     const stranger = await call("POST", "/sessions", { customer_id: "5f0c1c1e-2a55-4a6e-9a39-6a0c2f1f4a11" });
     expect(stranger).toMatchObject({ status: 404, data: { error: "customer_not_found" } });
   });
+  it("marks a test crypto payment request paid once and sends one deposit alert marked as a test", async () => {
+    const { call, alerts } = setup();
+    const made = await call("POST", "/customers", person);
+    const asked = await call("POST", "/crypto/checkouts", { customer_id: made?.data.customer.id, coin: "usdt", network: "trc20", amount: "10", idempotency_key: "checkout-0001", reference: "order-9" });
+    expect(asked).toMatchObject({ status: 201, data: { test: true, checkout: { address: null, address_status: "test_mode", status: "pending" } } });
+    const paid = await call("POST", "/test/pay", { checkout_id: asked?.data.checkout.id });
+    expect(paid?.data).toMatchObject({ alert: "delivered", checkout: { status: "paid" } });
+    expect(alerts).toEqual([expect.objectContaining({ type: "deposit.successful", test: true, data: expect.objectContaining({ kind: "crypto_deposit", checkout: expect.objectContaining({ id: asked?.data.checkout.id, reference: "order-9", status: "paid" }) }) })]);
+    expect((await call("POST", "/test/pay", { checkout_id: asked?.data.checkout.id }))?.data).toMatchObject({ replayed: true, alert: "not_repeated" });
+    expect(alerts).toHaveLength(1);
+  });
   it("leaves the customer list and a customer it does not know to the ordinary read, so a trial product keeps its own customers", async () => {
     const { sb, call } = setup();
     expect((await call("GET", "/customers"))?.data).toMatchObject({ data: [], test: true });
