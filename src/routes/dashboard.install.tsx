@@ -119,7 +119,14 @@ function ConnectPage() {
       <section aria-labelledby="more-h" className={panel}>
         <h2 id="more-h" className={heading}>More, if you need it</h2>
         <div className="mt-4 divide-y divide-border border-y border-border">
-          {(!f.connection.showPrompt || !embed) && prompt ? <More title={embed ? "Connect another product" : "Add it to a product you already have"} hint="Only if you need it."><CopyButton text={prompt} label="Copy the prompt" done="Prompt copied" className={quietBtn} /></More> : null}
+          {(!f.connection.showPrompt || !embed) && prompt ? <More title="Instructions for your app builder" hint={embed ? "Optional — your product is already connected." : "Optional — add Quarter to an app you already have."}>
+            <p className="text-sm text-muted-foreground">Copy these instructions into the AI tool building your app, or share them with your developer.</p>
+            <CopyButton text={prompt} label="Copy setup instructions" done="Instructions copied" className={`${quietBtn} mt-4`} />
+            <details className="qd-more group mt-4">
+              <summary><span className="text-sm font-semibold text-foreground">Read the instructions</span></summary>
+              <pre tabIndex={0} aria-label="Quarter setup instructions" className="max-h-80 overflow-y-auto whitespace-pre-wrap pb-2 font-mono text-xs leading-relaxed text-muted-foreground">{prompt}</pre>
+            </details>
+          </More> : null}
           {/* A business with its own product already has its own app; these belong to Quarter's ready-made one. */}
           {embed && part !== "phone-app" ? null : <More id="phone-app" title="Put it in the app stores" hint="Your web product works without it." open={part === "phone-app"}>
             <StoreGuide name={partner.name} scope={c.scope} />
