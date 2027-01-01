@@ -6,6 +6,13 @@ inside the shared shell. The live website is not changed by this repository.
 ## Google Play package, 1 January 2027
 
 - App ID `com.paynaija.app`, app name PayNaija, version code 1.
+- Signed release finished on 1 January 2027 at 17:06 UTC (runner build
+  `6b37d8fcc6b5e9fd921c7fcf`). The AAB is delivered in Files as
+  `PayNaija-Google-Play/PayNaija-com.paynaija.app-release.aab`.
+  Archive integrity, app ID, website address, native user-agent and JAR signature
+  verified; SHA-256 `d03b5f54f613a3c63901b751e82460ca1926da675b33a03897455d2e80305c5d`.
+- This is a release package, not a Google Play publication. Store upload, listing,
+  review and required testing remain pending access to PayNaija's Play Console.
 - The November test APKs were debug builds; their fingerprint (`07:35:86:...:9E:3A`) is the
   runner's debug key and cannot sign a store upload. No upload key existed before today.
 - New upload key: alias `paynaija-upload`,

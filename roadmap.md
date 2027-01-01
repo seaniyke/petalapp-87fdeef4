@@ -1,3 +1,10 @@
+# PayNaija Google Play delivery (1 Jan, 17:06 UTC)
+- [x] Embed setup, website origins, logo and current assistant guidance; $12.51 Custard credit carried across once (balance immediately afterward $14.51).
+- [x] Signed Google Play AAB made for com.paynaija.app, version code 1; archive integrity, configuration and signature verified; delivered in Files. Upload key backed up privately.
+- [ ] Store upload, listing, review and any Google-required testing wait on access to PayNaija's own Play Console. No store publication claimed.
+- [ ] PayNaija must finish owner verification, payout account and brand colour in its portal; live-money journeys and installation on a real phone remain untested.
+- [ ] Add Google's final app-signing fingerprint to PayNaija's website after Play App Signing is configured; the upload certificate is not the installed Play app's certificate.
+
 # Queens Savers pilot failures (1 Jan, 15:08 UTC)
 - [x] 405 on the signed-in app: the built-site guard took a loading screen for a blank page and reported it to an address that refuses reports. Guard no longer alarms while loading, reports to a working address, and the check ignores that request.
 - [x] 404 when put online: a fresh upload is given time to appear before it is called broken.
