@@ -108,6 +108,8 @@ export function answered(id: QuestionId, draft: Draft, docs: ReadonlyArray<strin
 /** Going live is two steps: the business itself, then its domain name. */
 export const STEPS = ["business", "domain"] as const;
 export type Step = (typeof STEPS)[number];
+/** A business adding Quarter to its own product keeps its own address: it is asked about the business only. */
+export const asksDomain = (path: string): boolean => path !== "embed";
 export const stepOf = (id: QuestionId): Step => (id === "domain" ? "domain" : "business");
 
 /** The first question still to answer, or null when the application is ready to send. */

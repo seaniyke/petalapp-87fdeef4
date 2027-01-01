@@ -123,8 +123,8 @@ export function Slide({ children, disabled, busy, onDone }: { children: ReactNod
 /** The one way to reach help, the same on every screen: a microphone and the word Support. */
 export function SupportButton({ onClick, fresh }: { onClick: () => void; /** A reply is waiting to be read. */ fresh?: boolean }) {
   return (
-    <button type="button" onClick={onClick} className="qb-press relative inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg bg-foreground px-3.5 text-[14px] font-bold text-background">
-      <Mic className="h-[17px] w-[17px]" strokeWidth={2.2} />Support
+    <button type="button" onClick={onClick} className="qb-press relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-foreground px-3 text-[13px] font-semibold text-background">
+      <Mic className="h-[15px] w-[15px]" strokeWidth={2.2} />Support
       {fresh ? <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-destructive ring-2 ring-background"><span className="sr-only">New reply</span></span> : null}
     </button>
   );

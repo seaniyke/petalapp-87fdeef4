@@ -8,7 +8,8 @@
  */
 import { LIST_PAGE } from "@/lib/paging";
 import * as React from "react";
-import { Answers, REVIEW_HOURS, approvalOutcome, cleanDraft, type GoLiveStatus } from "@/lib/quarter-golive";
+import { Answers, REVIEW_HOURS, approvalOutcome, asksDomain, cleanDraft, type GoLiveStatus } from "@/lib/quarter-golive";
+import { publicConsolePartner } from "./console";
 import { DOC_WORDS, missingDocs } from "@/lib/quarter-documents";
 import { documentsOf, listDocuments } from "./documents.server";
 import { DOMAIN_PRICE_USD, invoiceFile, invoiceKind, invoiceLine, paidWords, usd, type InvoiceKind } from "@/lib/quarter-invoice";
@@ -88,7 +89,7 @@ export async function applicationOf(sb: any, partner: Partner) {
   // Buying a name is offered only while the seller answers; an application already in is not asked again.
   const open = !data?.status || data.status === "draft" || data.status === "changes";
   const can_buy = open ? await (await import("./domain-order.server")).sellerAnswers() : false;
-  return { ok: true as const, documents, built: Boolean(product), can_buy, domain_fee: usd(DOMAIN_PRICE_USD), status: STATUS(data?.status), answers: draft, note: typeof data?.note === "string" ? data.note : null, submitted_at: typeof data?.submitted_at === "string" ? data.submitted_at : null, hours: REVIEW_HOURS };
+  return { ok: true as const, documents, built: Boolean(product), domain_step: asksDomain(publicConsolePartner(partner).path), can_buy, domain_fee: usd(DOMAIN_PRICE_USD), status: STATUS(data?.status), answers: draft, note: typeof data?.note === "string" ? data.note : null, submitted_at: typeof data?.submitted_at === "string" ? data.submitted_at : null, hours: REVIEW_HOURS };
 }
 
 /** Keeps what was typed so far. An application already with Quarter, or already decided, is not changed. */
@@ -109,7 +110,10 @@ export async function saveDraft(sb: any, partner: Partner, input: unknown) {
 /** Sends the application to Quarter. Every answer must be complete; sending twice changes nothing. */
 export async function submitApplication(sb: any, partner: Partner, input: unknown) {
   if (partner.status !== "testing") return fail("not_testing", "This business is already live.");
-  const parsed = Answers.safeParse(cleanDraft(input));
+  // A business with its own product is never asked for a domain name, whatever the page sends.
+  const typed = cleanDraft(input);
+  if (!asksDomain(publicConsolePartner(partner).path)) { typed.domain_way = "later"; delete typed.domain; }
+  const parsed = Answers.safeParse(typed);
   if (!parsed.success) return fail("incomplete", "Some answers are missing. Go back and fill them in.");
   // A company sends its CAC papers with its answers; a person with no company is asked for none.
   if (parsed.data.party === "company") {

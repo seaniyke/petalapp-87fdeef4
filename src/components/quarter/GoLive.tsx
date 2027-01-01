@@ -23,6 +23,7 @@ const WAYS: DomainWay[] = ["own", "buy", "later"];
 
 /**
  * Going live in two steps: the business itself, then its domain name (one it has, one to buy here, or none yet).
+ * A business adding Quarter to its own product keeps its own address, so it has the first step only.
  * Everything is saved as it is typed and nothing is paid here. Once sent, Quarter reviews it within REVIEW_HOURS
  * while the business keeps testing; its domain name is connected once it is live.
  */
@@ -51,8 +52,10 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
     setDraft(data.answers); setDocs(data.documents);
     if (data.answers.domain_way === "buy" && data.answers.domain) setQuery(data.answers.domain);
     const open = firstOpen(data.answers, data.documents.map((d) => d.kind));
-    setStep(open ? stepOf(open) : "domain");
+    setStep(open && data.domain_step ? stepOf(open) : data.domain_step ? "domain" : "business");
   }, [data]);
+  // Only a business whose app Quarter runs is asked where customers will find it.
+  const asks = data?.domain_step !== false;
 
   const kinds = docs.map((d) => d.kind);
   const status = sent ? "submitted" : data?.status ?? "none";
@@ -75,6 +78,7 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
     e.preventDefault();
     const open = questionsFor(draft.party).find((q) => q.id !== "domain" && !answered(q.id, draft, kinds));
     if (open) { setError(MISSING[open.id]); return; }
+    if (!asks) { void send(e); return; }
     setError(null); setStep("domain");
   }
   async function search(e: FormEvent) {
@@ -90,7 +94,8 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
   async function send(e: FormEvent) {
     e.preventDefault();
     // A name typed but not yet tidied is sent as it will be used.
-    const ready: Draft = draft.domain_way === "own" ? { ...draft, domain: cleanName(draft.domain) ?? draft.domain ?? "" } : draft;
+    const { domain: _unasked, ...business } = draft;
+    const ready: Draft = !asks ? { ...business, domain_way: "later" } : draft.domain_way === "own" ? { ...draft, domain: cleanName(draft.domain) ?? draft.domain ?? "" } : draft;
     const open = firstOpen(ready, kinds);
     if (open) { if (stepOf(open) === "business") setStep("business"); setError(open === "domain" && ready.domain_way === "own" ? "Enter a domain name you own, such as yourbusiness.com." : open === "domain" && ready.domain_way === "buy" ? "Search, then pick a name." : MISSING[open]); return; }
     if (ready.confirmed !== true) { setError("Tick the box to confirm."); return; }
@@ -120,7 +125,7 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
 
   return (
     <div className="qg" role="dialog" aria-modal="true" aria-label="Go live">
-      <div className="qg-bar" aria-hidden="true"><i style={{ width: `${!editing ? 100 : step === "business" ? 34 : 67}%` }} /></div>
+      <div className="qg-bar" aria-hidden="true"><i style={{ width: `${!editing ? 100 : !asks ? 50 : step === "business" ? 34 : 67}%` }} /></div>
       <header className="qg-top">
         <span className="qg-mark" aria-hidden="true">Qtr</span>
         <p>Go live <span>· {business}</span></p>
@@ -142,7 +147,7 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
             <span className="qg-tick" aria-hidden="true"><Check size={30} strokeWidth={2.6} /></span>
             <h1>Sent. We're on it.</h1>
             <p className="qg-hint">We'll email you within {REVIEW_HOURS} hours. Nothing to pay now, so keep testing your product.</p>
-            <p className="qg-hint" data-testid="golive-domain-next">{after}</p>
+            {asks ? <p className="qg-hint" data-testid="golive-domain-next">{after}</p> : null}
             <Link to="/dashboard" search={scope} className="qg-ok">Back to your dashboard</Link>
           </div>
         ) : status === "approved" ? (
@@ -161,7 +166,7 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
         ) : step === "business" ? (
           <form key="business" className="qg-q" onSubmit={toDomain} noValidate data-testid="golive-business">
             {status === "changes" && data.note ? <p className="qg-note" role="status"><b>One more thing from Quarter</b>{data.note}</p> : null}
-            <p className="qg-n">Step 1 of 2</p>
+            {asks ? <p className="qg-n">Step 1 of 2</p> : null}
             <h1>Tell us about {business}.</h1>
             <p className="qg-hint">Saved as you go. Nothing to pay now.</p>
             <div className="qg-picks qg-picks-row" role="radiogroup" aria-label="Applying as">
@@ -196,7 +201,9 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
               </>}
             </> : null}
             {error ? <p role="alert" className="qg-error">{error}</p> : null}
-            <div className="qg-go"><button type="submit" className="qg-ok">Continue<Check size={16} strokeWidth={2.6} aria-hidden="true" /></button><span>Next: your domain name</span></div>
+            {!asks && draft.party ? <label className="qg-confirm"><input type="checkbox" checked={draft.confirmed === true} onChange={(e) => change({ ...draft, confirmed: e.target.checked })} /><span>Everything I've told Quarter is true, and I can act for {business}.</span></label> : null}
+            {asks ? <div className="qg-go"><button type="submit" className="qg-ok">Continue<Check size={16} strokeWidth={2.6} aria-hidden="true" /></button><span>Next: your domain name</span></div>
+              : <div className="qg-go"><button type="submit" className="qg-ok" disabled={busy || !draft.party}>{busy ? "Sending…" : "Send application"}</button><span>Nothing to pay now</span></div>}
           </form>
         ) : (
           <form key="domain" className="qg-q" onSubmit={(e) => { void send(e); }} noValidate data-testid="golive-domain">

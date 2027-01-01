@@ -2,14 +2,14 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowUp, ArrowUpRight, Check, ChevronDown, ChevronUp, Landmark, Mic, Rocket, Smartphone } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Check, ChevronDown, ChevronUp, Landmark, Mic, Rocket } from "lucide-react";
 import { quarterProductBrief, quarterBuildProduct, quarterInvoiceOpen, quarterKeys, quarterProduct, quarterStudioSave } from "@/lib/quarter-console.functions";
 import { clearFiles, keepFiles, readFiles } from "@/lib/quarter-files";
 import { clearIdea, readIdea } from "@/lib/quarter-idea";
 import { useAuth } from "@/lib/auth";
 import { cleanText, textUntouched, type TextProgress } from "@/lib/saved-progress";
 import { useSavedProgress } from "@/lib/use-saved-progress";
-import { BRIEF_MAX, PARTS, PART_WORDS, PATH_WORDS, PROGRAM_WORDS, START_PATHS, connectionOf, ownProduct, programGuide, programOf, serviceAddress, standaloneOf, servicesLine, shows, type Part, type StartPath } from "@/lib/quarter-plan";
+import { BRIEF_MAX, PARTS, PART_WORDS, PATH_WORDS, PROGRAM_WORDS, connectionOf, ownProduct, programGuide, programOf, serviceAddress, standaloneOf, servicesLine, shows, type Part, type StartPath } from "@/lib/quarter-plan";
 import { toast } from "@/lib/notify";
 import { readPractice } from "@/lib/bank-practice";
 import { BrandStep } from "./BrandStep";
@@ -27,8 +27,8 @@ const NO_TEXT: TextProgress = { text: "" };
 
 /**
  * A business still setting up sees the steps of the path it chose (launch the ready-made app, build a new
- * product, or add Quarter to a product it has), with its own bank beside it to try, and may switch path while
- * it is testing. Building is two steps with one main button each: save the idea, then build it. Once it is live there is nothing left to set up: the same card is only its assistant and a way
+ * product, or add Quarter to a product it has), with its own bank beside it to try where Quarter runs the app.
+ * The path is chosen once, when the business is created. Building is two steps with one main button each: save the idea, then build it. Once it is live there is nothing left to set up: the same card is only its assistant and a way
  * into its bank. What customers get is switched in Set up, and a price is shown only when the owner taps to launch.
  */
 export function Studio({ partner, scope, launch, golive }: { partner: Business; scope: { partner?: string }; launch: Launch | null; golive: GoLiveFacts | null }) {
@@ -439,14 +439,6 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
 
         {live || writing || early || builtReady ? null : (
           <div className="qs-go-live">
-            {/* On a phone the preview is one row to tap; Build only shows its product once built. */}
-            {bank && path === "embed" ? (
-              <Link {...bank} className="qs-chief qs-soft qs-peek" data-testid="preview-row">
-                <i aria-hidden="true"><Smartphone size={18} /></i>
-                <span><b>See what customers see</b><small>As a customer, with practice money</small></span>
-                <ArrowUpRight size={18} aria-hidden="true" />
-              </Link>
-            ) : null}
             {goLiveState}
           </div>
         )}
@@ -464,22 +456,6 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
           </div>
         </aside>
       ) : null}
-      {/* The other two ways to start stay within reach, below everything else, while the business is still testing. */}
-      {live ? null : <div className="qs-other">
-            <details className="qs-path" data-testid="switch-path">
-              <summary>Started with {PATH_WORDS[path].short}. Switch<ChevronDown size={15} aria-hidden="true" /></summary>
-              <div className="qs-path-menu">
-                <p>Switch to</p>
-                {START_PATHS.filter((p) => p !== path).map((p) => (
-                  <button key={p} type="button" className="qs-chief" disabled={busy} onClick={(e) => { const box = e.currentTarget.closest("details"); void save({ path: p }).then((ok) => { if (ok && box) box.open = false; }); }}>
-                    <i aria-hidden="true">{PATH_WORDS[p].short.slice(0, 1)}</i>
-                    <span><b>{PATH_WORDS[p].name}</b><small>{PATH_WORDS[p].does}</small></span>
-                    <ArrowUpRight size={18} aria-hidden="true" />
-                  </button>
-                ))}
-              </div>
-            </details>
-                </div>}
     </section>
   );
 }

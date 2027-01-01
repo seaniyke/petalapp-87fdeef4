@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { docName, docType, missingDocs, offeredDocs, requiredDocs } from "@/lib/quarter-documents";
-import { Answers, REVIEW_HOURS, STEPS, answered, approvalOutcome, cleanDraft, firstOpen, questionsFor, stepOf } from "@/lib/quarter-golive";
+import { Answers, REVIEW_HOURS, STEPS, answered, approvalOutcome, asksDomain, cleanDraft, firstOpen, questionsFor, stepOf } from "@/lib/quarter-golive";
 import { MAX_TRIES, cleanName, domainStage, domainSummary, orderStep, stageWords, type Order } from "@/lib/quarter-domain";
 import { invoiceKind, invoiceLine, paidWords, usd } from "@/lib/quarter-invoice";
 import { InvoiceTopupInput, topupNaira } from "../rails/credit-topup";
@@ -141,6 +141,10 @@ describe("going live in two steps, with the domain name", () => {
     expect(STEPS).toEqual(["business", "domain"]);
     expect(stepOf("documents")).toBe("business");
     expect(stepOf("domain")).toBe("domain");
+    // A business adding Quarter to its own product is not asked for a domain name; the other two are.
+    expect(asksDomain("embed")).toBe(false);
+    expect(asksDomain("launch")).toBe(true);
+    expect(asksDomain("build")).toBe(true);
     const { domain_way: _none, ...business } = full;
     expect(firstOpen(cleanDraft(business), docs)).toBe("domain");
   });

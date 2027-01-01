@@ -291,8 +291,8 @@ export function HostedWallet({ token, slug, wallet, returned, tab, onTab, only, 
             </div>
             <div className="flex shrink-0 items-center gap-2">
             {canSupport ? <SupportButton onClick={() => support()} fresh={newReply && !assistant.ready && !wallet.assistant} /> : null}
-            {wallet.return_url ? <a href={wallet.return_url} className="qb-press shrink-0 rounded-xl bg-card px-4 py-2.5 text-[14px] font-bold text-foreground shadow-(--qb-shadow)">Back to app</a>
-              : focused ? null : <button type="button" aria-label="Account" onClick={() => go("me")} className="qb-press qb-btn-brand flex h-11 w-11 shrink-0 items-center justify-center bg-primary text-[16px] font-bold text-primary-foreground">{(name || wallet.partner.name || "A").charAt(0).toUpperCase()}</button>}
+            {wallet.return_url ? <a href={wallet.return_url} className="qb-press inline-flex h-9 shrink-0 items-center rounded-lg bg-card px-3 text-[13px] font-semibold text-foreground shadow-(--qb-shadow)">Back to app</a>
+              : focused ? null : <button type="button" aria-label="Account" onClick={() => go("me")} className="qb-press qb-btn-brand flex h-9 w-9 shrink-0 items-center justify-center bg-primary text-[14px] font-bold text-primary-foreground">{(name || wallet.partner.name || "A").charAt(0).toUpperCase()}</button>}
             </div>
           </header>
 
