@@ -9117,6 +9117,51 @@ export type Database = {
           },
         ]
       }
+      rails_test_customers: {
+        Row: {
+          country: string
+          created_at: string
+          email: string
+          external_ref: string
+          first_name: string
+          id: string
+          last_name: string
+          partner_id: string
+          phone: string
+        }
+        ComputedFields: never
+        Insert: {
+          country?: string
+          created_at?: string
+          email: string
+          external_ref: string
+          first_name: string
+          id?: string
+          last_name: string
+          partner_id: string
+          phone: string
+        }
+        Update: {
+          country?: string
+          created_at?: string
+          email?: string
+          external_ref?: string
+          first_name?: string
+          id?: string
+          last_name?: string
+          partner_id?: string
+          phone?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rails_test_customers_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rails_thrift_groups: {
         Row: {
           amount: number

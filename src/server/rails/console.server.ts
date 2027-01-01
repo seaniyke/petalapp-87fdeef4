@@ -5,7 +5,7 @@
  */
 import { cleanDesign } from "@/lib/quarter-app-design";
 import { cleanParts, maySwitchPath, planFromBrief, plansItself, programParts, shows, type Part } from "@/lib/quarter-plan";
-import { AddBusinessInput, ApproveInput, BankAddressInput, BankSettingsInput, bankPatch, ConsoleSettingsInput, MAX_ACTIVE_KEYS, SignUpInput, StudioInput, claimableEmail, consoleRouteAllowed, inviteEmail, OwnerBvn, OwnerBvnCode, payoutNameMatches, personNameMatches, pickPartner, siteHostStep, publicConsolePartner, publicKey, publicLookup, settingsPatch, verifiedOwnerName, type ConsoleAccess } from "./console";
+import { AddBusinessInput, ApproveInput, BankAddressInput, BankSettingsInput, bankPatch, ConsoleSettingsInput, MAX_ACTIVE_KEYS, safeWebhookUrl, SignUpInput, StudioInput, claimableEmail, consoleRouteAllowed, inviteEmail, OwnerBvn, OwnerBvnCode, payoutNameMatches, personNameMatches, pickPartner, siteHostStep, publicConsolePartner, publicKey, publicLookup, settingsPatch, verifiedOwnerName, type ConsoleAccess } from "./console";
 import { DEFAULT_RATE_PER_MINUTE, KeyLimitsInput, defaultScope, keyPatch } from "@/lib/quarter-keys";
 import { domainPlan, siteHost, siteSlug, slugFromName } from "./bank";
 import { launchFeeWords, launchPaid } from "./launch";
@@ -487,6 +487,33 @@ export async function listBusinesses(sb: any) {
     site_slug: typeof r.site_slug === "string" ? r.site_slug : null, site_host: typeof r.site_host === "string" ? r.site_host : null, site_host_status: typeof r.site_host_status === "string" ? r.site_host_status : null,
     customers: counts[i] as number | null, created_at: String(r.created_at ?? ""), asked_live_at: r.status === "testing" && typeof r.go_live_requested_at === "string" ? r.go_live_requested_at : null,
   }));
+}
+
+/** A new signing secret for alerts, shown once. The old one stops working at once, so nothing is signed with both. */
+export async function rotateAlertSecret(sb: any, partnerId: string) {
+  const { data: cur, error: readError } = await sb.from("rails_partners").select("webhook_url").eq("id", partnerId).maybeSingle();
+  if (readError) return fail("unavailable", "The secret could not be replaced. Try again in a moment.");
+  if (!cur?.webhook_url) return fail("no_address", "Save your server's address first.");
+  const { randomToken } = await import("./providers.server");
+  const secret = randomToken("whsec_", 32);
+  const { error } = await sb.from("rails_partners").update({ webhook_secret: secret, updated_at: new Date().toISOString() }).eq("id", partnerId);
+  if (error) return fail("not_saved", "The secret could not be replaced. Try again.");
+  return { ok: true as const, webhook_secret: secret };
+}
+
+/** Sends one signed test alert to the business's own server and says how that server answered. Never a real event. */
+export async function sendTestAlert(sb: any, partnerId: string) {
+  const { data: p, error } = await sb.from("rails_partners").select("webhook_url, webhook_secret").eq("id", partnerId).maybeSingle();
+  if (error) return fail("unavailable", "The test alert could not be sent. Try again in a moment.");
+  const address = typeof p?.webhook_url === "string" ? safeWebhookUrl(p.webhook_url) : null;
+  if (!address || !p?.webhook_secret) return fail("no_address", "Save your server's address first.");
+  const [{ hmacHex }, { testAlert }] = await Promise.all([import("./providers.server"), import("./sandbox")]);
+  const body = JSON.stringify(testAlert(Date.now()));
+  const t = Math.floor(Date.now() / 1000).toString();
+  try {
+    const res = await fetch(address, { method: "POST", redirect: "manual", signal: AbortSignal.timeout(5000), headers: { "Content-Type": "application/json", "X-Rails-Signature": `t=${t},s=${await hmacHex(p.webhook_secret, `${t}.${body}`)}` }, body });
+    return { ok: true as const, delivered: res.ok, status: res.status };
+  } catch { return { ok: true as const, delivered: false, status: null }; }
 }
 
 /**

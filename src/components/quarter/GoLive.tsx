@@ -137,7 +137,8 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
 
   return (
     <div className="qg" role="dialog" aria-modal="true" aria-label="Go live">
-      <div className="qg-bar" aria-hidden="true"><i style={{ width: `${!editing ? 100 : !asks ? 50 : step === "business" ? 34 : 67}%` }} /></div>
+      {/* One page to fill has no steps to count, so it shows no progress bar. */}
+      {editing && !asks ? null : <div className="qg-bar" aria-hidden="true"><i style={{ width: `${!editing ? 100 : step === "business" ? 34 : 67}%` }} /></div>}
       <header className="qg-top">
         <span className="qg-mark" aria-hidden="true">Qtr</span>
         <p>Go live <span>· {business}</span></p>

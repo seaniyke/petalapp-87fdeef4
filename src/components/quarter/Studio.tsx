@@ -199,7 +199,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
   // Each step is ticked only by what really happened: a look saved, a practice account opened in this browser,
   // a key used. Nothing is ticked for having looked at a screen.
   const branded = Boolean(partner.logo_url || partner.brand_color);
-  const link = connectionOf({ keys: keys.data?.keys ?? [], webhook_url: partner.webhook_url, embed_origins: partner.embed_origins });
+  const link = connectionOf({ keys: keys.data?.keys ?? [] });
   // Only a business building something new describes it here; the other paths have their steps instead.
   const building = !live && path === "build";
   // Launch and Embed while testing: only the steps, one quiet way to ask, and Go live.
@@ -353,8 +353,8 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
               {branding ? <ChevronUp size={18} aria-hidden="true" /> : <ChevronDown size={18} aria-hidden="true" />}
             </button>
             {branding ? <BrandStep partner={partner} scope={scope} onSaved={() => setStamp((n) => n + 1)} /> : null}
-            <Link to="/dashboard/settings" search={{ ...scope, tab: "services" as const }} className="qs-chief" data-done data-testid="step-services">
-              <i aria-hidden="true"><Check size={18} strokeWidth={2.6} /></i>
+            <Link to="/dashboard/settings" search={{ ...scope, tab: "services" as const }} className="qs-chief" data-done={partner.parts !== null} data-testid="step-services">
+              <i aria-hidden="true">{partner.parts !== null ? <Check size={18} strokeWidth={2.6} /> : 1}</i>
               <span><b>Choose what customers get</b><small>{servicesLine(partner.parts)}</small></span>
               <ArrowUpRight size={18} aria-hidden="true" />
             </Link>
@@ -376,7 +376,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
             </Link>
             <Link to="/dashboard/install" search={scope} className="qs-chief" data-done={link === "connected"} data-testid="step-connect">
               <i aria-hidden="true">{link === "connected" ? <Check size={18} strokeWidth={2.6} /> : 2}</i>
-              <span><b>Connect it to your product</b><small>{link === "connected" ? "Connected" : link === "key" ? "Key made. Make your first call" : "One prompt to paste"}</small></span>
+              <span><b>Connect it to your product</b><small>{link === "connected" ? "Your product reached Quarter" : link === "key" ? "Key made. Make your first call" : "One prompt to paste"}</small></span>
               <ArrowUpRight size={18} aria-hidden="true" />
             </Link>
           </div>

@@ -4,7 +4,7 @@ import { Check } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type FormEvent } from "react";
-import { quarterCreateKey, quarterDeveloperAccess, quarterInstall, quarterKeys, quarterRevokeKey, quarterSaveSettings, quarterUpdateKey } from "@/lib/quarter-console.functions";
+import { quarterCreateKey, quarterDeveloperAccess, quarterInstall, quarterKeys, quarterRevokeKey, quarterRotateAlertSecret, quarterSaveSettings, quarterTestAlert, quarterUpdateKey } from "@/lib/quarter-console.functions";
 import { DEFAULT_RATE_PER_MINUTE, MAX_RATE_PER_MINUTE, defaultScope, splitIps, type KeyScope } from "@/lib/quarter-keys";
 import { toast } from "@/lib/notify";
 import { PROGRAM_WORDS, connectionOf, ownProduct, programGuide, serviceAddress, serviceCapabilities, standaloneOf } from "@/lib/quarter-plan";
@@ -60,13 +60,36 @@ function ConnectPage() {
   const embed = partner.path === "embed";
   const prompt = bank ? quarterPrompt({ name: partner.name, bank, color: partner.brand_color, parts: partner.parts, live, float: partner.card_float, api: f.api_base }) : null;
   const productUrl = f.product_url ?? bank;
+  const asked = (c.data?.golive?.status ?? "none") !== "none";
+
+  // Keys, alerts, websites and the reference: on top for a business with its own product, under More for the rest.
+  const developerRows = <>
+    <More id="websites" title="Websites" hint="Where your customers' pages may show inside your own site." open={part === "websites"}>
+      <FrameSites key={partner.id} partner={partner} scope={c.scope} />
+    </More>
+    <More id="developers" title="Keys" hint="For your developer." open={embed || part === "developers"}>
+      <Keys scope={c.scope} live={live} path={partner.path} access={partner.developer_access} />
+    </More>
+    <More id="alerts" title="Alerts to your server" hint="For your developer." open={part === "alerts"}>
+      <AlertForm key={partner.id} partner={partner} scope={c.scope} />
+    </More>
+    <More id="reference" title="API reference" hint="Every call and alert, in one place." open={part === "reference"}>
+      <Reference api={f.api_base} live={live} />
+    </More>
+  </>;
 
   return (
     <div>
       <PageHead title="Set up" />
       <SetupTabs scope={c.scope} on="connect" />
       <div className="space-y-5">
-      {f.connection.showPrompt ? (embed && prompt ? <PromptCard prompt={prompt} /> : null) : <section className={`${panel} qd-hero`} aria-label="Your connected product">
+      {f.connection.showPrompt ? (embed && prompt ? <PromptCard prompt={prompt} /> : null) : embed && !f.connection.built ? <section className={`${panel} qd-hero`} aria-label="Your connected product" data-testid="embed-connected">
+        <p className="text-sm text-muted-foreground">{live ? "Live with Quarter" : "Test mode"}</p>
+        <h2 className="mt-2 font-display text-2xl font-bold tracking-[-0.03em] text-foreground sm:text-3xl">{live ? "Your product is connected." : "Your product reached Quarter."}</h2>
+        <p className="mt-2 text-sm text-muted-foreground">{live ? "Real customers and money are open. Manage your keys, alerts and services here." : "Test customers and your customer pages work now, with practice money. Real customers and money open once Quarter approves you."}</p>
+        {!live && asked ? <p className="mt-5 text-sm font-semibold text-foreground">Your application is with Quarter.</p> : null}
+        {!live && !asked ? <Link to="/dashboard/go-live" search={c.scope} className={`${primaryBtn} mt-5`}>Apply to go live</Link> : null}
+      </section> : <section className={`${panel} qd-hero`} aria-label="Your connected product">
         <p className="text-sm text-muted-foreground">{live ? "Live with Quarter" : "Built with Petal"}</p>
         <h2 className="mt-2 font-display text-2xl font-bold tracking-[-0.03em] text-foreground sm:text-3xl">{live ? "Your product is connected." : "Your product is ready to try."}</h2>
         <p className="mt-2 text-sm text-muted-foreground">{live ? "Manage your services and domain here." : "Try your product, then finish going live from Home."}</p>
@@ -77,15 +100,21 @@ function ConnectPage() {
         <p className="mt-2 text-sm text-muted-foreground">{programGuide(partner.parts, partner.card_float, own)}</p>
         <p className="mt-3 text-sm text-muted-foreground">{live ? "Your services connect to the app you already have." : "Prepare your connection in test mode, then apply from Home. Sign your agreement after approval. Only a built product or an own domain name needs a launch invoice."}</p>
       </section> : null}
-      {embed ? <Checklist onOpen={open} scope={c.scope} live={live} asked={(c.data?.golive?.status ?? "none") !== "none"} rows={(() => {
+      {embed ? <Checklist onOpen={open} scope={c.scope} live={live} asked={asked} rows={(() => {
         const made: KeyRow[] = keys.data?.keys ?? [];
-        const state = connectionOf({ keys: made, webhook_url: null, embed_origins: [] });
+        const state = connectionOf({ keys: made });
         return [
           { id: "developers", name: "Make a test key", note: state === "none" ? "For your developer" : "Done", done: state !== "none" },
-          { id: null, name: "Make your first call", note: state === "connected" ? "Your product reached Quarter" : "Ticks itself when your product calls Quarter", done: state === "connected" },
+          { id: null, name: "Make your first call", note: state === "connected" ? "Your product reached Quarter" : live ? "Ticks itself when your product calls Quarter" : "Create a test customer from your server. It ticks itself.", done: state === "connected" },
           { id: "alerts", name: "Alerts to your server", note: partner.webhook_url ? "Set" : "Optional", done: Boolean(partner.webhook_url) },
         ];
       })()} /> : <BankAddress key={partner.id} partner={partner} scope={c.scope} facts={f} launch={c.data?.launch ?? null} free={c.data?.role === "admin"} />}
+
+      {embed ? <section aria-labelledby="dev-h" className={panel} data-testid="developer-settings">
+        <h2 id="dev-h" className={heading}>For your developer</h2>
+        <p className="mt-2 text-sm text-muted-foreground">Keys, alerts, websites and the list of calls your server can make.</p>
+        <div className="mt-4 divide-y divide-border border-y border-border">{developerRows}</div>
+      </section> : null}
 
       <section aria-labelledby="more-h" className={panel}>
         <h2 id="more-h" className={heading}>More, if you need it</h2>
@@ -110,20 +139,12 @@ function ConnectPage() {
             </>
           ) : null}
           {partner.developer_access ? <More title="Skip sign-in for customers you know" hint="For your developer.">
-            <p className="text-sm text-muted-foreground">Uses a key (in Keys, below) and the ID Quarter gave that customer.{live ? "" : " Opens once Quarter approves your business."}</p>
+            <p className="text-sm text-muted-foreground">Uses a key (in Keys, below) and the ID Quarter gave that customer.{live ? "" : " In test mode the link opens your customer pages with practice money."}</p>
             <Code label="On your server" code={serverCode(f.api_base, serviceCapabilities(partner.parts, Boolean(partner.support_agent_id)))} />
             <Code label="Or from a terminal" code={curlCode(f.api_base, serviceCapabilities(partner.parts, Boolean(partner.support_agent_id)))} />
             <Code label="Then show the address you got back" code={frameCode(partner.name)} />
           </More> : null}
-          <More id="websites" title="Websites" hint="Where your customers' pages may show inside your own site." open={part === "websites"}>
-            <FrameSites key={partner.id} partner={partner} scope={c.scope} />
-          </More>
-          <More id="developers" title="Keys" hint="For your developer." open={part === "developers"}>
-            <Keys scope={c.scope} live={live} path={partner.path} access={partner.developer_access} />
-          </More>
-          <More id="alerts" title="Alerts to your server" hint="For your developer." open={part === "alerts"}>
-            <AlertForm key={partner.id} partner={partner} scope={c.scope} />
-          </More>
+          {embed ? null : developerRows}
         </div>
       </section>
       </div>
@@ -133,7 +154,6 @@ function ConnectPage() {
 
 /** Where the connection stands, one row each, ticked only by what really happened; then the way to go live. */
 function Checklist({ rows, onOpen, scope, live, asked }: { rows: { id: string | null; name: string; note: string; done: boolean }[]; onOpen: (id: string) => void; scope: Scope; live: boolean; asked: boolean }) {
-  const connected = rows[1]?.done === true;
   return (
     <section aria-labelledby="link-h" className={panel} data-testid="connect-checklist">
       <h2 id="link-h" className={heading}>Your connection</h2>
@@ -147,7 +167,9 @@ function Checklist({ rows, onOpen, scope, live, asked }: { rows: { id: string | 
           return <li key={r.name} data-done={r.done}>{id ? <button type="button" className="qd-step-row" onClick={() => onOpen(id)}>{inner}</button> : <div className="qd-step-row">{inner}</div>}</li>;
         })}
       </ol>
-      {connected && !live && !asked ? <Link to="/dashboard/go-live" search={scope} className={`${primaryBtn} mt-4`} data-testid="connect-golive">Apply to go live</Link> : null}
+      {live ? null : <p className="mt-4 text-sm text-muted-foreground">In test mode a key creates test customers and opens your customer pages with practice money. Nothing reaches a bank, and no real money moves.</p>}
+      {/* The owner can send company details while the developer is still connecting. */}
+      {!live && !asked ? <Link to="/dashboard/go-live" search={scope} className={`${primaryBtn} mt-4`} data-testid="connect-golive">Apply to go live</Link> : null}
     </section>
   );
 }
@@ -290,13 +312,14 @@ function Keys({ scope, live, path, access }: { scope: Scope; live: boolean; path
           <p className="text-sm text-muted-foreground">Keep them on your server, never in an app or web page.{live ? "" : " Live keys open once Quarter approves you."}</p>
         </div>
         {making ? null : <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
-          {live ? <button type="button" className={quietBtn} disabled={busy} onClick={() => { setError(null); setFresh(null); setDraft(blank()); setMaking("live"); }}>New live key</button> : null}
+          {live ? <button type="button" className={quietBtn} disabled={busy} onClick={() => { setError(null); setFresh(null); setDraft({ ...blank(), scope: "read" }); setMaking("live"); }}>New live key</button> : null}
           <button type="button" className={quietBtn} disabled={busy} onClick={() => { setError(null); setFresh(null); setDraft(blank()); setMaking("test"); }}>New test key</button>
         </div>}
       </div>
       {making ? (
         <form onSubmit={(e) => { void make(e); }} className="mt-4 space-y-4 rounded-xl border border-border p-4" aria-label={`New ${making} key`}>
           <p className="font-semibold text-foreground">New {making} key</p>
+          {making === "live" ? <p className="text-sm text-muted-foreground">A live key starts as read only. Choose full access only for the server that moves money.</p> : <p className="text-sm text-muted-foreground">A test key creates test customers and opens your customer pages. It cannot reach real money.</p>}
           <KeyLimitsForm value={draft} onChange={setDraft} name="new" />
           <div className="flex flex-wrap gap-2">
             <button type="submit" className={primaryBtn} disabled={busy}>{busy ? "Creating…" : "Create key"}</button>
@@ -385,26 +408,99 @@ function useServerSetting(partner: P, scope: Scope) {
   return { busy, error, run };
 }
 
-/** Where on the business's own server Quarter sends its alerts. */
+/** Where on the business's own server Quarter sends its alerts, with a test alert and a way to replace the signing secret. */
 function AlertForm({ partner, scope }: { partner: P; scope: Scope }) {
   const s = useServerSetting(partner, scope);
+  const rotate = useServerFn(quarterRotateAlertSecret);
+  const ping = useServerFn(quarterTestAlert);
   const [webhook, setWebhook] = useState(partner.webhook_url ?? "");
   const [secret, setSecret] = useState<string | null>(null);
+  const [busy, setBusy] = useState<"test" | "rotate" | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  async function test() {
+    setBusy("test"); setNote(null);
+    try {
+      const r = await ping({ data: scope });
+      setNote(!r.ok ? { ok: false, text: r.message } : r.delivered ? { ok: true, text: `Your server accepted the test alert (${r.status}).` }
+        : { ok: false, text: r.status ? `Your server answered ${r.status}. It should answer 200 once it has checked the signature.` : "Your server did not answer within five seconds. Check the address and that it is reachable from the internet." });
+    } catch { setNote({ ok: false, text: "The test alert could not be sent. Try again." }); }
+    setBusy(null);
+  }
+  async function replace() {
+    setBusy("rotate"); setNote(null);
+    try {
+      const r = await rotate({ data: scope });
+      if (r.ok) setSecret(r.webhook_secret); else setNote({ ok: false, text: r.message });
+    } catch { setNote({ ok: false, text: "The secret could not be replaced. Try again." }); }
+    setConfirming(false); setBusy(null);
+  }
   return (
-    <form onSubmit={(e: FormEvent) => { e.preventDefault(); void s.run({ webhook_url: webhook.trim() || null }).then((r) => { if (r) setSecret(r.secret); }); }} className="space-y-4">
+    <form onSubmit={(e: FormEvent) => { e.preventDefault(); void s.run({ webhook_url: webhook.trim() || null }).then((r) => { if (r?.secret) setSecret(r.secret); }); }} className="space-y-4">
       <label className={label}>Your server's address
         <input type="url" placeholder="https://api.yourbusiness.com/quarter" value={webhook} onChange={(e) => setWebhook(e.target.value)} className={`${field} mt-1.5`} />
         <span className="mt-1.5 block text-sm font-normal text-muted-foreground">This is an address on your side, not Quarter's. Leave it empty if your server doesn't need alerts.</span>
       </label>
       {secret ? (
-        <div role="status" className="rounded-xl bg-muted p-4">
+        <div role="status" className="rounded-xl bg-muted p-4" data-testid="alert-secret">
           <p className="text-sm text-foreground">Your signing secret. Copy it now; it is not shown again.</p>
           <p className="mt-2 break-all font-mono text-xs text-foreground">{secret}</p>
+          <CopyButton text={secret} label="Copy secret" done="Secret copied" className={`${quietBtn} mt-3`} />
         </div>
       ) : null}
       {s.error ? <p role="alert" className="text-sm text-destructive">{s.error}</p> : null}
-      <button type="submit" className={quietBtn} disabled={s.busy}>{s.busy ? "Saving…" : "Save address"}</button>
+      {note ? <p role={note.ok ? "status" : "alert"} className={`text-sm ${note.ok ? "text-foreground" : "text-destructive"}`}>{note.text}</p> : null}
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className={quietBtn} disabled={s.busy}>{s.busy ? "Saving…" : "Save address"}</button>
+        {partner.webhook_url ? <button type="button" className={quietBtn} disabled={busy !== null} onClick={() => { void test(); }}>{busy === "test" ? "Sending…" : "Send a test alert"}</button> : null}
+        {partner.webhook_url && !confirming ? <button type="button" className={quietBtn} disabled={busy !== null} onClick={() => setConfirming(true)}>Replace signing secret</button> : null}
+      </div>
+      {confirming ? (
+        <div className="rounded-xl border border-border p-4">
+          <p className="text-sm text-foreground">The current secret stops working at once. Your server must use the new one to check alerts.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" className={primaryBtn} disabled={busy !== null} onClick={() => { void replace(); }}>{busy === "rotate" ? "Replacing…" : "Replace secret"}</button>
+            <button type="button" className={quietBtn} onClick={() => setConfirming(false)}>Keep it</button>
+          </div>
+        </div>
+      ) : null}
     </form>
+  );
+}
+
+/** Every call a business's server can make and how alerts are signed: for a developer reading, not pasting a prompt. */
+function Reference({ api, live }: { api: string; live: boolean }) {
+  const now = live ? "" : " Works in test mode.";
+  const later = live ? "" : " Opens once Quarter approves you.";
+  const groups: [string, string, string[]][] = [
+    ["Customers", `Create each of your users once and keep the id.${now}`, ["POST /customers", "GET /customers?q=", "GET /customers/{id}"]],
+    ["Customer pages", `A short-lived link to show one customer their pages.${now}`, ["POST /sessions"]],
+    ["Payment links", `Links you share to get paid.${live ? "" : " Can be made in test mode; they take money once you are live."}`, ["POST /links", "GET /links", "GET /links/{id}", "PATCH /links/{id}"]],
+    ["Prices and levels", `What you charge and what each customer level allows.${now}`, ["GET /fees", "GET /levels"]],
+    ["Cards", `Cards for a customer.${later}`, ["POST /customers/{id}/cardholder", "POST /customers/{id}/cards", "GET /customers/{id}/cards", "GET /cards/{id}", "PATCH /cards/{id}"]],
+    ["Crypto", `A customer's wallet and checkout.${later}`, ["POST /customers/{id}/crypto/activate", "POST /crypto/checkouts", "GET /crypto/checkouts/{id}"]],
+    ["Payments and sellers", `Take a payment from your own checkout and pay sellers.${later}`, ["POST /connect/payments", "POST /connect/accounts", "GET /connect/balance", "POST /connect/payouts", "POST /connect/payments/{id}/refunds"]],
+  ];
+  return (
+    <div className="space-y-5 text-sm" data-testid="api-reference">
+      <div>
+        <p className="font-semibold text-foreground">Every request</p>
+        <p className="mt-1 text-muted-foreground">Send JSON from your server with your key. A request Quarter cannot accept is answered with an <code>error</code> code and a <code>message</code>; <code>invalid_request</code> lists the fields to correct.</p>
+        <Code label="Base address and key" code={`${api}\nAuthorization: Bearer $QUARTER_KEY\nContent-Type: application/json`} />
+      </div>
+      {groups.map(([name, what, calls]) => (
+        <div key={name}>
+          <p className="font-semibold text-foreground">{name}</p>
+          <p className="mt-1 text-muted-foreground">{what}</p>
+          <ul className="mt-2 space-y-1 font-mono text-xs text-foreground">{calls.map((x) => <li key={x} className="break-all">{x}</li>)}</ul>
+        </div>
+      ))}
+      <div>
+        <p className="font-semibold text-foreground">Alerts to your server</p>
+        <p className="mt-1 text-muted-foreground">Quarter sends a JSON body with an <code>event</code> name to the address you saved. Check the signature before you trust it, then answer 200. Send a test alert from Alerts above to try yours.</p>
+        <Code label="Checking the signature" code={`// Header: X-Rails-Signature: t=TIMESTAMP,s=SIGNATURE\n// SIGNATURE = HMAC-SHA256(your signing secret, TIMESTAMP + "." + raw request body), as hex\nconst [t, s] = header.split(",").map((part) => part.split("=")[1]);\nconst expected = crypto.createHmac("sha256", process.env.QUARTER_SIGNING_SECRET).update(t + "." + rawBody).digest("hex");\nconst genuine = crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(s));`} />
+      </div>
+    </div>
   );
 }
 

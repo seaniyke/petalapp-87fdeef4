@@ -137,11 +137,12 @@ export const maySwitchPath = (status: string): boolean => status === "testing";
 
 /**
  * How far a business adding Quarter to its own product has got: nothing yet, a working key made, or connected
- * (a key was used, or its server or website is set). Only what really happened counts.
+ * (a key was used). Only what really happened counts: an alert address or a listed website is a setting, so Home
+ * and Connect never disagree.
  */
 export type Connection = "none" | "key" | "connected";
-export function connectionOf(b: { keys: { revoked: boolean; last_used_at: string | null }[]; webhook_url: string | null; embed_origins: string[] }): Connection {
-  if (b.keys.some((k) => k.last_used_at) || b.webhook_url || b.embed_origins.length > 0) return "connected";
+export function connectionOf(b: { keys: { revoked: boolean; last_used_at: string | null }[] }): Connection {
+  if (b.keys.some((k) => k.last_used_at)) return "connected";
   return b.keys.some((k) => !k.revoked) ? "key" : "none";
 }
 /** What a business's customers get, in one short line. */

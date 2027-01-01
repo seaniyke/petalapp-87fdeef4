@@ -57,7 +57,8 @@ export function consoleRouteAllowed(method: string, seg: readonly string[]): boo
 /**
  * A business that signed up on its own starts in test mode (`testing`) until the platform owner approves it.
  * Only `active` and `testing` businesses may call anything; in test mode only these routes answer, none of which
- * reaches a bank, a card provider or money.
+ * reaches a bank, a card provider or money. Customers and hosted sessions are answered before this list, with test
+ * data, by `sandbox.server.ts`.
  */
 export const mayCall = (status: unknown): boolean => status === "active" || status === "testing";
 const TEST_ROUTES: readonly [string, readonly string[]][] = [

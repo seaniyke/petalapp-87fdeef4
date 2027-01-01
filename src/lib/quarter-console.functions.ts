@@ -218,6 +218,28 @@ export const quarterSaveSettings = createServerFn({ method: "POST" })
     return saveSettings(sb, partner.id, data.settings);
   });
 
+/** Replaces the signing secret for alerts; the new one is shown once. Sign-in only, never by key. */
+export const quarterRotateAlertSecret = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { rotateAlertSecret } = await import("@/server/rails/console.server");
+    return rotateAlertSecret(sb, partner.id);
+  });
+
+/** Sends one signed test alert to the business's own server. */
+export const quarterTestAlert = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { sendTestAlert } = await import("@/server/rails/console.server");
+    return sendTestAlert(sb, partner.id);
+  });
+
 /** The business's own logo, sent as a file; `remove` takes it off. The picture is checked by its contents on the server. */
 export const quarterSaveLogo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -557,7 +579,7 @@ export const quarterInstall = createServerFn({ method: "POST" })
     if (product.error || used.error) throw new Error("Your connection could not be loaded. Try again.");
     return {
       ...installFacts(partner, process.env["QUARTER_EMBED_ORIGIN"] || "https://usequarter.com"),
-      connection: connectionView({ status: partner.status, usedKey: Boolean(used.data?.length), webhook: Boolean(partner.webhook_url), productState: product.data?.state ?? null, productUrl: product.data?.url ?? null }),
+      connection: connectionView({ status: partner.status, usedKey: Boolean(used.data?.length), productState: product.data?.state ?? null, productUrl: product.data?.url ?? null }),
       product_url: product.data?.state === "ready" ? product.data.url : null,
       /** A built website, at any stage: its own domain name is then a website and an app, not an app alone. */
       has_product: Boolean(product.data),
