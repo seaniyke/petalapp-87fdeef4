@@ -1,3 +1,8 @@
+# Queens Savers pilot failures (1 Jan, 15:08 UTC)
+- [x] 405 on the signed-in app: the built-site guard took a loading screen for a blank page and reported it to an address that refuses reports. Guard no longer alarms while loading, reports to a working address, and the check ignores that request.
+- [x] 404 when put online: a fresh upload is given time to appear before it is called broken.
+- [ ] Publish, wait for build server v13, put Queens Savers through again, then start Akawo.ng.
+
 # Build: full creative freedom on a sealed foundation (plan approved 1 Jan 2027)
 - [x] Phase 1, the gate and the design standard: cause of the unreadable button found on the real Queens Savers website (its orange written by hand beside a text colour meant for a white button, 3.8 to 1); a business's colour is now installed as the primary colour with a measured text colour; the build server measures text contrast on every page it checks, phone and computer; the builder is told and checked: no admin, no password, PIN, code, card or identity field, no provider name, no demo notice. Akawo.ng's red brand colour was being ignored by its website; the brand colour now comes first, as in the app. Rule tests pass.
 - [ ] Phase 1 is live only after publishing AND after the build server takes the new engine (version 2027-01-01-brand-contrast-v10); until then new builds use the old rules. Not measured: a button while pointed at or pressed; lists of four lines, the light and dark switch and the logo are told to the builder but not checked mechanically. The existing Queens Savers and Akawo.ng websites are unchanged until they are built again (Phase 5 pilot).

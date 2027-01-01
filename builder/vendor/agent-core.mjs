@@ -71230,6 +71230,7 @@ function applyDesignSystem(files, pkg, accent, brand) {
 var TOKENS_START, TOKENS_END, FONTS_START, FONTS_END, HTML_FONTS_START, HTML_FONTS_END, LEGACY, STYLE_PATHS, ROOT_PATH, HTML_PATH;
 var init_apply = __esm({
   "src/server/design-systems/apply.ts"() {
+    "use strict";
     init_define_import_meta_env();
     init_loader();
     init_brand();
@@ -143761,6 +143762,7 @@ function withRequiredPeers(names) {
 var KNOWN_PACKAGES, PACKAGE_ALIASES, COMMON_LUCIDE_ICONS, SAFE_ICON_FALLBACK, REACT_ICONS_TO_LUCIDE, REQUIRED_PEERS;
 var init_known_packages = __esm({
   "src/server/known-packages.ts"() {
+    "use strict";
     init_define_import_meta_env();
     init_dynamicIconImports2();
     KNOWN_PACKAGES = {
@@ -172659,12 +172661,14 @@ init_write_gate_server();
 
 // src/server/preview-guard.server.ts
 init_define_import_meta_env();
+init_public_origin();
 var GUARD_PATH = "public/__petal_guard.js";
-var GUARD_VERSION = 10;
-var DEFAULT_INGEST_URL = "https://buildwithpetal.com/api/public/track-runtime-error";
+var GUARD_VERSION = 11;
+var INGEST_PATH = "/api/public/track-runtime-error";
+var defaultIngestUrl = (env2 = process.env) => `${(env2["PETAL_PUBLIC_ORIGIN"] || DEFAULT_PUBLIC_ORIGIN).replace(/\/+$/, "")}${INGEST_PATH}`;
 function buildGuardScript(opts) {
   const projectId = opts.projectId ? JSON.stringify(opts.projectId) : "null";
-  const ingestUrl = JSON.stringify(opts.ingestUrl || DEFAULT_INGEST_URL);
+  const ingestUrl = JSON.stringify(opts.ingestUrl || defaultIngestUrl());
   return `(() => {
   var VERSION = ${GUARD_VERSION};
   if (window.__petalPreviewGuardVersion && window.__petalPreviewGuardVersion >= VERSION) return;
@@ -172674,6 +172678,7 @@ function buildGuardScript(opts) {
   var lastError = null;
   var overlayShown = false;
   var posted = false;
+  var lateCheck = false;
 
   function asText(value) {
     if (!value) return "Unknown preview error";
@@ -172793,6 +172798,19 @@ function buildGuardScript(opts) {
     return false;
   }
 
+  // A screen that is still fetching shows placeholders and no words yet. That is loading, not blank.
+  function stillLoading(root) {
+    if (!root) return false;
+    var nodes = root.querySelectorAll('[aria-busy="true"],[role="status"],[role="progressbar"],[data-slot="skeleton"],[class*="skeleton" i],.animate-pulse,.animate-spin');
+    for (var i = 0; i < nodes.length; i++) {
+      var style = getComputedStyle(nodes[i]);
+      if (style.display === "none" || style.visibility === "hidden") continue;
+      var rect = nodes[i].getBoundingClientRect();
+      if (rect.width > 2 && rect.height > 2) return true;
+    }
+    return false;
+  }
+
   function reportError(kind, err, source, lineno, colno) {
     lastError = err || asText(err);
     var payload = {
@@ -172845,6 +172863,11 @@ function buildGuardScript(opts) {
     if (overlayShown) return;
     var root = document.getElementById("root");
     if (root && visibleElementExists(root)) return;
+    if (!lastError && stillLoading(root)) {
+      // Looked at once more, later. A screen still loading then is slow, and is left alone.
+      if (!lateCheck) { lateCheck = true; setTimeout(checkBlank, 20000); }
+      return;
+    }
     var message = lastError ? asText(lastError) : "The app loaded, but nothing visible was rendered into #root.";
     var stack = lastError ? stackOf(lastError) : "";
     var payload = { message: message, stack: stack || null, source: null, lineno: null, colno: null, kind: "blank" };

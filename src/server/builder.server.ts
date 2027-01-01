@@ -169,6 +169,9 @@ export async function postBuildToRailway(args: {
       { path: "public/_routes.json", content: JSON.stringify({ version: 1, include: ["/*"], exclude: [] }) },
       ...(app ? [app.helper] : [])];
     if (app) verify = app.verify;
+    // Crash reports go to the one address the product's pages are allowed to call.
+    const { INGEST_PATH } = await import("./preview-guard.server");
+    delivery = injectPreviewGuard(delivery, { projectId: args.projectId, ingestUrl: `${(process.env["QUARTER_DASHBOARD_ORIGIN"] || "https://usequarter.com").replace(/\/+$/, "")}${INGEST_PATH}` }).files;
   }
   const badged = quarterProduct || args.hideBadge ? delivery : injectPetalBadge(delivery);
   // Every Quarter product greets its visitors with the business's own assistant, unless its owner switched it off.

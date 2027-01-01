@@ -34,7 +34,11 @@ const MIN_BODY_BYTES = 200;
  * "the app is broken". A single 522 here used to throw away a perfectly good
  * build and keep the stale preview live.
  */
-const TRANSIENT_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 530]);
+// 404 too: a fresh upload's own address answers "not found" at some edge locations for a few seconds after the
+// build server has already seen it answer, and a page that is really missing still fails after the retries.
+const TRANSIENT_STATUSES = new Set([404, 408, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 530]);
+/** Whether an answer means "still arriving" rather than "broken". */
+export const isPropagating = (status: number | null | undefined): boolean => TRANSIENT_STATUSES.has(status ?? 0);
 const ATTEMPTS = 4;
 const RETRY_DELAY_MS = 4_000;
 
@@ -44,7 +48,7 @@ export async function probeDeployedUrl(url: string): Promise<DeployProbeResult> 
   for (let attempt = 2; attempt <= ATTEMPTS && !last.ok; attempt++) {
     const retryable =
       last.reason === "unreachable" ||
-      (last.reason === "http_error" && TRANSIENT_STATUSES.has(last.status ?? 0));
+      (last.reason === "http_error" && isPropagating(last.status));
     if (!retryable) return last;
     await new Promise((r) => setTimeout(r, RETRY_DELAY_MS * (attempt - 1)));
     last = await probeOnce(url);

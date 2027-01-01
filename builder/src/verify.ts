@@ -32,6 +32,7 @@ import {
   type ConsoleMessage,
 } from "playwright";
 import { isTransientEdgeStatus } from "./deploy-status.js";
+import { IGNORED_URL, isNoiseFrom } from "./console-noise.js";
 import { normalizeSelectorPart, splitSelector } from "./selector.js";
 import { Heartbeat } from "./progress.js";
 
@@ -189,24 +190,6 @@ export const VERIFY_QUIET_MS = Number(process.env.VERIFY_QUIET_MS ?? 9 * 60 * 10
 const ROUTE_RETRY_DELAYS_MS = [2_000, 4_000, 8_000];
 
 /** Console noise that says nothing about whether the app works. */
-const IGNORED_CONSOLE = [
-  /favicon/i,
-  /download the react devtools/i,
-  /\[vite\]/i,
-  /sourcemap/i,
-  /was preloaded using link preload but not used/i,
-  /third-party cookie/i,
-  /googletagmanager|analytics|hotjar|sentry/i,
-  /track-runtime-error/i,
-  /petal:runtime/i,
-  /blocked by CORS policy.*buildwithpetal\.com\/api\/public\/track-runtime-error/i,
-  /^\s*$/,
-];
-
-function isNoise(text: string): boolean {
-  return IGNORED_CONSOLE.some((re) => re.test(text));
-}
-
 function truncate(s: string, n = 300): string {
   const one = s.replace(/\s+/g, " ").trim();
   return one.length > n ? one.slice(0, n) + "…" : one;
@@ -490,7 +473,7 @@ function watchPage(page: Page): PageWatch {
   page.on("console", (msg: ConsoleMessage) => {
     if (msg.type() !== "error") return;
     const text = truncate(decodeReactError(msg.text()));
-    if (isNoise(text) || watch.consoleErrors.includes(text)) return;
+    if (isNoiseFrom(text, msg.location()?.url) || watch.consoleErrors.includes(text)) return;
     if (watch.consoleErrors.length < 12) watch.consoleErrors.push(text);
   });
 
@@ -504,7 +487,7 @@ function watchPage(page: Page): PageWatch {
     if (status < 400) return;
     const url = res.url();
     // Favicons and analytics beacons are not product defects.
-    if (/favicon|analytics|gtag|hotjar|sentry|track-runtime-error|\.map$/i.test(url)) return;
+    if (IGNORED_URL.test(url)) return;
     const entry = `${status} ${truncate(url, 140)}`;
     if (watch.failedRequests.includes(entry)) return;
     if (watch.failedRequests.length < 12) watch.failedRequests.push(entry);

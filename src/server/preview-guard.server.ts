@@ -1,4 +1,5 @@
 import type { ProjectFile } from "./generate.server";
+import { DEFAULT_PUBLIC_ORIGIN } from "./public-origin";
 
 const GUARD_PATH = "public/__petal_guard.js";
 // Bump on every behavioural change to the guard script. The version is
@@ -6,9 +7,14 @@ const GUARD_PATH = "public/__petal_guard.js";
 // copy, (b) the tag's data attribute, (c) a window global, and (d) every
 // error report — so a crash coming from an out-of-date cached guard is
 // immediately identifiable instead of looking like a live-code bug.
-const GUARD_VERSION = 10;
-const DEFAULT_INGEST_URL =
-  "https://buildwithpetal.com/api/public/track-runtime-error";
+const GUARD_VERSION = 11;
+export const INGEST_PATH = "/api/public/track-runtime-error";
+/**
+ * Where a built site reports a crash: an address this app really answers on. The brand address refuses a POST
+ * (405), which the browser prints as a console error on the very page that was being checked.
+ */
+export const defaultIngestUrl = (env: Record<string, string | undefined> = process.env): string =>
+  `${(env["PETAL_PUBLIC_ORIGIN"] || DEFAULT_PUBLIC_ORIGIN).replace(/\/+$/, "")}${INGEST_PATH}`;
 
 interface GuardOptions {
   /** Petal project UUID. When present, the guard POSTs runtime errors to
@@ -21,7 +27,7 @@ interface GuardOptions {
 
 function buildGuardScript(opts: GuardOptions): string {
   const projectId = opts.projectId ? JSON.stringify(opts.projectId) : "null";
-  const ingestUrl = JSON.stringify(opts.ingestUrl || DEFAULT_INGEST_URL);
+  const ingestUrl = JSON.stringify(opts.ingestUrl || defaultIngestUrl());
   return `(() => {
   var VERSION = ${GUARD_VERSION};
   if (window.__petalPreviewGuardVersion && window.__petalPreviewGuardVersion >= VERSION) return;
@@ -31,6 +37,7 @@ function buildGuardScript(opts: GuardOptions): string {
   var lastError = null;
   var overlayShown = false;
   var posted = false;
+  var lateCheck = false;
 
   function asText(value) {
     if (!value) return "Unknown preview error";
@@ -150,6 +157,19 @@ function buildGuardScript(opts: GuardOptions): string {
     return false;
   }
 
+  // A screen that is still fetching shows placeholders and no words yet. That is loading, not blank.
+  function stillLoading(root) {
+    if (!root) return false;
+    var nodes = root.querySelectorAll('[aria-busy="true"],[role="status"],[role="progressbar"],[data-slot="skeleton"],[class*="skeleton" i],.animate-pulse,.animate-spin');
+    for (var i = 0; i < nodes.length; i++) {
+      var style = getComputedStyle(nodes[i]);
+      if (style.display === "none" || style.visibility === "hidden") continue;
+      var rect = nodes[i].getBoundingClientRect();
+      if (rect.width > 2 && rect.height > 2) return true;
+    }
+    return false;
+  }
+
   function reportError(kind, err, source, lineno, colno) {
     lastError = err || asText(err);
     var payload = {
@@ -202,6 +222,11 @@ function buildGuardScript(opts: GuardOptions): string {
     if (overlayShown) return;
     var root = document.getElementById("root");
     if (root && visibleElementExists(root)) return;
+    if (!lastError && stillLoading(root)) {
+      // Looked at once more, later. A screen still loading then is slow, and is left alone.
+      if (!lateCheck) { lateCheck = true; setTimeout(checkBlank, 20000); }
+      return;
+    }
     var message = lastError ? asText(lastError) : "The app loaded, but nothing visible was rendered into #root.";
     var stack = lastError ? stackOf(lastError) : "";
     var payload = { message: message, stack: stack || null, source: null, lineno: null, colno: null, kind: "blank" };
