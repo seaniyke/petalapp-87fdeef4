@@ -55,7 +55,7 @@ export async function consolePartner(sb: any, userId: string, wanted: string | n
   if (!role) return { access, partner: null, role: null };
   const { data, error } = await sb.from("rails_partners").select(PARTNER).eq("id", id).maybeSingle();
   if (error || !data) throw new Error("We could not open your business. Try again.");
-  return { access, partner: data ? publicConsolePartner(data) : null, role: data ? role : null };
+  return { access, partner: data ? publicConsolePartner(await placed(sb, data)) : null, role: data ? role : null };
 }
 
 /** One call to the partner's own routes on the signed-in owner's behalf. Only the routes the dashboard needs. */
@@ -236,6 +236,11 @@ export async function insightsFor(sb: any, partner: { id: string; status: string
   } catch { return []; }
 }
 
+/** A business with no saved path gets one worked out and saved the first time its dashboard opens, so every later read agrees. */
+async function placed(sb: any, p: any): Promise<any> {
+  if (typeof p?.start_path === "string" && p.start_path) return p;
+  try { return { ...p, start_path: await (await import("./venture.server")).ensurePartnerPath(sb, p) }; } catch { return p; }
+}
 const KEY = "id, key_prefix, mode, revoked_at, last_used_at, created_at, scope, allowed_ips, rate_per_minute, daily_limit_ngn";
 
 export async function listKeys(sb: any, partnerId: string) {

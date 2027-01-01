@@ -121,7 +121,7 @@ export function productPrompt(b: { name: string; brief: string; parts: Part[] | 
     b.savings ? "Customers save towards goals of their own after they sign in: they name a goal, choose a target and the day it opens, and set money aside whenever they like or on a rhythm they choose. The money stays in their own bank account, set aside so it cannot be spent until that day, and then it is theirs to spend again. The website may present this as its main service. Never say the savings earn interest, a return or a bonus, never say the business holds or invests the money, and never promise that a goal can be opened before its day." : "",
     b.wallet ? "Customers get an everyday digital bank after they sign in: a Nigerian account number in their own name, instant transfers with saved recipients, airtime, data, TV and electricity bills, and a monthly spending summary. The website may present this as its main service." : "",
     off.length ? `Not offered, and never mentioned: ${off.map((p) => PART_WORDS[p].name.toLowerCase()).join(", ")}.` : "",
-    "Payment links, QR codes and sharing a payment between sellers are described only when the founder's own words ask for them. A dollar card and a multicurrency wallet are never offered. The customer assistant prepares steps for the customer to approve; never say it acts by itself.",
+    `Payment links, QR codes and sharing a payment between sellers are described only when the founder's own words ask for them. ${on.includes("dollars") ? "A dollar card is never offered, and dollars are described only as receiving and holding them." : "A dollar card and a multicurrency wallet are never offered."} The customer assistant prepares steps for the customer to approve; never say it acts by itself.`,
     "",
     'Never name Quarter, a bank, a card company, a crypto exchange or any other provider. Say "infrastructure", never "rails". Make no claim about licences, returns or interest. No demo or sample notice, and no badge of any platform.',
     "Do not ask questions. Decide what is sensible and build it.",
@@ -303,3 +303,6 @@ export function publicProduct(row: { state: string; url: string | null; price_us
 export const productStartedKey = (partnerId: string) => `quarter-product-started-${partnerId}`;
 export const productReadyKey = (partnerId: string) => `quarter-product-ready-${partnerId}`;
 export const productStuckKey = (partnerId: string) => `quarter-product-stuck-${partnerId}`;
+
+/** A founder must approve a brief only once one is being shaped with them; with no conversation, their own words build it. */
+export const needsApproval = (facts: { venture: boolean; approved: unknown; status: string }) => facts.venture && !facts.approved && facts.status === "drafting";

@@ -30,10 +30,16 @@ export async function acceptVentureNotice(sb: any, raw: unknown): Promise<{ stat
   catch { return { status: 503, body: { error: "try_again" } }; }
 }
 
+/** "Connected" means one thing everywhere: one of the business's keys has been used. A read that fails counts as not yet. */
+export async function usedKey(sb: any, partnerId: string): Promise<boolean> {
+  const { data } = await sb.from("rails_partner_keys").select("id").eq("partner_id", partnerId).not("last_used_at", "is", null).limit(1);
+  return Array.isArray(data) && data.length > 0;
+}
+
 /** Persist the same derived path used by the dashboard, without overwriting a concurrent owner's switch. */
 export async function ensurePartnerPath(sb: any, p: any): Promise<StartPath> {
   if (isStartPath(p.start_path)) return p.start_path;
-  const path = startPathOf({ saved: p.start_path, brief: typeof p.brief === "string" ? p.brief : null, parts: cleanParts(p.parts), connected: Boolean(p.webhook_url) || (Array.isArray(p.embed_origins) && p.embed_origins.length > 0) });
+  const path = startPathOf({ saved: p.start_path, brief: typeof p.brief === "string" ? p.brief : null, parts: cleanParts(p.parts), connected: await usedKey(sb, p.id) });
   const { data, error } = await sb.from("rails_partners").update({ start_path: path }).eq("id", p.id).is("start_path", null).select("start_path").maybeSingle();
   if (error) throw new Error("Product path could not be saved");
   if (data && isStartPath(data.start_path)) return data.start_path;

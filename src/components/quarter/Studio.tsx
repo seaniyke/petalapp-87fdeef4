@@ -204,7 +204,10 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
   const building = !live && path === "build";
   // Launch and Embed while testing: only the steps, one quiet way to ask, and Go live.
   const stepping = !live && path !== "build";
-  const writing = building && (!product && (rewrite || (!approved && (!partner.brief || venture))));
+  // The business intelligence could not be reached and no brief was ever begun with it: the owner's own words
+  // are enough to build from, so saving them moves on instead of returning to the same box.
+  const unreached = venture && !cofounder && !opening && !briefs.isLoading && ventureFacts?.status !== "drafting";
+  const writing = building && (!product && (rewrite || (!approved && (!partner.brief || (venture && !unreached)))));
   // The conversation itself is on this screen the moment it is connected; until then, or when it cannot be, the
   // owner's own words are enough to build from.
   const conversing = writing && cofounder !== null;
@@ -226,7 +229,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
   // Build has no product to view until the build finishes; Launch shows its ready-made app preview immediately.
   const showPreview = !live && (path === "launch" || (path === "build" && ready !== null));
   // The one thing to do next. With an approved brief it leads the card, above the brief itself.
-  const offer = building && (approved || (!venture && partner.brief)) && !writing && !product && built.isSuccess ? (
+  const offer = building && (approved || ((!venture || unreached) && partner.brief)) && !writing && !product && built.isSuccess ? (
     <div data-testid="product-offer">
       <button type="button" className="qs-live qs-wide" disabled={busy} onClick={() => { void build(); }}>Build my product</button>
       <p className="qs-slots">Free to build and try. We’ll email you when it’s ready.</p>

@@ -15,7 +15,7 @@ function database(path = "build") {
   const reads = vi.fn();
   const sb = { rpc, auth: { admin: { getUserById: async () => ({ data: { user: { email: "owner@example.com", email_confirmed_at: approved.approved_at } } }) } }, from: (table: string) => {
     const filters: Record<string, string> = {}; let update: any;
-    const q: any = { select: () => q, eq: (k: string, v: string) => { filters[k] = v; return q; }, update: (v: any) => { update = v; return q; }, is: () => q,
+    const q: any = { select: () => q, eq: (k: string, v: string) => { filters[k] = v; return q; }, update: (v: any) => { update = v; return q; }, is: () => q, not: () => q, limit: async () => ({ data: [], error: null }),
       maybeSingle: async () => { if (update) Object.assign(p, update); reads(table); return { data: table === "rails_product_briefs" ? saved : filters["id"] && filters["id"] !== ID || filters["custard_workspace_id"] && filters["custard_workspace_id"] !== WS ? null : p, error: null }; },
       then: (resolve: any) => { Object.assign(p, update); return Promise.resolve(resolve({ error: null, data: p })); },
     }; return q;

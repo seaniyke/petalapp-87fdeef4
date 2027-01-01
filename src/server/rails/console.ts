@@ -211,7 +211,8 @@ export function publicConsolePartner(p: any) {
   const color = brandColor(p?.brand_color);
   // A path's stock sentence (kept by earlier sign-ups) still places the business, but is never shown as its idea.
   const said = typeof p?.brief === "string" && p.brief.trim() ? p.brief.trim() : null, brief = ownWords(said);
-  const path = startPathOf({ saved: p?.start_path, brief: said, parts: cleanParts(p?.parts), connected: (typeof p?.webhook_url === "string" && p.webhook_url.length > 0) || (Array.isArray(p?.embed_origins) && p.embed_origins.length > 0) });
+  // A business with no saved path has one worked out and saved when its dashboard opens (`ensurePartnerPath`), so nothing is guessed here.
+  const path = startPathOf({ saved: p?.start_path, brief: said, parts: cleanParts(p?.parts), connected: false });
   return {
     // The way this business chose to start, which decides the steps its dashboard shows.
     path,

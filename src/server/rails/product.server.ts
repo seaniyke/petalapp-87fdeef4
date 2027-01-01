@@ -16,7 +16,7 @@ import { archetype } from "@/lib/quarter-archetypes";
 import { isProductPrice } from "@/lib/quarter-product-price";
 import { cleanParts, ownWords } from "@/lib/quarter-plan";
 import { partitionVerificationDefects } from "@/lib/verification-report";
-import { AUTO_FIXES, DAILY_BUILDS, MAX_ATTEMPTS, fixableFindings, fixesItself, NO_REVIEW, bankAddress, holdNote, leakedWording, nextStep, priceFor, pricingFor, productLook, productPrompt, publicProduct, isHeld, polishPrompt, type Step } from "./product";
+import { AUTO_FIXES, DAILY_BUILDS, MAX_ATTEMPTS, fixableFindings, fixesItself, NO_REVIEW, bankAddress, holdNote, leakedWording, nextStep, priceFor, pricingFor, productLook, productPrompt, publicProduct, isHeld, needsApproval, polishPrompt, type Step } from "./product";
 
 const BUILDER_EMAIL = "builds@usequarter.com";
 const COLS = "id, partner_id, project_id, turn_id, build_id, state, url, brief, credits, price_usd, attempts, note, told_at, created_at, updated_at, paid_at, trial_started_at, live_project_id, live_url, price_fixed";
@@ -190,44 +190,43 @@ type Started = { ok: true; product: ReturnType<typeof publicProduct> } | { ok: f
  * What the builder is told for this business: its kind (from the founder's words, or the kind it already is when
  * `keep` says a product is being built again), the switches that kind needs, the app's own design, and the brief.
  */
-async function promptFor(sb: any, p: any, brief: string, bank: string, keep: boolean): Promise<string> {
-  const set = keep && typeof p.product_type === "string" && p.product_type ? String(p.product_type) : null;
-  // A founder who describes a thrift product gets thrift groups in the app their website opens.
-  const thrift = set ? set === "thrift" : wantsThrift(`${String(p.name)} ${brief}`);
-  // Its customers' app then opens on their groups, not on a general banking home.
-  if (thrift) await sb.from("rails_partners").update({ thrift: true, product_type: "thrift" }).eq("id", p.id);
+/** The kinds of product Quarter builds an app around. */
+const BUILT_KINDS = ["thrift", "remittance", "crypto", "akawo", "savings", "wallet"];
+async function promptFor(p: any, brief: string, bank: string, keep: boolean): Promise<{ prompt: string; settle: (sb: any) => Promise<void> }> {
+  // The kind a business already chose (or switched on under Services) stands: the founder's words only name a kind when none is saved.
+  const saved = typeof p.product_type === "string" && p.product_type ? String(p.product_type) : null;
+  const set = saved && (keep || BUILT_KINDS.includes(saved)) ? saved : null;
+  const said = `${String(p.name)} ${brief}`;
+  // A founder who describes a thrift product gets thrift groups in the app their website opens, which then opens on their groups.
+  const thrift = set ? set === "thrift" : wantsThrift(said);
   // A founder who describes money sent home from abroad gets an app that opens on its links. Thrift, when both are named, leads.
-  const remit = set ? set === "remittance" : !thrift && wantsRemit(`${String(p.name)} ${brief}`);
-  if (remit) await sb.from("rails_partners").update({ product_type: "remittance" }).eq("id", p.id).is("product_type", null);
+  const remit = set ? set === "remittance" : !thrift && wantsRemit(said);
   // A founder who describes a crypto exchange gets an app that opens on the wallet, with crypto switched on: it is the product, not an add-on.
-  const crypto = set ? set === "crypto" : !thrift && !remit && wantsCrypto(`${String(p.name)} ${brief}`);
-  let parts = cleanParts(p.parts);
-  if (crypto) {
-    if (parts && !parts.includes("crypto")) { parts = cleanParts([...parts, "crypto"]); await sb.from("rails_partners").update({ parts: parts ?? ["cards", "crypto", "dollars"] }).eq("id", p.id); }
-    await sb.from("rails_partners").update({ product_type: "crypto" }).eq("id", p.id).is("product_type", null);
-  }
+  const crypto = set ? set === "crypto" : !thrift && !remit && wantsCrypto(said);
   // A founder who describes Akawo, a set amount saved every day with one day kept, gets an app that opens on the saver's card.
-  const akawo = set ? set === "akawo" : !thrift && !remit && !crypto && wantsAkawo(`${String(p.name)} ${brief}`);
-  if (akawo) {
-    await sb.from("rails_partners").update({ akawo: true }).eq("id", p.id);
-    await sb.from("rails_partners").update({ product_type: "akawo" }).eq("id", p.id).is("product_type", null);
-  }
+  const akawo = set ? set === "akawo" : !thrift && !remit && !crypto && wantsAkawo(said);
   // A founder who describes saving towards a goal gets an app that opens on its customers' goals, with savings switched on.
-  const savings = set ? set === "savings" : !thrift && !remit && !crypto && !akawo && wantsSavings(`${String(p.name)} ${brief}`);
-  if (savings) {
-    await sb.from("rails_partners").update({ savings: true }).eq("id", p.id);
-    await sb.from("rails_partners").update({ product_type: "savings" }).eq("id", p.id).is("product_type", null);
-  }
-  const wallet = set ? set === "wallet" : !thrift && !remit && !crypto && !akawo && !savings && wantsNeobank(`${String(p.name)} ${brief}`);
-  if (wallet) await sb.from("rails_partners").update({ product_type: "wallet" }).eq("id", p.id).is("product_type", null);
+  const savings = set ? set === "savings" : !thrift && !remit && !crypto && !akawo && wantsSavings(said);
+  const wallet = set ? set === "wallet" : !thrift && !remit && !crypto && !akawo && !savings && wantsNeobank(said);
+  // What this kind switches on. Nothing is written here: the business is changed only once its build is really under way.
+  const switches: Record<string, unknown> = {};
+  if (thrift) switches["thrift"] = true;
+  if (akawo) switches["akawo"] = true;
+  if (savings) switches["savings"] = true;
+  let parts = cleanParts(p.parts);
+  if (crypto && parts && !parts.includes("crypto")) { parts = cleanParts([...parts, "crypto"]); switches["parts"] = parts ?? ["cards", "crypto", "dollars"]; }
+  const named = thrift ? "thrift" : remit ? "remittance" : crypto ? "crypto" : akawo ? "akawo" : savings ? "savings" : wallet ? "wallet" : null;
   // The app gets a design of its own, from the business and the founder's words about how it should feel. One the owner already has stands.
-  const kind = thrift ? "thrift" : remit ? "remittance" : crypto ? "crypto" : akawo ? "akawo" : savings ? "savings" : wallet ? "wallet" : typeof p.product_type === "string" ? p.product_type : null;
-  let design = cleanDesign(p.app_design);
-  if (!design) {
-    design = designFor(String(p.id), brief, kind);
-    await sb.from("rails_partners").update({ app_design: design }).eq("id", p.id).is("app_design", null);
-  }
-  return productPrompt({ name: String(p.name), brief, parts, bank, thrift, remit, wallet, crypto, savings, akawo, design });
+  const kind = named ?? saved;
+  const had = cleanDesign(p.app_design);
+  const design = had ?? designFor(String(p.id), brief, kind);
+  const settle = async (sb: any) => {
+    if (Object.keys(switches).length) await sb.from("rails_partners").update(switches).eq("id", p.id);
+    // Every kind names the product only when it has no kind yet; a saved one is never replaced.
+    if (named && !saved) await sb.from("rails_partners").update({ product_type: named }).eq("id", p.id).is("product_type", null);
+    if (!had) await sb.from("rails_partners").update({ app_design: design }).eq("id", p.id).is("app_design", null);
+  };
+  return { prompt: productPrompt({ name: String(p.name), brief, parts, bank, thrift, remit, wallet, crypto, savings, akawo, design }), settle };
 }
 
 export async function startProduct(sb: any, partnerId: string, origin: string): Promise<Started> {
@@ -243,7 +242,9 @@ export async function startProduct(sb: any, partnerId: string, origin: string): 
   const { buildBrief } = await import("@/lib/quarter-venture");
   let facts;
   try { facts = await readProductBrief(sb, partnerId); } catch { return no("brief_unavailable", "Your approved brief could not be checked. Try again."); }
-  if (facts.venture && !facts.approved) return no("approval_needed", "Read and approve your product brief with your business intelligence first.");
+  // A brief being shaped must be approved first. When no conversation ever began (the business intelligence could
+  // not be reached), the founder's own words are enough, as they are for every other business.
+  if (needsApproval(facts)) return no("approval_needed", "Read and approve your product brief with your business intelligence first.");
   const brief = facts.approved ? buildBrief(facts.approved) : ownWords(p.brief) ?? "";
   if (brief.length < 12) return no("say_more", "Say what you are building first, in a sentence or two.");
   const bank = bankAddress(p, process.env["QUARTER_DASHBOARD_ORIGIN"] || "https://usequarter.com");
@@ -255,7 +256,7 @@ export async function startProduct(sb: any, partnerId: string, origin: string): 
   await fund(sb, userId);
   const { data: project, error: failed } = await sb.from("projects").insert({ owner_id: userId, title: String(p.name).slice(0, 120), slug: "", external_user_id: `quarter:${p.id}` }).select("id").single();
   if (failed || !project) return no("unavailable", "Building could not start just now. Try again in a moment.");
-  const prompt = await promptFor(sb, p, brief, bank, false);
+  const { prompt, settle } = await promptFor(p, brief, bank, false);
   const { data: row, error: taken } = await sb.from("quarter_products").insert({ partner_id: p.id, project_id: project.id, brief: prompt }).select(COLS).single();
   if (taken || !row) {
     // Someone else started it a moment ago: theirs stands and this project is not needed.
@@ -263,6 +264,8 @@ export async function startProduct(sb: any, partnerId: string, origin: string): 
     const theirs = await existing();
     return theirs ? { ok: true, product: theirs } : no("unavailable", "Building could not start just now. Try again in a moment.");
   }
+  // The build is this business's now, so its kind, switches and design are saved: a start that lost never touched it.
+  await settle(sb);
   // A send that is not accepted is sent again by the next look; the owner still sees it as being built.
   await send(sb, row, userId, origin);
   // The owner is told it has started and that a second email follows when it is ready; a miss never stops the build.
@@ -317,12 +320,12 @@ export async function reviewProduct(sb: any, actor: string, partnerId: string, a
   if (!project || build?.status !== "ready" || Number(project.revision) !== Number(build.project_revision)) return { ok: false as const, message: "The website changed after this review. It must be checked again." };
   if (action === "deliver" && !(row.price_fixed === true && isProductPrice(row.price_usd)) && priceFor(row.credits) !== row.price_usd) return { ok: false as const, message: "The price has not been confirmed yet." };
   const findings = String(row.note).slice("Held for your review: ".length).split(" | ");
-  const patch = action === "deliver" ? { state: "ready", note: null } : { state: "building", brief: polishPrompt(findings), attempts: 0, note: null };
+  const patch = action === "deliver" ? { state: "ready", note: null, live_project_id: null, live_url: null } : { state: "building", brief: polishPrompt(findings), attempts: 0, note: null };
   const { data: claimed, error } = await sb.from("quarter_products").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", row.id).eq("updated_at", row.updated_at).eq("state", "failed").select("id").maybeSingle();
   if (error || !claimed) return { ok: false as const, message: "This review changed a moment ago. Refresh and try again." };
   await sb.from("quarter_owner_actions").insert({ actor_user_id: actor, partner_id: partnerId, action: `product_${action}`, detail: { product_id: row.id, build_id: row.build_id, findings } });
   if (action === "deliver") {
-    await (await import("./custard-api.server")).syncProductAddress(sb, partnerId, null, row.url);
+    await (await import("./custard-api.server")).syncProductAddress(sb, partnerId, row.live_url ?? null, row.url);
     if (await (await import("./owner-notice.server")).emailProductReady(sb, partnerId, row.url)) await sb.from("quarter_products").update({ told_at: new Date().toISOString() }).eq("id", row.id);
   } else {
     await fund(sb, project.owner_id);
@@ -361,7 +364,7 @@ export async function rebuildProduct(sb: any, actor: string, partnerId: string, 
   if (!bank) return no("Its financial services are still being set up.");
   const userId = await builder(sb);
   if (!userId) return no("Building could not start just now. Try again in a moment.");
-  const prompt = await promptFor(sb, p, brief, bank, true);
+  const { prompt, settle } = await promptFor(p, brief, bank, true);
   const { data: project, error: failed } = await sb.from("projects").insert({ owner_id: userId, title: String(p.name).slice(0, 120), slug: "", external_user_id: `quarter:${p.id}` }).select("id").single();
   if (failed || !project) return no("Building could not start just now. Try again in a moment.");
   // One mover at a time: the row is claimed as it was read. The address stays, so the old website is still what is online.
@@ -371,6 +374,7 @@ export async function rebuildProduct(sb: any, actor: string, partnerId: string, 
     await sb.from("projects").delete().eq("id", project.id);
     return no("This product changed a moment ago. Refresh and try again.");
   }
+  await settle(sb);
   await sb.from("quarter_owner_actions").insert({ actor_user_id: actor, partner_id: partnerId, action: "product_rebuild", detail: { product_id: row.id, from_project: row.project_id, to_project: project.id } });
   await fund(sb, userId);
   // A send that is not accepted is sent again by the next look.
