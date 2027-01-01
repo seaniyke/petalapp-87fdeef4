@@ -465,7 +465,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
         {cofounder && !writing ? (
           <WorkspaceEntry name={cofounder.name} compact={stepping} open={cofounder.open} workspace={cofounder.workspace} />
         ) : null}
-        {live && bank ? (
+        {live && path !== "embed" && bank ? (
           <Link {...bank} className="qs-chief" data-testid="open-bank">
             <i aria-hidden="true"><Landmark size={18} /></i>
             <span><b>{standalone ? nameOfProgram : "Your financial app"}</b><small>See it as your customers do</small></span>
