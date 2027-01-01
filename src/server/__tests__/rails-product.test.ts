@@ -389,6 +389,10 @@ describe("a built website's footer ends with its copyright line, and its opening
   it("leaves a footer that ends with its copyright line, or has only a short link beside it", () => {
     expect(afterCopyright(footer(""))).toBeNull();
     expect(afterCopyright(footer('<a href="/privacy" className="hover:text-foreground">Privacy</a>'))).toBeNull();
+    expect(afterCopyright("<footer><p>© {year} <span>Akawo</span> Microfinance Limited. All rights reserved.</p></footer>")).toBeNull();
+    expect(afterCopyright("<footer><p><span>©</span> 2026 Akawo Savings Limited. All rights reserved.</p></footer>")).toBeNull();
+    expect(afterCopyright(footer('<Link to="/terms">Terms and Conditions of Use</Link><button type="button">Back to the top</button>'))).toBeNull();
+    expect(afterCopyright(footer('<a href="/terms">Terms and Conditions of Use</a><p>Accounts are opened in the Akawo.ng app.</p>'))).toContain("Accounts are opened");
     expect(afterCopyright("<main><p>© 2026 Somebody. A sentence that is not in a footer at all.</p><p>More words follow here.</p></main>")).toBeNull();
   });
   it("tells the builder both rules, and how each is measured when a correction is sent", () => {

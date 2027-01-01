@@ -157,20 +157,29 @@ export function leakedWording(files: Array<{ path: string; content: string }>): 
  * counts: a link or a short label beside the line is not a finding. Tags and code between braces are skipped
  * whole, so a class name or a function is never read as wording; what cannot be read is left alone.
  */
+const INLINE = new Set(["span", "a", "b", "strong", "em", "i", "time", "small", "sup", "abbr", "Link", "NavLink"]);
+const LINKS = new Set(["a", "Link", "NavLink", "button", "Button"]);
 export function afterCopyright(content: string): string | null {
   const open = content.indexOf("<footer");
   if (open < 0) return null;
   const mark = /©|&copy;/.exec(content.slice(open));
   if (!mark) return null;
-  const at = open + mark.index, close = content.indexOf("</footer>", at), start = content.indexOf("</", at);
-  if (close < 0 || start < 0 || start >= close) return null;
+  const at = open + mark.index, close = content.indexOf("</footer>", at);
+  if (close < 0) return null;
+  // The copyright line ends where the block holding it closes: a name set in a span or a link is still that line.
+  let start = -1;
+  for (const m of content.slice(at, close).matchAll(/<\/([A-Za-z][\w.]*)\s*>/g)) {
+    if (!INLINE.has(m[1] ?? "")) { start = at + (m.index ?? 0); break; }
+  }
+  if (start < 0) return null;
   const rest = content.slice(start, close);
   const nodes: string[] = [];
-  let node = "", i = 0;
+  let node = "", i = 0, linked = 0;
   while (i < rest.length) {
     const c = rest[i] ?? "";
-    if (c !== "<" && c !== "{") { node += c; i++; continue; }
+    if (c !== "<" && c !== "{") { if (linked === 0) node += c; i++; continue; }
     nodes.push(node); node = "";
+    const from = i;
     let depth = 0, quote = "";
     for (; i < rest.length; i++) {
       const d = rest[i] ?? "";
@@ -181,6 +190,11 @@ export function afterCopyright(content: string): string | null {
       else if (d === ">" && c === "<" && depth === 0) break;
     }
     i++;
+    if (c !== "<") continue;
+    // What a link or a button says is a label, never a sentence written after the line.
+    const tag = /^<(\/?)([A-Za-z][\w.]*)/.exec(rest.slice(from, i));
+    if (!tag || !LINKS.has(tag[2] ?? "") || rest.slice(from, i).endsWith("/>")) continue;
+    linked = Math.max(0, linked + (tag[1] ? -1 : 1));
   }
   nodes.push(node);
   const said = nodes.map((n) => clean(n, 200)).find((n) => n.split(" ").filter((w) => /[A-Za-z]{2,}/.test(w)).length >= 4);
