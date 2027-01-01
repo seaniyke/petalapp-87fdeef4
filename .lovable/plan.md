@@ -19,7 +19,7 @@ Launch stays the ready-made app. Embed is untouched.
 - Colour contrast is only judged by eye from screenshots. Nothing measures it, which is how a red button with black text can pass.
 - Nothing tells the builder "never build an admin", and nothing checks for one.
 - There is no edit path. A finished product can only be corrected by Quarter's own review findings, or rebuilt from nothing by you under Businesses.
-- John has six actions. `studio_build` is worded "never to edit an existing app". He can switch only cards, crypto, dollars and the helper.
+- John has six actions. His build action is worded "never to edit an existing app", and he can switch only cards, crypto, dollars and the helper.
 - John's written guidance is already over its 6,000 character allowance, so new guidance has to replace words, not add them.
 - The customer app already runs on one list of named actions (about 90, each tied to a permission). This is the sealed foundation the new app will call.
 - "Your phone app" sits inside the ready card on the home screen.
@@ -65,7 +65,6 @@ This keeps your 30 Dec decision intact: generated code never runs on the address
 - The change goes to the same project as a targeted edit: only what was asked changes.
 - The live version stays online until the changed one passes the review. If it cannot pass after Quarter's own corrections, the old version stays and the owner is told plainly what to try instead. Nobody is left waiting.
 - "Undo last change" returns to the previous version.
-- Each change is recorded with its cost, visible to you under Businesses.
 - Home card: "Your phone app" leaves the ready card and becomes a step after Go live.
 
 ### Phase 3: John gets the controls
@@ -108,19 +107,15 @@ This keeps your 30 Dec decision intact: generated code never runs on the address
 - No partner admin of any kind.
 - No new money feature. Every action already exists.
 - No change to Launch or Embed.
-- Micro-lending and agency banking stay out until you raise them.
 
 ## Technical details
 
 - `rails/product.ts`: `productPrompt` gains a house-rules block and, from Phase 5, the catalogue for the business's kind; new `editPrompt`; `HOW_MEASURED` entries for contrast, admin, own forms. `productLook` and the `LOOKS` table are replaced by a per-business design package derived in code (still the single colour and font authority, as the project rule requires).
-- `rails/product.server.ts`: new edit path beside `mendHeld` (from `ready`, claim the row, send a follow-up turn to the same project, keep `live_project_id` and `live_url` style fallback on the same project by build); counted in `quarter_owner_actions` per project; daily cap.
+- `rails/product.server.ts`: new edit path beside `mendHeld` (from `ready`, claim the row, send a follow-up turn to the same project); counted in `quarter_owner_actions` per project; daily cap.
 - New table for change requests (partner, words, state, build, previous build, cost), service role only, with grants and policies in the same migration.
 - New pure catalogue in `src/lib` feeding the prompt, the helper file, the allow-list and `custard-guidance.ts`; `GUIDANCE_VERSION` raised.
-- New public route under `src/routes/api/public/` for the view-only pass: bearer pass hashed at rest, origin limited to `productHosts` plus the business's own address, read actions only, mapped onto the existing `bankAction` catalogue by allow-list. Proposals are stored pending and executed only by the sealed approval screen through the existing action with the PIN.
-- Sign-in handover as a one-time code exchanged for the pass; the session cookie stays on the sealed address.
-- Response headers on the built product (the injected Pages worker) restrict scripts, connections and form targets.
-- Mechanical file checks after each build: admin routes, password or PIN inputs, card fields, outside requests, stored passes, provider names.
-- Contrast is computed in the review's own browser from rendered colours, not from a screenshot.
+- New public route under `src/routes/api/public/` for the view-only pass: bearer pass hashed at rest, origin limited to `productHosts` plus the business's own address, read actions only, mapped onto the existing `bankAction` catalogue by allow-list; sign-in handed over as a one-time code, the session cookie staying on the sealed address. Proposals are stored pending and executed only by the sealed approval screen through the existing action with the PIN.
+- Response headers on the built product (the injected Pages worker) restrict scripts, connections and form targets; file checks after each build look for admin routes, password, PIN or card inputs, outside requests and stored passes; contrast is computed from rendered colours in the review's browser.
 - Any change under `src/server/` used by generation: rebuild the agent bundle and raise `AGENT_CORE_VERSION`.
 - Tests with each rule: the gate (admin, own forms), contrast pairs, edit states (live stays until pass, undo), pass is read-only, a proposal cannot execute without the sealed approval, cross-business and cross-customer reads refused. A safety review after Phases 2, 4 and 5.
 - To verify before relying on it: that a newer build on the same project never replaces the address of the one currently live until Quarter accepts it; how practice data reaches a generated app; whether approval as a full page feels right on a phone or needs a sealed sheet instead.
