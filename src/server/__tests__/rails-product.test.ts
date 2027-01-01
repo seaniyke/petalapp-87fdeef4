@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { advance } from "@/server/rails/product.server";
 import { launchFeeFor, LAUNCH_FEE_USD } from "@/server/rails/launch";
-import { AUTO_FIXES, fixableFindings, fixesItself, MAX_ATTEMPTS, RESEND_MINUTES, REVIEW_WAIT_MINUTES, NO_REVIEW, isHeld, leakedWording, productLook, bankAddress, nextStep, polishPrompt, priceFor, pricingFor, productPrompt, publicProduct, type ProductRow } from "@/server/rails/product";
+import { afterCopyright, productPrompt as promptOf, AUTO_FIXES, fixableFindings, fixesItself, MAX_ATTEMPTS, RESEND_MINUTES, REVIEW_WAIT_MINUTES, NO_REVIEW, isHeld, leakedWording, productLook, bankAddress, nextStep, polishPrompt, priceFor, pricingFor, productPrompt, publicProduct, type ProductRow } from "@/server/rails/product";
 import { designFor } from "@/lib/quarter-app-design";
 import { isProductPrice } from "@/lib/quarter-product-price";
 import { render } from "@react-email/render";
@@ -375,5 +375,28 @@ describe("a rebuilt product's price", () => {
     expect(pricingFor({ credits: 80, price_usd: "499.99", price_fixed: true }, 12)).toEqual({ credits: 80, price_usd: "499.99" });
     expect(pricingFor({ credits: null, price_usd: null, price_fixed: false }, 12)).toEqual({ credits: 12, price_usd: "199.99" });
     expect(pricingFor({ credits: null, price_usd: null, price_fixed: true }, 12)).toEqual({ credits: 12, price_usd: "199.99" });
+  });
+});
+
+describe("a built website's footer ends with its copyright line, and its opening picture can be seen by the check", () => {
+  const footer = (after: string) => `<footer className="[&>a]:underline"><nav><a href="/" className={({ isActive }) => (isActive ? "a" : "b")}>Home</a></nav><div><p>© {new Date().getFullYear()} Akawo.ng. All rights reserved.</p>${after}</div></footer>`;
+  it("finds a sentence written after the copyright line", () => {
+    const found = leakedWording([{ path: "src/App.tsx", content: footer("<p>\n  Accounts, transfers and cards are accessed in the Akawo.ng app.\n</p>") }]);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain("wording follows the copyright line");
+    expect(fixesItself(found, 0)).toBe(true);
+  });
+  it("leaves a footer that ends with its copyright line, or has only a short link beside it", () => {
+    expect(afterCopyright(footer(""))).toBeNull();
+    expect(afterCopyright(footer('<a href="/privacy" className="hover:text-foreground">Privacy</a>'))).toBeNull();
+    expect(afterCopyright("<main><p>© 2026 Somebody. A sentence that is not in a footer at all.</p><p>More words follow here.</p></main>")).toBeNull();
+  });
+  it("tells the builder both rules, and how each is measured when a correction is sent", () => {
+    const prompt = promptOf({ name: "Akawo.ng", brief: "daily savings", parts: null, bank: "https://usequarter.com/bank/akawo-ng", akawo: true });
+    expect(prompt).toContain("the copyright line is the last thing in the footer");
+    expect(prompt).toContain("data-product-preview");
+    const visual = "/: first screen: no loaded photograph or substantial product visual is visible alongside the opening and its main action at 1280x900.";
+    expect(polishPrompt([visual])).toContain("data-product-preview");
+    expect(polishPrompt(["/: first screen: the headline wraps to seven lines."])).not.toContain("data-product-preview");
   });
 });

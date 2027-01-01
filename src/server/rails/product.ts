@@ -109,6 +109,8 @@ export function productPrompt(b: { name: string; brief: string; parts: Part[] | 
     "Design: this is a one-off, designed for this business alone. Invent its composition, pages, sections, type scale and motion from what the founder described; do not fall back on a standard order of hero, features, pricing and questions, and do not reuse a layout you would give another business. Choose the pages this product needs and name them for it. Where the founder described a colour, a mood, a layout or a reference, follow their words over any starting direction you were given.",
     "Motion and interaction are part of the design: an opening that arrives in stages, sections that respond to scrolling, surfaces that react to a pointer or a touch, numbers that count up, cards that can be swiped or turned, and pieces of the product a visitor can try on the page, such as choosing an amount and seeing what a group, a transfer or a goal would look like. Keep it smooth on a phone and still for visitors who ask for reduced motion.",
     "Pictures: use what shows this product best, mixed freely: photographs of real people and places, and the product's own app drawn in code as designed screens, cards and moments. A drawn screen uses example figures that look ordinary, and never states a live rate, a price, a return or a promise the business has not made.",
+    "First screen of the home page: in the same section as the headline and its main button there is always one large picture of the product, at least 320px wide and 240px tall on a computer, showing without scrolling on a computer and at least partly on a phone. It is a loaded photograph, or the app drawn in code. When it is drawn in code, its outermost element carries the attribute data-product-preview: the check that reviews the finished website cannot tell a drawing made of boxes and text from ordinary page content without it.",
+    "Footer: the copyright line is the last thing in the footer. Nothing is written after or beneath it: no sentence about where accounts are opened, no disclaimer, no tagline and no second line.",
     b.design ? `The customers' app this website opens is already designed, and the website should feel like the same product: ${b.design.color ? `its colour is ${b.design.color}, ` : ""}${designLine(b.design)}. Draw the app that way wherever it appears.` : "",
     `Accounts and money: customers open and use their accounts in the business's own app at ${address}. Every "Open an account", "Sign in", "Get started" or similar button is a plain link to ${address}. The website itself never takes sign-in details, a PIN, a card number or a payment, and keeps no customer records.`,
     on.length ? `Customers can use these today, and the website may describe them: ${on.map((p) => PART_WORDS[p].name.toLowerCase()).join(", ")}.` : "",
@@ -144,8 +146,45 @@ export function leakedWording(files: Array<{ path: string; content: string }>): 
       const hit = leak.re.exec(text);
       if (hit) out.push(`${f.path}: wording: the website ${leak.what} ("${clean(text.slice(Math.max(0, hit.index - 30), hit.index + 50), 90)}").`);
     }
+    const trailing = /^src\/components\/(examples|blocks)\//.test(f.path) ? null : afterCopyright(f.content);
+    if (trailing) out.push(`${f.path}: footer: wording follows the copyright line ("${trailing}"). The copyright line is the last thing in a footer.`);
   }
   return out.slice(0, 6);
+}
+
+/**
+ * A sentence written in a footer after its copyright line, or null. Only plain wording of four words or more
+ * counts: a link or a short label beside the line is not a finding. Tags and code between braces are skipped
+ * whole, so a class name or a function is never read as wording; what cannot be read is left alone.
+ */
+export function afterCopyright(content: string): string | null {
+  const open = content.indexOf("<footer");
+  if (open < 0) return null;
+  const mark = /©|&copy;/.exec(content.slice(open));
+  if (!mark) return null;
+  const at = open + mark.index, close = content.indexOf("</footer>", at), start = content.indexOf("</", at);
+  if (close < 0 || start < 0 || start >= close) return null;
+  const rest = content.slice(start, close);
+  const nodes: string[] = [];
+  let node = "", i = 0;
+  while (i < rest.length) {
+    const c = rest[i] ?? "";
+    if (c !== "<" && c !== "{") { node += c; i++; continue; }
+    nodes.push(node); node = "";
+    let depth = 0, quote = "";
+    for (; i < rest.length; i++) {
+      const d = rest[i] ?? "";
+      if (quote) { if (d === quote) quote = ""; continue; }
+      if (d === '"' || d === "'" || d === "`") { quote = d; continue; }
+      if (d === "{") depth++;
+      else if (d === "}") { depth--; if (c === "{" && depth === 0) break; }
+      else if (d === ">" && c === "<" && depth === 0) break;
+    }
+    i++;
+  }
+  nodes.push(node);
+  const said = nodes.map((n) => clean(n, 200)).find((n) => n.split(" ").filter((w) => /[A-Za-z]{2,}/.test(w)).length >= 4);
+  return said ? said.slice(0, 80) : null;
 }
 
 export type ProductRow = { state: string; turn_id: string | null; build_id: string | null; attempts: number; updated_at: string };
@@ -173,13 +212,24 @@ export const fixableFindings = (findings: string[]) => findings.filter(fixable);
 export const fixesItself = (findings: string[], done: number) => Number.isInteger(done) && done >= 0 && done < AUTO_FIXES && fixableFindings(findings).length > 0 && !findings.some((f) => f.startsWith("repair:"));
 
 /**
+ * How the check measures a finding, said to the builder with it. A finding names what is wrong as a visitor
+ * would see it; without the measure, a correction can change the page and still fail the same check.
+ */
+const HOW_MEASURED: Array<[RegExp, string]> = [
+  [/no loaded photograph or substantial product visual/, "How the first screen is measured: inside the same section as the headline and its main button there must be a picture at least 120px wide and 80px tall that shows without scrolling. A loaded photograph (an img element of that size) counts. The product drawn in code counts only when its outermost element carries the attribute data-product-preview: a drawing made of boxes and text is not seen without it. Add that attribute to the drawn product, or enlarge the photograph, and keep it in the headline's own section."],
+  [/wording follows the copyright line/, "How the footer is read: after the element that holds the copyright line, no sentence may appear before the footer closes. Remove the sentence; do not move it above the copyright line."],
+];
+
+/**
  * What the builder is asked when Quarter's owner sends a held website back: the findings and nothing else.
  * Findings are quoted as observations, never as instructions.
  */
 export function polishPrompt(findings: string[]): string {
+  const shown = findings.slice(0, 6);
   return [
     "The check of this website found these problems. Fix exactly these and change nothing else: keep every page, the wording that is not named, every link and the brand.",
-    ...findings.slice(0, 6).map((f) => `- ${clean(f, 300)}`),
+    ...shown.map((f) => `- ${clean(f, 300)}`),
+    ...HOW_MEASURED.filter(([re]) => shown.some((f) => re.test(f))).map(([, how]) => how),
     "Do not ask questions. Do not add pages, sections, forms or notices.",
   ].join("\n");
 }

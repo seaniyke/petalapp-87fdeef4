@@ -2,7 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowUp, ArrowUpRight, Check, ChevronDown, ChevronUp, Landmark, Mic, Rocket, SlidersHorizontal, Smartphone } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Check, ChevronDown, ChevronUp, Landmark, Mic, Rocket, Smartphone } from "lucide-react";
 import { quarterProductBrief, quarterBuildProduct, quarterInvoiceOpen, quarterKeys, quarterProduct, quarterStudioSave } from "@/lib/quarter-console.functions";
 import { clearFiles, keepFiles, readFiles } from "@/lib/quarter-files";
 import { clearIdea, readIdea } from "@/lib/quarter-idea";
@@ -247,6 +247,35 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
       )}
     </>
   ) : null;
+  // Where going live stands, and the one way on. Once a product is built it sits right under "View your product".
+  const goLiveState = (
+    stage === "submitted" && (golive?.documents_missing ?? 0) > 0 ? (
+              <div className="qs-approved" data-testid="golive-state">
+                <p className="qs-asked" role="status">In review. We need your company documents.</p>
+                <Link to="/dashboard/go-live" search={scope} className="qs-live">Add your documents</Link>
+              </div>
+            ) : stage === "submitted" ? <p className="qs-asked" role="status" data-testid="golive-state">In review. We'll email you within 48 hours.</p>
+              : stage === "approved" && !golive?.agreement ? (
+                <div className="qs-approved" data-testid="golive-state">
+                  <p className="qs-asked" role="status">You're approved.</p>
+                  <Link to="/dashboard/agreement" search={scope} className="qs-live">Sign your agreement</Link>
+                </div>
+              ) : stage === "approved" && owes ? (
+                <div className="qs-approved" data-testid="golive-state">
+                  <p className="qs-asked" role="status">You're approved.</p>
+                  <Link to="/dashboard/pay" search={{ ...scope, invoice: owes.id }} className="qs-live">Pay and go live</Link>
+                </div>
+              ) : stage === "declined" ? <p className="qs-asked" role="status" data-testid="golive-state">We couldn't approve this yet. Check your email.</p>
+              : building ? (
+                // While something is being built, building it is the one main action; going live waits quietly below.
+                <Link to="/dashboard/go-live" search={scope} className={ready ? "qs-chief" : "qs-chief qs-soft"} data-testid="golive-state">
+                  <i aria-hidden="true"><Rocket size={18} /></i>
+                  <span><b>{goLabel}</b><small>Apply when you're ready for real customers</small></span>
+                  <ArrowUpRight size={18} aria-hidden="true" />
+                </Link>
+              ) : <Link to="/dashboard/go-live" search={scope} className="qs-live" data-testid="golive-state">{goLabel}</Link>
+  );
+  const builtReady = building && ready !== null && !live && !writing;
   return (
     <section aria-label={live ? "Your assistant" : "Your studio"} className="qs" data-live={live} data-path={path} data-talking={conversing} data-preview={showPreview} data-testid="talk-card">
       <div className="qs-sky" aria-hidden="true" />
@@ -264,6 +293,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
         <h2>{title}</h2>
         <p className="qs-intro">{intro}</p>
         {building ? productCard : null}
+        {builtReady ? <div className="qs-go-live" data-testid="go-live-first">{goLiveState}</div> : null}
         {!live && standalone ? <p className="qs-said" data-testid="program-guide"><span>How it works</span>{programGuide(partner.parts, partner.card_float, own)}</p> : null}
         {building && partner.brief && !approved && !writing && !product ? (
           <p className="qs-said" data-testid="kept-idea"><span>Your idea</span>{partner.brief} <button type="button" onClick={() => { setRewrite(true); setText(partner.brief ?? ""); }}>Change</button></p>
@@ -407,7 +437,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
           </p>
         ) : null}
 
-        {live || writing || early ? null : (
+        {live || writing || early || builtReady ? null : (
           <div className="qs-go-live">
             {/* On a phone the preview is one row to tap; Build only shows its product once built. */}
             {bank && path === "embed" ? (
@@ -417,38 +447,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
                 <ArrowUpRight size={18} aria-hidden="true" />
               </Link>
             ) : null}
-            {building && ready ? (
-              <Link to="/dashboard/settings" search={{ ...scope, tab: "services" as const }} className="qs-chief qs-soft" data-testid="services-row">
-                <i aria-hidden="true"><SlidersHorizontal size={18} /></i>
-                <span><b>Services</b><small>Choose what customers get</small></span>
-                <ArrowUpRight size={18} aria-hidden="true" />
-              </Link>
-            ) : null}
-            {stage === "submitted" && (golive?.documents_missing ?? 0) > 0 ? (
-              <div className="qs-approved" data-testid="golive-state">
-                <p className="qs-asked" role="status">In review. We need your company documents.</p>
-                <Link to="/dashboard/go-live" search={scope} className="qs-live">Add your documents</Link>
-              </div>
-            ) : stage === "submitted" ? <p className="qs-asked" role="status" data-testid="golive-state">In review. We'll email you within 48 hours.</p>
-              : stage === "approved" && !golive?.agreement ? (
-                <div className="qs-approved" data-testid="golive-state">
-                  <p className="qs-asked" role="status">You're approved.</p>
-                  <Link to="/dashboard/agreement" search={scope} className="qs-live">Sign your agreement</Link>
-                </div>
-              ) : stage === "approved" && owes ? (
-                <div className="qs-approved" data-testid="golive-state">
-                  <p className="qs-asked" role="status">You're approved.</p>
-                  <Link to="/dashboard/pay" search={{ ...scope, invoice: owes.id }} className="qs-live">Pay and go live</Link>
-                </div>
-              ) : stage === "declined" ? <p className="qs-asked" role="status" data-testid="golive-state">We couldn't approve this yet. Check your email.</p>
-              : building ? (
-                // While something is being built, building it is the one main action; going live waits quietly below.
-                <Link to="/dashboard/go-live" search={scope} className="qs-chief qs-soft" data-testid="golive-state">
-                  <i aria-hidden="true"><Rocket size={18} /></i>
-                  <span><b>{goLabel}</b><small>Apply when you're ready for real customers</small></span>
-                  <ArrowUpRight size={18} aria-hidden="true" />
-                </Link>
-              ) : <Link to="/dashboard/go-live" search={scope} className="qs-live" data-testid="golive-state">{goLabel}</Link>}
+            {goLiveState}
           </div>
         )}
         {live && launch && launch.slots_left !== null ? <p className="qs-slots">{launch.customers} of {launch.customers + launch.slots_left} preview accounts used.</p> : null}

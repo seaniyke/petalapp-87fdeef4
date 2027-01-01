@@ -107,15 +107,18 @@ async function look(sb: any, row: any): Promise<Step> {
 }
 
 const AUTO_FIX = "product_auto_repair";
-/** How many times Quarter has already corrected this business's website by itself. Unknown counts as used up. */
-async function fixesDone(sb: any, partnerId: string): Promise<number> {
-  const { count, error } = await sb.from("quarter_owner_actions").select("id", { count: "exact", head: true }).eq("partner_id", partnerId).eq("action", AUTO_FIX);
+/**
+ * How many times Quarter has already corrected this website by itself. Counted for the website as it stands
+ * now (its project), so one built again starts with its corrections unused. Unknown counts as used up.
+ */
+async function fixesDone(sb: any, row: { partner_id: string; project_id: string }): Promise<number> {
+  const { count, error } = await sb.from("quarter_owner_actions").select("id", { count: "exact", head: true }).eq("partner_id", row.partner_id).eq("action", AUTO_FIX).eq("detail->>project_id", row.project_id);
   return error || typeof count !== "number" ? AUTO_FIXES : count;
 }
 
 /** Writes down one correction Quarter made by itself. False when it could not be written, so it must not be sent. */
 async function counted(sb: any, userId: string, row: any, findings: string[]): Promise<boolean> {
-  const { error } = await sb.from("quarter_owner_actions").insert({ actor_user_id: userId, partner_id: row.partner_id, action: AUTO_FIX, detail: { product_id: row.id, build_id: row.build_id, findings } });
+  const { error } = await sb.from("quarter_owner_actions").insert({ actor_user_id: userId, partner_id: row.partner_id, action: AUTO_FIX, detail: { product_id: row.id, project_id: row.project_id, build_id: row.build_id, findings } });
   if (error) console.error("quarter product correction not counted", String(error.code ?? "unknown"));
   return !error;
 }
@@ -142,7 +145,7 @@ export async function advance(sb: any, row: any, origin: string): Promise<void> 
     if (pricing === null) return;
   }
   // A held website is corrected by Quarter itself first; only what it cannot fix reaches Quarter's owner.
-  const mend = step.do === "hold" && fixesItself(step.findings, await fixesDone(sb, row.partner_id)) ? polishPrompt(fixableFindings(step.findings)) : null;
+  const mend = step.do === "hold" && fixesItself(step.findings, await fixesDone(sb, row)) ? polishPrompt(fixableFindings(step.findings)) : null;
   const change = mend && step.do === "hold" ? { state: "building", url: step.url, brief: mend, attempts: 0, note: null, ...pricing } : step.do === "ready" ? { state: "ready", url: step.url, live_project_id: null, live_url: null, ...pricing } : step.do === "hold" ? { state: "failed", url: step.url, note: holdNote(step.findings), ...pricing } : step.do === "fail" ? { state: "failed", note: step.note } : retry ? { attempts: row.attempts + 1 } : {};
   const { data: mine } = await sb.from("quarter_products").update({ ...change, updated_at: new Date().toISOString() }).eq("id", row.id).eq("updated_at", row.updated_at).select("id").maybeSingle();
   if (!mine) return;
@@ -271,7 +274,7 @@ export async function startProduct(sb: any, partnerId: string, origin: string): 
 async function mendHeld(sb: any, row: any, origin: string): Promise<void> {
   if (!isHeld(row)) return;
   const findings = String(row.note).slice("Held for your review: ".length).split(" | ");
-  if (!fixesItself(findings, await fixesDone(sb, row.partner_id))) return;
+  if (!fixesItself(findings, await fixesDone(sb, row))) return;
   // Only the website that was reviewed is corrected: one that changed since must be checked again first.
   const { data: project } = await sb.from("projects").select("revision").eq("id", row.project_id).maybeSingle();
   const { data: build } = await sb.from("project_builds").select("project_revision, status").eq("id", row.build_id).eq("project_id", row.project_id).maybeSingle();

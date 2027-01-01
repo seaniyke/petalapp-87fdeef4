@@ -1060,3 +1060,13 @@ Everything discussed 21 Dec, in the order a founder meets it.
 - [ ] Not tried: a real send abroad, a real payment from abroad, the way back from the payment page, the Abroad tab with real rows (needs a signed-in owner of a live remittance business)
 - [ ] Owner: a small real-money test in both directions, once a remittance business is live
 - [ ] Owner: publish so the live site has all of this
+
+## Quarter: stuck build, footer and the ready card (31 Dec, 11:05)
+- [x] Found why Queens Savers stopped: its product picture is drawn in code, which the website check cannot see, and both corrections were never told how the check measures
+- [x] Builder now told to mark a drawn product picture; corrections carry how each finding is measured; corrections counted per website, not per business
+- [x] Built websites: nothing after the copyright line, told to the builder and checked on every build
+- [x] Ready card: Go live sits right under "View your product", the assistant below it, Services off that card
+- [ ] Queens Savers sent back with the new correction note; confirm it is delivered
+- [ ] Akawo.ng: remove the sentence after its copyright line
+- [ ] Go live in one or two steps with the domain name inside it (buy or bring one, "we'll tell you when it's connected", then an email with the live links): discussed, not built
+- [ ] Owner: publish so the live site has all of this
