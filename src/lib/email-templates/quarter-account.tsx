@@ -69,8 +69,8 @@ export const productChangeSubject = (d: Pick<ProductChange, "businessName" | "ma
 export function QuarterProductChangeEmail(d: ProductChange) {
   return (
     <QuarterEmail preview={d.made ? `The change you asked for on ${d.businessName} is online.` : `Your change to ${d.businessName} was not made. Nothing else changed.`} footnote={owns(d.businessName)}>
-      <Title>{d.made ? "Your change is live." : "Your website is as it was."}</Title>
-      <Lead>{d.made ? "We made the change you asked for and checked it before putting it online. You can undo it from Quarter." : d.reason ?? "That change could not be made. Your website is as it was."}</Lead>
+      <Title>{d.made ? "Your change is live." : "Your product is as it was."}</Title>
+      <Lead>{d.made ? "We made the change you asked for and checked it before putting it online. You can undo it from Quarter." : d.reason ?? "That change could not be made. Your product is as it was."}</Lead>
       <Rows rows={[["Product", d.businessName], ["You asked for", d.words]]} />
       <Action href={d.dashboard}>Open Quarter</Action>
     </QuarterEmail>

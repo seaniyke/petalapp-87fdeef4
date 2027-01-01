@@ -71,6 +71,11 @@ export interface ResolveIntentActionsArgs {
    * Null when the product is a public website or no verdict was made.
    */
   productNeedsBackend?: { reason: string } | null;
+  /**
+   * The project's accounts and data are served by a sealed service outside it (a Quarter product's customer
+   * app). Nothing is ever switched on for it here, whatever its words describe.
+   */
+  dataElsewhere?: boolean;
 }
 
 /** What happened to Kimble Cloud on this turn — real state, never assumed. */
@@ -117,6 +122,7 @@ export async function resolveIntentActions(
   args: ResolveIntentActionsArgs,
 ): Promise<ResolvedIntentActions> {
   if (!flagEnabled()) return EMPTY;
+  if (args.dataElsewhere) return EMPTY;
 
   // Product intent — a separate read from the app-building one below, and the
   // only one that can fire on a message with no build intent at all.

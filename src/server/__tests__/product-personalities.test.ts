@@ -3,6 +3,8 @@ import { pickProductPersonality, PRODUCT_PERSONALITY_IDS } from "@/server/design
 import { pickLayoutArchetype } from "@/server/design/layout-archetypes";
 import { resolvePackageForIntent } from "@/server/design-systems/authority";
 import { productPrompt } from "@/server/rails/product";
+import { offersOf } from "@/lib/quarter-app-catalogue";
+const OFFERS = offersOf({ product_type: null, parts: [] });
 
 const saas = "Build a SaaS for invoicing small agencies";
 
@@ -14,7 +16,7 @@ describe("product personalities", () => {
   });
 
   it("a financial product is never given a monospace or poster look by chance", () => {
-    const quarter = productPrompt({ name: "Toluwase LFRZ Ventures", brief: "A marketplace where traders sell and get paid", parts: null, bank: "https://usequarter.com/bank/toluwase" });
+    const quarter = productPrompt({ name: "Toluwase LFRZ Ventures", brief: "A marketplace where traders sell and get paid", parts: null, bank: "https://usequarter.com/bank/toluwase", offers: OFFERS });
     const banned = new Set(["brutalist", "kinetic", "monolith", "bloom"]);
     for (const brief of [quarter, "A fintech app for sending money", "A bank for small businesses in Lagos", "an online marketplace for traders"]) {
       for (let i = 0; i < 60; i++) {

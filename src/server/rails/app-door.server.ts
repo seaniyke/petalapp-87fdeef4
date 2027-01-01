@@ -65,13 +65,15 @@ export async function productOrigins(sb: any, site: Site): Promise<string[]> {
   return list;
 }
 
-async function offersFor(sb: any, site: Site): Promise<Offers> {
+/** What a business has switched on, as the catalogue reads it. The door, the builder's brief and the check of what it wrote all ask here. */
+export async function offersOfPartner(sb: any, partnerId: string): Promise<Offers> {
   const [{ data: p }, { data: program }] = await Promise.all([
-    sb.from("rails_partners").select("product_type, thrift, savings, akawo, parts").eq("id", site.id).maybeSingle(),
-    sb.from("rails_reward_programs").select("enabled").eq("partner_id", site.id).maybeSingle(),
+    sb.from("rails_partners").select("product_type, thrift, savings, akawo, parts").eq("id", partnerId).maybeSingle(),
+    sb.from("rails_reward_programs").select("enabled").eq("partner_id", partnerId).maybeSingle(),
   ]);
   return offersOf(p, program?.enabled === true);
 }
+const offersFor = (sb: any, site: Site): Promise<Offers> => offersOfPartner(sb, site.id);
 
 export const realDeps: Deps = {
   now: () => Date.now(),
@@ -107,9 +109,10 @@ async function practiceByToken(sb: any, site: Site, token: string | null | undef
   return data && Date.parse(data.expires_at) > d.now() ? { id: String(data.id), state: readPractice(JSON.stringify(data.state)) } : null;
 }
 async function practiceById(sb: any, site: Site, id: string, d: Deps): Promise<Practice | null> {
-  if (site.status !== "testing") return null;
-  const { data } = await sb.from("rails_app_practice").select("id, state, expires_at").eq("id", id).eq("partner_id", site.id).maybeSingle();
-  return data && Date.parse(data.expires_at) > d.now() ? { id: String(data.id), state: readPractice(JSON.stringify(data.state)) } : null;
+  const { data } = await sb.from("rails_app_practice").select("id, state, expires_at, review").eq("id", id).eq("partner_id", site.id).maybeSingle();
+  // A practice customer exists only while a business is testing. The one Quarter's own check signs in as is the exception: it reads practice money at any business, and nothing else.
+  if (!data || (site.status !== "testing" && data.review !== true)) return null;
+  return Date.parse(data.expires_at) > d.now() ? { id: String(data.id), state: readPractice(JSON.stringify(data.state)) } : null;
 }
 /** The customer's own session behind a pass: still open, opened by them, at this business. */
 async function sessionById(sb: any, site: Site, id: string, d: Deps): Promise<any | null> {
@@ -156,10 +159,8 @@ export async function enterApp(sb: any, site: Site, tokens: Tokens, ask: { retur
 }
 
 /** A practice customer for a testing business's built app: practice money, a known PIN, and nothing real. */
-export async function startPractice(sb: any, site: Site, d: Deps = realDeps): Promise<{ token: string; maxAge: number } | null> {
-  if (site.status !== "testing") return null;
-  const { count, error } = await sb.from("rails_app_practice").select("id", { count: "exact", head: true }).eq("partner_id", site.id).gt("expires_at", iso(d.now()));
-  if (error || (count ?? 0) >= PRACTICE_SESSIONS) return null;
+/** A practice customer who has signed up and set the practice PIN, or nothing when practice mode could not make one. */
+async function newPractice(sb: any, site: Site, d: Deps): Promise<PracticeState | null> {
   const setup = await d.setup(sb, site), ctx = { now: iso(d.now()), id: () => crypto.randomUUID(), setup };
   let state = emptyPractice();
   const step = (fn: string, input: Record<string, unknown>) => { state = practiceAnswer(state, fn, input, ctx).state; };
@@ -167,10 +168,54 @@ export async function startPractice(sb: any, site: Site, d: Deps = realDeps): Pr
   step("signup.details", { details: { first_name: "Ada", last_name: "Tester", phone: "08000000000" } });
   step("signup.finish", { details: { otp: PRACTICE_CODE } });
   step("pin.first", { pin: PRACTICE_PIN });
-  if (!state.account?.signedIn || state.account.pin !== PRACTICE_PIN) return null;
+  return state.account?.signedIn && state.account.pin === PRACTICE_PIN ? state : null;
+}
+
+export async function startPractice(sb: any, site: Site, d: Deps = realDeps): Promise<{ token: string; maxAge: number } | null> {
+  if (site.status !== "testing") return null;
+  const { count, error } = await sb.from("rails_app_practice").select("id", { count: "exact", head: true }).eq("partner_id", site.id).eq("review", false).gt("expires_at", iso(d.now()));
+  if (error || (count ?? 0) >= PRACTICE_SESSIONS) return null;
+  const state = await newPractice(sb, site, d);
+  if (!state) return null;
   const token = randomToken("qt_", 40);
   const { error: e } = await sb.from("rails_app_practice").insert({ partner_id: site.id, token_hash: await sha256Hex(token), state, expires_at: iso(d.now() + PRACTICE_HOURS * 3_600_000) });
   return e ? null : { token, maxAge: PRACTICE_HOURS * 3600 };
+}
+
+// ───── Quarter's own check of a finished app ─────
+/** What a review pass is kept under instead of a web address: it is used from the build server's own machine, before the product has an address. */
+export const REVIEW_ORIGIN = "review";
+/** Long enough for a build that waits its turn on the build server before it is checked. */
+export const REVIEW_MINUTES = 180;
+/** Review customers one business may have alive at once: one for each build being checked. */
+export const REVIEW_SESSIONS = 20;
+/** The build server checks a finished product on its own machine, at an address like this one. */
+export const isLoopback = (origin: string | null | undefined): origin is string => typeof origin === "string" && /^http:\/\/(127\.0\.0\.1|localhost)(:\d{2,5})?$/.test(origin);
+
+/**
+ * A pass for Quarter's own check of a finished app, made when the product is handed to the build server. It
+ * belongs to a practice customer nobody else can reach (no cookie is ever given out for it), so the check sees
+ * the signed-in screens with practice money. It only reads: a change cannot be asked for from a machine's own
+ * address. Nothing real is opened, at a testing business or a live one.
+ */
+export async function reviewPass(sb: any, site: Site, d: Deps = realDeps): Promise<{ pass: string; seconds: number } | null> {
+  const { count, error } = await sb.from("rails_app_practice").select("id", { count: "exact", head: true }).eq("partner_id", site.id).eq("review", true).gt("expires_at", iso(d.now()));
+  if (error || (count ?? 0) >= REVIEW_SESSIONS) return null;
+  const state = await newPractice(sb, site, d);
+  if (!state) return null;
+  const until = iso(d.now() + REVIEW_MINUTES * 60_000);
+  const { data: row, error: e } = await sb.from("rails_app_practice").insert({ partner_id: site.id, token_hash: await sha256Hex(randomToken("qt_", 40)), state, review: true, expires_at: until }).select("id").single();
+  if (e || !row) return null;
+  const pass = randomToken("qv_", 40);
+  const { error: failed } = await sb.from("rails_app_passes").insert({ partner_id: site.id, practice_id: row.id, token_hash: await sha256Hex(pass), origin: REVIEW_ORIGIN, expires_at: until });
+  return failed ? null : { pass, seconds: REVIEW_MINUTES * 60 };
+}
+
+/** Whether a call from a machine's own address carries a review pass of this business. Nothing is counted or changed. */
+export async function reviewCall(sb: any, site: Site, origin: string | null, bearer: string | null, d: Deps = realDeps): Promise<boolean> {
+  if (!isLoopback(origin) || !bearer || !PASS.test(bearer)) return false;
+  const { data } = await sb.from("rails_app_passes").select("partner_id, origin, expires_at").eq("token_hash", await sha256Hex(bearer)).maybeSingle();
+  return Boolean(data && data.partner_id === site.id && data.origin === REVIEW_ORIGIN && Date.parse(data.expires_at) > d.now());
 }
 
 // ───── What a built app may call, from its own address ─────
@@ -197,7 +242,9 @@ async function passOwner(sb: any, site: Site, origin: string | null, bearer: str
   if (!origin || !bearer || !PASS.test(bearer)) return null;
   const { data } = await sb.rpc("rails_app_pass_hit", { p_hash: await sha256Hex(bearer), p_max: PASS_READS });
   const row = Array.isArray(data) ? data[0] : data;
-  if (!row || row.partner_id !== site.id || row.origin !== origin) return null;
+  if (!row || row.partner_id !== site.id) return null;
+  // A pass works only from the address it was given to. A review pass was given to no address: it works from a machine's own, and is never a customer's.
+  if (row.origin === REVIEW_ORIGIN ? !isLoopback(origin) || Boolean(row.session_id) : row.origin !== origin) return null;
   if (row.session_id) { const session = await sessionById(sb, site, String(row.session_id), d); return session ? { kind: "customer", session } : null; }
   const practice = await practiceById(sb, site, String(row.practice_id), d);
   return practice ? { kind: "practice", practice } : null;

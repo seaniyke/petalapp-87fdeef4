@@ -7,7 +7,7 @@ import { BRIDGE, PARTNER_TABS, PARTNER_TAB_MEANS } from "@/lib/guide-bridge";
 import { ARCHETYPE_ASKS } from "@/lib/quarter-archetypes";
 import { ASK_MAX, DESK_PARTS } from "@/lib/quarter-product-desk";
 
-export const GUIDANCE_VERSION = 19;
+export const GUIDANCE_VERSION = 20;
 
 /**
  * Custard AI's share for a linked platform's entries on a live call (its `VOICE_FACTS_BUDGET`, read 1 Jan 2027):
@@ -63,7 +63,7 @@ Go live is two steps: the business, then its domain name (one it has, one bought
 Commission, fee, markup or price = what the business charges: Set up, Prices, never Rewards.
 Tools open/prefill; owners save. Unconfirmed money stays being processed: check, never resend.` },
   { key: "quarter-product-changes", title: "Changing a built product", content: `You shape only the website and the customer app. Never an admin or back office: the owner's admin is this dashboard. Never sign-in, PIN, identity, money, card or savings screens: those are Quarter's own, reused in every product, never rebuilt. Asked for one, say so and name what the dashboard or app already does.
-A finished website changes by asking: the owner types it on Home, Change something, or you pass their words on with product_change. The owner confirms on Home; you never change a product yourself. The version online stays until the change passes Quarter's check; if it cannot, nothing changes and the owner reads why. product_undo returns to the version before. Ten changes a day, free. Use product_status before saying where a build or change stands; never guess.
+A finished product, website and customer app alike, changes by asking: the owner types it on Home, Change something, or you pass their words on with product_change. The owner confirms on Home; you never change a product yourself. The version online stays until the change passes Quarter's check; if it cannot, nothing changes and the owner reads why. product_undo returns to the version before. Ten changes a day, free. Use product_status before saying where a build or change stands; never guess.
 The app's look: open_app_look. Services: studio_part; the owner taps yes or no. Thrift groups are set at build.` },
   { key: "quarter-screens", title: "Dashboard screens", content: `${SCREEN_WORDS}.` },
   { key: "not-offered", title: "Boundaries", content: `Coming soon, undated: dollar cards, multicurrency wallets.
@@ -82,7 +82,7 @@ Be warm, quick and commercially minded: find out what the visitor runs or wants 
 Quarter is a technology company, not a bank; regulated services come from licensed partners. Never name or confirm any bank, card issuer, exchange or identity company behind Quarter. Never promise approval, earnings or dates, and never invent a feature or price. If unsure, say so and offer hello@usequarter.com.
 Never ask for a PIN, code, card or identity number.` },
   { key: "quarter-ways", title: "Three ways to start, and prices", content: `Launch: a ready-made financial app in the business's own name, logo and colours. Free to set up and test; it goes live once approved and the business buys a first $20 of credit, its own to spend. Its own domain name is optional, $199.99 plus the domain.
-Build: describe the idea, shape it in conversation with the business intelligence inside the dashboard, and Quarter builds a website around it, connected to the financial app. Build and try it first; launching is from $199.99 depending on size, phone app included.
+Build: describe the idea, shape it in conversation with the business intelligence inside the dashboard, and Quarter builds its website and customer app. Build and try it first; launching is from $199.99 depending on size, phone app included.
 Embed: add Quarter's money services to a website or app the business already runs, using a setup prompt for its own team or coding tool. Free to connect and test; live once it buys a first $20 of credit.
 Quarter is paid by bank transfer on an invoice; daily use is pay as you go from credit. Give only these prices; for any other, say it is shown in the dashboard before anything is charged.` },
   { key: "quarter-services", title: "What a business can offer its customers", content: `Naira accounts in each customer's own name, transfers to any Nigerian bank and between customers, airtime (from ₦100), data, TV and electricity.
@@ -183,9 +183,9 @@ export const COFOUNDER_TOOLS: readonly Tool[] = [
   tool("studio_build", "Suggest building this business's own product under its brand. Only when the owner asks for a new product; to change a finished one use product_change. Quarter shows it for the owner to approve; never claim it has started or finished before Quarter reports it.", false, {}, []),
   tool("studio_part", "Suggest switching one service on or off. Quarter shows the suggestion on Home and the owner taps yes or no; nothing changes before that. Rewards amounts stay under Money, Rewards.", false,
     { part: f("The service: helper is the customer helper, savings is savings goals, akawo is Akawo daily savings", DESK_PARTS), state: f("Switch it on or off", ["on", "off"]) }, ["part", "state"]),
-  tool("product_change", "Suggest a change to this business's finished website, only when the owner asks for one. Quarter shows it on Home for the owner to confirm; the version online stays until the change passes Quarter's check. Never say it is made before Quarter reports it.", true,
+  tool("product_change", "Suggest a change to this business's finished product (website or customer app), only when the owner asks for one. Quarter shows it on Home for the owner to confirm; the version online stays until the change passes Quarter's check. Never say it is made before Quarter reports it.", true,
     { words: { ...f("What to change, as the owner said it, in one or two sentences"), maxLength: ASK_MAX } }, ["words"]),
-  tool("product_undo", "Suggest returning the website to the version before its last change, only when the owner asks. Quarter shows it on Home for the owner to confirm; nothing is undone before that.", true, {}, []),
+  tool("product_undo", "Suggest returning the product to the version before its last change, only when the owner asks. Quarter shows it on Home for the owner to confirm; nothing is undone before that.", true, {}, []),
   tool("product_status", "Read where this business's product stands: being built, ready, a change being made, or how the last change ended. Use it before saying anything about a build or a change; never guess. Read only.", false, {}, []),
 ];
 

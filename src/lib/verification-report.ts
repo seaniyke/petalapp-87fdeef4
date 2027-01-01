@@ -30,6 +30,9 @@ const VISUAL_DEFECT_PREFIX = /^(?:Visual|Craft) QA \(/i;
  * like any other visual finding instead of being filed as advice. */
 const FIRST_SCREEN_DEFECT = /: (?:first screen|colour contrast): /i;
 
+/** The check could not sign in to an app's signed-in screens. The pages work, so nothing is taken offline, but it is never filed as advice: nobody has looked at those screens. */
+const SIGNED_IN_REVIEW = /^signed-in review: /i;
+
 /** A measured finding (first screen or colour contrast): always visual, whatever a reviewer model says. */
 export function isFirstScreenDefect(value: string): boolean {
   return FIRST_SCREEN_DEFECT.test(value);
@@ -112,7 +115,7 @@ export function partitionVerificationDefects(value: unknown): {
   const advisory: string[] = [];
   for (const defect of defects) {
     if (BLOCKING_VISUAL_PATTERNS.some((pattern) => pattern.test(defect))) blocking.push(defect);
-    else if (VISUAL_DEFECT_PREFIX.test(defect) || FIRST_SCREEN_DEFECT.test(defect)) visual.push(defect);
+    else if (VISUAL_DEFECT_PREFIX.test(defect) || FIRST_SCREEN_DEFECT.test(defect) || SIGNED_IN_REVIEW.test(defect)) visual.push(defect);
     else if (BLOCKING_RUNTIME_PATTERNS.some((pattern) => pattern.test(defect))) blocking.push(defect);
     else advisory.push(defect);
   }

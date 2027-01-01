@@ -58,6 +58,11 @@ export interface VerifyPlan {
   screenshots?: boolean;
   /** Visual QA capture request (mobile + desktop screenshots for vision scoring). */
   visual?: { widths?: number[]; routes?: string[] };
+  /**
+   * A practice sign-in for a product whose signed-in screens work only through a sealed outside service (a
+   * Quarter product's customer app): the check opens `routes` as that practice customer. Read only.
+   */
+  door?: { pass: string; seconds: number; routes: string[]; /** Where one read is tried first, to learn whether the pass is accepted. */ check: string };
   /** How this plan was scoped (recorded for debugging; the builder ignores it). */
   scope?: { tier: "full" | "routes" | "minimal" | "micro"; reason: string };
 }

@@ -4650,6 +4650,8 @@ export function applyScaffoldKit(
     backend?: { url: string; anonKey: string };
     sharedBackend?: SharedBackendKitOpts;
     target?: string;
+    /** Files the platform owns in this project: written as given on every turn, whatever the model wrote. */
+    sealedFiles?: ProjectFile[] | undefined;
   },
 ): ProjectFile[] {
   const map = new Map<string, string>();
@@ -4695,6 +4697,8 @@ export function applyScaffoldKit(
     for (const f of mobileShellKit()) if (!map.has(f.path)) map.set(f.path, f.content);
     extraDeps = { ...extraDeps, ...MOBILE_SHELL_DEPS };
   }
+
+  for (const f of opts?.sealedFiles ?? []) setKitFile(map, f.path, f.content);
 
   // Always fix package.json (merge deps + any backend deps).
   map.set("package.json", mergePackageJson(map.get("package.json"), extraDeps));
@@ -4773,6 +4777,8 @@ export function applyScaffoldKitForPatch(
     backend?: { url: string; anonKey: string };
     sharedBackend?: SharedBackendKitOpts;
     target?: string;
+    /** Files the platform owns in this project: written as given on every turn, whatever the model wrote. */
+    sealedFiles?: ProjectFile[] | undefined;
     /** Paths the model actually changed this turn — never clobbered. */
     keepPaths?: Iterable<string>;
   },
@@ -4823,6 +4829,9 @@ export function applyScaffoldKitForPatch(
     for (const f of mobileShellKit()) if (!map.has(f.path)) map.set(f.path, f.content);
     extraDeps = { ...extraDeps, ...MOBILE_SHELL_DEPS };
   }
+
+  // Sealed files outrank `keepPaths`: a turn that edited one gets the platform's copy back.
+  for (const f of opts?.sealedFiles ?? []) setKitFile(map, f.path, f.content);
 
   map.set("package.json", mergePackageJson(map.get("package.json"), extraDeps));
   return Array.from(map, ([path, content]) => ({ path, content }));

@@ -434,7 +434,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
               <small>{cofounder?.name ?? "Your business intelligence"} suggests</small>
               <b>{suggested.change === "undo_change" ? "Undo your last change" : "Change your product"}</b>
               {suggested.change === "change_product" ? <span className="qs-suggest-words">{suggested.words}</span> : null}
-              <span className="qs-suggest-note">{suggested.change === "undo_change" ? "Your website goes back to the version before." : "Your website stays as it is until the change is ready."}</span>
+              <span className="qs-suggest-note">{suggested.change === "undo_change" ? "Your product goes back to the version before." : "Your product stays as it is until the change is ready."}</span>
             </p>
             <div>
               <button type="button" className="qs-quiet" disabled={busy} onClick={decline}>Not now</button>

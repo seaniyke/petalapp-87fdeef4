@@ -22,7 +22,7 @@ function db() {
     const tests: Array<(r: any) => boolean> = [];
     let patch: any = null, adding: any = null, head = false;
     const run = () => {
-      if (adding) { const made = { id: `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`, state: "pending", hits: 0, used_at: null, facts: null, outcome: null, customer_id: null, practice_id: null, session_id: null, ...adding }; rows.push(made); return { data: [made], error: null }; }
+      if (adding) { const made = { id: `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`, state: "pending", hits: 0, used_at: null, facts: null, outcome: null, review: false, customer_id: null, practice_id: null, session_id: null, ...adding }; rows.push(made); return { data: [made], error: null }; }
       const f = rows.filter((r) => tests.every((t) => t(r)));
       if (patch) { for (const r of f) Object.assign(r, patch); return { data: f, error: null }; }
       return head ? { data: null, count: f.length, error: null } : { data: f, error: null };
@@ -111,7 +111,10 @@ describe("what a built app is offered", () => {
     const brief = builderBrief(offersOf({ product_type: "thrift", thrift: true, parts: [] }));
     expect(brief).toContain("thrift.pay");
     expect(brief).not.toContain("akawo.create");
-    expect(brief).toContain("Never draw a sign-in form, a code box or a PIN box");
+    expect(brief).toContain("No email box, password box, code box or PIN box is ever drawn");
+    // The builder is told the exact shape of what it reads, so a screen is never drawn from guessed names.
+    expect(brief).toContain("account_number: string | null");
+    expect(brief).toContain("Takes { group: string; round: number }");
   });
   it("sends a customer back only to the business's own product address", () => {
     expect(returnAddress(`${APP}/pay?x=1#old`, [APP])).toEqual({ url: `${APP}/pay?x=1`, origin: APP });
@@ -128,7 +131,9 @@ describe("what a built app is offered", () => {
     expect(src).toContain(`https://usequarter.com/api/public/quarter/app/${SITE.id}`);
     expect(src).not.toMatch(/localStorage|document\.cookie|indexedDB/);
     expect([...src.matchAll(/https?:\/\/[^"`\s]+/g)].every((m) => m[0].startsWith("https://usequarter.com/"))).toBe(true);
-    expect(src).not.toMatch(/pin/i);
+    // It can be told whether a PIN is set; it has nowhere to put one.
+    expect(src.replace(/has_pin/g, "")).not.toMatch(/pin/i);
+    for (const name of [...Object.keys(READS), ...Object.keys(ASKS)]) expect(src, name).toContain(`${JSON.stringify(name)}: `);
   });
   it("uses the business's own address for the sealed screen once it is live", () => {
     expect(sealedAddress({ site_slug: "queens", site_host: "app.queens.ng", site_host_status: "active" }, "https://usequarter.com")).toBe("https://app.queens.ng/bank");
@@ -264,7 +269,7 @@ describe("practice mode for a business that is still testing", () => {
   const TESTING = { ...SITE, status: "testing" };
   it("is never offered by a live business, and is capped", async () => {
     expect(await startPractice(sb, SITE, deps)).toBeNull();
-    sb.tables["rails_app_practice"] = Array.from({ length: PRACTICE_SESSIONS }, (_, i) => ({ id: `p${i}`, partner_id: SITE.id, expires_at: "2027-01-02T00:00:00.000Z" }));
+    sb.tables["rails_app_practice"] = Array.from({ length: PRACTICE_SESSIONS }, (_, i) => ({ id: `p${i}`, partner_id: SITE.id, review: false, expires_at: "2027-01-02T00:00:00.000Z" }));
     expect(await startPractice(sb, TESTING, deps)).toBeNull();
   });
   it("runs the same steps with practice money and never reaches a real action", async () => {

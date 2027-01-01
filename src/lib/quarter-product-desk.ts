@@ -29,7 +29,7 @@ export function productStanding(f: DeskFacts): { value: string; note?: string } 
   const left = f.change ? `${Math.max(0, f.change.left)} of 10 changes left today.` : "";
   if (last?.state === "working") return { value: "Ready and online. A change is being made; the version online stays until it passes." };
   if (last?.state === "done") return { value: `Ready and online. The last change is live${f.change?.can_undo ? " and can be undone" : ""}.`, ...(left ? { note: left } : {}) };
-  if (last?.state === "kept") return { value: "Ready and online. The last change was not made; the website is as it was.", ...(last.note ? { note: short(last.note) } : {}) };
+  if (last?.state === "kept") return { value: "Ready and online. The last change was not made; the product is as it was.", ...(last.note ? { note: short(last.note) } : {}) };
   if (last?.state === "undone") return { value: "Ready and online. The last change was undone.", ...(left ? { note: left } : {}) };
   return { value: "Ready and online. No change has been asked for yet.", ...(left ? { note: left } : {}) };
 }

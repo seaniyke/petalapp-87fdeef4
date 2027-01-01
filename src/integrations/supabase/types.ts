@@ -5749,6 +5749,7 @@ export type Database = {
       }
       quarter_products: {
         Row: {
+          app: boolean
           attempts: number
           brief: string
           build_id: string | null
@@ -5775,6 +5776,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          app?: boolean
           attempts?: number
           brief: string
           build_id?: string | null
@@ -5800,6 +5802,7 @@ export type Database = {
           url?: string | null
         }
         Update: {
+          app?: boolean
           attempts?: number
           brief?: string
           build_id?: string | null
@@ -6165,6 +6168,7 @@ export type Database = {
           expires_at: string
           id: string
           partner_id: string
+          review: boolean
           state: NonNullable<Json>
           token_hash: string
         }
@@ -6174,6 +6178,7 @@ export type Database = {
           expires_at: string
           id?: string
           partner_id: string
+          review?: boolean
           state: NonNullable<Json>
           token_hash: string
         }
@@ -6182,6 +6187,7 @@ export type Database = {
           expires_at?: string
           id?: string
           partner_id?: string
+          review?: boolean
           state?: NonNullable<Json>
           token_hash?: string
         }

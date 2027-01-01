@@ -153,14 +153,22 @@ export async function postBuildToRailway(args: {
   const guarded = pinLooseDeps(injectPreviewGuard(ensureNativeFeel(brandWired.files), { projectId: args.projectId }).files);
   // Quarter products have a server-enforced Pages gate, including immutable deployment URLs.
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data: quarterProduct, error: quarterRead } = await supabaseAdmin.from("quarter_products").select("id, partner_id").eq("project_id", args.projectId).maybeSingle();
+  const { data: quarterProduct, error: quarterRead } = await supabaseAdmin.from("quarter_products").select("id, partner_id, app").eq("project_id", args.projectId).maybeSingle();
   if (quarterRead) throw new Error("Quarter product delivery state could not be checked");
   let delivery = guarded;
+  let verify = args.verify;
   if (quarterProduct) {
     const { trialWorker } = await import("./rails/trial-worker");
-    delivery = [...guarded.filter((f) => f.path !== "public/_worker.js" && f.path !== "public/_routes.json"),
-      { path: "public/_worker.js", content: trialWorker(args.projectId, process.env["QUARTER_DASHBOARD_ORIGIN"] || "https://usequarter.com") },
-      { path: "public/_routes.json", content: JSON.stringify({ version: 1, include: ["/*"], exclude: [] }) }];
+    // A product built with its customers' own app ships Quarter's helper file as Quarter wrote it, may talk only to
+    // Quarter and its assistant, and is checked signed in as a practice customer.
+    const app = quarterProduct.app === true ? await (await import("./rails/product-delivery.server")).appDelivery(supabaseAdmin, quarterProduct.partner_id, guarded, args.verify) : null;
+    if (quarterProduct.app === true && !app) throw new Error("Quarter product app could not be sealed for delivery");
+    const own = new Set(["public/_worker.js", "public/_routes.json", ...(app ? [app.helper.path, app.helper.path.replace(/\.ts$/, ".tsx")] : [])]);
+    delivery = [...guarded.filter((f) => !own.has(f.path)),
+      { path: "public/_worker.js", content: trialWorker(args.projectId, process.env["QUARTER_DASHBOARD_ORIGIN"] || "https://usequarter.com", app?.policy) },
+      { path: "public/_routes.json", content: JSON.stringify({ version: 1, include: ["/*"], exclude: [] }) },
+      ...(app ? [app.helper] : [])];
+    if (app) verify = app.verify;
   }
   const badged = quarterProduct || args.hideBadge ? delivery : injectPetalBadge(delivery);
   // Every Quarter product greets its visitors with the business's own assistant, unless its owner switched it off.
@@ -176,7 +184,7 @@ export async function postBuildToRailway(args: {
     projectId: args.projectId,
     buildId: args.buildId,
     files: filesToShip,
-    ...(args.verify ? { verify: args.verify } : {}),
+    ...(verify ? { verify } : {}),
   });
   // Strip trailing slash so we don't double-up on `/build`.
   const url = builderUrl.replace(/\/+$/, "") + "/build";

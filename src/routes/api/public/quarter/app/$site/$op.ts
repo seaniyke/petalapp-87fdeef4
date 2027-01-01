@@ -14,11 +14,18 @@ async function answer(request: Request, siteId: string, op: string): Promise<Res
   if (!OPS.has(op)) return Response.json({ ok: false, error: "not_found" }, { status: 404, headers: plain });
   const [{ supabaseAdmin }, bank, door] = await Promise.all([import("@/integrations/supabase/client.server"), import("@/server/rails/bank.server"), import("@/server/rails/app-door.server")]);
   const sb = supabaseAdmin as any;
+  const cors = (o: string) => ({ ...plain, "Access-Control-Allow-Origin": o, "Access-Control-Allow-Headers": "authorization, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Max-Age": "600" });
+  // Quarter's own check looks at a finished app on the build server's own machine. Its browser asks first whether it
+  // may call at all; that question is answered the same for every business, real or not, so it tells nothing.
+  const loopback = door.isLoopback(origin);
+  if (loopback && request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
+  const bearer = /^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? null;
   const site = await bank.siteById(sb, siteId);
-  // Only the business's own product addresses are told anything, including that the business exists.
-  const allowed = site && origin ? (await door.productOrigins(sb, site)).includes(origin) : false;
+  // Only the business's own product addresses are told anything, including that the business exists. A machine's
+  // own address is answered only while it carries a review pass of this business, and then only to read.
+  const allowed = !site || !origin ? false : loopback ? op !== "enter" && (await door.reviewCall(sb, site, origin, bearer)) : (await door.productOrigins(sb, site)).includes(origin);
   if (!site || !origin || !allowed) return Response.json({ ok: false, error: "not_allowed" }, { status: 403, headers: plain });
-  const headers = { ...plain, "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "authorization, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Max-Age": "600" };
+  const headers = cors(origin);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
 
   let body: Record<string, unknown> = {};
@@ -30,7 +37,6 @@ async function answer(request: Request, siteId: string, op: string): Promise<Res
     body = parsed as Record<string, unknown>;
   } catch { return Response.json({ ok: false, error: "bad_request" }, { status: 400, headers }); }
 
-  const bearer = /^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? null;
   const sealed = door.sealedAddress(site, door.quarterOrigin());
   if (!sealed) return Response.json({ ok: false, error: "unavailable" }, { status: 503, headers });
   const r = op === "enter" ? await door.exchange(sb, site, origin, body)

@@ -4,6 +4,7 @@ import { archetype, archetypeOf, includedLine } from "../quarter-archetypes";
 import { leadOf } from "../quarter-thrift";
 import { wantsRemit } from "../quarter-remit";
 import { productPrompt } from "@/server/rails/product";
+import { offersOf } from "../quarter-app-catalogue";
 
 describe("crypto exchange product type", () => {
   it("is recognised from a founder's own words and opens on the wallet", () => {
@@ -25,7 +26,7 @@ describe("crypto exchange product type", () => {
     expect(cryptoWorth(holdings(null, []))).toBe(0);
   });
   it("the website is told what the product does and what it must never promise", () => {
-    const p = productPrompt({ name: "Coinly", brief: "A crypto exchange", parts: ["crypto"], bank: "https://usequarter.com/bank/coinly", crypto: true });
+    const p = productPrompt({ name: "Coinly", brief: "A crypto exchange", parts: ["crypto"], bank: "https://usequarter.com/bank/coinly", crypto: true, offers: offersOf({ product_type: "crypto", parts: ["crypto"] }) });
     expect(p).toContain("crypto wallet");
     expect(p).toContain("Never promise a price, a profit or a time");
   });

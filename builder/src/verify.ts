@@ -92,6 +92,12 @@ export interface VerifyPlan {
     /** Routes to capture. Defaults to the first two planned routes. */
     routes?: string[];
   };
+  /**
+   * A practice sign-in for an app whose signed-in screens work only through a sealed outside service. The
+   * pass is placed where the app's own helper keeps it, so `routes` open as that practice customer. It can
+   * only read, and only practice money is behind it.
+   */
+  door?: { pass: string; seconds: number; routes: string[]; /** Where one read is tried first, to learn whether the pass is accepted. */ check: string };
 }
 
 export interface VisualShot {
@@ -145,6 +151,8 @@ export interface VerifyReport {
   routes: RouteFinding[];
   auth?: AuthFinding;
   flows: FlowFinding[];
+  /** The practice sign-in was refused, so the signed-in screens that were opened were the signed-out ones. */
+  doorRefused?: boolean;
   /** Ranked, human-readable defects. This is what gets fed back to the model. */
   defects: string[];
   /** Visual QA screenshots, scored downstream by a vision model. */
@@ -153,6 +161,19 @@ export interface VerifyReport {
 
 
 export const MAX_ROUTES = 12;
+/** Signed-in screens opened with a practice sign-in. */
+export const MAX_DOOR_ROUTES = 8;
+/** Where the app's helper keeps its view-only pass for the tab. */
+const DOOR_KEY = "quarter:pass";
+
+/** Runs in the page before its own code: the practice pass, as the app's helper would have kept it. */
+export function placeDoorPass(door: { key: string; pass: string; seconds: number }): void {
+  try {
+    window.sessionStorage.setItem(door.key, JSON.stringify({ token: door.pass, until: Date.now() + door.seconds * 1000, practice: true }));
+  } catch {
+    /* a page that cannot keep it simply shows its signed-out screen, which the check reports */
+  }
+}
 export const MAX_FLOWS = 4;
 export const MAX_STEPS_PER_FLOW = 20;
 const NAV_TIMEOUT_MS = 90_000;
@@ -544,11 +565,13 @@ async function captureVisual(
   plan: VerifyPlan,
   storageState?: Awaited<ReturnType<BrowserContext["storageState"]>>,
 ): Promise<VisualShot[]> {
+  // A practice sign-in puts the app's first signed-in screen straight after the home page, so it is always pictured.
+  const doorFirst = plan.door?.routes[0];
   const widths = (plan.visual?.widths?.length ? plan.visual.widths : VISUAL_DEFAULT_WIDTHS)
     .filter((w) => Number.isFinite(w) && w >= 320 && w <= 2000)
     .slice(0, 3)
     .sort((a, b) => (a >= 700 && a < 1000 ? 1 : 0) - (b >= 700 && b < 1000 ? 1 : 0));
-  const routes = Array.from(new Set(["/", ...(plan.visual?.routes?.length ? plan.visual.routes : plan.routes)]))
+  const routes = Array.from(new Set(["/", ...(doorFirst ? [doorFirst] : []), ...(plan.visual?.routes?.length ? plan.visual.routes : plan.routes)]))
     .filter((p) => typeof p === "string" && p.startsWith("/"))
     .slice(0, VISUAL_MAX_ROUTES);
   if (!widths.length || !routes.length) return [];
@@ -567,6 +590,7 @@ async function captureVisual(
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 PetalVerifier",
     });
     context.setDefaultTimeout(STEP_TIMEOUT_MS);
+    if (plan.door) await context.addInitScript(placeDoorPass, { key: DOOR_KEY, pass: plan.door.pass, seconds: plan.door.seconds });
     const page = await context.newPage();
     try {
       for (const path of routes) {
@@ -592,6 +616,25 @@ async function captureVisual(
   }
 
   return shots;
+}
+
+/** Whether the service still accepts the practice pass: one read, asked from a page of the app itself. */
+async function doorAccepted(browser: Browser, baseUrl: string, door: NonNullable<VerifyPlan["door"]>): Promise<boolean> {
+  const ctx = await browser.newContext();
+  try {
+    const page = await ctx.newPage();
+    await page.goto(joinUrl(baseUrl, "/"), { waitUntil: "domcontentloaded", timeout: NAV_TIMEOUT_MS });
+    return await page.evaluate(async ({ url, pass }) => {
+      try {
+        const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${pass}` }, body: JSON.stringify({ name: "home", input: {} }) });
+        return r.ok;
+      } catch { return false; }
+    }, { url: door.check, pass: door.pass });
+  } catch {
+    return false;
+  } finally {
+    await ctx.close().catch(() => {});
+  }
 }
 
 async function shot(page: Page, enabled: boolean): Promise<string | undefined> {
@@ -978,6 +1021,10 @@ function summarizeDefects(report: VerifyReport): string[] {
     );
   }
 
+  if (report.doorRefused) {
+    defects.push("signed-in review: the practice sign-in was not accepted, so the app's signed-in screens were not checked.");
+  }
+
   // Same defect on every route is one defect, not twelve.
   return Array.from(new Set(defects)).slice(0, 40);
 }
@@ -1051,6 +1098,38 @@ export async function runVerification(
       }
     }
 
+    // Pass 2b — a practice sign-in. The app's signed-in screens are opened as a practice customer, on a
+    // computer and on a phone, and measured exactly like every other page.
+    if (plan.door) {
+      const door = plan.door;
+      const doorRoutes = door.routes.filter((p) => typeof p === "string" && p.startsWith("/")).slice(0, MAX_DOOR_ROUTES);
+      const sizes = [
+        { viewport: { width: 1280, height: 900 }, routes: doorRoutes },
+        { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, routes: doorRoutes.slice(0, 4) },
+      ];
+      // One read is tried before and after. A pass the service refuses (it ran out, or the service is not there)
+      // shows the signed-out screens and fills them with failed requests that are not the app's fault, so what
+      // was seen in between is only kept when the pass was good throughout.
+      const seen: RouteFinding[] = [];
+      let kept = await doorAccepted(browser, plan.baseUrl, door);
+      for (const { routes: list, ...size } of kept ? sizes : []) {
+        const ctx = await browser.newContext(size);
+        try {
+          ctx.setDefaultTimeout(STEP_TIMEOUT_MS);
+          await ctx.addInitScript(placeDoorPass, { key: DOOR_KEY, pass: door.pass, seconds: door.seconds });
+          const doorPage = await ctx.newPage();
+          const doorWatch = watchPage(doorPage);
+          for (const path of list) {
+            heartbeat.beat(`opening ${path} as a signed-in customer`);
+            seen.push(await visitRoute(doorPage, doorWatch, plan.baseUrl, path, { screenshots, authed: true }));
+          }
+        } finally { await ctx.close().catch(() => {}); }
+      }
+      if (kept) kept = await doorAccepted(browser, plan.baseUrl, door);
+      if (kept) report.routes.push(...seen);
+      else report.doorRefused = true;
+    }
+
     // Pass 3 — write flows. Auth-dependent flows are skipped, not failed, when
     // sign-in never happened: the auth defect is already reported and running
     // them would produce a cascade of misleading follow-on errors.
@@ -1068,7 +1147,9 @@ export async function runVerification(
       try {
         heartbeat.beat("taking screenshots");
         const state = signedIn ? await context.storageState().catch(() => undefined) : undefined;
-        report.visual = await captureVisual(browser, plan, state);
+        // A practice sign-in that was refused is not used for the pictures either.
+        const { door: _door, ...signedOut } = plan;
+        report.visual = await captureVisual(browser, report.doorRefused ? signedOut : plan, state);
       } catch {
         /* visual QA is advisory */
       }

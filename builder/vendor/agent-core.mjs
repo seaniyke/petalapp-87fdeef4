@@ -55393,6 +55393,7 @@ function applyScaffoldKit(aiFiles, opts) {
     for (const f of mobileShellKit()) if (!map.has(f.path)) map.set(f.path, f.content);
     extraDeps = { ...extraDeps, ...MOBILE_SHELL_DEPS };
   }
+  for (const f of opts?.sealedFiles ?? []) setKitFile(map, f.path, f.content);
   map.set("package.json", mergePackageJson(map.get("package.json"), extraDeps));
   return Array.from(map, ([path, content]) => ({ path, content }));
 }
@@ -55457,6 +55458,7 @@ function applyScaffoldKitForPatch(files, opts) {
     for (const f of mobileShellKit()) if (!map.has(f.path)) map.set(f.path, f.content);
     extraDeps = { ...extraDeps, ...MOBILE_SHELL_DEPS };
   }
+  for (const f of opts?.sealedFiles ?? []) setKitFile(map, f.path, f.content);
   map.set("package.json", mergePackageJson(map.get("package.json"), extraDeps));
   return Array.from(map, ([path, content]) => ({ path, content }));
 }
@@ -60157,850 +60159,6 @@ var init_client_server_shim = __esm({
   }
 });
 
-// src/server/supabase-mgmt.server.ts
-function token() {
-  const t = process.env.PETAL_MGMT_PAT;
-  if (!t) {
-    throw new Error(
-      "PETAL_MGMT_PAT is not set \u2014 managed backend provisioning is disabled."
-    );
-  }
-  return t;
-}
-function orgSlug() {
-  const s = process.env.PETAL_MGMT_ORG_SLUG;
-  if (!s) throw new Error("PETAL_MGMT_ORG_SLUG is not set.");
-  return s;
-}
-function defaultRegion() {
-  return process.env.PETAL_MGMT_DEFAULT_REGION || "us-east-1";
-}
-async function mgmt(method, path, body) {
-  const res = await fetch(`${API_BASE}${path}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${token()}`,
-      "Content-Type": "application/json",
-      Accept: "application/json"
-    },
-    body: body === void 0 ? void 0 : JSON.stringify(body)
-  });
-  const text = await res.text();
-  if (!res.ok) {
-    throw new Error(
-      `Supabase Mgmt API ${method} ${path} failed (${res.status}): ${text.slice(0, 400)}`
-    );
-  }
-  if (!text) return void 0;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
-}
-async function createProject(args) {
-  const pwBytes = crypto.getRandomValues(new Uint8Array(24));
-  let bin = "";
-  for (let i = 0; i < pwBytes.length; i++) bin += String.fromCharCode(pwBytes[i]);
-  const db_pass = btoa(bin).replace(/[^a-zA-Z0-9]/g, "").slice(0, 28) + "Aa1!";
-  const created = await mgmt("POST", "/projects", {
-    name: args.name.slice(0, 60),
-    organization_id: orgSlug(),
-    region: args.region || defaultRegion(),
-    plan: "free",
-    db_pass
-  });
-  return { ...created, db_pass };
-}
-async function getProject(ref) {
-  try {
-    return await mgmt("GET", `/projects/${ref}`);
-  } catch (e) {
-    if (e instanceof Error && /\(404\)/.test(e.message)) return null;
-    throw e;
-  }
-}
-async function getApiKeys(ref) {
-  const keys = await mgmt("GET", `/projects/${ref}/api-keys`);
-  const anon = keys.find((k) => k.name === "anon");
-  const service = keys.find((k) => k.name === "service_role");
-  if (!anon) throw new Error("No anon key returned for project " + ref);
-  return {
-    anonKey: anon.api_key,
-    serviceRoleKey: service?.api_key ?? null
-  };
-}
-function projectUrl(ref) {
-  return `https://${ref}.supabase.co`;
-}
-async function runQuery(ref, query) {
-  const result = await mgmt("POST", `/projects/${ref}/database/query`, {
-    query
-  });
-  return Array.isArray(result) ? result : [];
-}
-var API_BASE;
-var init_supabase_mgmt_server = __esm({
-  "src/server/supabase-mgmt.server.ts"() {
-    init_define_import_meta_env();
-    API_BASE = "https://api.supabase.com/v1";
-  }
-});
-
-// src/server/project-store.server.ts
-function invalidateStore(projectId) {
-  cache.delete(projectId);
-}
-async function dedicatedCreds(projectId) {
-  const { data: backend2 } = await supabaseAdmin.from("project_backends").select("provider, status, supabase_url, supabase_project_ref").eq("project_id", projectId).maybeSingle();
-  if (!backend2 || backend2.provider !== "managed_petal" || backend2.status !== "ready" || !backend2.supabase_url || !backend2.supabase_project_ref) {
-    return null;
-  }
-  const { data: secret } = await supabaseAdmin.from("project_backend_secrets").select("service_role_key").eq("project_id", projectId).maybeSingle();
-  if (!secret?.service_role_key) return null;
-  return {
-    url: backend2.supabase_url,
-    serviceRoleKey: secret.service_role_key,
-    ref: backend2.supabase_project_ref
-  };
-}
-async function storeFor(projectId) {
-  const hit = cache.get(projectId);
-  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.store;
-  let store2 = SHARED_STORE();
-  try {
-    const creds = await dedicatedCreds(projectId);
-    if (creds) {
-      store2 = {
-        client: createClient(creds.url, creds.serviceRoleKey, {
-          auth: { persistSession: false, autoRefreshToken: false }
-        }),
-        records: "app_records",
-        users: "app_users",
-        dedicated: true
-      };
-    }
-  } catch (err) {
-    console.warn("[project-store] falling back to shared", projectId, err);
-    store2 = SHARED_STORE();
-  }
-  cache.set(projectId, { at: Date.now(), store: store2 });
-  return store2;
-}
-async function ensureDedicatedSchema(ref) {
-  await runQuery(ref, MIRROR_SCHEMA);
-}
-async function copySharedDataToDedicated(projectId, target) {
-  if (!target.dedicated) throw new Error("copy target is not a dedicated store");
-  let users = 0;
-  for (let offset = 0; ; offset += COPY_BATCH) {
-    const { data: data2, error } = await supabaseAdmin.from("shared_app_users").select("id, project_id, email, password_hash, display_name, created_at").eq("project_id", projectId).order("created_at", { ascending: true }).range(offset, offset + COPY_BATCH - 1);
-    if (error) throw new Error(`read shared users: ${error.message}`);
-    if (!data2 || data2.length === 0) break;
-    const { error: writeErr } = await target.client.from(target.users).upsert(data2, { onConflict: "id" });
-    if (writeErr) throw new Error(`write users: ${writeErr.message}`);
-    users += data2.length;
-    if (data2.length < COPY_BATCH) break;
-  }
-  let rows = 0;
-  for (let offset = 0; ; offset += COPY_BATCH) {
-    const { data: data2, error } = await supabaseAdmin.from("shared_app_records").select("id, project_id, collection, owner_key, data, created_at, updated_at").eq("project_id", projectId).order("created_at", { ascending: true }).range(offset, offset + COPY_BATCH - 1);
-    if (error) throw new Error(`read shared records: ${error.message}`);
-    if (!data2 || data2.length === 0) break;
-    const { error: writeErr } = await target.client.from(target.records).upsert(data2, { onConflict: "id" });
-    if (writeErr) throw new Error(`write records: ${writeErr.message}`);
-    rows += data2.length;
-    if (data2.length < COPY_BATCH) break;
-  }
-  return { rows, users };
-}
-async function verifyCopy(projectId, target, expected) {
-  const [{ count: rows }, { count: users }] = await Promise.all([
-    target.client.from(target.records).select("id", { count: "exact", head: true }).eq("project_id", projectId),
-    target.client.from(target.users).select("id", { count: "exact", head: true }).eq("project_id", projectId)
-  ]);
-  return (rows ?? 0) >= expected.rows && (users ?? 0) >= expected.users;
-}
-async function clearSharedCopy(projectId) {
-  await supabaseAdmin.from("shared_app_records").delete().eq("project_id", projectId);
-  await supabaseAdmin.from("shared_app_users").delete().eq("project_id", projectId);
-}
-var SHARED_STORE, CACHE_TTL_MS, cache, MIRROR_SCHEMA, COPY_BATCH;
-var init_project_store_server = __esm({
-  "src/server/project-store.server.ts"() {
-    init_define_import_meta_env();
-    init_dist4();
-    init_client_server_shim();
-    init_supabase_mgmt_server();
-    SHARED_STORE = () => ({
-      client: supabaseAdmin,
-      records: "shared_app_records",
-      users: "shared_app_users",
-      dedicated: false
-    });
-    CACHE_TTL_MS = 6e4;
-    cache = /* @__PURE__ */ new Map();
-    MIRROR_SCHEMA = `
-CREATE TABLE IF NOT EXISTS public.app_users (
-  id UUID NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
-  project_id UUID NOT NULL,
-  email TEXT NOT NULL,
-  password_hash TEXT NOT NULL,
-  display_name TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  UNIQUE (project_id, email)
-);
-
-CREATE TABLE IF NOT EXISTS public.app_records (
-  id UUID NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
-  project_id UUID NOT NULL,
-  collection TEXT NOT NULL,
-  owner_key TEXT,
-  data JSONB NOT NULL DEFAULT '{}'::jsonb,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX IF NOT EXISTS app_records_lookup_idx
-  ON public.app_records (project_id, collection, created_at DESC);
-
-GRANT ALL ON public.app_users TO service_role;
-GRANT ALL ON public.app_records TO service_role;
-
-ALTER TABLE public.app_users ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.app_records ENABLE ROW LEVEL SECURITY;
-`;
-    COPY_BATCH = 500;
-  }
-});
-
-// src/server/shared-query.ts
-function columnFor(field, value) {
-  if (COLUMN_FIELDS[field]) return COLUMN_FIELDS[field];
-  const sample = Array.isArray(value) ? value[0] : value;
-  return typeof sample === "number" || typeof sample === "boolean" ? `data->${field}` : `data->>${field}`;
-}
-function likePattern(v) {
-  return `%${v.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-}
-function sortColumn(field) {
-  return COLUMN_FIELDS[field] ?? `data->${field}`;
-}
-var COLUMN_FIELDS;
-var init_shared_query = __esm({
-  "src/server/shared-query.ts"() {
-    init_define_import_meta_env();
-    COLUMN_FIELDS = {
-      id: "id",
-      createdAt: "created_at",
-      created_at: "created_at",
-      updatedAt: "updated_at",
-      updated_at: "updated_at"
-    };
-  }
-});
-
-// src/server/shared-backend.server.ts
-var shared_backend_server_exports = {};
-__export(shared_backend_server_exports, {
-  SHARED_LIMITS: () => SHARED_LIMITS,
-  createRecord: () => createRecord,
-  deleteRecord: () => deleteRecord,
-  disableSharedBackend: () => disableSharedBackend,
-  enableSharedBackend: () => enableSharedBackend,
-  generateApiKey: () => generateApiKey,
-  getSharedBackend: () => getSharedBackend,
-  getUserById: () => getUserById,
-  hashPassword: () => hashPassword,
-  issueUserToken: () => issueUserToken,
-  listRecords: () => listRecords,
-  resolveProjectAccess: () => resolveProjectAccess,
-  resolveProjectByKey: () => resolveProjectByKey,
-  seedRecords: () => seedRecords,
-  sharedUsage: () => sharedUsage,
-  signInUser: () => signInUser,
-  signUpUser: () => signUpUser,
-  updateRecord: () => updateRecord,
-  verifyPassword: () => verifyPassword,
-  verifyUserToken: () => verifyUserToken
-});
-function signingSecret() {
-  return process.env.PETAL_SIGNING_MASTER_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || "petal-shared-dev-secret";
-}
-function b64url(bytes2) {
-  let s = "";
-  for (const b of bytes2) s += String.fromCharCode(b);
-  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-function fromB64url(s) {
-  const pad = s.replace(/-/g, "+").replace(/_/g, "/");
-  const bin = atob(pad + "=".repeat((4 - pad.length % 4) % 4));
-  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
-}
-async function hmac(message) {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    enc.encode(signingSecret()),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(message));
-  return b64url(new Uint8Array(sig));
-}
-async function hashPassword(password) {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const keyMaterial = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, [
-    "deriveBits"
-  ]);
-  const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", salt, iterations: 1e5, hash: "SHA-256" },
-    keyMaterial,
-    256
-  );
-  return `pbkdf2$100000$${b64url(salt)}$${b64url(new Uint8Array(bits))}`;
-}
-async function verifyPassword(password, stored) {
-  const [scheme, iterStr, saltStr, hashStr] = stored.split("$");
-  if (scheme !== "pbkdf2") return false;
-  const keyMaterial = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, [
-    "deriveBits"
-  ]);
-  const bits = await crypto.subtle.deriveBits(
-    {
-      name: "PBKDF2",
-      salt: fromB64url(saltStr),
-      iterations: Number(iterStr) || 1e5,
-      hash: "SHA-256"
-    },
-    keyMaterial,
-    256
-  );
-  const got = b64url(new Uint8Array(bits));
-  if (got.length !== hashStr.length) return false;
-  let diff = 0;
-  for (let i = 0; i < got.length; i++) diff |= got.charCodeAt(i) ^ hashStr.charCodeAt(i);
-  return diff === 0;
-}
-async function issueUserToken(projectId, userId) {
-  const payload = b64url(
-    enc.encode(JSON.stringify({ p: projectId, u: userId, e: Date.now() + TOKEN_TTL_MS }))
-  );
-  return `${payload}.${await hmac(payload)}`;
-}
-async function verifyUserToken(projectId, token2) {
-  if (!token2) return null;
-  const [payload, sig] = token2.split(".");
-  if (!payload || !sig) return null;
-  if (await hmac(payload) !== sig) return null;
-  try {
-    const parsed = JSON.parse(new TextDecoder().decode(fromB64url(payload)));
-    if (parsed.p !== projectId) return null;
-    if (Date.now() > parsed.e) return null;
-    return parsed.u;
-  } catch {
-    return null;
-  }
-}
-function generateApiKey() {
-  return `petal_pk_${b64url(crypto.getRandomValues(new Uint8Array(24)))}`;
-}
-async function enableSharedBackend(projectId) {
-  const existing = await getSharedBackend(projectId);
-  if (existing) return existing;
-  const apiKey = generateApiKey();
-  const { data: data2, error } = await supabaseAdmin.from("shared_backends").insert({ project_id: projectId, api_key: apiKey }).select("project_id, api_key, enabled_at, row_count").single();
-  if (error) throw new Error(error.message);
-  await supabaseAdmin.from("projects").update({ backend_type: "shared" }).eq("id", projectId);
-  return {
-    projectId: data2.project_id,
-    apiKey: data2.api_key,
-    enabledAt: data2.enabled_at,
-    rowCount: Number(data2.row_count ?? 0)
-  };
-}
-async function disableSharedBackend(projectId) {
-  await supabaseAdmin.from("shared_backends").delete().eq("project_id", projectId);
-}
-async function getSharedBackend(projectId) {
-  const { data: data2, error } = await supabaseAdmin.from("shared_backends").select("project_id, api_key, enabled_at, row_count").eq("project_id", projectId).maybeSingle();
-  if (error) throw new Error(`shared backend lookup failed: ${error.message}`);
-  if (!data2) return null;
-  return {
-    projectId: data2.project_id,
-    apiKey: data2.api_key,
-    enabledAt: data2.enabled_at,
-    rowCount: Number(data2.row_count ?? 0)
-  };
-}
-async function resolveProjectAccess(projectId, apiKey) {
-  if (!apiKey) return "bad_key";
-  let backend2;
-  try {
-    backend2 = await getSharedBackend(projectId);
-  } catch {
-    return "unavailable";
-  }
-  if (!backend2) return "no_backend";
-  if (backend2.apiKey !== apiKey) return "bad_key";
-  try {
-    const { data: proj } = await supabaseAdmin.from("projects").select("runtime_paused, partner_paused").eq("id", projectId).maybeSingle();
-    if (proj?.runtime_paused || proj?.partner_paused) return "paused";
-  } catch {
-    return "unavailable";
-  }
-  void supabaseAdmin.from("shared_backends").update({ last_active_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("project_id", projectId).then(() => void 0);
-  return "ok";
-}
-async function resolveProjectByKey(projectId, apiKey) {
-  if (!apiKey) return false;
-  const backend2 = await getSharedBackend(projectId).catch(() => null);
-  if (!backend2) return false;
-  if (backend2.apiKey !== apiKey) return false;
-  void supabaseAdmin.from("shared_backends").update({ last_active_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("project_id", projectId).then(() => void 0);
-  return true;
-}
-async function listRecords(opts) {
-  const store2 = await storeFor(opts.projectId);
-  const limit = Math.max(1, Math.min(Number.isFinite(opts.limit) ? opts.limit : 50, SHARED_LIMITS.maxPageSize));
-  const offset = Math.max(0, Number.isFinite(opts.offset) ? Math.floor(opts.offset) : 0);
-  let q = store2.client.from(store2.records).select("id, collection, owner_key, data, created_at, updated_at", opts.withTotal ? { count: "exact" } : void 0).eq("project_id", opts.projectId).eq("collection", opts.collection);
-  for (const f of opts.filters ?? []) q = applyFilter(q, f);
-  q = opts.sort ? q.order(sortColumn(opts.sort.field), { ascending: opts.sort.ascending, nullsFirst: false }).order("created_at", { ascending: false }) : q.order("created_at", { ascending: false });
-  q = q.range(offset, offset + limit - 1);
-  const scope = opts.scope ?? "shared";
-  if (scope === "own") {
-    q = opts.ownerKey ? q.eq("owner_key", opts.ownerKey) : q.is("owner_key", null).limit(0);
-  } else if (scope === "shared") {
-    q = opts.ownerKey ? q.or(`owner_key.is.null,owner_key.eq.${opts.ownerKey}`) : q.is("owner_key", null);
-  }
-  const { data: data2, error, count } = await q;
-  if (error) throw new Error(error.message);
-  const rows = (data2 ?? []).map(shape);
-  if (opts.withTotal) rows.total = count ?? rows.length;
-  return rows;
-}
-function applyFilter(q, f) {
-  const col = columnFor(f.field, f.value);
-  switch (f.op) {
-    case "in":
-      return q.in(col, f.value);
-    case "contains":
-      return q.ilike(col, likePattern(String(f.value)));
-    case "eq":
-      return f.value === null ? q.is(col, null) : q.eq(col, f.value);
-    case "ne":
-      return f.value === null ? q.not(col, "is", null) : q.neq(col, f.value);
-    default:
-      return q[f.op](col, f.value);
-  }
-}
-async function createRecord(opts) {
-  const store2 = await storeFor(opts.projectId);
-  if (JSON.stringify(opts.data).length > SHARED_LIMITS.maxBytesPerRecord) {
-    throw new Error("Record is too large for the shared tier.");
-  }
-  if (!store2.dedicated) {
-    const { count } = await store2.client.from(store2.records).select("id", { count: "exact", head: true }).eq("project_id", opts.projectId);
-    if ((count ?? 0) >= SHARED_LIMITS.maxRowsPerProject) {
-      throw new Error(
-        "This app's starter database is full. It keeps working with the data it has \u2014 add credits and Kimble will move it onto its own database automatically."
-      );
-    }
-  }
-  const { data: data2, error } = await store2.client.from(store2.records).insert({
-    project_id: opts.projectId,
-    collection: opts.collection,
-    owner_key: opts.ownerKey,
-    data: opts.data
-  }).select("id, collection, owner_key, data, created_at, updated_at").single();
-  if (error) throw new Error(error.message);
-  return shape(data2);
-}
-async function seedRecords(opts) {
-  const store2 = await storeFor(opts.projectId);
-  const rows = opts.rows.filter((r) => r && typeof r === "object").slice(0, 20);
-  if (rows.length === 0) return { seeded: false, count: 0 };
-  for (const r of rows) {
-    if (JSON.stringify(r).length > SHARED_LIMITS.maxBytesPerRecord) {
-      throw new Error("Record is too large for the shared tier.");
-    }
-  }
-  const { count: existing } = await store2.client.from(store2.records).select("id", { count: "exact", head: true }).eq("project_id", opts.projectId).eq("collection", opts.collection);
-  if ((existing ?? 0) > 0) return { seeded: false, count: existing ?? 0 };
-  if (!store2.dedicated) {
-    const { count } = await store2.client.from(store2.records).select("id", { count: "exact", head: true }).eq("project_id", opts.projectId);
-    if ((count ?? 0) + rows.length > SHARED_LIMITS.maxRowsPerProject) {
-      throw new Error("This app's starter database is full.");
-    }
-  }
-  const base = Date.now();
-  const payload = rows.map((data2, i) => ({
-    project_id: opts.projectId,
-    collection: opts.collection,
-    owner_key: null,
-    data: data2,
-    created_at: new Date(base + (rows.length - i)).toISOString()
-  }));
-  const { error } = await store2.client.from(store2.records).insert(payload);
-  if (error) throw new Error(error.message);
-  return { seeded: true, count: rows.length };
-}
-async function updateRecord(opts) {
-  const store2 = await storeFor(opts.projectId);
-  const { data: current2 } = await store2.client.from(store2.records).select("data").eq("project_id", opts.projectId).eq("id", opts.id).maybeSingle();
-  const merged = {
-    ...current2?.data ?? {},
-    ...opts.data
-  };
-  let q = store2.client.from(store2.records).update({ data: merged, updated_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("project_id", opts.projectId).eq("id", opts.id);
-  q = opts.ownerKey ? q.eq("owner_key", opts.ownerKey) : q.is("owner_key", null);
-  const { data: data2, error } = await q.select("id, collection, owner_key, data, created_at, updated_at").maybeSingle();
-  if (error) throw new Error(error.message);
-  return data2 ? shape(data2) : null;
-}
-async function deleteRecord(opts) {
-  const store2 = await storeFor(opts.projectId);
-  let q = store2.client.from(store2.records).delete().eq("project_id", opts.projectId).eq("id", opts.id);
-  q = opts.ownerKey ? q.eq("owner_key", opts.ownerKey) : q.is("owner_key", null);
-  const { data: data2, error } = await q.select("id").maybeSingle();
-  if (error) throw new Error(error.message);
-  return Boolean(data2);
-}
-async function signUpUser(opts) {
-  const store2 = await storeFor(opts.projectId);
-  const password_hash = await hashPassword(opts.password);
-  const { data: data2, error } = await store2.client.from(store2.users).insert({
-    project_id: opts.projectId,
-    email: opts.email.toLowerCase(),
-    password_hash,
-    display_name: opts.displayName ?? null
-  }).select("id, email, display_name").single();
-  if (error) {
-    if (error.code === "23505") throw new Error("An account with that email already exists.");
-    throw new Error(error.message);
-  }
-  return {
-    id: data2.id,
-    email: data2.email,
-    displayName: data2.display_name ?? null
-  };
-}
-async function signInUser(opts) {
-  const store2 = await storeFor(opts.projectId);
-  const { data: data2 } = await store2.client.from(store2.users).select("id, email, display_name, password_hash").eq("project_id", opts.projectId).eq("email", opts.email.toLowerCase()).maybeSingle();
-  if (!data2) return null;
-  const ok = await verifyPassword(opts.password, data2.password_hash);
-  if (!ok) return null;
-  return {
-    id: data2.id,
-    email: data2.email,
-    displayName: data2.display_name ?? null
-  };
-}
-async function getUserById(projectId, userId) {
-  const store2 = await storeFor(projectId);
-  const { data: data2 } = await store2.client.from(store2.users).select("id, email, display_name").eq("project_id", projectId).eq("id", userId).maybeSingle();
-  if (!data2) return null;
-  return {
-    id: data2.id,
-    email: data2.email,
-    displayName: data2.display_name ?? null
-  };
-}
-async function sharedUsage(projectId) {
-  const store2 = await storeFor(projectId);
-  const [{ count: rows }, { count: users }, { data: cols }] = await Promise.all([
-    store2.client.from(store2.records).select("id", { count: "exact", head: true }).eq("project_id", projectId),
-    store2.client.from(store2.users).select("id", { count: "exact", head: true }).eq("project_id", projectId),
-    store2.client.from(store2.records).select("collection").eq("project_id", projectId).limit(500)
-  ]);
-  const collections = Array.from(
-    new Set(
-      (cols ?? []).map((c) => String(c.collection))
-    )
-  );
-  return { rows: rows ?? 0, users: users ?? 0, collections };
-}
-var SHARED_LIMITS, enc, TOKEN_TTL_MS, shape;
-var init_shared_backend_server = __esm({
-  "src/server/shared-backend.server.ts"() {
-    init_define_import_meta_env();
-    init_client_server_shim();
-    init_project_store_server();
-    init_shared_query();
-    SHARED_LIMITS = {
-      maxRowsPerProject: 5e3,
-      maxCollections: 25,
-      maxBytesPerRecord: 32768,
-      maxPageSize: 200
-    };
-    enc = new TextEncoder();
-    TOKEN_TTL_MS = 1e3 * 60 * 60 * 24 * 30;
-    shape = (r) => ({
-      id: r.id,
-      collection: r.collection,
-      ownerKey: r.owner_key ?? null,
-      data: r.data ?? {},
-      createdAt: r.created_at,
-      updatedAt: r.updated_at
-    });
-  }
-});
-
-// src/server/economics-config.server.ts
-var economics_config_server_exports = {};
-__export(economics_config_server_exports, {
-  ECONOMICS_DEFAULTS: () => ECONOMICS_DEFAULTS,
-  buildEconomics: () => buildEconomics,
-  cloudRates: () => cloudRates,
-  economicsValue: () => economicsValue,
-  economicsValues: () => economicsValues,
-  invalidateEconomicsCache: () => invalidateEconomicsCache
-});
-async function load() {
-  if (cache2 && Date.now() - cache2.at < CACHE_TTL_MS2) return cache2.values;
-  const values = { ...ECONOMICS_DEFAULTS };
-  try {
-    const { data: data2 } = await supabaseAdmin.from("economics_config").select("key, value");
-    for (const row of data2 ?? []) {
-      const n = Number(row.value);
-      if (Number.isFinite(n)) values[row.key] = n;
-    }
-  } catch (err) {
-    console.warn("[economics-config] read failed, using defaults", err);
-  }
-  cache2 = { at: Date.now(), values };
-  return values;
-}
-async function economicsValue(key) {
-  const values = await load();
-  return values[key] ?? ECONOMICS_DEFAULTS[key];
-}
-async function economicsValues() {
-  const values = await load();
-  return { ...ECONOMICS_DEFAULTS, ...values };
-}
-function invalidateEconomicsCache() {
-  cache2 = null;
-}
-async function buildEconomics() {
-  const v = await economicsValues();
-  return {
-    revenuePerCreditUsd: v.revenue_per_credit_usd,
-    targetMarginPct: v.target_gross_margin_pct,
-    minChargeCredits: v.min_charge_credits,
-    roundingStep: v.credit_rounding_step,
-    reservationHeadroom: v.reservation_headroom
-  };
-}
-async function cloudRates() {
-  const v = await economicsValues();
-  return {
-    externalMarginPct: v.cloud_external_margin_pct,
-    sharedDiscountPct: v.cloud_shared_discount_pct,
-    revenuePerCreditUsd: v.revenue_per_credit_usd,
-    supabaseMicroHourUsd: v.supabase_micro_hour_usd,
-    supabaseDiskGbMonthUsd: v.supabase_disk_gb_month_usd,
-    supabaseIncludedDiskGb: v.supabase_included_disk_gb,
-    railwayCpuVcpuMinUsd: v.railway_cpu_vcpu_min_usd,
-    railwayRamGbMinUsd: v.railway_ram_gb_min_usd,
-    railwayDiskGbMinUsd: v.railway_disk_gb_min_usd,
-    railwayEgressGbUsd: v.railway_egress_gb_usd,
-    railwayFallbackHourUsd: v.railway_fallback_hour_usd
-  };
-}
-var ECONOMICS_DEFAULTS, CACHE_TTL_MS2, cache2;
-var init_economics_config_server = __esm({
-  "src/server/economics-config.server.ts"() {
-    init_define_import_meta_env();
-    init_client_server_shim();
-    ECONOMICS_DEFAULTS = {
-      target_variable_cost_per_credit_usd: 0.026,
-      build_minute_usd: 0.02,
-      verification_minute_usd: 0.02,
-      deploy_event_usd: 2e-3,
-      image_generation_usd: 0.02,
-      min_purchase_usd_cents: 300,
-      target_gross_margin_pct: 80,
-      free_user_monthly_cost_ceiling_usd: 1.5,
-      max_active_dedicated_backends: 25,
-      dedicated_retention_days: 30,
-      auto_upgrade_row_pct: 80,
-      auto_upgrade_user_count: 50,
-      auto_upgrade_min_credits: 20,
-      // Kimble Compute: 8¢ per awake hour (~$58/mo full-time) against an
-      // underlying container cost of roughly 3¢/hr.
-      compute_hour_usd: 0.08,
-      max_active_compute: 25,
-      badge_removal_credits: 25,
-      // What one credit is worth in USD cents when we charge a real cash cost
-      // (domain registration). Matches the $0.15 credit sale price.
-      credit_retail_usd_cents: 15,
-      // Build billing (see src/lib/build-pricing.ts). Cost/credit is DERIVED:
-      // revenue_per_credit_usd × (1 − target_gross_margin_pct/100).
-      revenue_per_credit_usd: 0.13,
-      min_charge_credits: 0.3,
-      credit_rounding_step: 0.01,
-      reservation_headroom: 3,
-      estimate_min_samples: 20,
-      estimate_cost_simple_usd: 5e-3,
-      estimate_cost_light_usd: 0.01,
-      estimate_cost_standard_usd: 0.03,
-      estimate_cost_heavy_usd: 0.05,
-      estimate_cost_complex_usd: 0.1,
-      estimate_cost_escalated_usd: 0.15,
-      // Kimble Cloud (see src/lib/cloud-pricing.ts). Provider rates are the
-      // published Supabase / Railway rates; margin is GROSS margin.
-      cloud_external_margin_pct: 30,
-      cloud_shared_discount_pct: 50,
-      // Shared Cloud flat rate: credits per ACTIVE day (0.55 ≈ $2.50 / 30 days).
-      cloud_shared_daily_credits: 0.55,
-      supabase_micro_hour_usd: 0.01344,
-      supabase_disk_gb_month_usd: 0.125,
-      supabase_included_disk_gb: 8,
-      railway_cpu_vcpu_min_usd: 463e-6,
-      railway_ram_gb_min_usd: 231e-6,
-      railway_disk_gb_min_usd: 0.15 / 43200,
-      railway_egress_gb_usd: 0.05,
-      railway_fallback_hour_usd: 0.03
-    };
-    CACHE_TTL_MS2 = 5 * 60 * 1e3;
-    cache2 = null;
-  }
-});
-
-// src/server/managed-backend.server.ts
-function projectNameFor(projectId) {
-  return `petal-${projectId.replace(/-/g, "").slice(0, 24)}`;
-}
-async function setBackend(projectId, patch) {
-  const { service_role_key, ...rest } = patch;
-  if (Object.keys(rest).length > 0) {
-    const { error } = await supabaseAdmin.from("project_backends").update(rest).eq("project_id", projectId);
-    if (error) throw new Error(`update project_backends: ${error.message}`);
-  }
-  if (service_role_key !== void 0) {
-    const { error } = await supabaseAdmin.from("project_backend_secrets").upsert(
-      { project_id: projectId, service_role_key, updated_at: (/* @__PURE__ */ new Date()).toISOString() },
-      { onConflict: "project_id" }
-    );
-    if (error) throw new Error(`update project_backend_secrets: ${error.message}`);
-  }
-}
-async function ensureUpstreamProjectRef(projectId) {
-  const { data: row, error } = await supabaseAdmin.from("project_backends").select("status, supabase_project_ref, provider").eq("project_id", projectId).maybeSingle();
-  if (error) throw new Error(error.message);
-  if (!row) throw new Error(`No project_backends row for ${projectId}`);
-  if (row.provider !== "managed_petal") {
-    throw new Error(
-      `project_backends.provider is ${row.provider}, not managed_petal \u2014 refusing to provision.`
-    );
-  }
-  if (row.supabase_project_ref) return row.supabase_project_ref;
-  try {
-    const created = await createProject({ name: projectNameFor(projectId) });
-    await setBackend(projectId, {
-      supabase_project_ref: created.ref,
-      provisioning_started_at: (/* @__PURE__ */ new Date()).toISOString(),
-      error_message: null
-    });
-    return created.ref;
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    console.error("[managed-backend] create failed", projectId, msg);
-    await setBackend(projectId, {
-      status: "failed",
-      error_message: `Couldn't create Supabase project: ${msg.slice(0, 300)}`
-    });
-    throw e;
-  }
-}
-async function provisionForProject(projectId) {
-  const { data: row, error } = await supabaseAdmin.from("project_backends").select("status, supabase_url, anon_key, supabase_project_ref, provider").eq("project_id", projectId).maybeSingle();
-  if (error) throw new Error(error.message);
-  if (!row) throw new Error(`No project_backends row for ${projectId}`);
-  if (row.provider !== "managed_petal") {
-    throw new Error(
-      `project_backends.provider is ${row.provider}, not managed_petal \u2014 refusing to provision.`
-    );
-  }
-  if (row.status === "ready" && row.supabase_url && row.anon_key) {
-    return;
-  }
-  let ref = row.supabase_project_ref ?? null;
-  if (!ref) {
-    try {
-      ref = await ensureUpstreamProjectRef(projectId);
-    } catch {
-      return;
-    }
-  }
-  const deadline = Date.now() + MAX_INLINE_WAIT_MS;
-  while (Date.now() < deadline) {
-    let status = null;
-    try {
-      const proj = await getProject(ref);
-      status = proj?.status ?? null;
-    } catch (e) {
-      console.warn("[managed-backend] poll error", ref, e.message);
-    }
-    if (status === READY_STATUS) {
-      await finalizeReady(projectId, ref);
-      return;
-    }
-    if (status && FATAL_STATUSES.has(status)) {
-      await setBackend(projectId, {
-        status: "failed",
-        error_message: `Supabase project ${ref} is in state ${status}.`
-      });
-      return;
-    }
-    await sleep2(POLL_INTERVAL_MS);
-  }
-}
-async function finalizeReady(projectId, ref) {
-  let keys;
-  try {
-    keys = await getApiKeys(ref);
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    await setBackend(projectId, {
-      status: "failed",
-      error_message: `Couldn't fetch API keys: ${msg.slice(0, 300)}`
-    });
-    return;
-  }
-  await setBackend(projectId, {
-    status: "ready",
-    supabase_url: projectUrl(ref),
-    anon_key: keys.anonKey,
-    service_role_key: keys.serviceRoleKey,
-    paused_at: null,
-    health_checked_at: (/* @__PURE__ */ new Date()).toISOString(),
-    error_message: null
-  });
-}
-async function activeManagedCount() {
-  const { count } = await supabaseAdmin.from("project_backends").select("project_id", { count: "exact", head: true }).eq("provider", "managed_petal").in("status", ["provisioning", "ready"]);
-  return count ?? 0;
-}
-function sleep2(ms) {
-  return new Promise((r) => setTimeout(r, ms));
-}
-var READY_STATUS, FATAL_STATUSES, MAX_INLINE_WAIT_MS, POLL_INTERVAL_MS;
-var init_managed_backend_server = __esm({
-  "src/server/managed-backend.server.ts"() {
-    init_define_import_meta_env();
-    init_client_server_shim();
-    init_supabase_mgmt_server();
-    READY_STATUS = "ACTIVE_HEALTHY";
-    FATAL_STATUSES = /* @__PURE__ */ new Set(["INIT_FAILED", "RESTORE_FAILED", "REMOVED"]);
-    MAX_INLINE_WAIT_MS = 4 * 60 * 1e3;
-    POLL_INTERVAL_MS = 6e3;
-  }
-});
-
 // ../persist/node_modules/zod/v3/helpers/util.js
 var util, objectUtil, ZodParsedType, getParsedType;
 var init_util = __esm({
@@ -65114,6 +64272,850 @@ var init_zod = __esm({
     init_define_import_meta_env();
     init_external();
     init_external();
+  }
+});
+
+// src/server/supabase-mgmt.server.ts
+function token() {
+  const t = process.env.PETAL_MGMT_PAT;
+  if (!t) {
+    throw new Error(
+      "PETAL_MGMT_PAT is not set \u2014 managed backend provisioning is disabled."
+    );
+  }
+  return t;
+}
+function orgSlug() {
+  const s = process.env.PETAL_MGMT_ORG_SLUG;
+  if (!s) throw new Error("PETAL_MGMT_ORG_SLUG is not set.");
+  return s;
+}
+function defaultRegion() {
+  return process.env.PETAL_MGMT_DEFAULT_REGION || "us-east-1";
+}
+async function mgmt(method, path, body) {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token()}`,
+      "Content-Type": "application/json",
+      Accept: "application/json"
+    },
+    body: body === void 0 ? void 0 : JSON.stringify(body)
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    throw new Error(
+      `Supabase Mgmt API ${method} ${path} failed (${res.status}): ${text.slice(0, 400)}`
+    );
+  }
+  if (!text) return void 0;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+async function createProject(args) {
+  const pwBytes = crypto.getRandomValues(new Uint8Array(24));
+  let bin = "";
+  for (let i = 0; i < pwBytes.length; i++) bin += String.fromCharCode(pwBytes[i]);
+  const db_pass = btoa(bin).replace(/[^a-zA-Z0-9]/g, "").slice(0, 28) + "Aa1!";
+  const created = await mgmt("POST", "/projects", {
+    name: args.name.slice(0, 60),
+    organization_id: orgSlug(),
+    region: args.region || defaultRegion(),
+    plan: "free",
+    db_pass
+  });
+  return { ...created, db_pass };
+}
+async function getProject(ref) {
+  try {
+    return await mgmt("GET", `/projects/${ref}`);
+  } catch (e) {
+    if (e instanceof Error && /\(404\)/.test(e.message)) return null;
+    throw e;
+  }
+}
+async function getApiKeys(ref) {
+  const keys = await mgmt("GET", `/projects/${ref}/api-keys`);
+  const anon = keys.find((k) => k.name === "anon");
+  const service = keys.find((k) => k.name === "service_role");
+  if (!anon) throw new Error("No anon key returned for project " + ref);
+  return {
+    anonKey: anon.api_key,
+    serviceRoleKey: service?.api_key ?? null
+  };
+}
+function projectUrl(ref) {
+  return `https://${ref}.supabase.co`;
+}
+async function runQuery(ref, query) {
+  const result = await mgmt("POST", `/projects/${ref}/database/query`, {
+    query
+  });
+  return Array.isArray(result) ? result : [];
+}
+var API_BASE;
+var init_supabase_mgmt_server = __esm({
+  "src/server/supabase-mgmt.server.ts"() {
+    init_define_import_meta_env();
+    API_BASE = "https://api.supabase.com/v1";
+  }
+});
+
+// src/server/project-store.server.ts
+function invalidateStore(projectId) {
+  cache.delete(projectId);
+}
+async function dedicatedCreds(projectId) {
+  const { data: backend2 } = await supabaseAdmin.from("project_backends").select("provider, status, supabase_url, supabase_project_ref").eq("project_id", projectId).maybeSingle();
+  if (!backend2 || backend2.provider !== "managed_petal" || backend2.status !== "ready" || !backend2.supabase_url || !backend2.supabase_project_ref) {
+    return null;
+  }
+  const { data: secret } = await supabaseAdmin.from("project_backend_secrets").select("service_role_key").eq("project_id", projectId).maybeSingle();
+  if (!secret?.service_role_key) return null;
+  return {
+    url: backend2.supabase_url,
+    serviceRoleKey: secret.service_role_key,
+    ref: backend2.supabase_project_ref
+  };
+}
+async function storeFor(projectId) {
+  const hit = cache.get(projectId);
+  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.store;
+  let store2 = SHARED_STORE();
+  try {
+    const creds = await dedicatedCreds(projectId);
+    if (creds) {
+      store2 = {
+        client: createClient(creds.url, creds.serviceRoleKey, {
+          auth: { persistSession: false, autoRefreshToken: false }
+        }),
+        records: "app_records",
+        users: "app_users",
+        dedicated: true
+      };
+    }
+  } catch (err) {
+    console.warn("[project-store] falling back to shared", projectId, err);
+    store2 = SHARED_STORE();
+  }
+  cache.set(projectId, { at: Date.now(), store: store2 });
+  return store2;
+}
+async function ensureDedicatedSchema(ref) {
+  await runQuery(ref, MIRROR_SCHEMA);
+}
+async function copySharedDataToDedicated(projectId, target) {
+  if (!target.dedicated) throw new Error("copy target is not a dedicated store");
+  let users = 0;
+  for (let offset = 0; ; offset += COPY_BATCH) {
+    const { data: data2, error } = await supabaseAdmin.from("shared_app_users").select("id, project_id, email, password_hash, display_name, created_at").eq("project_id", projectId).order("created_at", { ascending: true }).range(offset, offset + COPY_BATCH - 1);
+    if (error) throw new Error(`read shared users: ${error.message}`);
+    if (!data2 || data2.length === 0) break;
+    const { error: writeErr } = await target.client.from(target.users).upsert(data2, { onConflict: "id" });
+    if (writeErr) throw new Error(`write users: ${writeErr.message}`);
+    users += data2.length;
+    if (data2.length < COPY_BATCH) break;
+  }
+  let rows = 0;
+  for (let offset = 0; ; offset += COPY_BATCH) {
+    const { data: data2, error } = await supabaseAdmin.from("shared_app_records").select("id, project_id, collection, owner_key, data, created_at, updated_at").eq("project_id", projectId).order("created_at", { ascending: true }).range(offset, offset + COPY_BATCH - 1);
+    if (error) throw new Error(`read shared records: ${error.message}`);
+    if (!data2 || data2.length === 0) break;
+    const { error: writeErr } = await target.client.from(target.records).upsert(data2, { onConflict: "id" });
+    if (writeErr) throw new Error(`write records: ${writeErr.message}`);
+    rows += data2.length;
+    if (data2.length < COPY_BATCH) break;
+  }
+  return { rows, users };
+}
+async function verifyCopy(projectId, target, expected) {
+  const [{ count: rows }, { count: users }] = await Promise.all([
+    target.client.from(target.records).select("id", { count: "exact", head: true }).eq("project_id", projectId),
+    target.client.from(target.users).select("id", { count: "exact", head: true }).eq("project_id", projectId)
+  ]);
+  return (rows ?? 0) >= expected.rows && (users ?? 0) >= expected.users;
+}
+async function clearSharedCopy(projectId) {
+  await supabaseAdmin.from("shared_app_records").delete().eq("project_id", projectId);
+  await supabaseAdmin.from("shared_app_users").delete().eq("project_id", projectId);
+}
+var SHARED_STORE, CACHE_TTL_MS, cache, MIRROR_SCHEMA, COPY_BATCH;
+var init_project_store_server = __esm({
+  "src/server/project-store.server.ts"() {
+    init_define_import_meta_env();
+    init_dist4();
+    init_client_server_shim();
+    init_supabase_mgmt_server();
+    SHARED_STORE = () => ({
+      client: supabaseAdmin,
+      records: "shared_app_records",
+      users: "shared_app_users",
+      dedicated: false
+    });
+    CACHE_TTL_MS = 6e4;
+    cache = /* @__PURE__ */ new Map();
+    MIRROR_SCHEMA = `
+CREATE TABLE IF NOT EXISTS public.app_users (
+  id UUID NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+  project_id UUID NOT NULL,
+  email TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  display_name TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (project_id, email)
+);
+
+CREATE TABLE IF NOT EXISTS public.app_records (
+  id UUID NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+  project_id UUID NOT NULL,
+  collection TEXT NOT NULL,
+  owner_key TEXT,
+  data JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS app_records_lookup_idx
+  ON public.app_records (project_id, collection, created_at DESC);
+
+GRANT ALL ON public.app_users TO service_role;
+GRANT ALL ON public.app_records TO service_role;
+
+ALTER TABLE public.app_users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.app_records ENABLE ROW LEVEL SECURITY;
+`;
+    COPY_BATCH = 500;
+  }
+});
+
+// src/server/shared-query.ts
+function columnFor(field, value) {
+  if (COLUMN_FIELDS[field]) return COLUMN_FIELDS[field];
+  const sample = Array.isArray(value) ? value[0] : value;
+  return typeof sample === "number" || typeof sample === "boolean" ? `data->${field}` : `data->>${field}`;
+}
+function likePattern(v) {
+  return `%${v.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+}
+function sortColumn(field) {
+  return COLUMN_FIELDS[field] ?? `data->${field}`;
+}
+var COLUMN_FIELDS;
+var init_shared_query = __esm({
+  "src/server/shared-query.ts"() {
+    init_define_import_meta_env();
+    COLUMN_FIELDS = {
+      id: "id",
+      createdAt: "created_at",
+      created_at: "created_at",
+      updatedAt: "updated_at",
+      updated_at: "updated_at"
+    };
+  }
+});
+
+// src/server/shared-backend.server.ts
+var shared_backend_server_exports = {};
+__export(shared_backend_server_exports, {
+  SHARED_LIMITS: () => SHARED_LIMITS,
+  createRecord: () => createRecord,
+  deleteRecord: () => deleteRecord,
+  disableSharedBackend: () => disableSharedBackend,
+  enableSharedBackend: () => enableSharedBackend,
+  generateApiKey: () => generateApiKey,
+  getSharedBackend: () => getSharedBackend,
+  getUserById: () => getUserById,
+  hashPassword: () => hashPassword,
+  issueUserToken: () => issueUserToken,
+  listRecords: () => listRecords,
+  resolveProjectAccess: () => resolveProjectAccess,
+  resolveProjectByKey: () => resolveProjectByKey,
+  seedRecords: () => seedRecords,
+  sharedUsage: () => sharedUsage,
+  signInUser: () => signInUser,
+  signUpUser: () => signUpUser,
+  updateRecord: () => updateRecord,
+  verifyPassword: () => verifyPassword,
+  verifyUserToken: () => verifyUserToken
+});
+function signingSecret() {
+  return process.env.PETAL_SIGNING_MASTER_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || "petal-shared-dev-secret";
+}
+function b64url(bytes2) {
+  let s = "";
+  for (const b of bytes2) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function fromB64url(s) {
+  const pad = s.replace(/-/g, "+").replace(/_/g, "/");
+  const bin = atob(pad + "=".repeat((4 - pad.length % 4) % 4));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+async function hmac(message) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(signingSecret()),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(message));
+  return b64url(new Uint8Array(sig));
+}
+async function hashPassword(password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const keyMaterial = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, [
+    "deriveBits"
+  ]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations: 1e5, hash: "SHA-256" },
+    keyMaterial,
+    256
+  );
+  return `pbkdf2$100000$${b64url(salt)}$${b64url(new Uint8Array(bits))}`;
+}
+async function verifyPassword(password, stored) {
+  const [scheme, iterStr, saltStr, hashStr] = stored.split("$");
+  if (scheme !== "pbkdf2") return false;
+  const keyMaterial = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, [
+    "deriveBits"
+  ]);
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt: fromB64url(saltStr),
+      iterations: Number(iterStr) || 1e5,
+      hash: "SHA-256"
+    },
+    keyMaterial,
+    256
+  );
+  const got = b64url(new Uint8Array(bits));
+  if (got.length !== hashStr.length) return false;
+  let diff = 0;
+  for (let i = 0; i < got.length; i++) diff |= got.charCodeAt(i) ^ hashStr.charCodeAt(i);
+  return diff === 0;
+}
+async function issueUserToken(projectId, userId) {
+  const payload = b64url(
+    enc.encode(JSON.stringify({ p: projectId, u: userId, e: Date.now() + TOKEN_TTL_MS }))
+  );
+  return `${payload}.${await hmac(payload)}`;
+}
+async function verifyUserToken(projectId, token2) {
+  if (!token2) return null;
+  const [payload, sig] = token2.split(".");
+  if (!payload || !sig) return null;
+  if (await hmac(payload) !== sig) return null;
+  try {
+    const parsed = JSON.parse(new TextDecoder().decode(fromB64url(payload)));
+    if (parsed.p !== projectId) return null;
+    if (Date.now() > parsed.e) return null;
+    return parsed.u;
+  } catch {
+    return null;
+  }
+}
+function generateApiKey() {
+  return `petal_pk_${b64url(crypto.getRandomValues(new Uint8Array(24)))}`;
+}
+async function enableSharedBackend(projectId) {
+  const existing = await getSharedBackend(projectId);
+  if (existing) return existing;
+  const apiKey = generateApiKey();
+  const { data: data2, error } = await supabaseAdmin.from("shared_backends").insert({ project_id: projectId, api_key: apiKey }).select("project_id, api_key, enabled_at, row_count").single();
+  if (error) throw new Error(error.message);
+  await supabaseAdmin.from("projects").update({ backend_type: "shared" }).eq("id", projectId);
+  return {
+    projectId: data2.project_id,
+    apiKey: data2.api_key,
+    enabledAt: data2.enabled_at,
+    rowCount: Number(data2.row_count ?? 0)
+  };
+}
+async function disableSharedBackend(projectId) {
+  await supabaseAdmin.from("shared_backends").delete().eq("project_id", projectId);
+}
+async function getSharedBackend(projectId) {
+  const { data: data2, error } = await supabaseAdmin.from("shared_backends").select("project_id, api_key, enabled_at, row_count").eq("project_id", projectId).maybeSingle();
+  if (error) throw new Error(`shared backend lookup failed: ${error.message}`);
+  if (!data2) return null;
+  return {
+    projectId: data2.project_id,
+    apiKey: data2.api_key,
+    enabledAt: data2.enabled_at,
+    rowCount: Number(data2.row_count ?? 0)
+  };
+}
+async function resolveProjectAccess(projectId, apiKey) {
+  if (!apiKey) return "bad_key";
+  let backend2;
+  try {
+    backend2 = await getSharedBackend(projectId);
+  } catch {
+    return "unavailable";
+  }
+  if (!backend2) return "no_backend";
+  if (backend2.apiKey !== apiKey) return "bad_key";
+  try {
+    const { data: proj } = await supabaseAdmin.from("projects").select("runtime_paused, partner_paused").eq("id", projectId).maybeSingle();
+    if (proj?.runtime_paused || proj?.partner_paused) return "paused";
+  } catch {
+    return "unavailable";
+  }
+  void supabaseAdmin.from("shared_backends").update({ last_active_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("project_id", projectId).then(() => void 0);
+  return "ok";
+}
+async function resolveProjectByKey(projectId, apiKey) {
+  if (!apiKey) return false;
+  const backend2 = await getSharedBackend(projectId).catch(() => null);
+  if (!backend2) return false;
+  if (backend2.apiKey !== apiKey) return false;
+  void supabaseAdmin.from("shared_backends").update({ last_active_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("project_id", projectId).then(() => void 0);
+  return true;
+}
+async function listRecords(opts) {
+  const store2 = await storeFor(opts.projectId);
+  const limit = Math.max(1, Math.min(Number.isFinite(opts.limit) ? opts.limit : 50, SHARED_LIMITS.maxPageSize));
+  const offset = Math.max(0, Number.isFinite(opts.offset) ? Math.floor(opts.offset) : 0);
+  let q = store2.client.from(store2.records).select("id, collection, owner_key, data, created_at, updated_at", opts.withTotal ? { count: "exact" } : void 0).eq("project_id", opts.projectId).eq("collection", opts.collection);
+  for (const f of opts.filters ?? []) q = applyFilter(q, f);
+  q = opts.sort ? q.order(sortColumn(opts.sort.field), { ascending: opts.sort.ascending, nullsFirst: false }).order("created_at", { ascending: false }) : q.order("created_at", { ascending: false });
+  q = q.range(offset, offset + limit - 1);
+  const scope = opts.scope ?? "shared";
+  if (scope === "own") {
+    q = opts.ownerKey ? q.eq("owner_key", opts.ownerKey) : q.is("owner_key", null).limit(0);
+  } else if (scope === "shared") {
+    q = opts.ownerKey ? q.or(`owner_key.is.null,owner_key.eq.${opts.ownerKey}`) : q.is("owner_key", null);
+  }
+  const { data: data2, error, count } = await q;
+  if (error) throw new Error(error.message);
+  const rows = (data2 ?? []).map(shape);
+  if (opts.withTotal) rows.total = count ?? rows.length;
+  return rows;
+}
+function applyFilter(q, f) {
+  const col = columnFor(f.field, f.value);
+  switch (f.op) {
+    case "in":
+      return q.in(col, f.value);
+    case "contains":
+      return q.ilike(col, likePattern(String(f.value)));
+    case "eq":
+      return f.value === null ? q.is(col, null) : q.eq(col, f.value);
+    case "ne":
+      return f.value === null ? q.not(col, "is", null) : q.neq(col, f.value);
+    default:
+      return q[f.op](col, f.value);
+  }
+}
+async function createRecord(opts) {
+  const store2 = await storeFor(opts.projectId);
+  if (JSON.stringify(opts.data).length > SHARED_LIMITS.maxBytesPerRecord) {
+    throw new Error("Record is too large for the shared tier.");
+  }
+  if (!store2.dedicated) {
+    const { count } = await store2.client.from(store2.records).select("id", { count: "exact", head: true }).eq("project_id", opts.projectId);
+    if ((count ?? 0) >= SHARED_LIMITS.maxRowsPerProject) {
+      throw new Error(
+        "This app's starter database is full. It keeps working with the data it has \u2014 add credits and Kimble will move it onto its own database automatically."
+      );
+    }
+  }
+  const { data: data2, error } = await store2.client.from(store2.records).insert({
+    project_id: opts.projectId,
+    collection: opts.collection,
+    owner_key: opts.ownerKey,
+    data: opts.data
+  }).select("id, collection, owner_key, data, created_at, updated_at").single();
+  if (error) throw new Error(error.message);
+  return shape(data2);
+}
+async function seedRecords(opts) {
+  const store2 = await storeFor(opts.projectId);
+  const rows = opts.rows.filter((r) => r && typeof r === "object").slice(0, 20);
+  if (rows.length === 0) return { seeded: false, count: 0 };
+  for (const r of rows) {
+    if (JSON.stringify(r).length > SHARED_LIMITS.maxBytesPerRecord) {
+      throw new Error("Record is too large for the shared tier.");
+    }
+  }
+  const { count: existing } = await store2.client.from(store2.records).select("id", { count: "exact", head: true }).eq("project_id", opts.projectId).eq("collection", opts.collection);
+  if ((existing ?? 0) > 0) return { seeded: false, count: existing ?? 0 };
+  if (!store2.dedicated) {
+    const { count } = await store2.client.from(store2.records).select("id", { count: "exact", head: true }).eq("project_id", opts.projectId);
+    if ((count ?? 0) + rows.length > SHARED_LIMITS.maxRowsPerProject) {
+      throw new Error("This app's starter database is full.");
+    }
+  }
+  const base = Date.now();
+  const payload = rows.map((data2, i) => ({
+    project_id: opts.projectId,
+    collection: opts.collection,
+    owner_key: null,
+    data: data2,
+    created_at: new Date(base + (rows.length - i)).toISOString()
+  }));
+  const { error } = await store2.client.from(store2.records).insert(payload);
+  if (error) throw new Error(error.message);
+  return { seeded: true, count: rows.length };
+}
+async function updateRecord(opts) {
+  const store2 = await storeFor(opts.projectId);
+  const { data: current2 } = await store2.client.from(store2.records).select("data").eq("project_id", opts.projectId).eq("id", opts.id).maybeSingle();
+  const merged = {
+    ...current2?.data ?? {},
+    ...opts.data
+  };
+  let q = store2.client.from(store2.records).update({ data: merged, updated_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("project_id", opts.projectId).eq("id", opts.id);
+  q = opts.ownerKey ? q.eq("owner_key", opts.ownerKey) : q.is("owner_key", null);
+  const { data: data2, error } = await q.select("id, collection, owner_key, data, created_at, updated_at").maybeSingle();
+  if (error) throw new Error(error.message);
+  return data2 ? shape(data2) : null;
+}
+async function deleteRecord(opts) {
+  const store2 = await storeFor(opts.projectId);
+  let q = store2.client.from(store2.records).delete().eq("project_id", opts.projectId).eq("id", opts.id);
+  q = opts.ownerKey ? q.eq("owner_key", opts.ownerKey) : q.is("owner_key", null);
+  const { data: data2, error } = await q.select("id").maybeSingle();
+  if (error) throw new Error(error.message);
+  return Boolean(data2);
+}
+async function signUpUser(opts) {
+  const store2 = await storeFor(opts.projectId);
+  const password_hash = await hashPassword(opts.password);
+  const { data: data2, error } = await store2.client.from(store2.users).insert({
+    project_id: opts.projectId,
+    email: opts.email.toLowerCase(),
+    password_hash,
+    display_name: opts.displayName ?? null
+  }).select("id, email, display_name").single();
+  if (error) {
+    if (error.code === "23505") throw new Error("An account with that email already exists.");
+    throw new Error(error.message);
+  }
+  return {
+    id: data2.id,
+    email: data2.email,
+    displayName: data2.display_name ?? null
+  };
+}
+async function signInUser(opts) {
+  const store2 = await storeFor(opts.projectId);
+  const { data: data2 } = await store2.client.from(store2.users).select("id, email, display_name, password_hash").eq("project_id", opts.projectId).eq("email", opts.email.toLowerCase()).maybeSingle();
+  if (!data2) return null;
+  const ok = await verifyPassword(opts.password, data2.password_hash);
+  if (!ok) return null;
+  return {
+    id: data2.id,
+    email: data2.email,
+    displayName: data2.display_name ?? null
+  };
+}
+async function getUserById(projectId, userId) {
+  const store2 = await storeFor(projectId);
+  const { data: data2 } = await store2.client.from(store2.users).select("id, email, display_name").eq("project_id", projectId).eq("id", userId).maybeSingle();
+  if (!data2) return null;
+  return {
+    id: data2.id,
+    email: data2.email,
+    displayName: data2.display_name ?? null
+  };
+}
+async function sharedUsage(projectId) {
+  const store2 = await storeFor(projectId);
+  const [{ count: rows }, { count: users }, { data: cols }] = await Promise.all([
+    store2.client.from(store2.records).select("id", { count: "exact", head: true }).eq("project_id", projectId),
+    store2.client.from(store2.users).select("id", { count: "exact", head: true }).eq("project_id", projectId),
+    store2.client.from(store2.records).select("collection").eq("project_id", projectId).limit(500)
+  ]);
+  const collections = Array.from(
+    new Set(
+      (cols ?? []).map((c) => String(c.collection))
+    )
+  );
+  return { rows: rows ?? 0, users: users ?? 0, collections };
+}
+var SHARED_LIMITS, enc, TOKEN_TTL_MS, shape;
+var init_shared_backend_server = __esm({
+  "src/server/shared-backend.server.ts"() {
+    init_define_import_meta_env();
+    init_client_server_shim();
+    init_project_store_server();
+    init_shared_query();
+    SHARED_LIMITS = {
+      maxRowsPerProject: 5e3,
+      maxCollections: 25,
+      maxBytesPerRecord: 32768,
+      maxPageSize: 200
+    };
+    enc = new TextEncoder();
+    TOKEN_TTL_MS = 1e3 * 60 * 60 * 24 * 30;
+    shape = (r) => ({
+      id: r.id,
+      collection: r.collection,
+      ownerKey: r.owner_key ?? null,
+      data: r.data ?? {},
+      createdAt: r.created_at,
+      updatedAt: r.updated_at
+    });
+  }
+});
+
+// src/server/economics-config.server.ts
+var economics_config_server_exports = {};
+__export(economics_config_server_exports, {
+  ECONOMICS_DEFAULTS: () => ECONOMICS_DEFAULTS,
+  buildEconomics: () => buildEconomics,
+  cloudRates: () => cloudRates,
+  economicsValue: () => economicsValue,
+  economicsValues: () => economicsValues,
+  invalidateEconomicsCache: () => invalidateEconomicsCache
+});
+async function load() {
+  if (cache2 && Date.now() - cache2.at < CACHE_TTL_MS2) return cache2.values;
+  const values = { ...ECONOMICS_DEFAULTS };
+  try {
+    const { data: data2 } = await supabaseAdmin.from("economics_config").select("key, value");
+    for (const row of data2 ?? []) {
+      const n = Number(row.value);
+      if (Number.isFinite(n)) values[row.key] = n;
+    }
+  } catch (err) {
+    console.warn("[economics-config] read failed, using defaults", err);
+  }
+  cache2 = { at: Date.now(), values };
+  return values;
+}
+async function economicsValue(key) {
+  const values = await load();
+  return values[key] ?? ECONOMICS_DEFAULTS[key];
+}
+async function economicsValues() {
+  const values = await load();
+  return { ...ECONOMICS_DEFAULTS, ...values };
+}
+function invalidateEconomicsCache() {
+  cache2 = null;
+}
+async function buildEconomics() {
+  const v = await economicsValues();
+  return {
+    revenuePerCreditUsd: v.revenue_per_credit_usd,
+    targetMarginPct: v.target_gross_margin_pct,
+    minChargeCredits: v.min_charge_credits,
+    roundingStep: v.credit_rounding_step,
+    reservationHeadroom: v.reservation_headroom
+  };
+}
+async function cloudRates() {
+  const v = await economicsValues();
+  return {
+    externalMarginPct: v.cloud_external_margin_pct,
+    sharedDiscountPct: v.cloud_shared_discount_pct,
+    revenuePerCreditUsd: v.revenue_per_credit_usd,
+    supabaseMicroHourUsd: v.supabase_micro_hour_usd,
+    supabaseDiskGbMonthUsd: v.supabase_disk_gb_month_usd,
+    supabaseIncludedDiskGb: v.supabase_included_disk_gb,
+    railwayCpuVcpuMinUsd: v.railway_cpu_vcpu_min_usd,
+    railwayRamGbMinUsd: v.railway_ram_gb_min_usd,
+    railwayDiskGbMinUsd: v.railway_disk_gb_min_usd,
+    railwayEgressGbUsd: v.railway_egress_gb_usd,
+    railwayFallbackHourUsd: v.railway_fallback_hour_usd
+  };
+}
+var ECONOMICS_DEFAULTS, CACHE_TTL_MS2, cache2;
+var init_economics_config_server = __esm({
+  "src/server/economics-config.server.ts"() {
+    init_define_import_meta_env();
+    init_client_server_shim();
+    ECONOMICS_DEFAULTS = {
+      target_variable_cost_per_credit_usd: 0.026,
+      build_minute_usd: 0.02,
+      verification_minute_usd: 0.02,
+      deploy_event_usd: 2e-3,
+      image_generation_usd: 0.02,
+      min_purchase_usd_cents: 300,
+      target_gross_margin_pct: 80,
+      free_user_monthly_cost_ceiling_usd: 1.5,
+      max_active_dedicated_backends: 25,
+      dedicated_retention_days: 30,
+      auto_upgrade_row_pct: 80,
+      auto_upgrade_user_count: 50,
+      auto_upgrade_min_credits: 20,
+      // Kimble Compute: 8¢ per awake hour (~$58/mo full-time) against an
+      // underlying container cost of roughly 3¢/hr.
+      compute_hour_usd: 0.08,
+      max_active_compute: 25,
+      badge_removal_credits: 25,
+      // What one credit is worth in USD cents when we charge a real cash cost
+      // (domain registration). Matches the $0.15 credit sale price.
+      credit_retail_usd_cents: 15,
+      // Build billing (see src/lib/build-pricing.ts). Cost/credit is DERIVED:
+      // revenue_per_credit_usd × (1 − target_gross_margin_pct/100).
+      revenue_per_credit_usd: 0.13,
+      min_charge_credits: 0.3,
+      credit_rounding_step: 0.01,
+      reservation_headroom: 3,
+      estimate_min_samples: 20,
+      estimate_cost_simple_usd: 5e-3,
+      estimate_cost_light_usd: 0.01,
+      estimate_cost_standard_usd: 0.03,
+      estimate_cost_heavy_usd: 0.05,
+      estimate_cost_complex_usd: 0.1,
+      estimate_cost_escalated_usd: 0.15,
+      // Kimble Cloud (see src/lib/cloud-pricing.ts). Provider rates are the
+      // published Supabase / Railway rates; margin is GROSS margin.
+      cloud_external_margin_pct: 30,
+      cloud_shared_discount_pct: 50,
+      // Shared Cloud flat rate: credits per ACTIVE day (0.55 ≈ $2.50 / 30 days).
+      cloud_shared_daily_credits: 0.55,
+      supabase_micro_hour_usd: 0.01344,
+      supabase_disk_gb_month_usd: 0.125,
+      supabase_included_disk_gb: 8,
+      railway_cpu_vcpu_min_usd: 463e-6,
+      railway_ram_gb_min_usd: 231e-6,
+      railway_disk_gb_min_usd: 0.15 / 43200,
+      railway_egress_gb_usd: 0.05,
+      railway_fallback_hour_usd: 0.03
+    };
+    CACHE_TTL_MS2 = 5 * 60 * 1e3;
+    cache2 = null;
+  }
+});
+
+// src/server/managed-backend.server.ts
+function projectNameFor(projectId) {
+  return `petal-${projectId.replace(/-/g, "").slice(0, 24)}`;
+}
+async function setBackend(projectId, patch) {
+  const { service_role_key, ...rest } = patch;
+  if (Object.keys(rest).length > 0) {
+    const { error } = await supabaseAdmin.from("project_backends").update(rest).eq("project_id", projectId);
+    if (error) throw new Error(`update project_backends: ${error.message}`);
+  }
+  if (service_role_key !== void 0) {
+    const { error } = await supabaseAdmin.from("project_backend_secrets").upsert(
+      { project_id: projectId, service_role_key, updated_at: (/* @__PURE__ */ new Date()).toISOString() },
+      { onConflict: "project_id" }
+    );
+    if (error) throw new Error(`update project_backend_secrets: ${error.message}`);
+  }
+}
+async function ensureUpstreamProjectRef(projectId) {
+  const { data: row, error } = await supabaseAdmin.from("project_backends").select("status, supabase_project_ref, provider").eq("project_id", projectId).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!row) throw new Error(`No project_backends row for ${projectId}`);
+  if (row.provider !== "managed_petal") {
+    throw new Error(
+      `project_backends.provider is ${row.provider}, not managed_petal \u2014 refusing to provision.`
+    );
+  }
+  if (row.supabase_project_ref) return row.supabase_project_ref;
+  try {
+    const created = await createProject({ name: projectNameFor(projectId) });
+    await setBackend(projectId, {
+      supabase_project_ref: created.ref,
+      provisioning_started_at: (/* @__PURE__ */ new Date()).toISOString(),
+      error_message: null
+    });
+    return created.ref;
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("[managed-backend] create failed", projectId, msg);
+    await setBackend(projectId, {
+      status: "failed",
+      error_message: `Couldn't create Supabase project: ${msg.slice(0, 300)}`
+    });
+    throw e;
+  }
+}
+async function provisionForProject(projectId) {
+  const { data: row, error } = await supabaseAdmin.from("project_backends").select("status, supabase_url, anon_key, supabase_project_ref, provider").eq("project_id", projectId).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!row) throw new Error(`No project_backends row for ${projectId}`);
+  if (row.provider !== "managed_petal") {
+    throw new Error(
+      `project_backends.provider is ${row.provider}, not managed_petal \u2014 refusing to provision.`
+    );
+  }
+  if (row.status === "ready" && row.supabase_url && row.anon_key) {
+    return;
+  }
+  let ref = row.supabase_project_ref ?? null;
+  if (!ref) {
+    try {
+      ref = await ensureUpstreamProjectRef(projectId);
+    } catch {
+      return;
+    }
+  }
+  const deadline = Date.now() + MAX_INLINE_WAIT_MS;
+  while (Date.now() < deadline) {
+    let status = null;
+    try {
+      const proj = await getProject(ref);
+      status = proj?.status ?? null;
+    } catch (e) {
+      console.warn("[managed-backend] poll error", ref, e.message);
+    }
+    if (status === READY_STATUS) {
+      await finalizeReady(projectId, ref);
+      return;
+    }
+    if (status && FATAL_STATUSES.has(status)) {
+      await setBackend(projectId, {
+        status: "failed",
+        error_message: `Supabase project ${ref} is in state ${status}.`
+      });
+      return;
+    }
+    await sleep2(POLL_INTERVAL_MS);
+  }
+}
+async function finalizeReady(projectId, ref) {
+  let keys;
+  try {
+    keys = await getApiKeys(ref);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    await setBackend(projectId, {
+      status: "failed",
+      error_message: `Couldn't fetch API keys: ${msg.slice(0, 300)}`
+    });
+    return;
+  }
+  await setBackend(projectId, {
+    status: "ready",
+    supabase_url: projectUrl(ref),
+    anon_key: keys.anonKey,
+    service_role_key: keys.serviceRoleKey,
+    paused_at: null,
+    health_checked_at: (/* @__PURE__ */ new Date()).toISOString(),
+    error_message: null
+  });
+}
+async function activeManagedCount() {
+  const { count } = await supabaseAdmin.from("project_backends").select("project_id", { count: "exact", head: true }).eq("provider", "managed_petal").in("status", ["provisioning", "ready"]);
+  return count ?? 0;
+}
+function sleep2(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+var READY_STATUS, FATAL_STATUSES, MAX_INLINE_WAIT_MS, POLL_INTERVAL_MS;
+var init_managed_backend_server = __esm({
+  "src/server/managed-backend.server.ts"() {
+    init_define_import_meta_env();
+    init_client_server_shim();
+    init_supabase_mgmt_server();
+    READY_STATUS = "ACTIVE_HEALTHY";
+    FATAL_STATUSES = /* @__PURE__ */ new Set(["INIT_FAILED", "RESTORE_FAILED", "REMOVED"]);
+    MAX_INLINE_WAIT_MS = 4 * 60 * 1e3;
+    POLL_INTERVAL_MS = 6e3;
   }
 });
 
@@ -80070,7 +80072,7 @@ var require_lucide_react = __commonJS({
       ["path", { d: "M20.561 10.222a9 9 0 1 1-12.55-5.29", key: "1c0wjv" }],
       ["path", { d: "M8.002 9.997a5 5 0 1 0 8.9 2.02", key: "gb1g7m" }]
     ];
-    var Goal2 = createLucideIcon2("goal", __iconNode$eI);
+    var Goal3 = createLucideIcon2("goal", __iconNode$eI);
     var __iconNode$eH = [
       ["path", { d: "M2 21V3", key: "1bzk4w" }],
       ["path", { d: "M2 5h18a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H2.26", key: "1d64pi" }],
@@ -80197,7 +80199,7 @@ var require_lucide_react = __commonJS({
       ["rect", { width: "7", height: "5", x: "7", y: "7", rx: "1", key: "1eyiv7" }],
       ["rect", { width: "7", height: "5", x: "10", y: "12", rx: "1", key: "1qlmkx" }]
     ];
-    var Group2 = createLucideIcon2("group", __iconNode$ev);
+    var Group3 = createLucideIcon2("group", __iconNode$ev);
     var __iconNode$eu = [
       ["path", { d: "m11.9 12.1 4.514-4.514", key: "109xqo" }],
       [
@@ -90202,7 +90204,7 @@ var require_lucide_react = __commonJS({
       GlobeLock: GlobeLock2,
       GlobeOff: GlobeOff2,
       GlobeX: GlobeX2,
-      Goal: Goal2,
+      Goal: Goal3,
       Gpu: Gpu2,
       GraduationCap: GraduationCap2,
       Grape: Grape2,
@@ -90215,7 +90217,7 @@ var require_lucide_react = __commonJS({
       Grip: Grip2,
       GripHorizontal: GripHorizontal2,
       GripVertical: GripVertical2,
-      Group: Group2,
+      Group: Group3,
       Guitar: Guitar2,
       Ham: Ham2,
       Hamburger: Hamburger2,
@@ -92888,8 +92890,8 @@ var require_lucide_react = __commonJS({
     exports.GlobeOffIcon = GlobeOff2;
     exports.GlobeX = GlobeX2;
     exports.GlobeXIcon = GlobeX2;
-    exports.Goal = Goal2;
-    exports.GoalIcon = Goal2;
+    exports.Goal = Goal3;
+    exports.GoalIcon = Goal3;
     exports.Gpu = Gpu2;
     exports.GpuIcon = Gpu2;
     exports.Grab = HandGrab2;
@@ -92928,8 +92930,8 @@ var require_lucide_react = __commonJS({
     exports.GripIcon = Grip2;
     exports.GripVertical = GripVertical2;
     exports.GripVerticalIcon = GripVertical2;
-    exports.Group = Group2;
-    exports.GroupIcon = Group2;
+    exports.Group = Group3;
+    exports.GroupIcon = Group3;
     exports.Guitar = Guitar2;
     exports.GuitarIcon = Guitar2;
     exports.Ham = Ham2;
@@ -94169,7 +94171,7 @@ var require_lucide_react = __commonJS({
     exports.LucideGlobeLock = GlobeLock2;
     exports.LucideGlobeOff = GlobeOff2;
     exports.LucideGlobeX = GlobeX2;
-    exports.LucideGoal = Goal2;
+    exports.LucideGoal = Goal3;
     exports.LucideGpu = Gpu2;
     exports.LucideGrab = HandGrab2;
     exports.LucideGraduationCap = GraduationCap2;
@@ -94189,7 +94191,7 @@ var require_lucide_react = __commonJS({
     exports.LucideGrip = Grip2;
     exports.LucideGripHorizontal = GripHorizontal2;
     exports.LucideGripVertical = GripVertical2;
-    exports.LucideGroup = Group2;
+    exports.LucideGroup = Group3;
     exports.LucideGuitar = Guitar2;
     exports.LucideHam = Ham2;
     exports.LucideHamburger = Hamburger2;
@@ -116763,9 +116765,9 @@ var init_globe = __esm({
 var goal_exports = {};
 __export(goal_exports, {
   __iconNode: () => __iconNode748,
-  default: () => Goal
+  default: () => Goal2
 });
-var __iconNode748, Goal;
+var __iconNode748, Goal2;
 var init_goal = __esm({
   "../persist/node_modules/lucide-react/dist/esm/icons/goal.js"() {
     init_define_import_meta_env();
@@ -116775,7 +116777,7 @@ var init_goal = __esm({
       ["path", { d: "M20.561 10.222a9 9 0 1 1-12.55-5.29", key: "1c0wjv" }],
       ["path", { d: "M8.002 9.997a5 5 0 1 0 8.9 2.02", key: "gb1g7m" }]
     ];
-    Goal = createLucideIcon("goal", __iconNode748);
+    Goal2 = createLucideIcon("goal", __iconNode748);
   }
 });
 
@@ -117069,9 +117071,9 @@ var init_grip = __esm({
 var group_exports = {};
 __export(group_exports, {
   __iconNode: () => __iconNode761,
-  default: () => Group
+  default: () => Group2
 });
-var __iconNode761, Group;
+var __iconNode761, Group2;
 var init_group = __esm({
   "../persist/node_modules/lucide-react/dist/esm/icons/group.js"() {
     init_define_import_meta_env();
@@ -117084,7 +117086,7 @@ var init_group = __esm({
       ["rect", { width: "7", height: "5", x: "7", y: "7", rx: "1", key: "1eyiv7" }],
       ["rect", { width: "7", height: "5", x: "10", y: "12", rx: "1", key: "1qlmkx" }]
     ];
-    Group = createLucideIcon("group", __iconNode761);
+    Group2 = createLucideIcon("group", __iconNode761);
   }
 });
 
@@ -143761,6 +143763,7 @@ function withRequiredPeers(names) {
 var KNOWN_PACKAGES, PACKAGE_ALIASES, COMMON_LUCIDE_ICONS, SAFE_ICON_FALLBACK, REACT_ICONS_TO_LUCIDE, REQUIRED_PEERS;
 var init_known_packages = __esm({
   "src/server/known-packages.ts"() {
+    "use strict";
     init_define_import_meta_env();
     init_dynamicIconImports2();
     KNOWN_PACKAGES = {
@@ -149452,7 +149455,7 @@ var init_registry2 = __esm({
         const decisions = [];
         const objections = [];
         const prompt = ctx.input.prompt;
-        const money = has(prompt, "payment", "checkout", "wallet", "bank", "fintech", "invoice", "payout", "crypto");
+        const money2 = has(prompt, "payment", "checkout", "wallet", "bank", "fintech", "invoice", "payout", "crypto");
         const pii = has(prompt, "kyc", "passport", "id card", "health", "medical", "patient", "address");
         if (ctx.prd?.needsAuth) {
           decisions.push({
@@ -149464,7 +149467,7 @@ var init_registry2 = __esm({
             claim: "Roles live in a dedicated role table, never on the profile row."
           });
         }
-        if (money) {
+        if (money2) {
           decisions.push({
             kind: "security",
             claim: "Money movement: amounts are computed and verified server-side; the client never sets a final price."
@@ -157044,8 +157047,8 @@ async function repairBrokenFile(file, detail, meta) {
   const patchReply = await callRepair(PATCH_SYSTEM, user, 3e3, "targeted_patch", meta);
   const patched = patchReply ? applyPatches(file.content, patchReply) : null;
   if (patched) return patched;
-  const whole = await callRepair(SYSTEM3, user, Math.min(12e3, Math.max(3e3, Math.ceil(file.content.length / 2.5))), "whole_file", meta);
-  const out = whole ? stripFences2(whole) : "";
+  const whole2 = await callRepair(SYSTEM3, user, Math.min(12e3, Math.max(3e3, Math.ceil(file.content.length / 2.5))), "whole_file", meta);
+  const out = whole2 ? stripFences2(whole2) : "";
   return out.trim() ? out : null;
 }
 async function callRepair(system, user, maxTokens, mode, meta) {
@@ -158586,7 +158589,7 @@ function applyHeadIntent(html, intent) {
     }
   }
   if (intent.lang || intent.htmlClass !== void 0) {
-    next = next.replace(/<html\b([^>]*)>/i, (whole, rawAttrs) => {
+    next = next.replace(/<html\b([^>]*)>/i, (whole2, rawAttrs) => {
       let attrs = rawAttrs;
       if (intent.lang) {
         attrs = /\blang\s*=/.test(attrs) ? attrs.replace(/\blang\s*=\s*("[^"]*"|'[^']*')/i, `lang="${intent.lang}"`) : `${attrs} lang="${intent.lang}"`;
@@ -158607,10 +158610,10 @@ function reconcileDocumentHeadOps(files, ops) {
   const idx = files.findIndex((f) => f.path === "index.html");
   const notes = [];
   if (idx === -1) {
-    const whole = htmlOps.find((op) => (op.op === "create" || op.op === "update") && "content" in op);
-    if (whole && "content" in whole && typeof whole.content === "string") {
+    const whole2 = htmlOps.find((op) => (op.op === "create" || op.op === "update") && "content" in op);
+    if (whole2 && "content" in whole2 && typeof whole2.content === "string") {
       return {
-        files: [...files, { path: "index.html", content: whole.content }],
+        files: [...files, { path: "index.html", content: whole2.content }],
         ops: remaining,
         notes: ["document-head: created index.html from the model's shell"],
         handled: htmlOps.length
@@ -159962,6 +159965,304 @@ async function lookupSharedBackendForGenerate(projectId) {
   };
 }
 
+// src/server/quarter-app-kit.server.ts
+init_define_import_meta_env();
+init_client_server_shim();
+
+// src/lib/quarter-app-catalogue.ts
+init_define_import_meta_env();
+init_zod();
+
+// src/lib/quarter-savings.ts
+init_define_import_meta_env();
+init_zod();
+var RHYTHMS = ["daily", "weekly", "monthly"];
+var SAVE_MIN_NGN = 100;
+var SAVE_MAX_NGN = 5e6;
+var TARGET_MIN_NGN = 1e3;
+var TARGET_MAX_NGN = 5e7;
+var whole = (min, max, say) => external_exports.string().regex(/^\d{1,9}$/, "Use whole naira.").refine((v) => Number(v) >= min && Number(v) <= max, say);
+var DAY = /^\d{4}-\d{2}-\d{2}$/;
+var SavingsCreateInput = external_exports.object({
+  name: external_exports.string().trim().min(2, "Give the goal a name.").max(40),
+  target: whole(TARGET_MIN_NGN, TARGET_MAX_NGN, "Choose a target between \u20A61,000 and \u20A650,000,000."),
+  release_on: external_exports.string().regex(DAY, "Choose the day it opens."),
+  every: external_exports.enum(RHYTHMS).nullable().default(null),
+  step: whole(SAVE_MIN_NGN, SAVE_MAX_NGN, "Save between \u20A6100 and \u20A65,000,000 each time.").nullable().default(null)
+}).strict().refine((b) => b.every === null === (b.step === null), "Choose how often and how much, or neither.");
+var SavingsAddInput = external_exports.object({ amount: whole(SAVE_MIN_NGN, SAVE_MAX_NGN, "Set aside between \u20A6100 and \u20A65,000,000 at a time.") }).strict();
+var AKAWO_MIN_NGN = 100;
+var AKAWO_MAX_NGN = 5e5;
+var AkawoCreateInput = external_exports.object({
+  name: external_exports.string().trim().min(2).max(40).default("Akawo card"),
+  amount: whole(AKAWO_MIN_NGN, AKAWO_MAX_NGN, "Choose a daily amount between \u20A6100 and \u20A6500,000."),
+  days: external_exports.number().int().min(28).max(31).default(30)
+}).strict();
+
+// src/lib/quarter-thrift.ts
+init_define_import_meta_env();
+init_zod();
+var FREQUENCIES = ["daily", "weekly", "monthly"];
+var THRIFT_MIN_NGN = 100;
+var THRIFT_MAX_NGN = 5e6;
+var THRIFT_MIN_MEMBERS = 2;
+var THRIFT_MAX_MEMBERS = 30;
+var ThriftCreateInput = external_exports.object({
+  name: external_exports.string().trim().min(2, "Give the group a name.").max(60),
+  amount: external_exports.string().regex(/^\d{3,7}$/, "Use whole naira, from \u20A6100.").refine((v) => Number(v) >= THRIFT_MIN_NGN && Number(v) <= THRIFT_MAX_NGN, "Use an amount between \u20A6100 and \u20A65,000,000."),
+  frequency: external_exports.enum(FREQUENCIES),
+  slots: external_exports.number().int().min(THRIFT_MIN_MEMBERS, "A group needs at least 2 people.").max(THRIFT_MAX_MEMBERS, "A group can have up to 30 people."),
+  order: external_exports.enum(["joined", "random"]).default("joined")
+}).strict();
+var ThriftJoinInput = external_exports.object({ code: external_exports.string().trim().toUpperCase().regex(/^[A-Z0-9]{7}$/, "A group code has 7 letters and numbers.") }).strict();
+
+// src/lib/quarter-app-catalogue.ts
+var always = () => true;
+var READS = {
+  home: { gives: `{ business: string; practice: boolean; first_name: string | null; username: string | null; level: { level: number; name: string } | null; has_bank: boolean; has_pin: boolean; account: { account_number: string | null; account_name: string | null; bank: string | null; balance: string | null; currency: "ngn" } | null }`, says: "first name, username, level, account number, bank and spendable balance", when: always },
+  "activity.list": { gives: `{ lines: Array<{ direction: "credit" | "debit"; amount: string; narration: string; at: string | null; type?: string; reference?: string; balance_after?: string }> | null; more?: boolean }`, takes: `{ page?: number }`, says: "money in and out, newest first, a page at a time ({ page })", when: always, input: external_exports.object({ page: external_exports.number().int().min(0).max(1e3).default(0) }).strict() },
+  banks: { gives: `Array<{ code: string; name: string }>`, says: "the banks money can be sent to ({ code, name })", when: always },
+  "beneficiaries.list": { gives: `{ ok: boolean; items: Array<{ id: string; bank_code: string; bank_name: string; account_number: string; account_name: string; last_sent_at: string }> }`, says: "people this customer has sent money to before", when: always },
+  "bills.catalog": { gives: `{ options: Array<{ id: string; name: string; logo: string | null }> }`, takes: `{ kind: "airtime" | "data" | "tv" | "power" }`, says: "who can be paid for airtime, data, tv or power ({ kind })", when: always, input: external_exports.object({ kind: external_exports.enum(["airtime", "data", "tv", "power"]) }).strict() },
+  "bills.plans": { gives: `{ plans: Array<{ code: string; name: string; amount: string }> }`, takes: `{ category_id: string }`, says: "the plans one of them sells ({ category_id })", when: always, input: external_exports.object({ category_id: external_exports.string().regex(/^[a-f0-9]{24}$/i) }).strict() },
+  "thrift.home": { gives: `{ ok: boolean; groups?: Array<{ id: string; name: string; amount: string; frequency: "daily" | "weekly" | "monthly"; slots: number; status: "open" | "running" | "closed"; order: "joined" | "random"; code: string | null; mine: boolean; starts_on: string | null; fee?: string; members: Array<{ id: string; name: string; position: number | null; me: boolean; owner: boolean }>; rounds: Array<{ round: number; due: string; open: boolean; to: string; yours: boolean; paid: number; state: "yours" | "paid" | "processing" | "due" | "upcoming" }> }> }`, says: "the customer's thrift groups: members, rounds, whose turn, what is due", when: (o) => o.thrift },
+  "savings.home": { gives: `{ ok: boolean; locked?: string; paused_cards?: number; goals?: Array<{ id: string; name: string; target: string; saved: string; release_on: string; every: "daily" | "weekly" | "monthly" | null; step: string | null; started_on: string; status: "saving" | "released"; adds: number; kind?: "goal" | "akawo"; keep?: string | null; auto?: boolean; breaking?: boolean; early_fee?: string | null }> }`, says: "the customer's savings goals and daily cards, and what is set aside", when: (o) => o.savings || o.akawo },
+  "savings.break_quote": { gives: `{ ok: boolean; saved?: string; fee?: string; get?: string }`, takes: `{ goal: string }`, says: "what opening a goal early would cost ({ goal })", when: (o) => o.savings || o.akawo, input: external_exports.object({ goal: external_exports.string().uuid() }).strict() },
+  "rewards.home": { gives: `{ ok: boolean; balance?: { available: string; waiting: string; moving: string; earned: string; moved: string }; can_move?: boolean; invite?: { code: string; invited: number; joined: number } | null; entries?: Array<{ id: string; kind: string; amount: string; state: string; title: string; at: string }> }`, says: "rewards earned, what can be moved, and the invite code", when: (o) => o.rewards },
+  "cards.home": { gives: `{ cards: Array<{ id: string; currency: string; brand: string | null; last4: string | null; name: string | null; expiry: string | null; status: string; balance: string | null; linked: boolean }> }`, says: "the customer's cards: last four digits, status and balance, never the full number", when: (o) => o.cards },
+  "crypto.home": { gives: `{ open: boolean; wallets: Array<{ coin: string; balance: string }> | null; prices: Array<{ coin: string; buy: string; sell: string; market: string }> }`, says: "the customer's coins and what they are worth", when: (o) => o.crypto },
+  "dollars.home": { gives: `{ state: string; balance?: string | null }`, says: "the customer's dollar account", when: (o) => o.dollars },
+  proposal: { gives: `{ ok: boolean; id?: string; ask?: string; state?: "pending" | "working" | "done" | "refused" | "unclear" | "cancelled" | "expired"; title?: string; body?: string }`, takes: `{ id: string }`, says: "how a change the app asked for ended ({ id })", when: always, input: external_exports.object({ id: external_exports.string().uuid() }).strict() }
+};
+var Naira = external_exports.string().regex(/^\d{1,9}(\.\d{1,2})?$/, "an amount in naira");
+var Goal = external_exports.object({ goal: external_exports.string().uuid() }).strict();
+var Group = external_exports.object({ group: external_exports.string().uuid() }).strict();
+var money = (v) => `\u20A6${Number(v ?? 0).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+var BILL_NAME = { airtime: "Airtime", data: "Data", tv: "TV", power: "Electricity" };
+var ASKS = {
+  "transfer.send": {
+    takes: `{ bank_code: string; account_number: string; amount: string; narration?: string }`,
+    says: "send money to a bank account ({ bank_code, account_number, amount, narration? })",
+    when: always,
+    money: true,
+    input: external_exports.object({ bank_code: external_exports.string().regex(/^\d{3,10}$/), account_number: external_exports.string().regex(/^\d{10}$/, "a 10-digit account number"), amount: Naira, narration: external_exports.string().trim().max(60).optional() }).strict(),
+    summary: (i, f) => ({ title: `Send ${money(i.amount)}`, lines: [{ label: "To", value: f["name"] ?? "" }, { label: "Account", value: `${i.account_number}${f["bank"] ? ` \xB7 ${f["bank"]}` : ""}` }, ...f["fee"] ? [{ label: "Fee", value: money(f["fee"]) }] : [], ...f["total"] ? [{ label: "Total", value: money(f["total"]) }] : []] })
+  },
+  "bills.pay": {
+    takes: `{ kind: "airtime" | "data" | "tv" | "power"; category_id: string; amount: string; phone?: string; bundle_code?: string; number?: string; vend_type?: "PREPAID" | "POSTPAID" }`,
+    says: "buy airtime or data, or pay a tv or power bill ({ kind, category_id, amount, phone?, bundle_code?, number?, vend_type? })",
+    when: always,
+    money: true,
+    input: external_exports.object({ kind: external_exports.enum(["airtime", "data", "tv", "power"]), category_id: external_exports.string().regex(/^[a-f0-9]{24}$/i), amount: Naira, phone: external_exports.string().regex(/^0\d{10}$/).optional(), bundle_code: external_exports.string().min(1).max(50).optional(), number: external_exports.string().regex(/^[A-Za-z0-9]{5,30}$/).optional(), vend_type: external_exports.enum(["PREPAID", "POSTPAID"]).optional() }).strict(),
+    summary: (i) => ({ title: `${BILL_NAME[i.kind] ?? "Bill"} \xB7 ${money(i.amount)}`, lines: [{ label: "For", value: String(i.phone ?? i.number ?? "") }] })
+  },
+  "thrift.create": {
+    takes: `{ name: string; amount: string; frequency: "daily" | "weekly" | "monthly"; slots: number; order?: "joined" | "random" }`,
+    says: "start a thrift group ({ name, amount, frequency, slots, order? })",
+    when: (o) => o.thrift,
+    money: false,
+    input: ThriftCreateInput,
+    summary: (i) => ({ title: `Start \u201C${i.name}\u201D`, lines: [{ label: "Each round", value: money(i.amount) }, { label: "How often", value: String(i.frequency) }, { label: "People", value: String(i.slots) }] })
+  },
+  "thrift.join": {
+    takes: `{ code: string }`,
+    says: "join a thrift group by its code ({ code })",
+    when: (o) => o.thrift,
+    money: false,
+    input: ThriftJoinInput,
+    summary: (i) => ({ title: "Join a thrift group", lines: [{ label: "Code", value: String(i.code) }], note: "Once a group starts, nobody joins or leaves until everyone has had their turn." })
+  },
+  "thrift.start": {
+    takes: `{ group: string }`,
+    says: "start a group the customer made ({ group })",
+    when: (o) => o.thrift,
+    money: false,
+    input: Group,
+    summary: (_i, f) => ({ title: `Start \u201C${f["group"] ?? "your group"}\u201D`, lines: f["amount"] ? [{ label: "Each round", value: money(f["amount"]) }] : [], note: "Once it starts, nobody joins or leaves until everyone has had their turn." })
+  },
+  "thrift.leave": {
+    takes: `{ group: string }`,
+    says: "leave a group that has not started ({ group })",
+    when: (o) => o.thrift,
+    money: false,
+    input: Group,
+    summary: (_i, f) => ({ title: `Leave \u201C${f["group"] ?? "this group"}\u201D`, lines: [] })
+  },
+  "thrift.pay": {
+    takes: `{ group: string; round: number }`,
+    says: "pay a round that is due ({ group, round })",
+    when: (o) => o.thrift,
+    money: true,
+    input: Group.extend({ round: external_exports.number().int().min(1).max(30) }).strict(),
+    summary: (i, f) => ({ title: `Pay round ${i.round}${f["amount"] ? ` \xB7 ${money(f["amount"])}` : ""}`, lines: [{ label: "Group", value: f["group"] ?? "" }, ...f["to"] ? [{ label: "Goes to", value: f["to"] }] : []] })
+  },
+  "savings.create": {
+    takes: `{ name: string; target: string; release_on: string; every?: "daily" | "weekly" | "monthly" | null; step?: string | null }`,
+    says: "start a savings goal ({ name, target, release_on, every?, step? })",
+    when: (o) => o.savings,
+    money: false,
+    input: SavingsCreateInput,
+    summary: (i) => ({ title: `New goal \u201C${i.name}\u201D`, lines: [{ label: "Target", value: money(i.target) }, { label: "Opens on", value: String(i.release_on) }, ...i.every && i.step ? [{ label: "Plan", value: `${money(i.step)} ${i.every}` }] : []] })
+  },
+  "akawo.create": {
+    takes: `{ name?: string; amount: string; days?: number }`,
+    says: "start a daily savings card ({ name?, amount, days? })",
+    when: (o) => o.akawo,
+    money: false,
+    input: AkawoCreateInput,
+    summary: (i) => ({ title: `New card \u201C${i.name}\u201D`, lines: [{ label: "Each day", value: money(i.amount) }, { label: "Days", value: String(i.days) }], note: "One day's amount is kept when the card closes." })
+  },
+  "savings.add": {
+    takes: `{ goal: string; amount: string }`,
+    says: "set money aside in a goal or mark days on a card ({ goal, amount })",
+    when: (o) => o.savings || o.akawo,
+    money: true,
+    input: Goal.extend({ amount: SavingsAddInput.shape.amount }).strict(),
+    summary: (i, f) => ({ title: `Set aside ${money(i.amount)}`, lines: [{ label: "In", value: f["goal"] ?? "" }, ...f["opens"] ? [{ label: "Opens on", value: f["opens"] }] : []], note: "This money cannot be spent until the day it opens." })
+  },
+  "savings.release": {
+    takes: `{ goal: string }`,
+    says: "open a goal or close a card on or after its day ({ goal })",
+    when: (o) => o.savings || o.akawo,
+    money: false,
+    input: Goal,
+    summary: (_i, f) => ({ title: `Open \u201C${f["goal"] ?? "your goal"}\u201D`, lines: f["saved"] ? [{ label: "Set aside", value: money(f["saved"]) }] : [] })
+  },
+  "savings.break": {
+    takes: `{ goal: string }`,
+    says: "open a goal before its day for the business's fee ({ goal })",
+    when: (o) => o.savings || o.akawo,
+    money: true,
+    input: Goal,
+    summary: (_i, f) => ({ title: `Open \u201C${f["goal"] ?? "your goal"}\u201D early`, lines: [...f["saved"] ? [{ label: "Set aside", value: money(f["saved"]) }] : [], ...f["fee"] ? [{ label: "Fee", value: money(f["fee"]) }] : [], ...f["get"] ? [{ label: "You get", value: money(f["get"]) }] : []] })
+  },
+  "savings.auto": {
+    takes: `{ goal: string; on: boolean }`,
+    says: "follow a goal's plan by itself, or stop ({ goal, on })",
+    when: (o) => o.savings || o.akawo,
+    money: true,
+    input: Goal.extend({ on: external_exports.boolean() }).strict(),
+    summary: (i, f) => ({ title: i.on ? "Follow my plan for me" : "Stop following my plan", lines: [{ label: "Goal", value: f["goal"] ?? "" }], ...i.on ? { note: "What the plan says is due will be set aside by itself, once a day." } : {} })
+  },
+  "rewards.move": {
+    takes: `Record<string, never>`,
+    says: "move earned rewards into the customer's own balance ({})",
+    when: (o) => o.rewards,
+    money: false,
+    input: external_exports.object({}).strict(),
+    summary: () => ({ title: "Move my rewards to my balance", lines: [] })
+  }
+};
+var HELPER_PATH = "src/lib/quarter.ts";
+var readTypes = () => Object.keys(READS).map((n) => `  ${JSON.stringify(n)}: ${READS[n].gives};`).join("\n");
+var readInputs = () => Object.keys(READS).flatMap((n) => {
+  const t = READS[n].takes;
+  return t ? [`  ${JSON.stringify(n)}: ${t};`] : [];
+}).join("\n");
+var askTypes = () => Object.keys(ASKS).map((n) => `  ${JSON.stringify(n)}: ${ASKS[n].takes};`).join("\n");
+function helperSource(cfg) {
+  const api = cfg.api ? `${cfg.api.replace(/\/+$/, "")}/api/public/quarter/app/${cfg.site}` : "";
+  return `// Sealed file. Do not edit: the build replaces this file.
+const API = ${JSON.stringify(api)};
+const SEALED = ${JSON.stringify(cfg.sealed)};
+const PASS = "quarter:pass", PROOF = "quarter:proof";
+type Pass = { token: string; until: number; practice: boolean };
+
+/** What each read answers with. */
+export type QuarterReads = {
+${readTypes()}
+};
+/** What the reads that take something take. */
+export type QuarterReadInput = {
+${readInputs()}
+};
+/** What each change needs. Amounts are naira as text, such as "1500" or "1500.50". */
+export type QuarterAsks = {
+${askTypes()}
+};
+export type QuarterResult = { id: string; result: "done" | "refused" | "unclear" | "cancelled" | "expired" };
+
+const store = () => window.sessionStorage;
+const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, "");
+const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+function pass(): Pass | null {
+  try { const p = JSON.parse(store().getItem(PASS) ?? "null") as Pass | null; return p && p.until > Date.now() + 5000 ? p : null; } catch { return null; }
+}
+async function post(op: string, body: unknown, token?: string): Promise<{ ok: boolean; data: any }> {
+  if (!API) throw new Error("unavailable");
+  const res = await fetch(\`\${API}/\${op}\`, { method: "POST", headers: { "Content-Type": "application/json", ...(token ? { Authorization: \`Bearer \${token}\` } : {}) }, body: JSON.stringify(body) });
+  if (res.status === 401) { store().removeItem(PASS); throw new Error("signed_out"); }
+  return { ok: res.ok, data: await res.json().catch(() => null) };
+}
+const here = () => window.location.href.split("#")[0] ?? window.location.origin;
+export const quarter = {
+  /** Whether a customer is signed in on this tab. */
+  signedIn: (): boolean => pass() !== null,
+  /** Sends the customer to the secure sign-in (new and returning customers alike) and brings them back here. */
+  async signIn(): Promise<void> {
+    if (!SEALED) return;
+    const proof = b64(crypto.getRandomValues(new Uint8Array(32)));
+    store().setItem(PROOF, proof);
+    const challenge = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(proof)));
+    const to = new URL(SEALED);
+    to.searchParams.set("enter", here()); to.searchParams.set("c", challenge);
+    window.location.assign(to.toString());
+  },
+  /**
+   * Call once when the app starts, before anything else. Finishes a sign-in that just came back, and tells what
+   * a change the customer was sent to approve came to.
+   */
+  async returned(): Promise<QuarterResult | null> {
+    const f = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const code = f.get("qcode"), done = f.get("qdone");
+    if (!code && !done) return null;
+    window.history.replaceState(null, "", here());
+    if (code) {
+      const proof = store().getItem(PROOF) ?? "";
+      store().removeItem(PROOF);
+      const r = await post("enter", { code, proof }).catch(() => null);
+      if (r?.ok && r.data?.ok) store().setItem(PASS, JSON.stringify({ token: r.data.pass, until: Date.now() + r.data.seconds * 1000, practice: r.data.practice === true }));
+      return null;
+    }
+    const result = f.get("r");
+    return { id: String(done), result: result === "done" || result === "refused" || result === "cancelled" || result === "expired" ? result : "unclear" };
+  },
+  /** Reads something about the signed-in customer. Throws "signed_out" when nobody is signed in, and "unavailable" when it could not be read. */
+  async read<K extends keyof QuarterReads>(name: K, input?: K extends keyof QuarterReadInput ? QuarterReadInput[K] : Record<string, never>): Promise<QuarterReads[K]> {
+    const p = pass();
+    if (!p) throw new Error("signed_out");
+    const r = await post("read", { name, input: input ?? {} }, p.token);
+    if (!r.ok || r.data === null) throw new Error("unavailable");
+    return r.data as QuarterReads[K];
+  },
+  /** Asks for a change. The customer approves it on the secure screen and is brought back here; an answer comes back only when it could not be started. */
+  async ask<K extends keyof QuarterAsks>(name: K, input: QuarterAsks[K]): Promise<{ ok: false; message: string }> {
+    const p = pass();
+    if (!p) throw new Error("signed_out");
+    const r = await post("propose", { name, input, return: here() }, p.token);
+    if (!r.ok || !r.data?.ok || typeof r.data.approve !== "string") return { ok: false, message: String(r.data?.message ?? "That could not be started. Nothing was changed.") };
+    window.location.assign(r.data.approve);
+    return new Promise<never>(() => undefined);
+  },
+  /** Opens the secure area, where the customer manages everything this app does not, such as cards and identity checks. */
+  secure(): void { if (SEALED) window.location.assign(SEALED); },
+  /** Forgets this tab's pass. */
+  signOut(): void { store().removeItem(PASS); },
+};
+`;
+}
+
+// src/server/quarter-app-kit.server.ts
+async function quarterAppKit(projectId) {
+  try {
+    const { data: data2, error } = await supabaseAdmin.from("quarter_products").select("partner_id, app").eq("project_id", projectId).maybeSingle();
+    if (error || !data2 || data2.app !== true || typeof data2.partner_id !== "string") return null;
+    return [{ path: HELPER_PATH, content: helperSource({ site: data2.partner_id, api: "", sealed: "" }) }];
+  } catch {
+    return null;
+  }
+}
+
 // src/server/intent-actions.server.ts
 init_define_import_meta_env();
 init_intent_registry();
@@ -160270,6 +160571,7 @@ var EMPTY2 = {
 };
 async function resolveIntentActions(args) {
   if (!flagEnabled()) return EMPTY2;
+  if (args.dataElsewhere) return EMPTY2;
   let surfaceBlock = "";
   let surface = null;
   try {
@@ -175267,22 +175569,22 @@ function healFile(path, content) {
   let fixes = 0;
   const shell = isPageShell(path, content);
   const elementRx = /<([A-Za-z][\w.-]*)((?:[^<>"'{}]|"[^"]*"|'[^']*'|\{[^{}]*\})*?)(\/?)>/g;
-  const next = content.replace(elementRx, (whole, tag, attrs, slash) => {
+  const next = content.replace(elementRx, (whole2, tag, attrs, slash) => {
     const classRx = /className=(?:"([^"]*)"|\{`([^`${}]*)`\})/;
     const m = classRx.exec(attrs);
-    if (!m) return whole;
+    if (!m) return whole2;
     const raw = m[1] ?? m[2] ?? "";
-    if (!raw.trim()) return whole;
+    if (!raw.trim()) return whole2;
     const healed = healClassList(raw, {
       path,
       shell,
       selfClosing: slash === "/",
       tag: tag.toLowerCase()
     });
-    if (healed === raw.trim().replace(/\s+/g, " ")) return whole;
+    if (healed === raw.trim().replace(/\s+/g, " ")) return whole2;
     fixes++;
     const replacement = m[1] !== void 0 ? `className="${healed}"` : `className={\`${healed}\`}`;
-    return whole.replace(m[0], replacement);
+    return whole2.replace(m[0], replacement);
   });
   return { content: next, fixes };
 }
@@ -175397,14 +175699,14 @@ function demoteExtraH1(content) {
   if (definesMultiplePageComponents(content)) return { content, fixes: 0 };
   let seen = 0;
   let fixes = 0;
-  const next = content.replace(/<(\/?)h1\b/g, (whole, slash) => {
+  const next = content.replace(/<(\/?)h1\b/g, (whole2, slash) => {
     if (!slash) {
       seen++;
-      if (seen === 1) return whole;
+      if (seen === 1) return whole2;
       fixes++;
       return "<h2";
     }
-    return seen > 1 ? "</h2" : whole;
+    return seen > 1 ? "</h2" : whole2;
   });
   return { content: next, fixes: fixes > 0 ? fixes : 0 };
 }
@@ -177096,7 +177398,7 @@ function fixBlockProps(files) {
 
 // src/server/component-child.server.ts
 init_define_import_meta_env();
-var HELPER_PATH = "src/lib/render-node.tsx";
+var HELPER_PATH2 = "src/lib/render-node.tsx";
 var HELPER_IMPORT = "@/lib/render-node";
 var HELPER_SOURCE = `import { createElement, isValidElement, type ReactNode } from "react";
 
@@ -177286,7 +177588,7 @@ function fixComponentChildren(files) {
   let touched = 0;
   const next = files.map((f) => {
     if (!/\.(tsx|jsx)$/.test(f.path)) return f;
-    if (f.path === HELPER_PATH) return f;
+    if (f.path === HELPER_PATH2) return f;
     const { content, changes } = rewriteFile2(f.content);
     if (changes === 0) return f;
     total += changes;
@@ -177294,8 +177596,8 @@ function fixComponentChildren(files) {
     return { ...f, content };
   });
   if (total === 0) return { files, notes };
-  if (!next.some((f) => f.path === HELPER_PATH)) {
-    next.push({ path: HELPER_PATH, content: HELPER_SOURCE });
+  if (!next.some((f) => f.path === HELPER_PATH2)) {
+    next.push({ path: HELPER_PATH2, content: HELPER_SOURCE });
   }
   notes.push(
     `component-child: guarded ${total} component-as-child render(s) across ${touched} file(s) (React #31)`
@@ -180229,8 +180531,9 @@ ${buildTarget.systemPromptAddendum}
 ${webSubtypeBlock}` : webSubtypeBlock;
   let backend2 = body.projectId ? await lookupBackendForGenerate(body.projectId) : null;
   let sharedBackend = !backend2 && body.projectId ? await lookupSharedBackendForGenerate(body.projectId) : null;
+  const sealedFiles = body.projectId ? await quarterAppKit(body.projectId) : null;
   let productNeedsBackend = null;
-  if (isInitial) {
+  if (isInitial && !sealedFiles) {
     try {
       const { deriveIntentContract: deriveIntentContract2 } = await Promise.resolve().then(() => (init_intent_contract(), intent_contract_exports));
       const c = deriveIntentContract2(latestUserMessage(messages), null);
@@ -180247,7 +180550,8 @@ ${webSubtypeBlock}` : webSubtypeBlock;
     prompt: latestUserMessage(messages),
     productNeedsBackend,
     hasBackend: Boolean(backend2),
-    hasSharedBackend: Boolean(sharedBackend)
+    hasSharedBackend: Boolean(sharedBackend),
+    dataElsewhere: Boolean(sealedFiles)
   });
   if (intentActions.enabledSharedBackend && body.projectId) {
     sharedBackend = await lookupSharedBackendForGenerate(body.projectId);
@@ -182037,7 +182341,7 @@ Satisfy this exact outcome; do not substitute a different feature, page, or prod
               files: seedFiles,
               // The kit the commit applies, visible (read-only) to reads and
               // import validation so advertised modules actually resolve.
-              reference: applyScaffoldKit([], { backend: backend2 ?? void 0, sharedBackend: sharedBackend ?? void 0, target: buildTarget.id }).filter((f) => f.path !== "src/App.tsx" && !f.path.startsWith("src/pages/") && !seedFiles.some((s) => s.path === f.path)).filter((f) => !isPausedKitPath(f.path)).concat(fbContext.reference),
+              reference: applyScaffoldKit([], { backend: backend2 ?? void 0, sharedBackend: sharedBackend ?? void 0, target: buildTarget.id, sealedFiles: sealedFiles ?? void 0 }).filter((f) => f.path !== "src/App.tsx" && !f.path.startsWith("src/pages/") && !seedFiles.some((s) => s.path === f.path)).filter((f) => !isPausedKitPath(f.path)).concat(fbContext.reference),
               seedPaths: seedFiles.map((f) => f.path),
               callModel,
               secondaryPages: planned,
@@ -182049,7 +182353,7 @@ Satisfy this exact outcome; do not substitute a different feature, page, or prod
                 const { readinessOf: readinessOf2 } = await Promise.resolve().then(() => (init_readiness(), readiness_exports));
                 const authored = projectAuthoredFiles(tree);
                 const proposed = ensureRenderableShell(
-                  applyScaffoldKit(authored, { backend: backend2 ?? void 0, sharedBackend: sharedBackend ?? void 0, target: buildTarget.id }),
+                  applyScaffoldKit(authored, { backend: backend2 ?? void 0, sharedBackend: sharedBackend ?? void 0, target: buildTarget.id, sealedFiles: sealedFiles ?? void 0 }),
                   detectedWebSubtype
                 ).files;
                 const v = await verifyProposedSource2({
@@ -182255,7 +182559,8 @@ Satisfy this exact outcome; do not substitute a different feature, page, or prod
           nextFiles = applyScaffoldKit(appFiles2, {
             backend: backend2 ?? void 0,
             sharedBackend: sharedBackend ?? void 0,
-            target: buildTarget.id
+            target: buildTarget.id,
+            sealedFiles: sealedFiles ?? void 0
           });
           nextFiles = ensureRenderableShell(nextFiles, detectedWebSubtype).files;
         } else {
@@ -182278,7 +182583,8 @@ Satisfy this exact outcome; do not substitute a different feature, page, or prod
               const healedScaffold = applyScaffoldKitForPatch(currentFiles, {
                 backend: backend2 ?? void 0,
                 sharedBackend: sharedBackend ?? void 0,
-                target: buildTarget.id
+                target: buildTarget.id,
+                sealedFiles: sealedFiles ?? void 0
               });
               const healed = runAllRepairs(healedScaffold);
               const before = new Map(currentFiles.map((f) => [f.path, f.content]));
@@ -182425,7 +182731,8 @@ Re-emit ONLY the refused work as a single patch_files tool call that respects th
               const healedScaffold = applyScaffoldKitForPatch(currentFiles, {
                 backend: backend2 ?? void 0,
                 sharedBackend: sharedBackend ?? void 0,
-                target: buildTarget.id
+                target: buildTarget.id,
+                sealedFiles: sealedFiles ?? void 0
               });
               const healed = runAllRepairs(healedScaffold);
               const before = new Map(currentFiles.map((f) => [f.path, f.content]));
@@ -182864,6 +183171,7 @@ ${currentContent.slice(0, 24e3)}${currentContent.length > 24e3 ? "\n/* ...trimme
             backend: backend2 ?? void 0,
             sharedBackend: sharedBackend ?? void 0,
             target: buildTarget.id,
+            sealedFiles: sealedFiles ?? void 0,
             keepPaths: patchedTouched
           });
           const patchedByPath = new Map(patched.map((f) => [f.path, f.content]));

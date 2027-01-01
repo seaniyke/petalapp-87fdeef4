@@ -52,14 +52,14 @@ export function ProductChange({ partnerId, user, scope, change, refresh }: { par
 
   return (
     <div className="qs-change" data-testid="product-change">
-      {working ? <p className="qs-asked" role="status" data-testid="change-working">Making your change. Your website stays as it is until it's ready.</p>
+      {working ? <p className="qs-asked" role="status" data-testid="change-working">Making your change. Your product stays as it is until it's ready.</p>
         : last?.state === "done" ? (
           <p className="qs-asked qs-change-done" role="status" data-testid="change-done">
             <span>Your change is live.</span>
             {change.can_undo ? <button type="button" className="qs-quiet" disabled={busy} onClick={() => { void undo(); }}>Undo</button> : null}
           </p>
         ) : last?.state === "kept" && last.note ? <p className="qs-asked" role="status" data-testid="change-kept">{last.note}</p>
-        : last?.state === "undone" ? <p className="qs-asked" role="status" data-testid="change-undone">Change undone. Your website is as it was.</p> : null}
+        : last?.state === "undone" ? <p className="qs-asked" role="status" data-testid="change-undone">Change undone. Your product is as it was.</p> : null}
       {working ? null : change.left <= 0 ? <p className="qs-slots" role="status">That's ten changes today. You can ask for more tomorrow.</p>
         : shown ? (
           <form className="qs-box" onSubmit={(e) => { void ask(e); }}>

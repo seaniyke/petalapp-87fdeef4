@@ -6,12 +6,14 @@ import { visualsFromPackage } from "@/server/design-systems/authority";
 import { getDesignSystem } from "@/server/design-systems/registry";
 import { sanitizeStyleChoice } from "@/server/design/style-catalog";
 import { isFirstScreenDefect, partitionVerificationDefects } from "@/lib/verification-report";
+import { offersOf } from "@/lib/quarter-app-catalogue";
+const OFFERS = offersOf({ product_type: null, parts: [] });
 
 const file = (path: string, content: string) => ({ path, content });
 
 describe("what a built product must never contain", () => {
   it("the builder is told: no admin, no forms of its own", () => {
-    const prompt = productPrompt({ name: "Ajo Circle", brief: "Group savings for market traders.", parts: null, bank: "https://usequarter.com/bank/ajo" });
+    const prompt = productPrompt({ name: "Ajo Circle", brief: "Group savings for market traders.", parts: null, bank: "https://usequarter.com/bank/ajo", offers: OFFERS });
     for (const rule of HOUSE_RULES) expect(prompt).toContain(rule);
     expect(prompt).toContain("no admin, back office, staff area or owner's dashboard");
     expect(prompt).toContain("No sign-in form, password box, PIN box");
@@ -43,7 +45,7 @@ describe("what a built product must never contain", () => {
     const sent = polishPrompt(["/ (390px): colour contrast: \"Open an account\" is #0a0b0d text on #c2410c, 3.8 to 1 where 4.5 to 1 is needed.", "src/routes/admin.tsx: admin: the website has a \"admin\" page.", "src/routes/x.tsx: own form: the website has a field"]);
     expect(sent).toContain("How readability is measured");
     expect(sent).toContain("no file under the pages folder may be named admin");
-    expect(sent).toContain("Remove the form");
+    expect(sent).toContain("Remove the field and whatever submits it");
   });
 });
 

@@ -160,6 +160,15 @@ const VerifyPlanSchema = z.object({
       routes: z.array(z.string().max(256)).max(4).optional(),
     })
     .optional(),
+  // A practice sign-in for an app whose signed-in screens work only through a sealed outside service.
+  door: z
+    .object({
+      pass: z.string().regex(/^qv_[A-Za-z0-9]{40}$/),
+      seconds: z.number().int().min(60).max(6 * 3600),
+      routes: z.array(z.string().max(256)).max(8),
+      check: z.string().url().max(400).regex(/^https:\/\//),
+    })
+    .optional(),
 });
 
 const FileSchema = z.object({
@@ -341,7 +350,7 @@ const agentPool = new AgentPool(
   Number(process.env.MAX_AGENT_QUEUE ?? 50),
 );
 // Bump when the vendored agent core changes, so a live check can confirm the deploy.
-const AGENT_CORE_VERSION = "2027-01-01-brand-contrast-v10";
+const AGENT_CORE_VERSION = "2027-01-01-customer-app-v11";
 // sha256 of the vendored bundle actually on disk in this container — compare
 // with builder/vendor/agent-core.version.json to prove what production runs.
 const AGENT_CORE_HASH: string = await (async () => {

@@ -47,6 +47,7 @@ import { resolveBuildTarget } from "@/lib/target-inference";
 import { getWebSubtypeAddendum } from "@/lib/web-subtype";
 
 import { lookupBackendForGenerate, lookupSharedBackendForGenerate } from "@/server/backend-connector.server";
+import { quarterAppKit } from "@/server/quarter-app-kit.server";
 import { resolveIntentActions } from "@/server/intent-actions.server";
 import { detectSurfaceIntent } from "@/lib/kimble-surfaces";
 import { loadInstalledIntegrationsContext } from "@/server/integrations/prompt-context.server";
@@ -2513,6 +2514,9 @@ async function handleGenerateRequestCore(
   let backend = body.projectId ? await lookupBackendForGenerate(body.projectId) : null;
   let sharedBackend =
     !backend && body.projectId ? await lookupSharedBackendForGenerate(body.projectId) : null;
+  // A Quarter product's customer app works only through Quarter's own helper file, which the kit writes on every
+  // turn. Its accounts and data are Quarter's: it is never given a database or sign-in of its own.
+  const sealedFiles = body.projectId ? await quarterAppKit(body.projectId) : null;
 
   // Intent → action. The inline "Enable X" cards were removed; Kimble now acts
   // on the same detection itself. Best-effort: any failure leaves the turn
@@ -2521,7 +2525,7 @@ async function handleGenerateRequestCore(
   // application (internal or public+app) needs accounts and saved data; a
   // public website does not. First builds only — edits keep what they have.
   let productNeedsBackend: { reason: string } | null = null;
-  if (isInitial) {
+  if (isInitial && !sealedFiles) {
     try {
       const { deriveIntentContract } = await import("@/server/prd/intent-contract");
       const c = deriveIntentContract(latestUserMessage(messages), null);
@@ -2541,6 +2545,7 @@ async function handleGenerateRequestCore(
 
     hasBackend: Boolean(backend),
     hasSharedBackend: Boolean(sharedBackend),
+    dataElsewhere: Boolean(sealedFiles),
   });
   if (intentActions.enabledSharedBackend && body.projectId) {
     sharedBackend = await lookupSharedBackendForGenerate(body.projectId);
@@ -5062,7 +5067,7 @@ async function handleGenerateRequestCore(
               files: seedFiles,
               // The kit the commit applies, visible (read-only) to reads and
               // import validation so advertised modules actually resolve.
-              reference: applyScaffoldKit([], { backend: backend ?? undefined, sharedBackend: sharedBackend ?? undefined, target: buildTarget.id })
+              reference: applyScaffoldKit([], { backend: backend ?? undefined, sharedBackend: sharedBackend ?? undefined, target: buildTarget.id, sealedFiles: sealedFiles ?? undefined })
                 .filter((f) => f.path !== "src/App.tsx" && !f.path.startsWith("src/pages/") && !seedFiles.some((s) => s.path === f.path))
                 .filter((f) => !isPausedKitPath(f.path))
                 .concat(fbContext.reference),
@@ -5077,7 +5082,7 @@ async function handleGenerateRequestCore(
                 const { readinessOf } = await import("@/server/verification/readiness");
                 const authored = projectAuthoredFiles(tree);
                 const proposed = ensureRenderableShell(
-                  applyScaffoldKit(authored, { backend: backend ?? undefined, sharedBackend: sharedBackend ?? undefined, target: buildTarget.id }),
+                  applyScaffoldKit(authored, { backend: backend ?? undefined, sharedBackend: sharedBackend ?? undefined, target: buildTarget.id, sealedFiles: sealedFiles ?? undefined }),
                   detectedWebSubtype,
                 ).files;
                 const v = await verifyProposedSource({
@@ -5326,7 +5331,7 @@ async function handleGenerateRequestCore(
           nextFiles = applyScaffoldKit(appFiles, {
             backend: backend ?? undefined,
             sharedBackend: sharedBackend ?? undefined,
-            target: buildTarget.id,
+            target: buildTarget.id, sealedFiles: sealedFiles ?? undefined,
           });
           // index.html and src/main.tsx are deterministic Kimble shell files.
           // Inject them before write-time validation so streamed path/content
@@ -5372,7 +5377,7 @@ async function handleGenerateRequestCore(
               const healedScaffold = applyScaffoldKitForPatch(currentFiles, {
                 backend: backend ?? undefined,
                 sharedBackend: sharedBackend ?? undefined,
-                target: buildTarget.id,
+                target: buildTarget.id, sealedFiles: sealedFiles ?? undefined,
               });
               const healed = runAllRepairs(healedScaffold);
               const before = new Map(currentFiles.map((f) => [f.path, f.content]));
@@ -5594,7 +5599,7 @@ async function handleGenerateRequestCore(
               const healedScaffold = applyScaffoldKitForPatch(currentFiles, {
                 backend: backend ?? undefined,
                 sharedBackend: sharedBackend ?? undefined,
-                target: buildTarget.id,
+                target: buildTarget.id, sealedFiles: sealedFiles ?? undefined,
               });
               const healed = runAllRepairs(healedScaffold);
               const before = new Map(currentFiles.map((f) => [f.path, f.content]));
@@ -6155,7 +6160,7 @@ async function handleGenerateRequestCore(
           nextFiles = applyScaffoldKitForPatch(patched, {
             backend: backend ?? undefined,
             sharedBackend: sharedBackend ?? undefined,
-            target: buildTarget.id,
+            target: buildTarget.id, sealedFiles: sealedFiles ?? undefined,
             keepPaths: patchedTouched,
           });
           // Files the kit sync refreshed are Kimble housekeeping, not this
