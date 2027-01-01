@@ -122,7 +122,10 @@ export type UpgradeStart = { url: string | null; error: "expired" | "not_allowed
  * the partner opened with identity checks may do this, and the usual daily cap on checks applies.
  */
 export async function startHostedUpgrade(token: string, returnUrl: string, sb: any, forward: Forward): Promise<UpgradeStart> {
-  const s = await liveSession(token, sb);
+  return startUpgradeFor(await liveSession(token, sb), returnUrl, sb, forward);
+}
+/** The same for a session already found (a built app's pass names its session, not the session's secret). */
+export async function startUpgradeFor(s: any, returnUrl: string, sb: any, forward: Forward): Promise<UpgradeStart> {
   if (!s) return { url: null, error: "expired" };
   if (!has(s, "identity")) return { url: null, error: "not_allowed" };
   const held = await levelState(sb, s.customer_id);

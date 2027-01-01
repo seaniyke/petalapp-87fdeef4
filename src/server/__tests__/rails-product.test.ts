@@ -53,7 +53,7 @@ describe("what the builder is told", () => {
     // Every product is now the website and the customers' own app: nothing links out to a bank address any more.
     expect(prompt).not.toContain("usequarter.com/bank");
     expect(prompt).toContain("customers open and use their accounts in the app under /app");
-    expect(prompt).toContain("Neither the website nor the app ever takes a password, a PIN, a code, a card number or an identity number, and neither keeps customer records.");
+    expect(prompt).toContain("you never draw a field for a password, a PIN, a code, a card number or an identity number, and neither the website nor the app keeps customer records.");
     expect(prompt).toContain("THE CUSTOMER APP");
   });
   it("describes only the parts that are switched on", () => {

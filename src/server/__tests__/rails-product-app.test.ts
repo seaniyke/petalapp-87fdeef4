@@ -11,6 +11,7 @@ import { appRoutes, pagePolicy } from "@/server/rails/product-delivery.server";
 import { NO_SIGN_IN, editPrompt, fixesItself, forbiddenParts, leakedWording, polishPrompt, productPrompt } from "@/server/rails/product";
 import { trialWorker } from "@/server/rails/trial-worker";
 import { applyScaffoldKit, applyScaffoldKitForPatch } from "@/server/scaffold-kit";
+import { sealedFiles } from "@/server/rails/app-kit";
 import { resolveIntentActions } from "@/server/intent-actions.server";
 import { isSignedInReviewDefect, partitionVerificationDefects } from "@/lib/verification-report";
 import { sha256Hex } from "@/server/rails/providers.server";
@@ -77,12 +78,24 @@ describe("what is checked in what the builder wrote", () => {
     // A word that only contains "fetch", and a comment, are not calls.
     expect(appProblems([...GOOD, file("src/pages/app/V.tsx", `void refetch(); // fetch(x) was never used here`)], THRIFT)).toEqual([]);
   });
-  it("finds a product with no app, and an app that never signs in or finishes coming back", () => {
+  it("finds a product with no app, and an app that never signs a customer in", () => {
     expect(appProblems([file("src/App.tsx", "export default () => <Home />;")], THRIFT)[0]).toContain("the customers' app is missing");
-    const noSignIn = GOOD.map((f) => (f.path === "src/pages/app/Layout.tsx" ? file(f.path, `import { quarter } from "@/lib/quarter";\nvoid quarter.returned();`) : f));
-    expect(appProblems(noSignIn, THRIFT)[0]).toContain("quarter.signIn()");
-    const noReturn = GOOD.map((f) => (f.path === "src/pages/app/Layout.tsx" ? file(f.path, `import { quarter } from "@/lib/quarter";\nconst enter = () => quarter.signIn();`) : f));
-    expect(appProblems(noReturn, THRIFT)[0]).toContain("quarter.returned()");
+    const layout = (code: string) => GOOD.map((f) => (f.path === "src/pages/app/Layout.tsx" ? file(f.path, code) : f));
+    expect(appProblems(layout(`import { quarter } from "@/lib/quarter";\nvoid quarter.read("home");`), THRIFT)[0]).toContain("nothing signs a customer in");
+    // Either way in is enough: the part placed in a screen, or the sheet.
+    expect(appProblems(layout(`import { quarter } from "@/lib/quarter";\nimport { QuarterSignIn } from "@/components/quarter";\nexport const Welcome = () => <QuarterSignIn onDone={() => undefined} />;`), THRIFT)).toEqual([]);
+    expect(appProblems(layout(`import { quarter } from "@/lib/quarter";\nconst enter = () => quarter.signIn();`), THRIFT)).toEqual([]);
+  });
+  it("finds an app that takes the customer somewhere else, or reaches past the sealed parts", () => {
+    const page = (code: string) => [...GOOD, file("src/pages/app/More.tsx", code)];
+    expect(appProblems(page(`export const More = () => <a href="https://usequarter.com/bank/queens">Account</a>;`), THRIFT)[0]).toContain("sends the customer to another address");
+    expect(appProblems(page(`import { quarterDoor } from "@/lib/quarter";\nvoid quarterDoor.approve("t", "1234");`), THRIFT)[0]).toContain("quarterDoor");
+    // Quarter's own parts are never read as the builder's work, whatever is in them.
+    expect(appProblems([...GOOD, ...sealedFiles({ site: "11111111-1111-4111-8111-111111111111", api: "https://usequarter.com" })], THRIFT)).toEqual([]);
+    expect(forbiddenParts(sealedFiles({ site: "11111111-1111-4111-8111-111111111111", api: "" }))).toEqual([]);
+    expect(leakedWording(sealedFiles({ site: "11111111-1111-4111-8111-111111111111", api: "" }))).toEqual([]);
+    // The same fields in a file of the builder's own are still found, even beside the sealed parts.
+    expect(forbiddenParts([file("src/components/quarter/Pin.tsx", `<input type="password" name="pin" />`)])[0]).toContain("own form");
   });
   it("a correction to the app is told how it is read and given the names again", () => {
     const sent = polishPrompt(['src/pages/app/Save.tsx: app: the app asks for "akawo.create", which this product does not have.'], THRIFT);
@@ -104,10 +117,9 @@ describe("what is checked in what the builder wrote", () => {
 
 describe("what Quarter adds when the product goes online", () => {
   it("the builder's copy of the helper has no address; the shipped one has the business's own", () => {
-    const kit = helperSource({ site: "11111111-1111-4111-8111-111111111111", api: "", sealed: "" });
+    const kit = helperSource({ site: "11111111-1111-4111-8111-111111111111", api: "" });
     expect(kit).toContain('const API = "";');
-    expect(kit).toContain('const SEALED = "";');
-    const shipped = helperSource({ site: "11111111-1111-4111-8111-111111111111", api: "https://usequarter.com", sealed: "https://usequarter.com/bank/queens" });
+    const shipped = helperSource({ site: "11111111-1111-4111-8111-111111111111", api: "https://usequarter.com" });
     expect(shipped).toContain("https://usequarter.com/api/public/quarter/app/11111111-1111-4111-8111-111111111111");
     // Same names and types either way, so what compiled for the builder compiles when shipped.
     expect(shipped.split("\n").filter((l) => l.startsWith("  \""))).toEqual(kit.split("\n").filter((l) => l.startsWith("  \"")));
@@ -192,7 +204,11 @@ describe("the practice sign-in Quarter's own check uses", () => {
     passRun: () => async (name) => { real.push(name); return null; },
     home: async () => { real.push("home"); return null; },
     checkPin: async () => ({ ok: true }),
-  };
+    signIn: { request: async () => ({ ok: true }), verify: async () => null, details: async () => ({ ok: true }), finish: async () => ({ ok: false, message: "no" }) },
+    actRun: () => async () => null,
+    pin: { state: async () => ({ has_pin: true, locked_minutes: 0, email_hint: null, first_pin: false }), code: async () => ({ ok: true, email_hint: null }), set: async () => ({ ok: true }) },
+    upgrade: async () => ({ url: null, error: "unavailable" }),
+    };
   beforeEach(() => { sb = db(); real = []; clock.now = Date.parse("2027-01-01T12:00:00Z"); });
 
   it("tells a machine's own address from a website's", () => {

@@ -1,3 +1,13 @@
+# Custom apps: the customer never leaves the app (owner, 1 Jan 2027, 18:22 UTC)
+- [x] Batch 1, foundation: sign-in with an emailed code, opening an account (BVN or NIN and the bank's code), first PIN, changing the PIN, approving with the PIN (bank transfer, bills, thrift, savings, Akawo, rewards), the customer's level and identity check, sign-out. All inside the custom app, as Quarter's own finished parts that wear each app's design; nothing sends a customer to usequarter.com. The builder is also told how a money app is laid out on a phone and a computer.
+  - Checked here: 3,923 tests pass, the parts compile as shipped, and a sample app was driven in a real browser on a computer and a phone (sign in, wrong and right code, open an account, first PIN, approve with wrong then right PIN, cancel, change PIN, sign out) with the address never changing.
+  - Not checked: a real build made with these parts, a real customer's emailed code or bank code, the identity check's page opening inside a custom app (its provider must allow being shown there), and a practice sign-in on Queens Savers. Needs publishing, the build server on version 2027-01-01-in-app-parts-v15, then "Build again" for Queens Savers.
+  - Until their batches are built, cards, crypto trades, dollars and money from abroad are shown without buttons inside a custom app.
+- [ ] Batch 2: in-app transfer, bills with the meter and smartcard name check, activity and receipts, statement, saved recipients, wallet funding, opening the bank account later, wallet to bank.
+- [ ] Batch 3: the crypto wallet (activate, home, receive, send, buy, sell, swap, auto-convert, payment request, rates).
+- [ ] Batch 4: cards (issue, fund, withdraw, details in the card maker's frame, controls, freeze, card PIN, authorizations, dispute, close) and dollar accounts.
+- [ ] Batch 5: remittance (receive link, send abroad), rewards promo and invite parts, payment links, support.
+
 # PayNaija Google Play delivery (1 Jan, 17:06 UTC)
 - [x] Embed setup, website origins, logo and current assistant guidance; $12.51 Custard credit carried across once (balance immediately afterward $14.51).
 - [x] Signed Google Play AAB made for com.paynaija.app, version code 1; archive integrity, configuration and signature verified; delivered in Files. Upload key backed up privately.

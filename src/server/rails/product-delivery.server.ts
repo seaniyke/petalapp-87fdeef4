@@ -1,10 +1,12 @@
 /**
  * What Quarter adds to a product built with its customers' own app at the moment it is handed to the build
- * server: its own helper file with the real addresses (whatever the builder did to that file is replaced), the
+ * server: its own helper file with the real address and its own in-app parts (whatever the builder did to those
+ * files is replaced), the
  * rule that the finished pages may talk only to Quarter and the business's assistant, and a practice sign-in for
  * the check, so the signed-in screens are opened and measured like every other page.
  */
-import { APP_PATH, HELPER_PATH, helperSource } from "@/lib/quarter-app-catalogue";
+import { APP_PATH } from "@/lib/quarter-app-catalogue";
+import { sealedFiles } from "./app-kit";
 import { collectRoutes, type VerifyPlan } from "@/server/verify-plan.server";
 
 type File = { path: string; content: string };
@@ -31,7 +33,7 @@ export function appRoutes(files: File[]): string[] {
   return [APP_PATH, ...plain].slice(0, REVIEW_ROUTES);
 }
 
-export type AppDelivery = { helper: File; policy: string; verify: VerifyPlan | undefined };
+export type AppDelivery = { /** Quarter's own files, as they ship. */ sealed: File[]; policy: string; verify: VerifyPlan | undefined };
 /**
  * Everything the delivery of an app product needs, or null when the business's sealed address or the check's
  * sign-in could not be made: such a product is not handed over, so it is never put online unchecked.
@@ -42,14 +44,14 @@ export async function appDelivery(sb: any, partnerId: string, files: File[], ver
   const quarter = door.quarterOrigin();
   const sealed = site ? door.sealedAddress(site, quarter) : null;
   if (!site || !sealed) return null;
-  const helper = { path: HELPER_PATH, content: helperSource({ site: site.id, api: quarter, sealed }) };
-  if (!verify) return { helper, policy: pagePolicy(quarter), verify };
+  const own = sealedFiles({ site: site.id, api: quarter });
+  if (!verify) return { sealed: own, policy: pagePolicy(quarter), verify };
   const review = await door.reviewPass(sb, site);
   if (!review) return null;
-  // The product has no sign-up form of its own to try: signing in is Quarter's, and the check is handed a practice
-  // customer instead. Guessed journeys are left out too: one that pressed "Sign in" would leave for the sealed
-  // screen, which cannot send a visitor back to a machine's own address, and read as a broken app.
+  // The product has no sign-up form of its own to try: signing in is Quarter's own part, and the check is handed a
+  // practice customer instead. Guessed journeys are left out too: one that pressed "Sign in" would be asking for an
+  // emailed code from a machine's own address, which is never answered, and read as a broken app.
   const { auth: _none, flows: _guessed, ...rest } = verify;
   const routes = appRoutes(files);
-  return { helper, policy: pagePolicy(quarter), verify: { ...rest, door: { pass: review.pass, seconds: review.seconds, routes, check: `${quarter}/api/public/quarter/app/${site.id}/read` } } };
+  return { sealed: own, policy: pagePolicy(quarter), verify: { ...rest, door: { pass: review.pass, seconds: review.seconds, routes, check: `${quarter}/api/public/quarter/app/${site.id}/read` } } };
 }

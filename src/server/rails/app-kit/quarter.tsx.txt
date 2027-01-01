@@ -1,0 +1,454 @@
+// Sealed file. Do not edit: the build replaces this file.
+// Sign-in, opening an account, the PIN, approving a change and the identity check, inside this app.
+// They wear this app's own colours, lettering and corners (the theme's tokens) and are opened with
+// quarter.signIn(), quarter.ask(), quarter.secure(), or placed in a screen as <QuarterSignIn /> and <QuarterAccount />.
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { quarter, quarterDoor, type QuarterAsks, type QuarterLevel, type QuarterPin, type QuarterPrepared, type QuarterResult } from "@/lib/quarter";
+
+const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(" ");
+const PANEL = { soft: "rounded-t-3xl sm:rounded-3xl", round: "rounded-t-[2rem] sm:rounded-[2rem]", square: "rounded-t-lg sm:rounded-lg" } as const;
+const BOX = { soft: "rounded-xl", round: "rounded-full", square: "rounded-md" } as const;
+const CELL = { soft: "rounded-xl", round: "rounded-2xl", square: "rounded-md" } as const;
+const box = () => BOX[quarter.look().corners];
+const said = (e: unknown) => (e instanceof Error && e.message === "signed_out" ? "You've been signed out. Sign in again to carry on." : "That couldn't be reached just now. Check your connection and try again.");
+
+/** Whether a customer is signed in on this tab, kept up to date. */
+export function useQuarter(): { signedIn: boolean; practice: boolean } {
+  const signedIn = useSyncExternalStore(quarter.onChange, quarter.signedIn, () => false);
+  return { signedIn, practice: signedIn && quarter.practice() };
+}
+
+// ───── Small parts ─────
+function Btn({ children, onClick, busy, disabled, quiet, type }: { children: ReactNode; onClick?: () => void; busy?: boolean; disabled?: boolean; quiet?: boolean; type?: "submit" | "button" }) {
+  return (
+    <button
+      type={type ?? "button"} onClick={onClick} disabled={disabled === true || busy === true} aria-busy={busy === true}
+      className={cx(box(), "flex min-h-12 w-full items-center justify-center px-5 text-base font-semibold transition duration-150 active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+        quiet ? "bg-transparent text-foreground hover:bg-muted" : "bg-primary text-primary-foreground hover:opacity-90")}
+    >
+      {busy ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" aria-hidden /> : children}
+    </button>
+  );
+}
+function Field({ label, value, onChange, type, mode, hint, max, auto, focus }: { label: string; value: string; onChange: (v: string) => void; type?: string; mode?: "text" | "email" | "tel" | "numeric"; hint?: string; max?: number; auto?: string; focus?: boolean }) {
+  return (
+    <label className="block text-left">
+      <span className="mb-1.5 block text-sm font-medium text-foreground">{label}</span>
+      <input
+        value={value} onChange={(e) => onChange(e.target.value)} type={type ?? "text"} inputMode={mode ?? "text"} maxLength={max ?? 200} autoComplete={auto ?? "off"} autoFocus={focus === true}
+        className={cx(quarter.look().corners === "round" ? "rounded-2xl" : box(), "h-12 w-full border border-input bg-background px-4 text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring")}
+      />
+      {hint ? <span className="mt-1.5 block text-xs text-muted-foreground">{hint}</span> : null}
+    </label>
+  );
+}
+function Note({ children, bad }: { children: ReactNode; bad?: boolean }) {
+  return <p role={bad ? "alert" : "status"} className={cx("text-sm", bad ? "font-medium text-destructive" : "text-muted-foreground")}>{children}</p>;
+}
+const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "back"] as const;
+/** Boxes for a code or a PIN. With the keypad on, the phone's own keyboard stays closed and the digits are tapped here. */
+function Digits({ label, value, onChange, length, hide, keypad, code }: { label: string; value: string; onChange: (v: string) => void; length: number; hide?: boolean; keypad?: boolean; code?: boolean }) {
+  const [focused, setFocused] = useState(false);
+  const set = (v: string) => onChange(v.replace(/\D/g, "").slice(0, length));
+  const cells = Array.from({ length }, (_, i) => i);
+  const shape = CELL[quarter.look().corners];
+  return (
+    <div>
+      <div className="relative mx-auto w-fit">
+        <div className="flex justify-center gap-2" aria-hidden>
+          {cells.map((i) => (
+            <span key={i} className={cx(shape, "flex h-14 w-11 items-center justify-center border bg-background text-xl font-semibold tabular-nums text-foreground transition-colors motion-reduce:transition-none sm:w-12",
+              (focused || keypad === true) && i === Math.min(value.length, length - 1) ? "border-ring ring-2 ring-ring/30" : "border-input")}>
+              {i < value.length ? (hide ? "•" : value.charAt(i)) : ""}
+            </span>
+          ))}
+        </div>
+        <input
+          aria-label={label} value={value} onChange={(e) => set(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+          type={hide ? "password" : "text"} inputMode={keypad ? "none" : "numeric"} pattern="[0-9]*" maxLength={length} autoComplete={code ? "one-time-code" : "off"} autoFocus
+          className="absolute inset-0 h-full w-full cursor-text opacity-0"
+        />
+      </div>
+      {keypad ? (
+        <div className="mx-auto mt-5 grid max-w-[17rem] grid-cols-3 gap-2.5">
+          {KEYS.map((k, i) => k === "" ? <span key={i} /> : (
+            <button key={i} type="button" aria-label={k === "back" ? "Delete" : k} onClick={() => set(k === "back" ? value.slice(0, -1) : value + k)}
+              className={cx(box(), "flex h-14 items-center justify-center bg-muted text-xl font-semibold text-foreground transition duration-100 active:scale-95 active:bg-accent motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-ring")}>
+              {k === "back" ? <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1Z" /><path d="m17 9-5 6M12 9l5 6" /></svg> : k}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+function Head({ title, text }: { title: string; text?: string }) {
+  return (
+    <div className="text-center">
+      <h2 className="text-balance text-xl font-semibold tracking-tight text-foreground">{title}</h2>
+      {text ? <p className="mx-auto mt-1.5 max-w-sm text-pretty text-sm text-muted-foreground">{text}</p> : null}
+    </div>
+  );
+}
+function Mark({ kind }: { kind: "done" | "wait" | "no" }) {
+  return (
+    <span className={cx("mx-auto flex h-16 w-16 items-center justify-center rounded-full", kind === "done" ? "bg-primary text-primary-foreground" : kind === "wait" ? "bg-muted text-foreground" : "bg-destructive/10 text-destructive")}>
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        {kind === "done" ? <path d="m5 12.5 4.5 4.5L19 7.5" /> : kind === "wait" ? <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></> : <><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16.5v.01" /></>}
+      </svg>
+    </span>
+  );
+}
+
+// ───── Choosing or changing the PIN ─────
+/** `first` is true only minutes after an account was opened, when the PIN may be chosen without another emailed code. */
+function PinSetup({ first, onDone, onBack }: { first: boolean; onDone: () => void; onBack?: () => void }) {
+  const [step, setStep] = useState<"send" | "code" | "new" | "again">(first ? "new" : "send");
+  const [code, setCode] = useState(""), [pin, setPin] = useState(""), [again, setAgain] = useState("");
+  const [busy, setBusy] = useState(false), [bad, setBad] = useState(""), [hint, setHint] = useState("");
+  const keypad = quarter.look().keypad;
+  const send = async () => {
+    setBusy(true); setBad("");
+    try { const r = await quarterDoor.pinCode(); if (r.ok) { setHint(r.hint ?? (r.email_hint ? `We sent a code to ${r.email_hint}.` : "We sent a code to your email.")); setStep("code"); } else setBad(r.message ?? "We couldn't send the code just now."); } catch (e) { setBad(said(e)); }
+    setBusy(false);
+  };
+  const save = async () => {
+    if (again !== pin) { setBad("Those two don't match. Choose your PIN again."); setPin(""); setAgain(""); setStep("new"); return; }
+    setBusy(true); setBad("");
+    try {
+      const r = await quarterDoor.pinSet(pin, first ? undefined : code);
+      if (r.ok) { onDone(); return; }
+      setBad(r.message ?? "Your PIN could not be saved. Try again."); setPin(""); setAgain(""); setStep(first || /four digits|harder to guess/i.test(r.message ?? "") ? "new" : "code"); if (!first) setCode("");
+    } catch (e) { setBad(said(e)); }
+    setBusy(false);
+  };
+  return (
+    <div className="space-y-5">
+      {step === "send" ? <><Head title="Set your PIN" text="Your PIN approves every payment and change. We'll email you a code first, so only you can choose it." /><Btn busy={busy} onClick={send}>Email me a code</Btn></> : null}
+      {step === "code" ? <><Head title="Enter the code" text={hint} /><Digits label="Code from your email" value={code} onChange={setCode} length={6} code /><Btn disabled={code.length !== 6} onClick={() => { setBad(""); setStep("new"); }}>Continue</Btn></> : null}
+      {step === "new" ? <><Head title="Choose a 4-digit PIN" text="Avoid easy ones like 1234 or your birth year." /><Digits key="new" label="New PIN" value={pin} onChange={setPin} length={4} hide keypad={keypad} /><Btn disabled={pin.length !== 4} onClick={() => { setBad(""); setStep("again"); }}>Continue</Btn></> : null}
+      {step === "again" ? <><Head title="Enter it once more" /><Digits key="again" label="New PIN again" value={again} onChange={setAgain} length={4} hide keypad={keypad} /><Btn busy={busy} disabled={again.length !== 4} onClick={save}>Save my PIN</Btn></> : null}
+      {bad ? <Note bad>{bad}</Note> : null}
+      {onBack ? <Btn quiet onClick={onBack}>Not now</Btn> : null}
+    </div>
+  );
+}
+
+// ───── Signing in and opening an account ─────
+type Words = { title?: string; intro?: string };
+/** `focus` puts the cursor in the first box: right in a sheet, unwanted in a part sitting in a screen, where it would open the keyboard unasked. */
+function SignInFlow({ onDone, words, focus }: { onDone: () => void; words?: Words; focus?: boolean }) {
+  const [step, setStep] = useState<"id" | "code" | "details" | "otp" | "pin">("id");
+  const [id, setId] = useState(""), [code, setCode] = useState(""), [signup, setSignup] = useState("");
+  const [d, setD] = useState({ first_name: "", last_name: "", phone: "", id_type: "BVN" as "BVN" | "NIN", number: "" });
+  const [otp, setOtp] = useState(""), [firstPin, setFirstPin] = useState(false);
+  const [busy, setBusy] = useState(false), [bad, setBad] = useState(""), [hint, setHint] = useState("");
+  const run = async (work: () => Promise<void>) => { setBusy(true); setBad(""); try { await work(); } catch (e) { setBad(said(e)); } setBusy(false); };
+  const restart = (message: string) => { setStep("id"); setCode(""); setOtp(""); setSignup(""); setBad(message); };
+  const start = () => run(async () => {
+    const r = await quarterDoor.signInStart(id.trim());
+    if (!r.ok) { setBad(r.message ?? "Enter your email address or your username."); return; }
+    setHint(r.hint ?? ""); setCode(""); setStep("code");
+  });
+  const verify = () => run(async () => {
+    const r = await quarterDoor.signInVerify(id.trim(), code);
+    if (r.signedIn) { onDone(); return; }
+    if (r.signup) { setSignup(r.signup); setStep("details"); return; }
+    setCode(""); setBad(r.message ?? "That code isn't right or has expired.");
+  });
+  const details = () => run(async () => {
+    const r = await quarterDoor.signupDetails(signup, d);
+    if (r.ok) { setOtp(""); setStep("otp"); return; }
+    if (r.restart) restart(r.message ?? "Start again with your email."); else setBad(r.message ?? "Check your details and try again.");
+  });
+  const finish = () => run(async () => {
+    const r = await quarterDoor.signupFinish(signup, { number: d.number, otp });
+    if (!r.ok) { if (r.restart) restart(r.message ?? "Start again with your email."); else { setOtp(""); setBad(r.message ?? "That code isn't right."); } return; }
+    const p = await quarterDoor.pinState().catch(() => null);
+    if (p && p.ok && !p.has_pin) { setFirstPin(p.first_pin); setStep("pin"); } else onDone();
+  });
+  const put = (k: keyof typeof d) => (v: string) => setD((was) => ({ ...was, [k]: v }));
+  return (
+    <div className="space-y-5">
+      {step === "id" ? (
+        <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); if (id.trim().length >= 3) void start(); }}>
+          <Head title={words?.title ?? "Welcome"} text={words?.intro ?? "Enter your email to sign in or open your account. We'll send you a code."} />
+          <Field label="Email or username" value={id} onChange={setId} mode="email" auto="username" focus={focus === true} />
+          <Btn type="submit" busy={busy} disabled={id.trim().length < 3}>Continue</Btn>
+        </form>
+      ) : null}
+      {step === "code" ? (
+        <>
+          <Head title="Enter your code" text={hint || `If ${id.trim()} can sign in or open an account here, a 6-digit code is on its way to its email.`} />
+          <Digits label="Code from your email" value={code} onChange={setCode} length={6} code />
+          <Btn busy={busy} disabled={code.length !== 6} onClick={verify}>Continue</Btn>
+          <Btn quiet onClick={() => { setBad(""); setStep("id"); }}>Use a different email</Btn>
+        </>
+      ) : null}
+      {step === "details" ? (
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void details(); }}>
+          <Head title="Open your account" text="Your bank checks who you are with your BVN or NIN. It is sent for that check only and is never kept here." />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="First name" value={d.first_name} onChange={put("first_name")} auto="given-name" max={60} focus />
+            <Field label="Last name" value={d.last_name} onChange={put("last_name")} auto="family-name" max={60} />
+          </div>
+          <Field label="Phone number" value={d.phone} onChange={put("phone")} mode="tel" auto="tel" max={14} hint="Eleven digits, starting with 0." />
+          <div>
+            <span className="mb-1.5 block text-left text-sm font-medium text-foreground">Check me with my</span>
+            <div className={cx(box(), "grid grid-cols-2 gap-1 bg-muted p-1")} role="radiogroup" aria-label="Check me with my">
+              {(["BVN", "NIN"] as const).map((t) => (
+                <button key={t} type="button" role="radio" aria-checked={d.id_type === t} onClick={() => setD((was) => ({ ...was, id_type: t }))}
+                  className={cx(box(), "h-10 text-sm font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-ring", d.id_type === t ? "bg-background text-foreground shadow-sm" : "text-muted-foreground")}>{t}</button>
+              ))}
+            </div>
+          </div>
+          <Field label={`Your ${d.id_type}`} value={d.number} onChange={(v) => put("number")(v.replace(/\D/g, "").slice(0, 11))} mode="numeric" max={11} hint="Eleven digits." />
+          <Btn type="submit" busy={busy} disabled={!d.first_name.trim() || !d.last_name.trim() || d.phone.trim().length < 11 || d.number.length !== 11}>Continue</Btn>
+        </form>
+      ) : null}
+      {step === "otp" ? (
+        <>
+          <Head title="Enter your bank's code" text={`Your bank has texted a code to the phone number on your ${d.id_type}.`} />
+          <Digits label="Code from your bank" value={otp} onChange={setOtp} length={6} code />
+          <Btn busy={busy} disabled={otp.length < 4} onClick={finish}>Open my account</Btn>
+          <Btn quiet onClick={() => { setBad(""); setStep("details"); }}>Go back</Btn>
+        </>
+      ) : null}
+      {step === "pin" ? <PinSetup first={firstPin} onDone={onDone} onBack={onDone} /> : null}
+      {bad && step !== "pin" ? <Note bad>{bad}</Note> : null}
+    </div>
+  );
+}
+/** Sign-in and account opening, placed in a screen of this app. `onDone` runs once the customer is signed in. */
+export function QuarterSignIn({ onDone, title, intro, className }: { onDone?: () => void; title?: string; intro?: string; className?: string }) {
+  const words: Words = { ...(title ? { title } : {}), ...(intro ? { intro } : {}) };
+  return <div className={cx("mx-auto w-full max-w-sm", className)}><SignInFlow onDone={() => onDone?.()} words={words} /></div>;
+}
+
+// ───── Approving a change ─────
+const ended = (p: Partial<QuarterResult> & { result: QuarterResult["result"] }): QuarterResult => ({ ok: p.result === "done", id: p.id ?? null, result: p.result, title: p.title ?? "", message: p.message ?? "" });
+/** `settle` tells the app how it ended, as soon as that is known; `close` takes the sheet away. */
+function ApproveFlow({ name, input, settle, close }: { name: string; input: unknown; settle: (r: QuarterResult) => void; close: () => void }) {
+  const [view, setView] = useState<"loading" | "ready" | "pin" | "end">("loading");
+  const [p, setP] = useState<QuarterPrepared | null>(null);
+  const [pin, setPin] = useState(""), [busy, setBusy] = useState(false), [bad, setBad] = useState(""), [lost, setLost] = useState(false);
+  const [end, setEnd] = useState<QuarterResult | null>(null);
+  const once = useRef(false);
+  const finish = useCallback((r: QuarterResult) => { settle(r); setEnd(r); setView("end"); if (r.result === "done") window.setTimeout(close, 1400); }, [settle, close]);
+  const leave = (r: QuarterResult) => { settle(r); close(); };
+  const load = useCallback(async () => {
+    setView("loading");
+    try {
+      const r = await quarterDoor.prepare(name, input);
+      if (!r.ok) { finish(ended({ id: r.id ?? null, result: r.result === "refused" ? "refused" : "not_started", title: r.title ?? "That couldn't be started", message: r.message ?? "Nothing was changed." })); return; }
+      setP(r); setPin(""); setBad(""); setView(r.has_pin ? "ready" : "pin");
+    } catch (e) { finish(ended({ result: "not_started", title: "That couldn't be started", message: said(e) })); }
+  }, [name, input, finish]);
+  useEffect(() => { if (once.current) return; once.current = true; void load(); }, [load]);
+  const approve = async () => {
+    if (!p?.ticket) return;
+    setBusy(true); setBad(""); setLost(false);
+    try {
+      const r = await quarterDoor.approve(p.ticket, pin);
+      if (r.ok) { finish(ended({ id: r.id ?? null, result: "done", title: p.summary?.title ?? "Done" })); return; }
+      if (r.result) { finish(ended({ id: r.id ?? null, result: r.result, title: r.title ?? "", message: r.message ?? "" })); return; }
+      setPin(""); setLost(r.set_pin === true); setBad([r.title, r.message].filter(Boolean).join(". ").replace(/\.\./g, "."));
+    } catch (e) { setBad(said(e)); }
+    setBusy(false);
+  };
+  if (view === "loading") return <div className="flex flex-col items-center gap-4 py-10" role="status"><span className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent motion-reduce:animate-none" aria-hidden /><p className="text-sm text-muted-foreground">Checking the details…</p></div>;
+  if (view === "pin") return <PinSetup first={p?.first_pin === true} onDone={() => void load()} onBack={() => leave(ended({ id: p?.id ?? null, result: "cancelled" }))} />;
+  if (view === "end" && end) {
+    const kind = end.result === "done" ? "done" : end.result === "unclear" ? "wait" : "no";
+    return (
+      <div className="space-y-5 py-2 text-center">
+        <Mark kind={kind} />
+        <Head title={end.result === "done" ? "Done" : end.result === "unclear" ? "Being processed" : end.title || "That didn't go through"} text={end.result === "done" ? end.title : end.result === "unclear" ? end.message || "We're confirming this. Check your activity before trying again, so it isn't done twice." : end.message || "Nothing was changed."} />
+        {end.result === "done" ? null : <Btn onClick={close}>Close</Btn>}
+      </div>
+    );
+  }
+  const s = p?.summary;
+  return (
+    <div className="space-y-5">
+      <Head title={s?.title ?? "Approve"} />
+      {s && s.lines.length ? (
+        <dl className={cx(quarter.look().corners === "square" ? "rounded-md" : "rounded-2xl", "divide-y divide-border border border-border bg-background px-4")}>
+          {s.lines.map((l, i) => <div key={i} className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-4 py-3"><dt className="text-sm text-muted-foreground">{l.label}</dt><dd className="truncate text-right text-sm font-semibold tabular-nums text-foreground">{l.value}</dd></div>)}
+        </dl>
+      ) : null}
+      {s?.note ? <Note>{s.note}</Note> : null}
+      <div className="space-y-3 text-center">
+        <p className="text-sm font-medium text-foreground">Enter your PIN to approve</p>
+        {p?.practice ? <p className="text-xs text-muted-foreground">Practice mode: your PIN is 2580 unless you changed it. No real money moves.</p> : null}
+        <Digits label="Your PIN" value={pin} onChange={setPin} length={4} hide keypad={quarter.look().keypad} />
+      </div>
+      {bad ? <Note bad>{bad}</Note> : null}
+      {lost ? <Btn quiet onClick={() => setView("pin")}>Set a new PIN</Btn> : null}
+      <Btn busy={busy} disabled={pin.length !== 4} onClick={approve}>Approve</Btn>
+      <Btn quiet onClick={() => { if (p?.ticket) void quarterDoor.cancel(p.ticket).catch(() => undefined); leave(ended({ id: p?.id ?? null, result: "cancelled" })); }}>Cancel</Btn>
+    </div>
+  );
+}
+
+// ───── The identity check, shown here ─────
+const CHECK_ORIGIN = "https://verify.didit.me";
+function checkUrl(raw: string): string | null {
+  try { const u = new URL(raw); if (u.origin !== CHECK_ORIGIN || u.username || u.password) return null; u.searchParams.set("sdk_presentation", "embedded"); return u.toString(); } catch { return null; }
+}
+function IdentityCheck({ url, onDone }: { url: string; onDone: () => void }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const src = checkUrl(url);
+  useEffect(() => {
+    const listen = (e: MessageEvent) => {
+      if (e.source !== frame.current?.contentWindow || e.origin !== CHECK_ORIGIN) return;
+      const type = typeof e.data === "object" && e.data !== null ? String((e.data as { type?: unknown }).type ?? "") : "";
+      if (type === "didit:completed" || type === "didit:cancelled" || type === "didit:close_request") onDone();
+    };
+    window.addEventListener("message", listen);
+    return () => window.removeEventListener("message", listen);
+  }, [onDone]);
+  // When the check sends the frame back to this app's own address, it has finished.
+  const back = () => { try { if (frame.current?.contentWindow?.location.origin === window.location.origin) onDone(); } catch { /* still on the check's own page */ } };
+  if (!src) return <div className="space-y-5"><Note bad>This check could not be opened. Please try again.</Note><Btn onClick={onDone}>Close</Btn></div>;
+  return (
+    <div className="space-y-3">
+      <iframe ref={frame} title="Identity check" src={src} onLoad={back} allow="camera; microphone; geolocation; clipboard-write; fullscreen; autoplay; encrypted-media" className="block h-[70dvh] w-full rounded-2xl border border-border bg-background" />
+      <Btn quiet onClick={onDone}>Close</Btn>
+    </div>
+  );
+}
+
+// ───── Account and security ─────
+function AccountFlow({ onClose }: { onClose?: () => void }) {
+  const [level, setLevel] = useState<QuarterLevel | null>(null), [pin, setPin] = useState<QuarterPin | null>(null);
+  const [view, setView] = useState<"home" | "pin" | "check">("home");
+  const [url, setUrl] = useState(""), [busy, setBusy] = useState(false), [bad, setBad] = useState(""), [loaded, setLoaded] = useState(false);
+  const load = useCallback(async () => {
+    try { const [l, p] = await Promise.all([quarterDoor.level(), quarterDoor.pinState()]); setLevel(l); setPin(p); setBad(""); } catch (e) { setBad(said(e)); }
+    setLoaded(true);
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  const verify = async () => {
+    setBusy(true); setBad("");
+    try {
+      const r = await quarterDoor.levelStart();
+      if (r.url) { setUrl(r.url); setView("check"); }
+      else if (r.ok) await load();
+      else setBad(r.error === "in_review" ? "Your check is being reviewed. We'll email you when it's done." : r.error === "too_many_attempts" ? "You've started a few checks today. Please try again tomorrow." : r.error === "nothing_to_do" ? "There's nothing more to check right now." : "The check couldn't be started just now. Please try again in a moment.");
+    } catch (e) { setBad(said(e)); }
+    setBusy(false);
+  };
+  if (view === "pin") return <PinSetup first={pin?.first_pin === true} onDone={() => { setView("home"); void load(); }} onBack={() => setView("home")} />;
+  if (view === "check") return <IdentityCheck url={url} onDone={() => { setView("home"); void load(); }} />;
+  const up = level?.upgrade ?? "off";
+  const row = cx(quarter.look().corners === "square" ? "rounded-md" : "rounded-2xl", "border border-border bg-background p-4 text-left");
+  return (
+    <div className="space-y-4">
+      <Head title="Account and security" />
+      {!loaded ? <div className="flex justify-center py-8" role="status"><span className="h-7 w-7 animate-spin rounded-full border-2 border-primary border-t-transparent motion-reduce:animate-none" aria-hidden /></div> : null}
+      {loaded && level?.level ? (
+        <div className={row}>
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Your level</p>
+          <p className="mt-1 text-base font-semibold text-foreground">Level {level.level.level} · {level.level.name}</p>
+          {up === "in_review" ? <p className="mt-1 text-sm text-muted-foreground">Your check is being reviewed.</p> : null}
+          {up === "bank_first" ? <p className="mt-1 text-sm text-muted-foreground">Finish opening your bank account to go further.</p> : null}
+          {level.next && (up === "available" || up === "declined" || up === "in_progress") ? (
+            <div className="mt-3 space-y-2">
+              <p className="text-sm text-muted-foreground">{up === "declined" ? "Your last check wasn't accepted. You can try again." : `Verify your identity to reach Level ${level.next.level} · ${level.next.name}.`}</p>
+              <Btn busy={busy} onClick={verify}>{up === "in_progress" ? "Continue your check" : "Verify my identity"}</Btn>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {loaded && pin?.ok ? (
+        <div className={row}>
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Your PIN</p>
+          <p className="mt-1 text-sm text-muted-foreground">{pin.locked_minutes > 0 ? `Locked for ${pin.locked_minutes} more minute${pin.locked_minutes === 1 ? "" : "s"}. You can set a new one now.` : pin.has_pin ? "It approves every payment and change." : "You need one to approve payments and changes."}</p>
+          <div className="mt-3"><Btn quiet onClick={() => setView("pin")}>{pin.has_pin ? "Change my PIN" : "Set my PIN"}</Btn></div>
+        </div>
+      ) : null}
+      {bad ? <Note bad>{bad}</Note> : null}
+      <Btn quiet onClick={() => { void quarter.signOut(); onClose?.(); }}>Sign out</Btn>
+    </div>
+  );
+}
+/** The customer's level, identity check, PIN and sign-out, placed in a screen of this app. */
+export function QuarterAccount({ className }: { className?: string }) {
+  const { signedIn } = useQuarter();
+  return <div className={cx("mx-auto w-full max-w-sm", className)}>{signedIn ? <AccountFlow /> : <SignInFlow onDone={() => undefined} />}</div>;
+}
+
+// ───── The sheet these open in ─────
+type Open = { key: number; label: string; body: (close: () => void) => ReactNode; closed: () => void };
+let open: Open | null = null, count = 0, mounted = false;
+const watchers = new Set<() => void>();
+const show = (next: Open | null) => { open = next; for (const w of [...watchers]) w(); };
+function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+  const [shown, setShown] = useState(false);
+  const look = quarter.look();
+  useEffect(() => {
+    const t = window.setTimeout(() => setShown(true), 10);
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const was = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", key);
+    return () => { window.clearTimeout(t); window.removeEventListener("keydown", key); document.body.style.overflow = was; };
+  }, [onClose]);
+  return (
+    <div className={cx("fixed inset-0 z-[2147483000] flex justify-center", look.sheet === "center" ? "items-center p-4" : "items-end sm:items-center sm:p-4")} role="dialog" aria-modal="true" aria-label={label}>
+      <button type="button" aria-label="Close" onClick={onClose} className={cx("absolute inset-0 h-full w-full cursor-default bg-black/55 transition-opacity duration-200 motion-reduce:transition-none", shown ? "opacity-100" : "opacity-0")} />
+      <div className={cx(look.sheet === "center" ? PANEL[look.corners].replace(/rounded-t-\S+ sm:/, "") : PANEL[look.corners], "relative max-h-[94dvh] w-full max-w-md overflow-y-auto border border-border bg-card px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 text-card-foreground shadow-2xl transition duration-300 ease-out motion-reduce:transition-none sm:px-6 sm:pb-6",
+        shown ? "translate-y-0 opacity-100" : "translate-y-6 opacity-0")}>
+        <div className="mb-3 flex items-center justify-between">
+          <span className={cx("h-1.5 w-10 rounded-full bg-border", look.sheet === "center" ? "invisible" : "mx-auto sm:invisible")} aria-hidden />
+          <button type="button" onClick={onClose} aria-label="Close" className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+const watch = (w: () => void) => { watchers.add(w); return () => { watchers.delete(w); }; };
+function Host() {
+  const now = useSyncExternalStore(watch, () => open, () => null);
+  const close = useCallback(() => { const was = open; if (!was) return; show(null); was.closed(); }, []);
+  return now ? <Sheet key={now.key} label={now.label} onClose={close}>{now.body(close)}</Sheet> : null;
+}
+function present(label: string, body: (close: () => void) => ReactNode, closed: () => void) {
+  if (!mounted) {
+    mounted = true;
+    const el = document.createElement("div");
+    el.setAttribute("data-quarter-sheets", "");
+    document.body.appendChild(el);
+    createRoot(el).render(<Host />);
+  }
+  // One sheet at a time: whatever was open ends as closed.
+  const was = open;
+  if (was) was.closed();
+  show({ key: ++count, label, body, closed });
+}
+
+/** Opens sign-in as a sheet. Answers true once the customer is signed in, false when they close it. */
+export function openSignIn(): Promise<boolean> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const end = (ok: boolean) => { if (settled) return; settled = true; resolve(ok); };
+    present("Sign in", (close) => <SignInFlow focus onDone={() => { end(true); close(); }} />, () => end(quarter.signedIn()));
+  });
+}
+/** Opens the approval sheet for one change and answers with how it ended. */
+export function openApprove<K extends keyof QuarterAsks>(name: K, input: QuarterAsks[K]): Promise<QuarterResult> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const end = (r: QuarterResult) => { if (settled) return; settled = true; resolve(r); };
+    present("Approve", (close) => <ApproveFlow name={String(name)} input={input} settle={end} close={close} />, () => end(ended({ result: "cancelled" })));
+  });
+}
+/** Opens account and security as a sheet. */
+export function openAccount(): Promise<void> {
+  return new Promise((resolve) => { present("Account and security", (close) => <AccountFlow onClose={close} />, () => resolve()); });
+}

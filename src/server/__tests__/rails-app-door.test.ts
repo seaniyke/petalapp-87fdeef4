@@ -63,6 +63,10 @@ const deps: Deps = {
   passRun: () => async (name, input) => { calls.push({ name: `pass:${name}`, input }); return { ok: true, groups: [] }; },
   home: async () => ({ first_name: "Ada", username: null, customer_id: "c-ada", level: { level: 1, name: "Starter" }, has_bank: true, payments: { has_pin: true, email_hint: "a***@x.com" }, account: { account_number: "0123456789", account_name: "Ada Obi", bank: "Bank", balance: "5000.00" } }),
   checkPin: async () => (pinOk ? { ok: true } : { ok: false, explained: { title: "That PIN isn't right", body: "Nothing was sent.", nothingMoved: true, actions: [] } }),
+  signIn: { request: async () => ({ ok: true }), verify: async () => null, details: async () => ({ ok: true }), finish: async () => ({ ok: false, message: "no" }) },
+  actRun: () => async () => null,
+  pin: { state: async () => ({ has_pin: true, locked_minutes: 0, email_hint: null, first_pin: false }), code: async () => ({ ok: true, email_hint: null }), set: async () => ({ ok: true }) },
+  upgrade: async () => ({ url: null, error: "unavailable" }),
 };
 beforeEach(() => {
   sb = db(); calls = []; pinOk = true; clock.now = Date.parse("2027-01-01T12:00:00Z");
@@ -111,7 +115,12 @@ describe("what a built app is offered", () => {
     const brief = builderBrief(offersOf({ product_type: "thrift", thrift: true, parts: [] }));
     expect(brief).toContain("thrift.pay");
     expect(brief).not.toContain("akawo.create");
-    expect(brief).toContain("No email box, password box, code box or PIN box is ever drawn");
+    expect(brief).toContain("Never draw an email box for signing in, a password box, a code box, a PIN box or an identity number box yourself");
+    // How the app is laid out is said in terms that can be measured, for a phone and a computer alike.
+    for (const said of ["HOW THE APP IS LAID OUT", "tabular-nums", "at least 44px", "From 1024px wide", "390px wide"]) expect(brief, said).toContain(said);
+    // The customer never leaves the app: nothing in the brief sends them to another address.
+    expect(brief).toContain("The customer never leaves this app");
+    expect(brief).not.toMatch(/secure (approval )?screen|secure area|usequarter\.com/i);
     // The builder is told the exact shape of what it reads, so a screen is never drawn from guessed names.
     expect(brief).toContain("account_number: string | null");
     expect(brief).toContain("Takes { group: string; round: number }");
@@ -131,8 +140,10 @@ describe("what a built app is offered", () => {
     expect(src).toContain(`https://usequarter.com/api/public/quarter/app/${SITE.id}`);
     expect(src).not.toMatch(/localStorage|document\.cookie|indexedDB/);
     expect([...src.matchAll(/https?:\/\/[^"`\s]+/g)].every((m) => m[0].startsWith("https://usequarter.com/"))).toBe(true);
-    // It can be told whether a PIN is set; it has nowhere to put one.
-    expect(src.replace(/has_pin/g, "")).not.toMatch(/pin/i);
+    // The PIN is only ever handed on by the sealed parts: the helper never keeps one, and what it stores is the pass alone.
+    expect([...src.matchAll(/store\(\)\.(setItem|getItem|removeItem)\(([A-Z]+)/g)].every((m) => m[2] === "PASS")).toBe(true);
+    // Nothing in it sends the customer to another address.
+    expect(src).not.toMatch(/location\.(assign|replace)|location\.href\s*=/);
     for (const name of [...Object.keys(READS), ...Object.keys(ASKS)]) expect(src, name).toContain(`${JSON.stringify(name)}: `);
   });
   it("uses the business's own address for the sealed screen once it is live", () => {

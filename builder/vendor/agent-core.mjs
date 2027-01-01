@@ -71230,7 +71230,6 @@ function applyDesignSystem(files, pkg, accent, brand) {
 var TOKENS_START, TOKENS_END, FONTS_START, FONTS_END, HTML_FONTS_START, HTML_FONTS_END, LEGACY, STYLE_PATHS, ROOT_PATH, HTML_PATH;
 var init_apply = __esm({
   "src/server/design-systems/apply.ts"() {
-    "use strict";
     init_define_import_meta_env();
     init_loader();
     init_brand();
@@ -156952,7 +156951,7 @@ function hasSignedInArea(tree, file) {
   return tree.some((f) => f.path !== file.path && isSource3(f.path) && /<RequireAuth\b/.test(f.content));
 }
 function isCustomerFacing(file, tree) {
-  if (!isSource3(file.path) || KIT_PATH.test(file.path)) return false;
+  if (!isSource3(file.path) || KIT_PATH2.test(file.path)) return false;
   if (SIGNED_IN_PATH.test(file.path) || /<RequireAuth\b/.test(file.content)) return false;
   if (hasSignedInArea(tree, file)) return /^src\/pages\//.test(file.path);
   return true;
@@ -156990,11 +156989,11 @@ function customerPrivacyIssues(file, tree) {
   }
   return [...out];
 }
-var KIT_PATH, SIGNED_IN_PATH, PRIVATE, CATALOGUE, CALL;
+var KIT_PATH2, SIGNED_IN_PATH, PRIVATE, CATALOGUE, CALL;
 var init_customer_privacy = __esm({
   "src/server/verification/customer-privacy.ts"() {
     init_define_import_meta_env();
-    KIT_PATH = /^src\/(integrations|components\/(ui|examples|blocks|fx|mobile|content|image))\//;
+    KIT_PATH2 = /^src\/(integrations|components\/(ui|examples|blocks|fx|mobile|content|image))\//;
     SIGNED_IN_PATH = /(dashboard|admin|staff|owner|manage|backoffice|back-office|portal|account|studio-os|console)/i;
     PRIVATE = /(^|[_-])(bookings?|appointments?|reservations?|orders?|messages?|enquir(y|ies)|inquir(y|ies)|leads?|submissions?|requests?|customers?|clients?|patients?|subscribers?|registrations?|rsvps?|carts?|bags?|baskets?)$/i;
     CATALOGUE = /(^|[_-])(products?|services?|treatments?|menu(_items)?|menus|catalog(ue)?s?|formulas?|formulations?|offerings?|packages?|classes|courses?|listings?|collections?|rooms?)$/i;
@@ -159968,6 +159967,9 @@ async function lookupSharedBackendForGenerate(projectId) {
 init_define_import_meta_env();
 init_client_server_shim();
 
+// src/server/rails/app-kit.ts
+init_define_import_meta_env();
+
 // src/lib/quarter-app-catalogue.ts
 init_define_import_meta_env();
 init_zod();
@@ -160164,6 +160166,7 @@ var ASKS = {
   }
 };
 var HELPER_PATH = "src/lib/quarter.ts";
+var KIT_PATH = "src/components/quarter/index.tsx";
 var readTypes = () => Object.keys(READS).map((n) => `  ${JSON.stringify(n)}: ${READS[n].gives};`).join("\n");
 var readInputs = () => Object.keys(READS).flatMap((n) => {
   const t = READS[n].takes;
@@ -160174,8 +160177,7 @@ function helperSource(cfg) {
   const api = cfg.api ? `${cfg.api.replace(/\/+$/, "")}/api/public/quarter/app/${cfg.site}` : "";
   return `// Sealed file. Do not edit: the build replaces this file.
 const API = ${JSON.stringify(api)};
-const SEALED = ${JSON.stringify(cfg.sealed)};
-const PASS = "quarter:pass", PROOF = "quarter:proof";
+const PASS = "quarter:pass";
 type Pass = { token: string; until: number; practice: boolean };
 
 /** What each read answers with. */
@@ -160190,76 +160192,144 @@ ${readInputs()}
 export type QuarterAsks = {
 ${askTypes()}
 };
-export type QuarterResult = { id: string; result: "done" | "refused" | "unclear" | "cancelled" | "expired" };
+/**
+ * How a change the customer was asked to approve ended. "done": it happened. "unclear": it is being processed, show
+ * it that way and never as failed. "refused" and "not_started": nothing changed, \`message\` says why. "cancelled": the
+ * customer closed it.
+ */
+export type QuarterResult = { ok: boolean; id: string | null; result: "done" | "refused" | "unclear" | "cancelled" | "expired" | "not_started"; title: string; message: string };
+/** How the sign-in, PIN and approval parts sit in this app. Their colours and lettering follow the theme by themselves. */
+export type QuarterLook = { sheet: "bottom" | "center"; corners: "soft" | "round" | "square"; keypad: boolean };
+export type QuarterSummary = { title: string; lines: Array<{ label: string; value: string }>; note?: string };
+export type QuarterPrepared = { ok: boolean; id?: string; ticket?: string; summary?: QuarterSummary; money?: boolean; practice?: boolean; has_pin?: boolean; first_pin?: boolean; locked_minutes?: number; result?: string; title?: string; message?: string };
+export type QuarterApproved = { ok: boolean; id?: string; result?: "done" | "refused" | "unclear" | "cancelled" | "expired"; needs_pin?: boolean; set_pin?: boolean; title?: string; message?: string };
+export type QuarterPin = { ok: boolean; has_pin: boolean; locked_minutes: number; email_hint: string | null; first_pin: boolean; practice?: boolean; hint?: string };
+export type QuarterLevel = { ok: boolean; practice?: boolean; level: { level: number; name: string } | null; next: { level: number; name: string } | null; upgrade: string };
+type Step = { ok: boolean; message?: string; restart?: boolean };
 
 const store = () => window.sessionStorage;
-const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, "");
-const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+const watchers = new Set<() => void>();
+const changed = () => { for (const w of [...watchers]) { try { w(); } catch { /* a listener's own fault */ } } };
+let expiry = 0;
 function pass(): Pass | null {
-  try { const p = JSON.parse(store().getItem(PASS) ?? "null") as Pass | null; return p && p.until > Date.now() + 5000 ? p : null; } catch { return null; }
+  try { const p = JSON.parse(store().getItem(PASS) ?? "null") as Pass | null; return p && typeof p.token === "string" && p.until > Date.now() + 5000 ? p : null; } catch { return null; }
 }
-async function post(op: string, body: unknown, token?: string): Promise<{ ok: boolean; data: any }> {
+/** Tells the app the moment a pass runs out, so a signed-in screen never lingers. */
+function watchExpiry(): void {
+  window.clearTimeout(expiry);
+  const p = pass();
+  if (p) expiry = window.setTimeout(changed, Math.max(1000, p.until - Date.now() - 4000));
+}
+function keep(r: any): boolean {
+  if (!r || r.ok !== true || typeof r.pass !== "string") return false;
+  store().setItem(PASS, JSON.stringify({ token: r.pass, until: Date.now() + Number(r.seconds) * 1000, practice: r.practice === true }));
+  watchExpiry(); changed();
+  return true;
+}
+function forget(): void { store().removeItem(PASS); window.clearTimeout(expiry); changed(); }
+/** One call to this business's own service. \`authed\` sends the signed-in customer's pass. */
+async function post(op: string, body: unknown, authed = false): Promise<{ ok: boolean; data: any }> {
   if (!API) throw new Error("unavailable");
-  const res = await fetch(\`\${API}/\${op}\`, { method: "POST", headers: { "Content-Type": "application/json", ...(token ? { Authorization: \`Bearer \${token}\` } : {}) }, body: JSON.stringify(body) });
-  if (res.status === 401) { store().removeItem(PASS); throw new Error("signed_out"); }
+  const p = authed ? pass() : null;
+  if (authed && !p) { changed(); throw new Error("signed_out"); }
+  let res: Response;
+  try { res = await fetch(\`\${API}/\${op}\`, { method: "POST", headers: { "Content-Type": "application/json", ...(p ? { Authorization: \`Bearer \${p.token}\` } : {}) }, body: JSON.stringify(body) }); } catch { throw new Error("unavailable"); }
+  if (res.status === 401) { forget(); throw new Error("signed_out"); }
   return { ok: res.ok, data: await res.json().catch(() => null) };
 }
-const here = () => window.location.href.split("#")[0] ?? window.location.origin;
+const data = async <T,>(op: string, body: unknown, authed: boolean, fallback: T): Promise<T> => { const r = await post(op, body, authed); return (r.data ?? fallback) as T; };
+let look: QuarterLook = { sheet: "bottom", corners: "soft", keypad: true };
+const parts = () => import("@/components/quarter");
+if (typeof window !== "undefined") watchExpiry();
+
+/**
+ * For the sealed parts in src/components/quarter only: the steps of signing in, opening an account, the PIN and
+ * an approval. App code never calls these; it uses \`quarter\` below and the parts themselves.
+ */
+export const quarterDoor = {
+  signInStart: (id: string) => data<{ ok: boolean; practice?: boolean; hint?: string; message?: string }>("signin.start", { id }, false, { ok: false }),
+  async signInVerify(id: string, code: string): Promise<{ signedIn: boolean; signup: string | null; message?: string }> {
+    const r = (await post("signin.verify", { id, code })).data;
+    if (keep(r)) return { signedIn: true, signup: null };
+    return { signedIn: false, signup: r?.ok === true && typeof r.signup === "string" ? r.signup : null, ...(typeof r?.message === "string" ? { message: r.message } : {}) };
+  },
+  signupDetails: (signup: string, details: Record<string, unknown>) => data<Step>("signup.details", { signup, details }, false, { ok: false }),
+  async signupFinish(signup: string, details: Record<string, unknown>): Promise<Step> {
+    const r = (await post("signup.finish", { signup, details })).data;
+    if (keep(r)) return { ok: true };
+    return { ok: false, ...(typeof r?.message === "string" ? { message: r.message } : {}), ...(r?.restart === true ? { restart: true } : {}) };
+  },
+  pinState: () => data<QuarterPin>("pin.state", {}, true, { ok: false, has_pin: false, locked_minutes: 0, email_hint: null, first_pin: false }),
+  pinCode: () => data<{ ok: boolean; email_hint?: string | null; hint?: string; message?: string }>("pin.code", {}, true, { ok: false }),
+  pinSet: (pin: string, code?: string) => data<{ ok: boolean; message?: string }>("pin.set", { pin, ...(code ? { code } : {}) }, true, { ok: false }),
+  level: () => data<QuarterLevel>("level.state", {}, true, { ok: false, level: null, next: null, upgrade: "off" }),
+  levelStart: () => data<{ ok: boolean; url: string | null; error?: string | null; practice?: boolean }>("level.start", {}, true, { ok: false, url: null }),
+  prepare: (name: string, input: unknown) => data<QuarterPrepared>("prepare", { name, input }, true, { ok: false }),
+  approve: (ticket: string, pin: string) => data<QuarterApproved>("approve", { ticket, pin }, true, { ok: false }),
+  async cancel(ticket: string): Promise<void> { await post("approve", { ticket, approve: false }, true); },
+};
+
 export const quarter = {
   /** Whether a customer is signed in on this tab. */
   signedIn: (): boolean => pass() !== null,
-  /** Sends the customer to the secure sign-in (new and returning customers alike) and brings them back here. */
-  async signIn(): Promise<void> {
-    if (!SEALED) return;
-    const proof = b64(crypto.getRandomValues(new Uint8Array(32)));
-    store().setItem(PROOF, proof);
-    const challenge = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(proof)));
-    const to = new URL(SEALED);
-    to.searchParams.set("enter", here()); to.searchParams.set("c", challenge);
-    window.location.assign(to.toString());
-  },
+  /** Whether the signed-in customer is a practice customer of a business still testing: practice money, nothing real. */
+  practice: (): boolean => pass()?.practice === true,
+  /** Calls \`fn\` whenever someone signs in or out. Answers with the way to stop. */
+  onChange: (fn: () => void): (() => void) => { watchers.add(fn); return () => { watchers.delete(fn); }; },
+  /** How the sign-in, PIN and approval parts sit in this app. Call once when the app starts; answers with the look in use. */
+  look: (next?: Partial<QuarterLook>): QuarterLook => { if (next) look = { ...look, ...next }; return look; },
   /**
-   * Call once when the app starts, before anything else. Finishes a sign-in that just came back, and tells what
-   * a change the customer was sent to approve came to.
+   * Opens sign-in inside the app, as a sheet: the emailed code, opening a new account and the first PIN. New and
+   * returning customers use it alike. Answers true once signed in, false when the customer closes it.
    */
-  async returned(): Promise<QuarterResult | null> {
+  async signIn(): Promise<boolean> {
+    if (pass()) return true;
+    return (await parts()).openSignIn();
+  },
+  /** Kept for apps written before sign-in moved inside the app. There is nothing to finish any more. */
+  async returned(): Promise<null> {
     const f = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-    const code = f.get("qcode"), done = f.get("qdone");
-    if (!code && !done) return null;
-    window.history.replaceState(null, "", here());
-    if (code) {
-      const proof = store().getItem(PROOF) ?? "";
-      store().removeItem(PROOF);
-      const r = await post("enter", { code, proof }).catch(() => null);
-      if (r?.ok && r.data?.ok) store().setItem(PASS, JSON.stringify({ token: r.data.pass, until: Date.now() + r.data.seconds * 1000, practice: r.data.practice === true }));
-      return null;
-    }
-    const result = f.get("r");
-    return { id: String(done), result: result === "done" || result === "refused" || result === "cancelled" || result === "expired" ? result : "unclear" };
+    if (f.get("qcode") || f.get("qdone")) window.history.replaceState(null, "", window.location.href.split("#")[0] ?? window.location.origin);
+    return null;
   },
   /** Reads something about the signed-in customer. Throws "signed_out" when nobody is signed in, and "unavailable" when it could not be read. */
   async read<K extends keyof QuarterReads>(name: K, input?: K extends keyof QuarterReadInput ? QuarterReadInput[K] : Record<string, never>): Promise<QuarterReads[K]> {
-    const p = pass();
-    if (!p) throw new Error("signed_out");
-    const r = await post("read", { name, input: input ?? {} }, p.token);
+    const r = await post("read", { name, input: input ?? {} }, true);
     if (!r.ok || r.data === null) throw new Error("unavailable");
     return r.data as QuarterReads[K];
   },
-  /** Asks for a change. The customer approves it on the secure screen and is brought back here; an answer comes back only when it could not be started. */
-  async ask<K extends keyof QuarterAsks>(name: K, input: QuarterAsks[K]): Promise<{ ok: false; message: string }> {
-    const p = pass();
-    if (!p) throw new Error("signed_out");
-    const r = await post("propose", { name, input, return: here() }, p.token);
-    if (!r.ok || !r.data?.ok || typeof r.data.approve !== "string") return { ok: false, message: String(r.data?.message ?? "That could not be started. Nothing was changed.") };
-    window.location.assign(r.data.approve);
-    return new Promise<never>(() => undefined);
+  /**
+   * Asks for a change. The approval sheet opens inside the app: it shows the real details that were looked up,
+   * takes the customer's PIN and carries the change out. Answers with how it ended; read again after "done".
+   */
+  async ask<K extends keyof QuarterAsks>(name: K, input: QuarterAsks[K]): Promise<QuarterResult> {
+    if (!pass()) {
+      const ok = await (await parts()).openSignIn();
+      if (!ok) return { ok: false, id: null, result: "not_started", title: "Sign in first", message: "Sign in to carry on. Nothing was changed." };
+    }
+    return (await parts()).openApprove(name, input);
   },
-  /** Opens the secure area, where the customer manages everything this app does not, such as cards and identity checks. */
-  secure(): void { if (SEALED) window.location.assign(SEALED); },
-  /** Forgets this tab's pass. */
-  signOut(): void { store().removeItem(PASS); },
+  /** Opens account and security inside the app: the customer's level, identity check, PIN and sign-out. */
+  async secure(): Promise<void> {
+    if (!pass()) { await (await parts()).openSignIn(); return; }
+    await (await parts()).openAccount();
+  },
+  /** Signs the customer out here and ends their pass. */
+  async signOut(): Promise<void> {
+    try { if (pass()) await post("signout", {}, true); } catch { /* signed out here either way */ }
+    forget();
+  },
 };
 `;
+}
+
+// vite-raw:/dev-server/src/server/rails/app-kit/quarter.tsx.txt
+var quarter_tsx_default = '// Sealed file. Do not edit: the build replaces this file.\n// Sign-in, opening an account, the PIN, approving a change and the identity check, inside this app.\n// They wear this app\'s own colours, lettering and corners (the theme\'s tokens) and are opened with\n// quarter.signIn(), quarter.ask(), quarter.secure(), or placed in a screen as <QuarterSignIn /> and <QuarterAccount />.\nimport { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";\nimport { createRoot } from "react-dom/client";\nimport { quarter, quarterDoor, type QuarterAsks, type QuarterLevel, type QuarterPin, type QuarterPrepared, type QuarterResult } from "@/lib/quarter";\n\nconst cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(" ");\nconst PANEL = { soft: "rounded-t-3xl sm:rounded-3xl", round: "rounded-t-[2rem] sm:rounded-[2rem]", square: "rounded-t-lg sm:rounded-lg" } as const;\nconst BOX = { soft: "rounded-xl", round: "rounded-full", square: "rounded-md" } as const;\nconst CELL = { soft: "rounded-xl", round: "rounded-2xl", square: "rounded-md" } as const;\nconst box = () => BOX[quarter.look().corners];\nconst said = (e: unknown) => (e instanceof Error && e.message === "signed_out" ? "You\'ve been signed out. Sign in again to carry on." : "That couldn\'t be reached just now. Check your connection and try again.");\n\n/** Whether a customer is signed in on this tab, kept up to date. */\nexport function useQuarter(): { signedIn: boolean; practice: boolean } {\n  const signedIn = useSyncExternalStore(quarter.onChange, quarter.signedIn, () => false);\n  return { signedIn, practice: signedIn && quarter.practice() };\n}\n\n// \u2500\u2500\u2500\u2500\u2500 Small parts \u2500\u2500\u2500\u2500\u2500\nfunction Btn({ children, onClick, busy, disabled, quiet, type }: { children: ReactNode; onClick?: () => void; busy?: boolean; disabled?: boolean; quiet?: boolean; type?: "submit" | "button" }) {\n  return (\n    <button\n      type={type ?? "button"} onClick={onClick} disabled={disabled === true || busy === true} aria-busy={busy === true}\n      className={cx(box(), "flex min-h-12 w-full items-center justify-center px-5 text-base font-semibold transition duration-150 active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",\n        quiet ? "bg-transparent text-foreground hover:bg-muted" : "bg-primary text-primary-foreground hover:opacity-90")}\n    >\n      {busy ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" aria-hidden /> : children}\n    </button>\n  );\n}\nfunction Field({ label, value, onChange, type, mode, hint, max, auto, focus }: { label: string; value: string; onChange: (v: string) => void; type?: string; mode?: "text" | "email" | "tel" | "numeric"; hint?: string; max?: number; auto?: string; focus?: boolean }) {\n  return (\n    <label className="block text-left">\n      <span className="mb-1.5 block text-sm font-medium text-foreground">{label}</span>\n      <input\n        value={value} onChange={(e) => onChange(e.target.value)} type={type ?? "text"} inputMode={mode ?? "text"} maxLength={max ?? 200} autoComplete={auto ?? "off"} autoFocus={focus === true}\n        className={cx(quarter.look().corners === "round" ? "rounded-2xl" : box(), "h-12 w-full border border-input bg-background px-4 text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring")}\n      />\n      {hint ? <span className="mt-1.5 block text-xs text-muted-foreground">{hint}</span> : null}\n    </label>\n  );\n}\nfunction Note({ children, bad }: { children: ReactNode; bad?: boolean }) {\n  return <p role={bad ? "alert" : "status"} className={cx("text-sm", bad ? "font-medium text-destructive" : "text-muted-foreground")}>{children}</p>;\n}\nconst KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "back"] as const;\n/** Boxes for a code or a PIN. With the keypad on, the phone\'s own keyboard stays closed and the digits are tapped here. */\nfunction Digits({ label, value, onChange, length, hide, keypad, code }: { label: string; value: string; onChange: (v: string) => void; length: number; hide?: boolean; keypad?: boolean; code?: boolean }) {\n  const [focused, setFocused] = useState(false);\n  const set = (v: string) => onChange(v.replace(/\\D/g, "").slice(0, length));\n  const cells = Array.from({ length }, (_, i) => i);\n  const shape = CELL[quarter.look().corners];\n  return (\n    <div>\n      <div className="relative mx-auto w-fit">\n        <div className="flex justify-center gap-2" aria-hidden>\n          {cells.map((i) => (\n            <span key={i} className={cx(shape, "flex h-14 w-11 items-center justify-center border bg-background text-xl font-semibold tabular-nums text-foreground transition-colors motion-reduce:transition-none sm:w-12",\n              (focused || keypad === true) && i === Math.min(value.length, length - 1) ? "border-ring ring-2 ring-ring/30" : "border-input")}>\n              {i < value.length ? (hide ? "\u2022" : value.charAt(i)) : ""}\n            </span>\n          ))}\n        </div>\n        <input\n          aria-label={label} value={value} onChange={(e) => set(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}\n          type={hide ? "password" : "text"} inputMode={keypad ? "none" : "numeric"} pattern="[0-9]*" maxLength={length} autoComplete={code ? "one-time-code" : "off"} autoFocus\n          className="absolute inset-0 h-full w-full cursor-text opacity-0"\n        />\n      </div>\n      {keypad ? (\n        <div className="mx-auto mt-5 grid max-w-[17rem] grid-cols-3 gap-2.5">\n          {KEYS.map((k, i) => k === "" ? <span key={i} /> : (\n            <button key={i} type="button" aria-label={k === "back" ? "Delete" : k} onClick={() => set(k === "back" ? value.slice(0, -1) : value + k)}\n              className={cx(box(), "flex h-14 items-center justify-center bg-muted text-xl font-semibold text-foreground transition duration-100 active:scale-95 active:bg-accent motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-ring")}>\n              {k === "back" ? <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1Z" /><path d="m17 9-5 6M12 9l5 6" /></svg> : k}\n            </button>\n          ))}\n        </div>\n      ) : null}\n    </div>\n  );\n}\nfunction Head({ title, text }: { title: string; text?: string }) {\n  return (\n    <div className="text-center">\n      <h2 className="text-balance text-xl font-semibold tracking-tight text-foreground">{title}</h2>\n      {text ? <p className="mx-auto mt-1.5 max-w-sm text-pretty text-sm text-muted-foreground">{text}</p> : null}\n    </div>\n  );\n}\nfunction Mark({ kind }: { kind: "done" | "wait" | "no" }) {\n  return (\n    <span className={cx("mx-auto flex h-16 w-16 items-center justify-center rounded-full", kind === "done" ? "bg-primary text-primary-foreground" : kind === "wait" ? "bg-muted text-foreground" : "bg-destructive/10 text-destructive")}>\n      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>\n        {kind === "done" ? <path d="m5 12.5 4.5 4.5L19 7.5" /> : kind === "wait" ? <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></> : <><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16.5v.01" /></>}\n      </svg>\n    </span>\n  );\n}\n\n// \u2500\u2500\u2500\u2500\u2500 Choosing or changing the PIN \u2500\u2500\u2500\u2500\u2500\n/** `first` is true only minutes after an account was opened, when the PIN may be chosen without another emailed code. */\nfunction PinSetup({ first, onDone, onBack }: { first: boolean; onDone: () => void; onBack?: () => void }) {\n  const [step, setStep] = useState<"send" | "code" | "new" | "again">(first ? "new" : "send");\n  const [code, setCode] = useState(""), [pin, setPin] = useState(""), [again, setAgain] = useState("");\n  const [busy, setBusy] = useState(false), [bad, setBad] = useState(""), [hint, setHint] = useState("");\n  const keypad = quarter.look().keypad;\n  const send = async () => {\n    setBusy(true); setBad("");\n    try { const r = await quarterDoor.pinCode(); if (r.ok) { setHint(r.hint ?? (r.email_hint ? `We sent a code to ${r.email_hint}.` : "We sent a code to your email.")); setStep("code"); } else setBad(r.message ?? "We couldn\'t send the code just now."); } catch (e) { setBad(said(e)); }\n    setBusy(false);\n  };\n  const save = async () => {\n    if (again !== pin) { setBad("Those two don\'t match. Choose your PIN again."); setPin(""); setAgain(""); setStep("new"); return; }\n    setBusy(true); setBad("");\n    try {\n      const r = await quarterDoor.pinSet(pin, first ? undefined : code);\n      if (r.ok) { onDone(); return; }\n      setBad(r.message ?? "Your PIN could not be saved. Try again."); setPin(""); setAgain(""); setStep(first || /four digits|harder to guess/i.test(r.message ?? "") ? "new" : "code"); if (!first) setCode("");\n    } catch (e) { setBad(said(e)); }\n    setBusy(false);\n  };\n  return (\n    <div className="space-y-5">\n      {step === "send" ? <><Head title="Set your PIN" text="Your PIN approves every payment and change. We\'ll email you a code first, so only you can choose it." /><Btn busy={busy} onClick={send}>Email me a code</Btn></> : null}\n      {step === "code" ? <><Head title="Enter the code" text={hint} /><Digits label="Code from your email" value={code} onChange={setCode} length={6} code /><Btn disabled={code.length !== 6} onClick={() => { setBad(""); setStep("new"); }}>Continue</Btn></> : null}\n      {step === "new" ? <><Head title="Choose a 4-digit PIN" text="Avoid easy ones like 1234 or your birth year." /><Digits key="new" label="New PIN" value={pin} onChange={setPin} length={4} hide keypad={keypad} /><Btn disabled={pin.length !== 4} onClick={() => { setBad(""); setStep("again"); }}>Continue</Btn></> : null}\n      {step === "again" ? <><Head title="Enter it once more" /><Digits key="again" label="New PIN again" value={again} onChange={setAgain} length={4} hide keypad={keypad} /><Btn busy={busy} disabled={again.length !== 4} onClick={save}>Save my PIN</Btn></> : null}\n      {bad ? <Note bad>{bad}</Note> : null}\n      {onBack ? <Btn quiet onClick={onBack}>Not now</Btn> : null}\n    </div>\n  );\n}\n\n// \u2500\u2500\u2500\u2500\u2500 Signing in and opening an account \u2500\u2500\u2500\u2500\u2500\ntype Words = { title?: string; intro?: string };\n/** `focus` puts the cursor in the first box: right in a sheet, unwanted in a part sitting in a screen, where it would open the keyboard unasked. */\nfunction SignInFlow({ onDone, words, focus }: { onDone: () => void; words?: Words; focus?: boolean }) {\n  const [step, setStep] = useState<"id" | "code" | "details" | "otp" | "pin">("id");\n  const [id, setId] = useState(""), [code, setCode] = useState(""), [signup, setSignup] = useState("");\n  const [d, setD] = useState({ first_name: "", last_name: "", phone: "", id_type: "BVN" as "BVN" | "NIN", number: "" });\n  const [otp, setOtp] = useState(""), [firstPin, setFirstPin] = useState(false);\n  const [busy, setBusy] = useState(false), [bad, setBad] = useState(""), [hint, setHint] = useState("");\n  const run = async (work: () => Promise<void>) => { setBusy(true); setBad(""); try { await work(); } catch (e) { setBad(said(e)); } setBusy(false); };\n  const restart = (message: string) => { setStep("id"); setCode(""); setOtp(""); setSignup(""); setBad(message); };\n  const start = () => run(async () => {\n    const r = await quarterDoor.signInStart(id.trim());\n    if (!r.ok) { setBad(r.message ?? "Enter your email address or your username."); return; }\n    setHint(r.hint ?? ""); setCode(""); setStep("code");\n  });\n  const verify = () => run(async () => {\n    const r = await quarterDoor.signInVerify(id.trim(), code);\n    if (r.signedIn) { onDone(); return; }\n    if (r.signup) { setSignup(r.signup); setStep("details"); return; }\n    setCode(""); setBad(r.message ?? "That code isn\'t right or has expired.");\n  });\n  const details = () => run(async () => {\n    const r = await quarterDoor.signupDetails(signup, d);\n    if (r.ok) { setOtp(""); setStep("otp"); return; }\n    if (r.restart) restart(r.message ?? "Start again with your email."); else setBad(r.message ?? "Check your details and try again.");\n  });\n  const finish = () => run(async () => {\n    const r = await quarterDoor.signupFinish(signup, { number: d.number, otp });\n    if (!r.ok) { if (r.restart) restart(r.message ?? "Start again with your email."); else { setOtp(""); setBad(r.message ?? "That code isn\'t right."); } return; }\n    const p = await quarterDoor.pinState().catch(() => null);\n    if (p && p.ok && !p.has_pin) { setFirstPin(p.first_pin); setStep("pin"); } else onDone();\n  });\n  const put = (k: keyof typeof d) => (v: string) => setD((was) => ({ ...was, [k]: v }));\n  return (\n    <div className="space-y-5">\n      {step === "id" ? (\n        <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); if (id.trim().length >= 3) void start(); }}>\n          <Head title={words?.title ?? "Welcome"} text={words?.intro ?? "Enter your email to sign in or open your account. We\'ll send you a code."} />\n          <Field label="Email or username" value={id} onChange={setId} mode="email" auto="username" focus={focus === true} />\n          <Btn type="submit" busy={busy} disabled={id.trim().length < 3}>Continue</Btn>\n        </form>\n      ) : null}\n      {step === "code" ? (\n        <>\n          <Head title="Enter your code" text={hint || `If ${id.trim()} can sign in or open an account here, a 6-digit code is on its way to its email.`} />\n          <Digits label="Code from your email" value={code} onChange={setCode} length={6} code />\n          <Btn busy={busy} disabled={code.length !== 6} onClick={verify}>Continue</Btn>\n          <Btn quiet onClick={() => { setBad(""); setStep("id"); }}>Use a different email</Btn>\n        </>\n      ) : null}\n      {step === "details" ? (\n        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void details(); }}>\n          <Head title="Open your account" text="Your bank checks who you are with your BVN or NIN. It is sent for that check only and is never kept here." />\n          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">\n            <Field label="First name" value={d.first_name} onChange={put("first_name")} auto="given-name" max={60} focus />\n            <Field label="Last name" value={d.last_name} onChange={put("last_name")} auto="family-name" max={60} />\n          </div>\n          <Field label="Phone number" value={d.phone} onChange={put("phone")} mode="tel" auto="tel" max={14} hint="Eleven digits, starting with 0." />\n          <div>\n            <span className="mb-1.5 block text-left text-sm font-medium text-foreground">Check me with my</span>\n            <div className={cx(box(), "grid grid-cols-2 gap-1 bg-muted p-1")} role="radiogroup" aria-label="Check me with my">\n              {(["BVN", "NIN"] as const).map((t) => (\n                <button key={t} type="button" role="radio" aria-checked={d.id_type === t} onClick={() => setD((was) => ({ ...was, id_type: t }))}\n                  className={cx(box(), "h-10 text-sm font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-ring", d.id_type === t ? "bg-background text-foreground shadow-sm" : "text-muted-foreground")}>{t}</button>\n              ))}\n            </div>\n          </div>\n          <Field label={`Your ${d.id_type}`} value={d.number} onChange={(v) => put("number")(v.replace(/\\D/g, "").slice(0, 11))} mode="numeric" max={11} hint="Eleven digits." />\n          <Btn type="submit" busy={busy} disabled={!d.first_name.trim() || !d.last_name.trim() || d.phone.trim().length < 11 || d.number.length !== 11}>Continue</Btn>\n        </form>\n      ) : null}\n      {step === "otp" ? (\n        <>\n          <Head title="Enter your bank\'s code" text={`Your bank has texted a code to the phone number on your ${d.id_type}.`} />\n          <Digits label="Code from your bank" value={otp} onChange={setOtp} length={6} code />\n          <Btn busy={busy} disabled={otp.length < 4} onClick={finish}>Open my account</Btn>\n          <Btn quiet onClick={() => { setBad(""); setStep("details"); }}>Go back</Btn>\n        </>\n      ) : null}\n      {step === "pin" ? <PinSetup first={firstPin} onDone={onDone} onBack={onDone} /> : null}\n      {bad && step !== "pin" ? <Note bad>{bad}</Note> : null}\n    </div>\n  );\n}\n/** Sign-in and account opening, placed in a screen of this app. `onDone` runs once the customer is signed in. */\nexport function QuarterSignIn({ onDone, title, intro, className }: { onDone?: () => void; title?: string; intro?: string; className?: string }) {\n  const words: Words = { ...(title ? { title } : {}), ...(intro ? { intro } : {}) };\n  return <div className={cx("mx-auto w-full max-w-sm", className)}><SignInFlow onDone={() => onDone?.()} words={words} /></div>;\n}\n\n// \u2500\u2500\u2500\u2500\u2500 Approving a change \u2500\u2500\u2500\u2500\u2500\nconst ended = (p: Partial<QuarterResult> & { result: QuarterResult["result"] }): QuarterResult => ({ ok: p.result === "done", id: p.id ?? null, result: p.result, title: p.title ?? "", message: p.message ?? "" });\n/** `settle` tells the app how it ended, as soon as that is known; `close` takes the sheet away. */\nfunction ApproveFlow({ name, input, settle, close }: { name: string; input: unknown; settle: (r: QuarterResult) => void; close: () => void }) {\n  const [view, setView] = useState<"loading" | "ready" | "pin" | "end">("loading");\n  const [p, setP] = useState<QuarterPrepared | null>(null);\n  const [pin, setPin] = useState(""), [busy, setBusy] = useState(false), [bad, setBad] = useState(""), [lost, setLost] = useState(false);\n  const [end, setEnd] = useState<QuarterResult | null>(null);\n  const once = useRef(false);\n  const finish = useCallback((r: QuarterResult) => { settle(r); setEnd(r); setView("end"); if (r.result === "done") window.setTimeout(close, 1400); }, [settle, close]);\n  const leave = (r: QuarterResult) => { settle(r); close(); };\n  const load = useCallback(async () => {\n    setView("loading");\n    try {\n      const r = await quarterDoor.prepare(name, input);\n      if (!r.ok) { finish(ended({ id: r.id ?? null, result: r.result === "refused" ? "refused" : "not_started", title: r.title ?? "That couldn\'t be started", message: r.message ?? "Nothing was changed." })); return; }\n      setP(r); setPin(""); setBad(""); setView(r.has_pin ? "ready" : "pin");\n    } catch (e) { finish(ended({ result: "not_started", title: "That couldn\'t be started", message: said(e) })); }\n  }, [name, input, finish]);\n  useEffect(() => { if (once.current) return; once.current = true; void load(); }, [load]);\n  const approve = async () => {\n    if (!p?.ticket) return;\n    setBusy(true); setBad(""); setLost(false);\n    try {\n      const r = await quarterDoor.approve(p.ticket, pin);\n      if (r.ok) { finish(ended({ id: r.id ?? null, result: "done", title: p.summary?.title ?? "Done" })); return; }\n      if (r.result) { finish(ended({ id: r.id ?? null, result: r.result, title: r.title ?? "", message: r.message ?? "" })); return; }\n      setPin(""); setLost(r.set_pin === true); setBad([r.title, r.message].filter(Boolean).join(". ").replace(/\\.\\./g, "."));\n    } catch (e) { setBad(said(e)); }\n    setBusy(false);\n  };\n  if (view === "loading") return <div className="flex flex-col items-center gap-4 py-10" role="status"><span className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent motion-reduce:animate-none" aria-hidden /><p className="text-sm text-muted-foreground">Checking the details\u2026</p></div>;\n  if (view === "pin") return <PinSetup first={p?.first_pin === true} onDone={() => void load()} onBack={() => leave(ended({ id: p?.id ?? null, result: "cancelled" }))} />;\n  if (view === "end" && end) {\n    const kind = end.result === "done" ? "done" : end.result === "unclear" ? "wait" : "no";\n    return (\n      <div className="space-y-5 py-2 text-center">\n        <Mark kind={kind} />\n        <Head title={end.result === "done" ? "Done" : end.result === "unclear" ? "Being processed" : end.title || "That didn\'t go through"} text={end.result === "done" ? end.title : end.result === "unclear" ? end.message || "We\'re confirming this. Check your activity before trying again, so it isn\'t done twice." : end.message || "Nothing was changed."} />\n        {end.result === "done" ? null : <Btn onClick={close}>Close</Btn>}\n      </div>\n    );\n  }\n  const s = p?.summary;\n  return (\n    <div className="space-y-5">\n      <Head title={s?.title ?? "Approve"} />\n      {s && s.lines.length ? (\n        <dl className={cx(quarter.look().corners === "square" ? "rounded-md" : "rounded-2xl", "divide-y divide-border border border-border bg-background px-4")}>\n          {s.lines.map((l, i) => <div key={i} className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-4 py-3"><dt className="text-sm text-muted-foreground">{l.label}</dt><dd className="truncate text-right text-sm font-semibold tabular-nums text-foreground">{l.value}</dd></div>)}\n        </dl>\n      ) : null}\n      {s?.note ? <Note>{s.note}</Note> : null}\n      <div className="space-y-3 text-center">\n        <p className="text-sm font-medium text-foreground">Enter your PIN to approve</p>\n        {p?.practice ? <p className="text-xs text-muted-foreground">Practice mode: your PIN is 2580 unless you changed it. No real money moves.</p> : null}\n        <Digits label="Your PIN" value={pin} onChange={setPin} length={4} hide keypad={quarter.look().keypad} />\n      </div>\n      {bad ? <Note bad>{bad}</Note> : null}\n      {lost ? <Btn quiet onClick={() => setView("pin")}>Set a new PIN</Btn> : null}\n      <Btn busy={busy} disabled={pin.length !== 4} onClick={approve}>Approve</Btn>\n      <Btn quiet onClick={() => { if (p?.ticket) void quarterDoor.cancel(p.ticket).catch(() => undefined); leave(ended({ id: p?.id ?? null, result: "cancelled" })); }}>Cancel</Btn>\n    </div>\n  );\n}\n\n// \u2500\u2500\u2500\u2500\u2500 The identity check, shown here \u2500\u2500\u2500\u2500\u2500\nconst CHECK_ORIGIN = "https://verify.didit.me";\nfunction checkUrl(raw: string): string | null {\n  try { const u = new URL(raw); if (u.origin !== CHECK_ORIGIN || u.username || u.password) return null; u.searchParams.set("sdk_presentation", "embedded"); return u.toString(); } catch { return null; }\n}\nfunction IdentityCheck({ url, onDone }: { url: string; onDone: () => void }) {\n  const frame = useRef<HTMLIFrameElement>(null);\n  const src = checkUrl(url);\n  useEffect(() => {\n    const listen = (e: MessageEvent) => {\n      if (e.source !== frame.current?.contentWindow || e.origin !== CHECK_ORIGIN) return;\n      const type = typeof e.data === "object" && e.data !== null ? String((e.data as { type?: unknown }).type ?? "") : "";\n      if (type === "didit:completed" || type === "didit:cancelled" || type === "didit:close_request") onDone();\n    };\n    window.addEventListener("message", listen);\n    return () => window.removeEventListener("message", listen);\n  }, [onDone]);\n  // When the check sends the frame back to this app\'s own address, it has finished.\n  const back = () => { try { if (frame.current?.contentWindow?.location.origin === window.location.origin) onDone(); } catch { /* still on the check\'s own page */ } };\n  if (!src) return <div className="space-y-5"><Note bad>This check could not be opened. Please try again.</Note><Btn onClick={onDone}>Close</Btn></div>;\n  return (\n    <div className="space-y-3">\n      <iframe ref={frame} title="Identity check" src={src} onLoad={back} allow="camera; microphone; geolocation; clipboard-write; fullscreen; autoplay; encrypted-media" className="block h-[70dvh] w-full rounded-2xl border border-border bg-background" />\n      <Btn quiet onClick={onDone}>Close</Btn>\n    </div>\n  );\n}\n\n// \u2500\u2500\u2500\u2500\u2500 Account and security \u2500\u2500\u2500\u2500\u2500\nfunction AccountFlow({ onClose }: { onClose?: () => void }) {\n  const [level, setLevel] = useState<QuarterLevel | null>(null), [pin, setPin] = useState<QuarterPin | null>(null);\n  const [view, setView] = useState<"home" | "pin" | "check">("home");\n  const [url, setUrl] = useState(""), [busy, setBusy] = useState(false), [bad, setBad] = useState(""), [loaded, setLoaded] = useState(false);\n  const load = useCallback(async () => {\n    try { const [l, p] = await Promise.all([quarterDoor.level(), quarterDoor.pinState()]); setLevel(l); setPin(p); setBad(""); } catch (e) { setBad(said(e)); }\n    setLoaded(true);\n  }, []);\n  useEffect(() => { void load(); }, [load]);\n  const verify = async () => {\n    setBusy(true); setBad("");\n    try {\n      const r = await quarterDoor.levelStart();\n      if (r.url) { setUrl(r.url); setView("check"); }\n      else if (r.ok) await load();\n      else setBad(r.error === "in_review" ? "Your check is being reviewed. We\'ll email you when it\'s done." : r.error === "too_many_attempts" ? "You\'ve started a few checks today. Please try again tomorrow." : r.error === "nothing_to_do" ? "There\'s nothing more to check right now." : "The check couldn\'t be started just now. Please try again in a moment.");\n    } catch (e) { setBad(said(e)); }\n    setBusy(false);\n  };\n  if (view === "pin") return <PinSetup first={pin?.first_pin === true} onDone={() => { setView("home"); void load(); }} onBack={() => setView("home")} />;\n  if (view === "check") return <IdentityCheck url={url} onDone={() => { setView("home"); void load(); }} />;\n  const up = level?.upgrade ?? "off";\n  const row = cx(quarter.look().corners === "square" ? "rounded-md" : "rounded-2xl", "border border-border bg-background p-4 text-left");\n  return (\n    <div className="space-y-4">\n      <Head title="Account and security" />\n      {!loaded ? <div className="flex justify-center py-8" role="status"><span className="h-7 w-7 animate-spin rounded-full border-2 border-primary border-t-transparent motion-reduce:animate-none" aria-hidden /></div> : null}\n      {loaded && level?.level ? (\n        <div className={row}>\n          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Your level</p>\n          <p className="mt-1 text-base font-semibold text-foreground">Level {level.level.level} \xB7 {level.level.name}</p>\n          {up === "in_review" ? <p className="mt-1 text-sm text-muted-foreground">Your check is being reviewed.</p> : null}\n          {up === "bank_first" ? <p className="mt-1 text-sm text-muted-foreground">Finish opening your bank account to go further.</p> : null}\n          {level.next && (up === "available" || up === "declined" || up === "in_progress") ? (\n            <div className="mt-3 space-y-2">\n              <p className="text-sm text-muted-foreground">{up === "declined" ? "Your last check wasn\'t accepted. You can try again." : `Verify your identity to reach Level ${level.next.level} \xB7 ${level.next.name}.`}</p>\n              <Btn busy={busy} onClick={verify}>{up === "in_progress" ? "Continue your check" : "Verify my identity"}</Btn>\n            </div>\n          ) : null}\n        </div>\n      ) : null}\n      {loaded && pin?.ok ? (\n        <div className={row}>\n          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Your PIN</p>\n          <p className="mt-1 text-sm text-muted-foreground">{pin.locked_minutes > 0 ? `Locked for ${pin.locked_minutes} more minute${pin.locked_minutes === 1 ? "" : "s"}. You can set a new one now.` : pin.has_pin ? "It approves every payment and change." : "You need one to approve payments and changes."}</p>\n          <div className="mt-3"><Btn quiet onClick={() => setView("pin")}>{pin.has_pin ? "Change my PIN" : "Set my PIN"}</Btn></div>\n        </div>\n      ) : null}\n      {bad ? <Note bad>{bad}</Note> : null}\n      <Btn quiet onClick={() => { void quarter.signOut(); onClose?.(); }}>Sign out</Btn>\n    </div>\n  );\n}\n/** The customer\'s level, identity check, PIN and sign-out, placed in a screen of this app. */\nexport function QuarterAccount({ className }: { className?: string }) {\n  const { signedIn } = useQuarter();\n  return <div className={cx("mx-auto w-full max-w-sm", className)}>{signedIn ? <AccountFlow /> : <SignInFlow onDone={() => undefined} />}</div>;\n}\n\n// \u2500\u2500\u2500\u2500\u2500 The sheet these open in \u2500\u2500\u2500\u2500\u2500\ntype Open = { key: number; label: string; body: (close: () => void) => ReactNode; closed: () => void };\nlet open: Open | null = null, count = 0, mounted = false;\nconst watchers = new Set<() => void>();\nconst show = (next: Open | null) => { open = next; for (const w of [...watchers]) w(); };\nfunction Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {\n  const [shown, setShown] = useState(false);\n  const look = quarter.look();\n  useEffect(() => {\n    const t = window.setTimeout(() => setShown(true), 10);\n    const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };\n    const was = document.body.style.overflow;\n    document.body.style.overflow = "hidden";\n    window.addEventListener("keydown", key);\n    return () => { window.clearTimeout(t); window.removeEventListener("keydown", key); document.body.style.overflow = was; };\n  }, [onClose]);\n  return (\n    <div className={cx("fixed inset-0 z-[2147483000] flex justify-center", look.sheet === "center" ? "items-center p-4" : "items-end sm:items-center sm:p-4")} role="dialog" aria-modal="true" aria-label={label}>\n      <button type="button" aria-label="Close" onClick={onClose} className={cx("absolute inset-0 h-full w-full cursor-default bg-black/55 transition-opacity duration-200 motion-reduce:transition-none", shown ? "opacity-100" : "opacity-0")} />\n      <div className={cx(look.sheet === "center" ? PANEL[look.corners].replace(/rounded-t-\\S+ sm:/, "") : PANEL[look.corners], "relative max-h-[94dvh] w-full max-w-md overflow-y-auto border border-border bg-card px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 text-card-foreground shadow-2xl transition duration-300 ease-out motion-reduce:transition-none sm:px-6 sm:pb-6",\n        shown ? "translate-y-0 opacity-100" : "translate-y-6 opacity-0")}>\n        <div className="mb-3 flex items-center justify-between">\n          <span className={cx("h-1.5 w-10 rounded-full bg-border", look.sheet === "center" ? "invisible" : "mx-auto sm:invisible")} aria-hidden />\n          <button type="button" onClick={onClose} aria-label="Close" className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">\n            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>\n          </button>\n        </div>\n        {children}\n      </div>\n    </div>\n  );\n}\nconst watch = (w: () => void) => { watchers.add(w); return () => { watchers.delete(w); }; };\nfunction Host() {\n  const now = useSyncExternalStore(watch, () => open, () => null);\n  const close = useCallback(() => { const was = open; if (!was) return; show(null); was.closed(); }, []);\n  return now ? <Sheet key={now.key} label={now.label} onClose={close}>{now.body(close)}</Sheet> : null;\n}\nfunction present(label: string, body: (close: () => void) => ReactNode, closed: () => void) {\n  if (!mounted) {\n    mounted = true;\n    const el = document.createElement("div");\n    el.setAttribute("data-quarter-sheets", "");\n    document.body.appendChild(el);\n    createRoot(el).render(<Host />);\n  }\n  // One sheet at a time: whatever was open ends as closed.\n  const was = open;\n  if (was) was.closed();\n  show({ key: ++count, label, body, closed });\n}\n\n/** Opens sign-in as a sheet. Answers true once the customer is signed in, false when they close it. */\nexport function openSignIn(): Promise<boolean> {\n  return new Promise((resolve) => {\n    let settled = false;\n    const end = (ok: boolean) => { if (settled) return; settled = true; resolve(ok); };\n    present("Sign in", (close) => <SignInFlow focus onDone={() => { end(true); close(); }} />, () => end(quarter.signedIn()));\n  });\n}\n/** Opens the approval sheet for one change and answers with how it ended. */\nexport function openApprove<K extends keyof QuarterAsks>(name: K, input: QuarterAsks[K]): Promise<QuarterResult> {\n  return new Promise((resolve) => {\n    let settled = false;\n    const end = (r: QuarterResult) => { if (settled) return; settled = true; resolve(r); };\n    present("Approve", (close) => <ApproveFlow name={String(name)} input={input} settle={end} close={close} />, () => end(ended({ result: "cancelled" })));\n  });\n}\n/** Opens account and security as a sheet. */\nexport function openAccount(): Promise<void> {\n  return new Promise((resolve) => { present("Account and security", (close) => <AccountFlow onClose={close} />, () => resolve()); });\n}\n';
+
+// src/server/rails/app-kit.ts
+var kitSource = () => quarter_tsx_default;
+function sealedFiles(cfg) {
+  return [{ path: HELPER_PATH, content: helperSource(cfg) }, { path: KIT_PATH, content: kitSource() }];
 }
 
 // src/server/quarter-app-kit.server.ts
@@ -160267,7 +160337,7 @@ async function quarterAppKit(projectId) {
   try {
     const { data: data2, error } = await supabaseAdmin.from("quarter_products").select("partner_id, app").eq("project_id", projectId).maybeSingle();
     if (error || !data2 || data2.app !== true || typeof data2.partner_id !== "string") return null;
-    return [{ path: HELPER_PATH, content: helperSource({ site: data2.partner_id, api: "", sealed: "" }) }];
+    return sealedFiles({ site: data2.partner_id, api: "" });
   } catch {
     return null;
   }
@@ -180631,9 +180701,9 @@ ${buildTarget.systemPromptAddendum}
 ${webSubtypeBlock}` : webSubtypeBlock;
   let backend2 = body.projectId ? await lookupBackendForGenerate(body.projectId) : null;
   let sharedBackend = !backend2 && body.projectId ? await lookupSharedBackendForGenerate(body.projectId) : null;
-  const sealedFiles = body.projectId ? await quarterAppKit(body.projectId) : null;
+  const sealedFiles2 = body.projectId ? await quarterAppKit(body.projectId) : null;
   let productNeedsBackend = null;
-  if (isInitial && !sealedFiles) {
+  if (isInitial && !sealedFiles2) {
     try {
       const { deriveIntentContract: deriveIntentContract2 } = await Promise.resolve().then(() => (init_intent_contract(), intent_contract_exports));
       const c = deriveIntentContract2(latestUserMessage(messages), null);
@@ -180651,7 +180721,7 @@ ${webSubtypeBlock}` : webSubtypeBlock;
     productNeedsBackend,
     hasBackend: Boolean(backend2),
     hasSharedBackend: Boolean(sharedBackend),
-    dataElsewhere: Boolean(sealedFiles)
+    dataElsewhere: Boolean(sealedFiles2)
   });
   if (intentActions.enabledSharedBackend && body.projectId) {
     sharedBackend = await lookupSharedBackendForGenerate(body.projectId);
@@ -182441,7 +182511,7 @@ Satisfy this exact outcome; do not substitute a different feature, page, or prod
               files: seedFiles,
               // The kit the commit applies, visible (read-only) to reads and
               // import validation so advertised modules actually resolve.
-              reference: applyScaffoldKit([], { backend: backend2 ?? void 0, sharedBackend: sharedBackend ?? void 0, target: buildTarget.id, sealedFiles: sealedFiles ?? void 0 }).filter((f) => f.path !== "src/App.tsx" && !f.path.startsWith("src/pages/") && !seedFiles.some((s) => s.path === f.path)).filter((f) => !isPausedKitPath(f.path)).concat(fbContext.reference),
+              reference: applyScaffoldKit([], { backend: backend2 ?? void 0, sharedBackend: sharedBackend ?? void 0, target: buildTarget.id, sealedFiles: sealedFiles2 ?? void 0 }).filter((f) => f.path !== "src/App.tsx" && !f.path.startsWith("src/pages/") && !seedFiles.some((s) => s.path === f.path)).filter((f) => !isPausedKitPath(f.path)).concat(fbContext.reference),
               seedPaths: seedFiles.map((f) => f.path),
               callModel,
               secondaryPages: planned,
@@ -182453,7 +182523,7 @@ Satisfy this exact outcome; do not substitute a different feature, page, or prod
                 const { readinessOf: readinessOf2 } = await Promise.resolve().then(() => (init_readiness(), readiness_exports));
                 const authored = projectAuthoredFiles(tree);
                 const proposed = ensureRenderableShell(
-                  applyScaffoldKit(authored, { backend: backend2 ?? void 0, sharedBackend: sharedBackend ?? void 0, target: buildTarget.id, sealedFiles: sealedFiles ?? void 0 }),
+                  applyScaffoldKit(authored, { backend: backend2 ?? void 0, sharedBackend: sharedBackend ?? void 0, target: buildTarget.id, sealedFiles: sealedFiles2 ?? void 0 }),
                   detectedWebSubtype
                 ).files;
                 const v = await verifyProposedSource2({
@@ -182660,7 +182730,7 @@ Satisfy this exact outcome; do not substitute a different feature, page, or prod
             backend: backend2 ?? void 0,
             sharedBackend: sharedBackend ?? void 0,
             target: buildTarget.id,
-            sealedFiles: sealedFiles ?? void 0
+            sealedFiles: sealedFiles2 ?? void 0
           });
           nextFiles = ensureRenderableShell(nextFiles, detectedWebSubtype).files;
         } else {
@@ -182684,7 +182754,7 @@ Satisfy this exact outcome; do not substitute a different feature, page, or prod
                 backend: backend2 ?? void 0,
                 sharedBackend: sharedBackend ?? void 0,
                 target: buildTarget.id,
-                sealedFiles: sealedFiles ?? void 0
+                sealedFiles: sealedFiles2 ?? void 0
               });
               const healed = runAllRepairs(healedScaffold);
               const before = new Map(currentFiles.map((f) => [f.path, f.content]));
@@ -182832,7 +182902,7 @@ Re-emit ONLY the refused work as a single patch_files tool call that respects th
                 backend: backend2 ?? void 0,
                 sharedBackend: sharedBackend ?? void 0,
                 target: buildTarget.id,
-                sealedFiles: sealedFiles ?? void 0
+                sealedFiles: sealedFiles2 ?? void 0
               });
               const healed = runAllRepairs(healedScaffold);
               const before = new Map(currentFiles.map((f) => [f.path, f.content]));
@@ -183271,7 +183341,7 @@ ${currentContent.slice(0, 24e3)}${currentContent.length > 24e3 ? "\n/* ...trimme
             backend: backend2 ?? void 0,
             sharedBackend: sharedBackend ?? void 0,
             target: buildTarget.id,
-            sealedFiles: sealedFiles ?? void 0,
+            sealedFiles: sealedFiles2 ?? void 0,
             keepPaths: patchedTouched
           });
           const patchedByPath = new Map(patched.map((f) => [f.path, f.content]));

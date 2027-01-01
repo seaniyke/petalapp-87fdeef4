@@ -269,7 +269,11 @@ export async function pinState(sb: any, customer: { id: string; email?: string |
 }
 /** A brand-new customer's first PIN: allowed without a code only minutes after they proved their email and their bank's code, and only when no PIN exists. */
 export async function setFirstPin(sb: any, token: string, pin: string): Promise<{ ok: true } | { ok: false; message: string }> {
-  const g = await gate(sb, token), key = secret();
+  return setFirstPinFor(sb, await gate(sb, token), pin);
+}
+/** The same for a session already found (a built app's pass names its session, not the session's secret). */
+export async function setFirstPinFor(sb: any, g: Gate | null, pin: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  const key = secret();
   if (!g || !key || g.s.opened_by !== "customer") return { ok: false, message: "This page has expired. Open it again." };
   const weak = pinProblem(pin);
   if (weak) return { ok: false, message: weak };
@@ -289,7 +293,9 @@ const CODE_PROBLEM: Record<Exclude<CodeResult, "sent">, string> = {
 };
 /** Emails the customer the code that lets them set or change their PIN. */
 export async function sendPinCode(sb: any, token: string, origin: string): Promise<{ ok: true; email_hint: string | null } | { ok: false; message: string }> {
-  const g = await gate(sb, token);
+  return sendPinCodeFor(sb, await gate(sb, token), origin);
+}
+export async function sendPinCodeFor(sb: any, g: Gate | null, origin: string): Promise<{ ok: true; email_hint: string | null } | { ok: false; message: string }> {
   if (!g) return { ok: false, message: "This page has expired. Open it again." };
   const r = await sendCode(sb, g.partner, g.customer, "pin", origin);
   return r === "sent" ? { ok: true, email_hint: emailHint(g.customer.email) } : { ok: false, message: CODE_PROBLEM[r] };
@@ -297,7 +303,10 @@ export async function sendPinCode(sb: any, token: string, origin: string): Promi
 
 /** Sets the PIN. Needs the emailed code, so having the page open is not enough to choose the PIN that moves money. */
 export async function setPin(sb: any, token: string, code: string, pin: string): Promise<{ ok: true } | { ok: false; message: string }> {
-  const g = await gate(sb, token), key = secret();
+  return setPinFor(sb, await gate(sb, token), code, pin);
+}
+export async function setPinFor(sb: any, g: Gate | null, code: string, pin: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  const key = secret();
   if (!g || !key) return { ok: false, message: "This page has expired. Open it again." };
   const weak = pinProblem(pin);
   if (weak) return { ok: false, message: weak };
@@ -381,7 +390,9 @@ export async function banksFor(g: Gate | null, baseUrl: string): Promise<{ code:
 export type TransferPreview = { ok: true; account_name: string; session_id: string; fee: string; total: string } | { ok: false; explained: Explained };
 /** Before the PIN: who the money would go to, what it costs, and whether there is enough. Nothing moves. */
 export async function previewTransfer(sb: any, token: string, input: unknown, baseUrl: string): Promise<TransferPreview> {
-  const g = await gate(sb, token);
+  return previewTransferFor(sb, await gate(sb, token), input, baseUrl);
+}
+export async function previewTransferFor(sb: any, g: Gate | null, input: unknown, baseUrl: string): Promise<TransferPreview> {
   if (!g) return { ok: false, explained: EXPIRED };
   const b = TransferPreviewInput.safeParse(input);
   if (!b.success) return { ok: false, explained: { title: "Check the details", body: b.error.issues[0]?.message ?? "Enter the bank, a 10-digit account number and an amount.", nothingMoved: true, actions: [] } };
@@ -418,7 +429,9 @@ export function done(r: { status: number; data: any }): PaymentResult | null {
 
 /** Sends money to a bank account for the session's customer, after the PIN. */
 export async function sendMoney(sb: any, token: string, input: unknown, baseUrl: string): Promise<PaymentResult> {
-  const g = await gate(sb, token);
+  return sendMoneyFor(sb, await gate(sb, token), input, baseUrl);
+}
+export async function sendMoneyFor(sb: any, g: Gate | null, input: unknown, baseUrl: string): Promise<PaymentResult> {
   if (!g) return { ok: false, explained: EXPIRED };
   const b = TransferInput.safeParse(input);
   if (!b.success) return { ok: false, explained: { title: "Check the details", body: b.error.issues[0]?.message ?? "Something is missing.", nothingMoved: true, actions: [] } };

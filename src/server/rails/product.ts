@@ -11,7 +11,7 @@ import { trialOf } from "./trial";
 import { PARTS, PART_WORDS, programOf, serviceAddress, shows, type Part } from "@/lib/quarter-plan";
 import { isProductPrice } from "@/lib/quarter-product-price";
 import { designLine, type AppDesign } from "@/lib/quarter-app-design";
-import { APP_PATH, HELPER_PATH, appProblems, builderBrief, type Offers } from "@/lib/quarter-app-catalogue";
+import { APP_PATH, appProblems, builderBrief, isSealedPath, type Offers } from "@/lib/quarter-app-catalogue";
 
 /** Tries at getting a product written, or put online, before Quarter's owner is called in. Never tries at its design. */
 export const MAX_ATTEMPTS = 3;
@@ -127,7 +127,7 @@ export function productPrompt(b: { name: string; brief: string; parts: Part[] | 
     b.design ? `The business chose a starting direction for its customers' app, and the website and the app should feel like one product: ${designLine(b.design)}. Build the app from that direction, make it this business's own, and draw it that way wherever it appears on the website.` : "",
     (b.color ?? b.design?.color) ? `Colour: the business's colour is ${(b.color ?? b.design?.color ?? "").toLowerCase()}. It is already installed as the primary colour, with a text colour measured to be readable on it. Use that pair for the main buttons and brand surfaces, and never write this or any other colour value by hand.` : "",
     "Readable everywhere: the finished website is measured in a browser, on a phone and a computer, on every page. Every piece of text, and every button's label, must stand out from what is behind it by at least 4.5 to 1 (3 to 1 for text of 24px or more, or 19px and bold). Text on a coloured button uses the text colour made for that button's colour, never the text colour of another surface.",
-    app ? `Accounts and money: customers open and use their accounts in the app under ${APP_PATH}, built as described under THE CUSTOMER APP below. Neither the website nor the app ever takes a password, a PIN, a code, a card number or an identity number, and neither keeps customer records.`
+    app ? `Accounts and money: customers open and use their accounts in the app under ${APP_PATH}, built as described under THE CUSTOMER APP below. Signing in, the PIN and identity details are typed only in the finished parts described there: you never draw a field for a password, a PIN, a code, a card number or an identity number, and neither the website nor the app keeps customer records.`
       : `Accounts and money: customers open and use their accounts in the business's own app at ${address}. Every "Open an account", "Sign in", "Get started" or similar button is a plain link to ${address}. The website itself never takes sign-in details, a PIN, a card number or a payment, keeps no customer records and has no page under ${APP_PATH}.`,
     on.length ? `Customers can use these today, and the website may describe them: ${on.map((p) => PART_WORDS[p].name.toLowerCase()).join(", ")}.` : "",
     b.thrift ? "Customers save together in thrift groups after they sign in: everyone in a group pays the same amount on a schedule and each person takes a turn receiving it, and each payment goes straight to the person whose turn it is. The website may present this as its main service. Never say money is held, locked or pooled, and never call it a loan, an investment or interest." : "",
@@ -164,7 +164,7 @@ const LEAKS: Array<{ re: RegExp; what: string }> = [
  */
 export const HOUSE_RULES = [
   "What is never built: no admin, back office, staff area or owner's dashboard, and no page for the business's owner to manage customers, money or settings. The owner runs the business somewhere else. A page that previews the app is named for what it shows, never \"Dashboard\" or \"Admin\".",
-  "No sign-in form, password box, PIN box, one-time code box, card number or security code field, and no field that takes an identity number, anywhere in the product. Those are typed only on the secure screens a customer is handed to, never on a page of this product.",
+  "No sign-in form, password box, PIN box, one-time code box, card number or security code field, and no field that takes an identity number, is ever drawn by you, anywhere in the product. Those are typed only in the finished sign-in, PIN and approval parts a product with a customer app is given, or in the business's own app a website links to.",
   "A list shows at most four lines at a time and pages to the rest. A payment drawn on a screen is shown as received, sent or being processed, never as failed.",
   "No light and dark switch unless the founder asked for one. The business's real name and a logo mark on every page.",
 ] as const;
@@ -179,19 +179,19 @@ const SECRET_FIELD = /<(?:input|Input)\b[^>]*?(?:type=["']password["']|autoCompl
 export function forbiddenParts(files: Array<{ path: string; content: string }>): string[] {
   const out: string[] = [];
   for (const f of files) {
-    if (!/^src\/.+\.(tsx|ts)$/.test(f.path) || f.path === HELPER_PATH || /^src\/(integrations|components\/(ui|examples|blocks))\//.test(f.path)) continue;
+    if (!/^src\/.+\.(tsx|ts)$/.test(f.path) || isSealedPath(f.path) || /^src\/(integrations|components\/(ui|examples|blocks))\//.test(f.path)) continue;
     const route = OWN_ROUTE.exec(f.path);
     if (route) out.push(`${f.path}: admin: the website has a "${(route[1] ?? "").toLowerCase()}" page. A built product never has an admin, back office or staff area.`);
     else if (/\b(admin (panel|dashboard|console|area)|back office|staff (portal|login))\b/i.test(f.content.replace(/https?:\/\/[^\s"'`)]+/g, " "))) out.push(`${f.path}: admin: the website offers an admin or back office. A built product never has one.`);
     const field = SECRET_FIELD.exec(f.content);
-    if (field) out.push(`${f.path}: own form: the website has a field that takes a password, a PIN, a code, a card or an identity number ("${clean(field[0], 70)}"). Those are only ever typed on the secure screens a customer is handed to.`);
+    if (field) out.push(`${f.path}: own form: the website has a field that takes a password, a PIN, a code, a card or an identity number ("${clean(field[0], 70)}"). Those are only ever typed in the finished sign-in, PIN and approval parts, never in a field of the product's own.`);
   }
   return out.slice(0, 6);
 }
 export function leakedWording(files: Array<{ path: string; content: string }>): string[] {
   const out: string[] = [];
   for (const f of files) {
-    if (!/^src\/.+\.(tsx|ts|md|json)$/.test(f.path) || f.path === HELPER_PATH || /^src\/(integrations|components\/ui)\//.test(f.path)) continue;
+    if (!/^src\/.+\.(tsx|ts|md|json)$/.test(f.path) || isSealedPath(f.path) || /^src\/(integrations|components\/ui)\//.test(f.path)) continue;
     const text = f.content.replace(/https?:\/\/[^\s"'`)]+/g, " ");
     for (const leak of LEAKS) {
       const hit = leak.re.exec(text);
@@ -286,8 +286,8 @@ const HOW_MEASURED: Array<[RegExp, string]> = [
   [/no loaded photograph or substantial product visual/, "How the first screen is measured: inside the same section as the headline and its main button there must be a picture at least 120px wide and 80px tall that shows without scrolling. A loaded photograph (an img element of that size) counts. The product drawn in code counts only when its outermost element carries the attribute data-product-preview: a drawing made of boxes and text is not seen without it. Add that attribute to the drawn product, or enlarge the photograph, and keep it in the headline's own section."],
   [/colour contrast:/, "How readability is measured: for each piece of text the browser compares the text's colour with the colour actually behind it. The result must be at least 4.5 to 1, or 3 to 1 for text of 24px or more (19px when bold). Fix it with the matching pair of colours: on the primary colour use the primary text colour, on a card the card text colour, and so on. Do not write a colour value by hand, and do not change the primary colour."],
   [/: admin: /, "How this is read: no file under the pages folder may be named admin, back office, staff, cms, owner, console or manage, and no page may offer one in words. Remove the page and every link to it; do not rename it."],
-  [/: own form: /, "How this is read: no input anywhere in the product may be a password, PIN, one-time code, card or identity number field. Remove the field and whatever submits it, and keep the button that led there going where the product's other sign-in buttons go."],
-  [/: app: /, `How the app is read: the product's own files are searched for the names given to \`quarter.read\` and \`quarter.ask\` (only the names listed for this product exist), for any call to the network or a database that does not go through @/lib/quarter, and for anything about a customer kept in the browser's storage. The customers' app lives under ${APP_PATH}, calls \`quarter.returned()\` once when it starts, and offers one button that calls \`quarter.signIn()\` when nobody is signed in. Never edit @/lib/quarter itself.`],
+  [/: own form: /, "How this is read: no input in the product's own files may be a password, PIN, one-time code, card or identity number field. Remove the field and whatever submits it. In a product with a customer app, signing in is `<QuarterSignIn />` or `quarter.signIn()` and approving is `quarter.ask()`; on a website alone, keep the button that led there going where the other sign-in buttons go."],
+  [/: app: /, `How the app is read: the product's own files are searched for the names given to \`quarter.read\` and \`quarter.ask\` (only the names listed for this product exist), for any call to the network or a database that does not go through @/lib/quarter, for \`quarterDoor\`, for anything about a customer kept in the browser's storage, and for any address that takes the customer out of the app. The customers' app lives under ${APP_PATH} and, when nobody is signed in, shows \`<QuarterSignIn />\` from @/components/quarter or a button that calls \`quarter.signIn()\`. Never edit @/lib/quarter or @/components/quarter.`],
   [/wording follows the copyright line/, "How the footer is read: after the element that holds the copyright line, no sentence may appear before the footer closes. Remove the sentence; do not move it above the copyright line."],
 ];
 

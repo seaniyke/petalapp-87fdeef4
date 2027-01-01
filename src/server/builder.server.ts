@@ -159,15 +159,15 @@ export async function postBuildToRailway(args: {
   let verify = args.verify;
   if (quarterProduct) {
     const { trialWorker } = await import("./rails/trial-worker");
-    // A product built with its customers' own app ships Quarter's helper file as Quarter wrote it, may talk only to
+    // A product built with its customers' own app ships Quarter's helper file and in-app parts as Quarter wrote them, may talk only to
     // Quarter and its assistant, and is checked signed in as a practice customer.
     const app = quarterProduct.app === true ? await (await import("./rails/product-delivery.server")).appDelivery(supabaseAdmin, quarterProduct.partner_id, guarded, args.verify) : null;
     if (quarterProduct.app === true && !app) throw new Error("Quarter product app could not be sealed for delivery");
-    const own = new Set(["public/_worker.js", "public/_routes.json", ...(app ? [app.helper.path, app.helper.path.replace(/\.ts$/, ".tsx")] : [])]);
+    const own = new Set(["public/_worker.js", "public/_routes.json", ...(app ? app.sealed.flatMap((f) => [f.path, f.path.replace(/\.tsx?$/, ".ts"), f.path.replace(/\.tsx?$/, ".tsx")]) : [])]);
     delivery = [...guarded.filter((f) => !own.has(f.path)),
       { path: "public/_worker.js", content: trialWorker(args.projectId, process.env["QUARTER_DASHBOARD_ORIGIN"] || "https://usequarter.com", app?.policy) },
       { path: "public/_routes.json", content: JSON.stringify({ version: 1, include: ["/*"], exclude: [] }) },
-      ...(app ? [app.helper] : [])];
+      ...(app ? app.sealed : [])];
     if (app) verify = app.verify;
     // Crash reports go to the one address the product's pages are allowed to call.
     const { INGEST_PATH } = await import("./preview-guard.server");
