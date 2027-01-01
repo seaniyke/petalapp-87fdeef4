@@ -38967,6 +38967,7 @@ function detectIntents(userText, assistantText) {
 var BACKEND_ENTITY_WORDS, BACKEND_PERSIST_VERBS, ACCOUNTS_OPT_OUT, DEVICE_ONLY, SHOP_BUTTONS, AI_PROVIDER_NAMES, AI_ACTION_VERBS, RULES, BACKEND_OPT_OUT;
 var init_intent_registry = __esm({
   "src/lib/intent-registry.ts"() {
+    "use strict";
     init_define_import_meta_env();
     init_site_flags();
     BACKEND_ENTITY_WORDS = /\b(post|posts|comment|comments|order|orders|booking|bookings|invoice|invoices|task|tasks|todo|todos|note|notes|message|messages|product|products|listing|listings|review|reviews|appointment|appointments|reservation|reservations|customer|customers|client|clients|profile|profiles|account|accounts)\b/i;
@@ -160019,12 +160020,18 @@ var ThriftJoinInput = external_exports.object({ code: external_exports.string().
 
 // src/lib/quarter-app-catalogue.ts
 var always = () => true;
+var Naira = external_exports.string().regex(/^\d{1,9}(\.\d{1,2})?$/, "an amount in naira");
+var Who = external_exports.string().trim().min(3).max(120).refine((v) => !v.replace(/^@/, "").includes("@"), "a username, phone number or account number");
+var CHECKED = (found) => `{ ok: boolean; ${found}; explained?: { title: string; body: string } }`;
 var READS = {
   home: { gives: `{ business: string; practice: boolean; first_name: string | null; username: string | null; level: { level: number; name: string } | null; has_bank: boolean; has_pin: boolean; account: { account_number: string | null; account_name: string | null; bank: string | null; balance: string | null; currency: "ngn" } | null }`, says: "first name, username, level, account number, bank and spendable balance", when: always },
-  "activity.list": { gives: `{ lines: Array<{ direction: "credit" | "debit"; amount: string; narration: string; at: string | null; type?: string; reference?: string; balance_after?: string }> | null; more?: boolean }`, takes: `{ page?: number }`, says: "money in and out, newest first, a page at a time ({ page })", when: always, input: external_exports.object({ page: external_exports.number().int().min(0).max(1e3).default(0) }).strict() },
+  "activity.list": { gives: `{ lines: Array<{ direction: "credit" | "debit"; amount: string; narration: string; at: string | null; type?: string; reference?: string; balance_after?: string }> | null; more?: boolean }`, takes: `{ page?: number; from?: string; to?: string }`, says: "money in and out, newest first, a page at a time, for all time or between two days written YYYY-MM-DD ({ page, from?, to? })", when: always, input: external_exports.object({ page: external_exports.number().int().min(0).max(1e3).default(0), from: external_exports.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: external_exports.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).strict() },
+  "transfer.check": { gives: CHECKED("name?: string; fee?: string; total?: string"), takes: `{ bank_code: string; account_number: string; amount: string }`, says: "the real name on a bank account, with the fee and total for an amount, before anything is sent ({ bank_code, account_number, amount })", when: always, input: external_exports.object({ bank_code: external_exports.string().regex(/^\d{3,10}$/), account_number: external_exports.string().regex(/^\d{10}$/), amount: Naira }).strict() },
+  "people.find": { gives: CHECKED("name?: string; username?: string | null; fee?: string"), takes: `{ who: string; amount?: string }`, says: "another customer of this business by their username, phone number or account number: their name and the fee ({ who, amount? })", when: always, input: external_exports.object({ who: Who, amount: Naira.optional() }).strict() },
   banks: { gives: `Array<{ code: string; name: string }>`, says: "the banks money can be sent to ({ code, name })", when: always },
   "beneficiaries.list": { gives: `{ ok: boolean; items: Array<{ id: string; bank_code: string; bank_name: string; account_number: string; account_name: string; last_sent_at: string }> }`, says: "people this customer has sent money to before", when: always },
   "bills.catalog": { gives: `{ options: Array<{ id: string; name: string; logo: string | null }> }`, takes: `{ kind: "airtime" | "data" | "tv" | "power" }`, says: "who can be paid for airtime, data, tv or power ({ kind })", when: always, input: external_exports.object({ kind: external_exports.enum(["airtime", "data", "tv", "power"]) }).strict() },
+  "bills.check": { gives: CHECKED("name?: string | null; address?: string | null"), takes: `{ category_id: string; number: string }`, says: "the name on an electricity meter or a TV decoder before it is paid ({ category_id, number })", when: always, input: external_exports.object({ category_id: external_exports.string().regex(/^[a-f0-9]{24}$/i), number: external_exports.string().regex(/^[A-Za-z0-9]{5,30}$/) }).strict() },
   "bills.plans": { gives: `{ plans: Array<{ code: string; name: string; amount: string }> }`, takes: `{ category_id: string }`, says: "the plans one of them sells ({ category_id })", when: always, input: external_exports.object({ category_id: external_exports.string().regex(/^[a-f0-9]{24}$/i) }).strict() },
   "thrift.home": { gives: `{ ok: boolean; groups?: Array<{ id: string; name: string; amount: string; frequency: "daily" | "weekly" | "monthly"; slots: number; status: "open" | "running" | "closed"; order: "joined" | "random"; code: string | null; mine: boolean; starts_on: string | null; fee?: string; members: Array<{ id: string; name: string; position: number | null; me: boolean; owner: boolean }>; rounds: Array<{ round: number; due: string; open: boolean; to: string; yours: boolean; paid: number; state: "yours" | "paid" | "processing" | "due" | "upcoming" }> }> }`, says: "the customer's thrift groups: members, rounds, whose turn, what is due", when: (o) => o.thrift },
   "savings.home": { gives: `{ ok: boolean; locked?: string; paused_cards?: number; goals?: Array<{ id: string; name: string; target: string; saved: string; release_on: string; every: "daily" | "weekly" | "monthly" | null; step: string | null; started_on: string; status: "saving" | "released"; adds: number; kind?: "goal" | "akawo"; keep?: string | null; auto?: boolean; breaking?: boolean; early_fee?: string | null }> }`, says: "the customer's savings goals and daily cards, and what is set aside", when: (o) => o.savings || o.akawo },
@@ -160038,7 +160045,6 @@ var READS = {
   "activity.year": { gives: `{ ok: boolean; year?: number; complete?: boolean; payments?: number; money_in?: string; money_out?: string; months?: Array<{ month: string; money_in: string; money_out: string }>; busiest_month?: string | null; top?: { label: string; amount: string; count: number } | null; biggest?: { amount: string; narration: string; at: string | null } | null }`, takes: `{ last_year?: boolean }`, says: "the customer's year in a few figures: money in and out, each month, the busiest month, what most was spent on and the biggest payment ({ last_year? }); complete is false when the year had more payments than were counted", when: always, input: external_exports.object({ last_year: external_exports.boolean().optional() }).strict() },
   proposal: { gives: `{ ok: boolean; id?: string; ask?: string; state?: "pending" | "working" | "done" | "refused" | "unclear" | "cancelled" | "expired"; title?: string; body?: string }`, takes: `{ id: string }`, says: "how a change the app asked for ended ({ id })", when: always, input: external_exports.object({ id: external_exports.string().uuid() }).strict() }
 };
-var Naira = external_exports.string().regex(/^\d{1,9}(\.\d{1,2})?$/, "an amount in naira");
 var Goal = external_exports.object({ goal: external_exports.string().uuid() }).strict();
 var Group = external_exports.object({ group: external_exports.string().uuid() }).strict();
 var money = (v) => `\u20A6${Number(v ?? 0).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -160051,6 +160057,22 @@ var ASKS = {
     money: true,
     input: external_exports.object({ bank_code: external_exports.string().regex(/^\d{3,10}$/), account_number: external_exports.string().regex(/^\d{10}$/, "a 10-digit account number"), amount: Naira, narration: external_exports.string().trim().max(60).optional() }).strict(),
     summary: (i, f) => ({ title: `Send ${money(i.amount)}`, lines: [{ label: "To", value: f["name"] ?? "" }, { label: "Account", value: `${i.account_number}${f["bank"] ? ` \xB7 ${f["bank"]}` : ""}` }, ...f["fee"] ? [{ label: "Fee", value: money(f["fee"]) }] : [], ...f["total"] ? [{ label: "Total", value: money(f["total"]) }] : []] })
+  },
+  "people.send": {
+    takes: `{ who: string; amount: string; narration?: string }`,
+    says: "send money to another customer of this business by their username, phone number or account number ({ who, amount, narration? })",
+    when: always,
+    money: true,
+    input: external_exports.object({ who: Who, amount: Naira, narration: external_exports.string().trim().max(60).optional() }).strict(),
+    summary: (i, f) => ({ title: `Send ${money(i.amount)}`, lines: [{ label: "To", value: f["name"] ?? "" }, ...f["username"] ? [{ label: "Username", value: `@${f["username"]}` }] : [], ...Number(f["fee"] ?? 0) > 0 ? [{ label: "Fee", value: money(f["fee"]) }] : []] })
+  },
+  "beneficiaries.remove": {
+    takes: `{ id: string }`,
+    says: "forget someone the customer has sent money to before ({ id })",
+    when: always,
+    money: false,
+    input: external_exports.object({ id: external_exports.string().uuid() }).strict(),
+    summary: (_i, f) => ({ title: "Remove a saved recipient", lines: [{ label: "Name", value: f["name"] ?? "" }, ...f["account"] ? [{ label: "Account", value: f["account"] }] : []] })
   },
   "bills.pay": {
     takes: `{ kind: "airtime" | "data" | "tv" | "power"; category_id: string; amount: string; phone?: string; bundle_code?: string; number?: string; vend_type?: "PREPAID" | "POSTPAID" }`,

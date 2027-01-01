@@ -38,14 +38,22 @@ export type Offers = { kind: string | null; thrift: boolean; savings: boolean; a
 const always = () => true;
 
 /** `gives` is the answer as the app is told it (TypeScript, written into the helper file); `takes` the input, when there is one. */
+const Naira = z.string().regex(/^\d{1,9}(\.\d{1,2})?$/, "an amount in naira");
+/** A username, a phone number or an account number. Never an email address. */
+const Who = z.string().trim().min(3).max(120).refine((v) => !v.replace(/^@/, "").includes("@"), "a username, phone number or account number");
+/** A look-up that can come back empty: the words to show are in `explained`. */
+const CHECKED = (found: string) => `{ ok: boolean; ${found}; explained?: { title: string; body: string } }`;
 type Read = { says: string; gives: string; takes?: string; when: (o: Offers) => boolean; input?: z.ZodType };
 /** Everything a built app may read. Each name is answered for the pass's own customer only. */
 export const READS = {
   home: { gives: `{ business: string; practice: boolean; first_name: string | null; username: string | null; level: { level: number; name: string } | null; has_bank: boolean; has_pin: boolean; account: { account_number: string | null; account_name: string | null; bank: string | null; balance: string | null; currency: "ngn" } | null }`, says: "first name, username, level, account number, bank and spendable balance", when: always },
-  "activity.list": { gives: `{ lines: Array<{ direction: "credit" | "debit"; amount: string; narration: string; at: string | null; type?: string; reference?: string; balance_after?: string }> | null; more?: boolean }`, takes: `{ page?: number }`, says: "money in and out, newest first, a page at a time ({ page })", when: always, input: z.object({ page: z.number().int().min(0).max(1000).default(0) }).strict() },
+  "activity.list": { gives: `{ lines: Array<{ direction: "credit" | "debit"; amount: string; narration: string; at: string | null; type?: string; reference?: string; balance_after?: string }> | null; more?: boolean }`, takes: `{ page?: number; from?: string; to?: string }`, says: "money in and out, newest first, a page at a time, for all time or between two days written YYYY-MM-DD ({ page, from?, to? })", when: always, input: z.object({ page: z.number().int().min(0).max(1000).default(0), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).strict() },
+  "transfer.check": { gives: CHECKED("name?: string; fee?: string; total?: string"), takes: `{ bank_code: string; account_number: string; amount: string }`, says: "the real name on a bank account, with the fee and total for an amount, before anything is sent ({ bank_code, account_number, amount })", when: always, input: z.object({ bank_code: z.string().regex(/^\d{3,10}$/), account_number: z.string().regex(/^\d{10}$/), amount: Naira }).strict() },
+  "people.find": { gives: CHECKED("name?: string; username?: string | null; fee?: string"), takes: `{ who: string; amount?: string }`, says: "another customer of this business by their username, phone number or account number: their name and the fee ({ who, amount? })", when: always, input: z.object({ who: Who, amount: Naira.optional() }).strict() },
   banks: { gives: `Array<{ code: string; name: string }>`, says: "the banks money can be sent to ({ code, name })", when: always },
   "beneficiaries.list": { gives: `{ ok: boolean; items: Array<{ id: string; bank_code: string; bank_name: string; account_number: string; account_name: string; last_sent_at: string }> }`, says: "people this customer has sent money to before", when: always },
   "bills.catalog": { gives: `{ options: Array<{ id: string; name: string; logo: string | null }> }`, takes: `{ kind: "airtime" | "data" | "tv" | "power" }`, says: "who can be paid for airtime, data, tv or power ({ kind })", when: always, input: z.object({ kind: z.enum(["airtime", "data", "tv", "power"]) }).strict() },
+  "bills.check": { gives: CHECKED("name?: string | null; address?: string | null"), takes: `{ category_id: string; number: string }`, says: "the name on an electricity meter or a TV decoder before it is paid ({ category_id, number })", when: always, input: z.object({ category_id: z.string().regex(/^[a-f0-9]{24}$/i), number: z.string().regex(/^[A-Za-z0-9]{5,30}$/) }).strict() },
   "bills.plans": { gives: `{ plans: Array<{ code: string; name: string; amount: string }> }`, takes: `{ category_id: string }`, says: "the plans one of them sells ({ category_id })", when: always, input: z.object({ category_id: z.string().regex(/^[a-f0-9]{24}$/i) }).strict() },
   "thrift.home": { gives: `{ ok: boolean; groups?: Array<{ id: string; name: string; amount: string; frequency: "daily" | "weekly" | "monthly"; slots: number; status: "open" | "running" | "closed"; order: "joined" | "random"; code: string | null; mine: boolean; starts_on: string | null; fee?: string; members: Array<{ id: string; name: string; position: number | null; me: boolean; owner: boolean }>; rounds: Array<{ round: number; due: string; open: boolean; to: string; yours: boolean; paid: number; state: "yours" | "paid" | "processing" | "due" | "upcoming" }> }> }`, says: "the customer's thrift groups: members, rounds, whose turn, what is due", when: (o) => o.thrift },
   "savings.home": { gives: `{ ok: boolean; locked?: string; paused_cards?: number; goals?: Array<{ id: string; name: string; target: string; saved: string; release_on: string; every: "daily" | "weekly" | "monthly" | null; step: string | null; started_on: string; status: "saving" | "released"; adds: number; kind?: "goal" | "akawo"; keep?: string | null; auto?: boolean; breaking?: boolean; early_fee?: string | null }> }`, says: "the customer's savings goals and daily cards, and what is set aside", when: (o) => o.savings || o.akawo },
@@ -62,7 +70,6 @@ export const READS = {
 export type ReadName = keyof typeof READS;
 export const isRead = (v: unknown): v is ReadName => typeof v === "string" && Object.prototype.hasOwnProperty.call(READS, v);
 
-const Naira = z.string().regex(/^\d{1,9}(\.\d{1,2})?$/, "an amount in naira");
 const Goal = z.object({ goal: z.string().uuid() }).strict();
 const Group = z.object({ group: z.string().uuid() }).strict();
 const money = (v: unknown) => `₦${Number(v ?? 0).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -80,6 +87,15 @@ export const ASKS = {
     takes: `{ bank_code: string; account_number: string; amount: string; narration?: string }`, says: "send money to a bank account ({ bank_code, account_number, amount, narration? })", when: always, money: true,
     input: z.object({ bank_code: z.string().regex(/^\d{3,10}$/), account_number: z.string().regex(/^\d{10}$/, "a 10-digit account number"), amount: Naira, narration: z.string().trim().max(60).optional() }).strict(),
     summary: (i, f) => ({ title: `Send ${money(i.amount)}`, lines: [{ label: "To", value: f["name"] ?? "" }, { label: "Account", value: `${i.account_number}${f["bank"] ? ` · ${f["bank"]}` : ""}` }, ...(f["fee"] ? [{ label: "Fee", value: money(f["fee"]) }] : []), ...(f["total"] ? [{ label: "Total", value: money(f["total"]) }] : [])] }),
+  },
+  "people.send": {
+    takes: `{ who: string; amount: string; narration?: string }`, says: "send money to another customer of this business by their username, phone number or account number ({ who, amount, narration? })", when: always, money: true,
+    input: z.object({ who: Who, amount: Naira, narration: z.string().trim().max(60).optional() }).strict(),
+    summary: (i, f) => ({ title: `Send ${money(i.amount)}`, lines: [{ label: "To", value: f["name"] ?? "" }, ...(f["username"] ? [{ label: "Username", value: `@${f["username"]}` }] : []), ...(Number(f["fee"] ?? 0) > 0 ? [{ label: "Fee", value: money(f["fee"]) }] : [])] }),
+  },
+  "beneficiaries.remove": {
+    takes: `{ id: string }`, says: "forget someone the customer has sent money to before ({ id })", when: always, money: false, input: z.object({ id: z.string().uuid() }).strict(),
+    summary: (_i, f) => ({ title: "Remove a saved recipient", lines: [{ label: "Name", value: f["name"] ?? "" }, ...(f["account"] ? [{ label: "Account", value: f["account"] }] : [])] }),
   },
   "bills.pay": {
     takes: `{ kind: "airtime" | "data" | "tv" | "power"; category_id: string; amount: string; phone?: string; bundle_code?: string; number?: string; vend_type?: "PREPAID" | "POSTPAID" }`, says: "buy airtime or data, or pay a tv or power bill ({ kind, category_id, amount, phone?, bundle_code?, number?, vend_type? })", when: always, money: true,
@@ -218,9 +234,11 @@ function touches(c: { reads: ReadName[]; asks: AskName[] }): string[] {
   const has = (n: ReadName) => c.reads.includes(n);
   return [
     "TOUCHES THAT SUIT A MONEY APP. Use the ones that fit this business, in its own style; none is required, and none may show a figure that was not read:",
-    "- Sending money: a keypad of your own for the amount (large digits, no system keyboard), \"Balance after this\" updating as the amount is typed (the balance read from `home` less the amount; say plainly when it would not be enough), and a row of purpose chips such as Family, Rent, School fees or Business that fill the narration (60 characters at most).",
+    "- Sending money: two ways in one screen, to a bank account and to someone else here by their username or phone number. Show the real name the moment it can be known (`transfer.check` once the bank, the ten digits and an amount are in; `people.find` for someone here) and keep the button off until a name has come back; show `explained` when one does not. People sent to before (`beneficiaries.list`) are one tap to send to again. A keypad of your own for the amount (large digits, no system keyboard), \"Balance after this\" updating as the amount is typed (the balance read from `home` less the amount; say plainly when it would not be enough), and a row of purpose chips such as Family, Rent, School fees or Business that fill the narration (60 characters at most).",
     ...(has("cards.controls") ? ["- A card: a bar showing how much of its monthly limit is used, from `cards.controls` (the limit) and this month's debits in `cards.activity`. With no limit set, show no bar, and draw no control that changes a limit."] : []),
     ...(has("rewards.home") ? ["- A banner for what the business is giving now, written only from `rewards.home` (its cashback rules, streak and invite reward). Where `program.promo` is true, a box for a promo code that asks `rewards.promo`. Show no banner when nothing is on."] : []),
+    "- Bills: for electricity and TV, show the name on the meter or decoder from `bills.check` before asking to pay, so nobody pays for a stranger's meter.",
+    "- Activity: a tapped line opens its details as a receipt (what, how much, when, the reference to copy, the balance after). A statement is the same list between two days (`from`, `to`), with the money in and out for that stretch added up from the lines shown.",
     "- A year in review from `activity.year`: a few full-screen cards the customer taps through (money in, money out, the busiest month, what most was spent on, the biggest payment). Offer it only when `payments` is above zero, and say \"your latest payments\" instead of \"your year\" when `complete` is false.",
   ];
 }

@@ -284,6 +284,66 @@ describe("approving a change inside the app", () => {
   });
 });
 
+describe("sending to someone else at the business, and checking a name first", () => {
+  const FRIEND = { who: "@bola", amount: "2000" };
+  it("tells the app a name, a fee and a total, and nothing a send could be made from", async () => {
+    const pass = await signedIn();
+    let read: (name: string, input: any) => any = (name) => (name === "transfer.preview" ? { ok: true, account_name: "CHIDI EZE", session_id: "sess-1", fee: "10.00", total: "5010.00" } : { ok: false, explained: { title: "We couldn't find that person", body: "Nothing was sent.", nothingMoved: true, actions: [{ kind: "retry" }] } });
+    const d: Deps = { ...deps, passRun: () => async (name, input) => read(name, input) };
+    expect(body(await readFor(sb, SITE, APP, pass, { name: "transfer.check", input: TRANSFER }, URL_, SEALED, d))).toEqual({ ok: true, name: "CHIDI EZE", fee: "10.00", total: "5010.00" });
+    // A look-up that comes back empty says so in words, and only words.
+    expect(body(await readFor(sb, SITE, APP, pass, { name: "people.find", input: { who: "@nobody" } }, URL_, SEALED, d))).toEqual({ ok: false, explained: { title: "We couldn't find that person", body: "Nothing was sent." } });
+    read = () => ({ ok: false, explained: { title: "We couldn't find that account", body: "Check the number.", nothingMoved: true, actions: [] } });
+    expect(body(await readFor(sb, SITE, APP, pass, { name: "transfer.check", input: TRANSFER }, URL_, SEALED, d))).toEqual({ ok: false, explained: { title: "We couldn't find that account", body: "Check the number." } });
+    // Never by email, and never with anything but what the catalogue names.
+    expect((await readFor(sb, SITE, APP, pass, { name: "people.find", input: { who: "bola@x.com" } }, URL_, SEALED, d)).status).toBe(400);
+    expect((await readFor(sb, SITE, APP, pass, { name: "transfer.check", input: { ...TRANSFER, session_id: "x" } }, URL_, SEALED, d)).status).toBe(400);
+    expect((await readFor(sb, SITE, APP, pass, { name: "people.send", input: FRIEND }, URL_, SEALED, d)).status).toBe(404);
+  });
+  it("shows the person Quarter found, and sends to that name or to nobody", async () => {
+    const pass = await signedIn();
+    act = (name) => (name === "people.find" ? { ok: true, name: "Bola Ade", username: "bola", fee: "0.00" } : name === "people.send" ? { ok: true, status: "successful", amount: "2000" } : null);
+    const p = body(await prepare(sb, SITE, APP, pass, { name: "people.send", input: FRIEND }, URL_, SEALED, deps));
+    expect(p).toMatchObject({ ok: true, money: true });
+    expect(p.summary).toMatchObject({ title: "Send ₦2,000.00", lines: [{ label: "To", value: "Bola Ade" }, { label: "Username", value: "@bola" }] });
+    calls = [];
+    expect(body(await approve(sb, SITE, APP, pass, { ticket: p.ticket, pin: "4821" }, URL_, SEALED, deps))).toMatchObject({ ok: true, result: "done" });
+    const sent = calls.filter((c) => c.name === "people.send");
+    expect(sent.length).toBe(1);
+    expect(sent[0]!.input).toMatchObject({ ...FRIEND, name: "Bola Ade", pin: "4821" });
+    expect(sent[0]!.input.key).toMatch(/^ap[0-9a-f]+$/);
+    // Nobody found: nothing to approve.
+    act = () => ({ ok: false, explained: { title: "We couldn't find that person", body: "Nothing was sent.", nothingMoved: true, actions: [] } });
+    expect(body(await prepare(sb, SITE, APP, pass, { name: "people.send", input: { who: "08030000000", amount: "10" } }, URL_, SEALED, deps))).toMatchObject({ ok: false, title: "We couldn't find that person" });
+  });
+  it("forgets a saved recipient only when it is the customer's own", async () => {
+    const pass = await signedIn(), id = "22222222-2222-4222-8222-222222222222";
+    act = (name) => (name === "beneficiaries.list" ? { ok: true, items: [{ id, bank_name: "GTBank", account_number: "0123456789", account_name: "CHIDI EZE" }] } : name === "beneficiaries.remove" ? { ok: true } : null);
+    expect(body(await prepare(sb, SITE, APP, pass, { name: "beneficiaries.remove", input: { id: "33333333-3333-4333-8333-333333333333" } }, URL_, SEALED, deps)).ok).toBe(false);
+    const p = body(await prepare(sb, SITE, APP, pass, { name: "beneficiaries.remove", input: { id } }, URL_, SEALED, deps));
+    expect(p.summary.lines).toEqual([{ label: "Name", value: "CHIDI EZE" }, { label: "Account", value: "0123456789 · GTBank" }]);
+    expect(p.money).toBe(false);
+    expect(body(await approve(sb, SITE, APP, pass, { ticket: p.ticket, pin: "4821" }, URL_, SEALED, deps))).toMatchObject({ ok: true, result: "done" });
+    expect(calls.filter((c) => c.name === "beneficiaries.remove").map((c) => c.input)).toEqual([{ id }]);
+  });
+  it("in practice, finds a made-up person and moves only practice money", async () => {
+    const pass = await signedIn("me@x.com", TESTING);
+    const balance = async () => Number(body(await readFor(sb, TESTING, APP, pass, { name: "home" }, URL_, SEALED, deps)).account.balance);
+    const before = await balance();
+    const found = body(await readFor(sb, TESTING, APP, pass, { name: "people.find", input: { who: "@bola" } }, URL_, SEALED, deps));
+    expect(found).toMatchObject({ ok: true, username: "bola", fee: "0.00" });
+    expect(body(await readFor(sb, TESTING, APP, pass, { name: "transfer.check", input: TRANSFER }, URL_, SEALED, deps))).toMatchObject({ ok: true, fee: "10.00", total: "5010.00" });
+    expect(body(await readFor(sb, TESTING, APP, pass, { name: "bills.check", input: { category_id: "a".repeat(24), number: "12345678901" } }, URL_, SEALED, deps)).ok).toBe(true);
+    const p = body(await prepare(sb, TESTING, APP, pass, { name: "people.send", input: FRIEND }, URL_, SEALED, deps));
+    expect(p.summary.lines[0]).toEqual({ label: "To", value: found.name });
+    expect(body(await approve(sb, TESTING, APP, pass, { ticket: p.ticket, pin: "0000" }, URL_, SEALED, deps))).toMatchObject({ ok: false, needs_pin: true });
+    expect(await balance()).toBe(before);
+    expect(body(await approve(sb, TESTING, APP, pass, { ticket: p.ticket, pin: PRACTICE_PIN }, URL_, SEALED, deps))).toMatchObject({ ok: true, result: "done" });
+    expect(await balance()).toBe(before - 2000);
+    expect(calls).toEqual([]);
+  });
+});
+
 describe("the identity check and Quarter's own check", () => {
   it("tells the customer's level and starts their next check, coming back to the app itself", async () => {
     const pass = await signedIn();

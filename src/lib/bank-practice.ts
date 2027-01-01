@@ -254,6 +254,17 @@ export function practiceAnswer(s: PracticeState, fn: string, input: Record<strin
         : list;
       return save(keyed(earn({ ...a, naira: cents(a.naira - total), activity: [line("debit", total, `To ${name}`), ...a.activity], beneficiaries: nextBeneficiaries }, "transfers", amount)), { ok: true, status: "successful" });
     }
+    case "people.find": case "people.send": {
+      const who = text(input["who"], 120).replace(/^@/, ""), amount = num(input["amount"]);
+      if (who.length < 3 || /@/.test(who)) return out(no("We couldn't find that person", "Enter their username, phone number or account number. Nothing was sent."));
+      const name = NAMES[[...who].reduce((n, ch) => n + ch.charCodeAt(0), 0) % NAMES.length] ?? "Chidi Eze";
+      if (fn === "people.find") return out({ ok: true, name, username: /^[a-z][a-z0-9_]{2,19}$/i.test(who) ? who.toLowerCase() : null, fee: "0.00" });
+      if (!amount) return out(no("Check the details", "Enter an amount. Nothing was sent."));
+      if (badPin) return out(badPin);
+      if (seen) return out({ ok: true, status: "successful" });
+      if (a.naira < amount) return out(short(amount));
+      return save(keyed(earn({ ...a, naira: cents(a.naira - amount), activity: [line("debit", amount, `To ${name}`), ...a.activity] }, "transfers", amount)), { ok: true, status: "successful" });
+    }
     case "bills.catalog": { const kind = text(input["kind"]); return out({ options: (CATALOG[kind] ?? []).map((name) => ({ id: `${kind}:${name}`, name, logo: null })) }); }
     case "bills.plans": return out({ plans: (PLANS[kindOf(text(input["category_id"]))] ?? []).map(([name, amount], i) => ({ code: `plan-${i}`, name, amount: String(amount) })) });
     case "bills.check": return out({ ok: true, name: `${a.first} ${a.last}`.trim() });

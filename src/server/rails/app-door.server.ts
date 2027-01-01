@@ -115,6 +115,7 @@ export const realDeps: Deps = {
     return (await import("./bank-actions.server")).bankAction(sb, token, name, input, url, sealed);
   },
   passRun: (sb, session, url, sealed) => async (name, input) => {
+    if (name === "transfer.preview") { const bank = await import("./bank.server"); return bank.previewTransferFor(sb, await bank.gateOf(sb, session), input, url); }
     if (name === "banks") { const bank = await import("./bank.server"); return bank.banksFor(await bank.gateOf(sb, session), url); }
     return (await import("./bank-actions.server")).bankActionFor(sb, session, name, input, url, sealed);
   },
@@ -347,6 +348,7 @@ function homeView(site: Site, w: any, practice: boolean) {
 }
 const proposalMine = (row: any, owner: Owner) => (owner.kind === "customer" ? row.customer_id === owner.session.customer_id : row.practice_id === owner.practice.id);
 
+const shown = (e: any): { title: string; body: string } => ({ title: String(e?.title ?? "We couldn't check that"), body: String(e?.body ?? "Please try again in a moment.") });
 /** One read for the pass's own customer. Only the names in the catalogue, and only those this business has switched on. */
 export async function readFor(sb: any, site: Site, origin: string | null, bearer: string | null, body: { name?: unknown; input?: unknown }, url: string, sealed: string, d: Deps = realDeps): Promise<Answer> {
   const owner = await passOwner(sb, site, origin, bearer, d);
@@ -360,14 +362,24 @@ export async function readFor(sb: any, site: Site, origin: string | null, bearer
     const state = row.state === "pending" && Date.parse(row.expires_at) <= d.now() ? "expired" : String(row.state);
     return { status: 200, body: { ok: true, id: row.id, ask: row.ask, state, ...(row.outcome?.title ? { title: String(row.outcome.title), body: String(row.outcome.body ?? "") } : {}) } };
   }
+  let run: Run;
   if (owner.kind === "practice") {
     const setup = await d.setup(sb, site), a = owner.practice.state.account;
     if (!a) return refuse(401, "signed_out");
     if (body.name === "home") return { status: 200, body: homeView(site, practiceWallet(a, { id: site.id, name: site.name, color: null, on_color: null, logo: null }, setup), true) };
-    return { status: 200, body: await practiceRun(sb, owner.practice, setup, d)(body.name, input) };
+    run = practiceRun(sb, owner.practice, setup, d);
+  } else {
+    if (body.name === "home") return { status: 200, body: homeView(site, await d.home(sb, owner.session), false) };
+    run = d.passRun(sb, owner.session, url, sealed);
   }
-  if (body.name === "home") return { status: 200, body: homeView(site, await d.home(sb, owner.session), false) };
-  return { status: 200, body: await d.passRun(sb, owner.session, url, sealed)(body.name, input) };
+  if (body.name === "transfer.check") {
+    // The name, the fee and the total only: what a later send needs stays on the server.
+    const pre = await run("transfer.preview", input);
+    return { status: 200, body: pre?.ok ? { ok: true, name: String(pre.account_name ?? ""), fee: String(pre.fee ?? ""), total: String(pre.total ?? "") } : { ok: false, explained: shown(pre?.explained) } };
+  }
+  const answer = await run(body.name, input);
+  // A look-up that came back empty tells the app the words to show and nothing else.
+  return { status: 200, body: answer && answer.ok === false && answer.explained ? { ...answer, explained: shown(answer.explained) } : answer };
 }
 
 /** Writes down a change the app asks for and answers with the sealed page where the customer can approve it. Nothing is carried out here. */
@@ -403,6 +415,17 @@ async function factsFor(run: Run, ask: AskName, input: Record<string, unknown>):
     const bank = Array.isArray(banks) ? banks.find((b: any) => b?.code === input["bank_code"])?.name : null;
     return { ok: true, facts: { name: String(pre.account_name), fee: String(pre.fee), total: String(pre.total), ...(typeof bank === "string" ? { bank } : {}) } };
   }
+  if (ask === "people.send") {
+    const found = await run("people.find", { who: input["who"], amount: input["amount"] });
+    if (!found?.ok || !found.name) return { ok: false, explained: found?.explained ?? no("We couldn't find that person", "Check their username, phone number or account number. Nothing was sent.") };
+    return { ok: true, facts: { name: String(found.name), fee: String(found.fee ?? "0.00"), ...(found.username ? { username: String(found.username) } : {}) } };
+  }
+  if (ask === "beneficiaries.remove") {
+    const list = await run("beneficiaries.list", {});
+    const b = Array.isArray(list?.items) ? list.items.find((x: any) => x?.id === input["id"]) : null;
+    if (!b) return { ok: false, explained: NOT_YOURS };
+    return { ok: true, facts: { name: String(b.account_name ?? ""), account: `${String(b.account_number ?? "")}${b.bank_name ? ` · ${String(b.bank_name)}` : ""}` } };
+  }
   if (ask === "thrift.start" || ask === "thrift.leave" || ask === "thrift.pay") {
     const home = await run("thrift.home", {});
     const g = Array.isArray(home?.groups) ? home.groups.find((x: any) => x?.id === input["group"]) : null;
@@ -432,6 +455,8 @@ async function carryOut(run: Run, ask: AskName, input: Record<string, unknown>, 
     if (!same(String(pre.account_name), facts["name"] ?? "")) return { ok: false, explained: no("That account's name has changed", "Go back and start again. Nothing was sent.") };
     return run("transfer.send", { ...input, session_id: pre.session_id, account_name: pre.account_name, ...(facts["bank"] ? { bank_name: facts["bank"] } : {}), pin, key });
   }
+  // The person is found again as the money is sent: it goes to the name the customer was shown, or to nobody.
+  if (ask === "people.send") return run(ask, { ...input, name: facts["name"] ?? "", pin, key });
   if (ask === "bills.pay" || ask === "savings.add") return run(ask, { ...input, pin, key });
   if (ask === "thrift.pay" || ask === "savings.break" || ask === "savings.auto") return run(ask, { ...input, pin });
   if (ask === "rewards.move") return run(ask, { key });

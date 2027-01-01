@@ -3,7 +3,9 @@
   - Checked here: 3,923 tests pass, the parts compile as shipped, and a sample app was driven in a real browser on a computer and a phone (sign in, wrong and right code, open an account, first PIN, approve with wrong then right PIN, cancel, change PIN, sign out) with the address never changing.
   - Not checked: a real build made with these parts, a real customer's emailed code or bank code, the identity check's page opening inside a custom app (its provider must allow being shown there), and a practice sign-in on Queens Savers. Needs publishing, the build server on version 2027-01-01-in-app-parts-v15, then "Build again" for Queens Savers.
   - Until their batches are built, cards, crypto trades, dollars and money from abroad are shown without buttons inside a custom app.
-- [ ] Batch 2: in-app transfer, bills with the meter and smartcard name check, activity and receipts, statement, saved recipients, wallet funding, opening the bank account later, wallet to bank.
+- [x] Batch 2, everyday money: sending to another customer of the same business by username, phone or account number; the real name on a bank account, meter or decoder shown before paying; a statement between two days; receipts from a tapped line; removing a saved recipient. Saved, 3,900+ tests pass, practice mode covered. Not tried on a real build or with real money.
+  - Left out on purpose: funding a wallet before a bank account, opening the bank account later and wallet to bank. Customers of a Launch or Build business always open with a bank account, so those steps only exist for Embed businesses' own apps.
+  - Build server must report version 2027-01-01-send-to-people-v16 before a rebuild counts.
 - [ ] Batch 3: the crypto wallet (activate, home, receive, send, buy, sell, swap, auto-convert, payment request, rates).
 - [ ] Batch 4: cards (issue, fund, withdraw, details in the card maker's frame, controls, freeze, card PIN, authorizations, dispute, close) and dollar accounts.
 - [ ] Batch 5: remittance (receive link, send abroad), rewards promo and invite parts, payment links, support.

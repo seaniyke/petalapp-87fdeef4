@@ -16,6 +16,7 @@ import { RemitCreateInput, RemitSendInput, RemitSendQuoteInput } from "@/lib/qua
 import { BeneficiaryRemoveInput, YEAR_LINES, reviewYear, yearReview } from "@/lib/quarter-neobank";
 import { HISTORY_PAGE } from "@/lib/bank-history";
 import { hostedActivity, hostedHistory } from "./hosted";
+import { recipientQuery } from "./wallet";
 
 type Reply = { status: number; data: any };
 type Ctx = { sb: any; g: Gate; baseUrl: string; returnUrl: string };
@@ -519,10 +520,12 @@ async function supportSend(c: Ctx, input: unknown) {
 
 /** One page of the customer's own payments, newest first, in the same customer-safe shape as the home screen. */
 async function activityList(c: Ctx, input: unknown) {
-  const b = z.object({ page: z.number().int().min(0).max(1000).default(0) }).safeParse(input ?? {});
+  const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional();
+  const b = z.object({ page: z.number().int().min(0).max(1000).default(0), from: day, to: day }).safeParse(input ?? {});
   if (!b.success) return { lines: null };
   if (!c.g.customer.safehaven_account_id) return { lines: [], more: false };
-  const r = await call(c.g.partner.id, c.baseUrl, "GET", `${me(c)}/statement?page=${b.data.page}&limit=${HISTORY_PAGE}`);
+  const range = `${b.data.from ? `&from=${b.data.from}` : ""}${b.data.to ? `&to=${b.data.to}` : ""}`;
+  const r = await call(c.g.partner.id, c.baseUrl, "GET", `${me(c)}/statement?page=${b.data.page}&limit=${HISTORY_PAGE}${range}`);
   if (r.status !== 200 || !Array.isArray(r.data?.data)) return { lines: null };
   return hostedHistory(r.data, b.data.page, c.g.s.opened_by === "customer");
 }
@@ -584,6 +587,57 @@ async function rewardsPromo(c: Ctx, input: unknown) {
   if (code === "customer_on_hold" || code === "customer_held") return no("Your account is on hold", "Message the team for help.");
   if (code === "approval_required") return no("Not open yet", "Codes work once this app is live.");
   return no("That code didn't work", "Check it and try again.");
+}
+
+// ───── Sending to another customer of the same business ─────
+const PEOPLE_WORDS: Record<string, [string, string]> = {
+  recipient_not_found: ["We couldn't find that person", "Check their username, phone number or account number. Nothing was sent."],
+  invalid_recipient: ["We couldn't find that person", "Enter their username, phone number or account number. Nothing was sent."],
+  customer_not_found: ["We couldn't find that person", "Nothing was sent."],
+  invalid_transfer: ["That is your own account", "Choose someone else to send to. Nothing was sent."],
+  verification_required_to_send: ["Finish your identity check first", "Sending opens once your identity is confirmed, under Account. Nothing was sent."],
+  single_transfer_limit: ["That is above your limit", "Your level sends less than this at a time. Upgrade your level under Account to send more. Nothing was sent."],
+  daily_transfer_limit: ["That is above today's limit", "You have reached what your level can send in a day. Nothing was sent."],
+  transfer_not_available: ["This can't be sent here", "Nothing was sent."],
+  recipient_limit: ["They can't receive that much yet", "This would take them above what their level can hold. Try a smaller amount. Nothing was sent."],
+  insufficient: ["Not enough money", "Your balance does not cover this. Nothing was sent."],
+};
+const sameName = (a: string, b: string) => a.trim().toLowerCase().replace(/\s+/g, " ") === b.trim().toLowerCase().replace(/\s+/g, " ");
+const Who = z.string().trim().min(3).max(120);
+const Naira = z.string().regex(/^\d{1,9}(\.\d{1,2})?$/);
+type Person = { ok: true; id: string; name: string; username: string | null; fee: string } | Failed;
+/** Someone else at this business, by username, phone or account number. Never by email or an id, and never the customer themselves. */
+async function person(c: Ctx, who: string, amt?: string): Promise<Person> {
+  const q = recipientQuery(who);
+  if (!q || q.by === "id" || q.by === "email") return no(...PEOPLE_WORDS["invalid_recipient"]!);
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", "/transfers/wallet/resolve", { recipient: who, ...(amt ? { amount: amt } : {}) });
+  const found = r.status === 200 ? r.data?.recipient : null;
+  if (!found?.customer_id) { const known = PEOPLE_WORDS[String(r.data?.error ?? "")]; return known ? no(known[0], known[1]) : sorry(c, r); }
+  if (found.customer_id === c.g.customer.id) return no(...PEOPLE_WORDS["invalid_transfer"]!);
+  const name = text(found.name, 80);
+  if (!name) return no(...PEOPLE_WORDS["recipient_not_found"]!);
+  return { ok: true, id: String(found.customer_id), name, username: text(found.username, 20), fee: amount(r.data?.fee) ?? "0.00" };
+}
+async function peopleFind(c: Ctx, input: unknown) {
+  const b = z.object({ who: Who, amount: Naira.optional() }).safeParse(input);
+  if (!b.success) return no(...PEOPLE_WORDS["invalid_recipient"]!);
+  const p = await person(c, b.data.who, b.data.amount);
+  return p.ok ? { ok: true as const, name: p.name, username: p.username, fee: p.fee } : p;
+}
+/** `name` is who the customer was shown: the money goes to that person or to nobody. */
+async function peopleSend(c: Ctx, input: unknown): Promise<PaymentResult> {
+  const b = z.object({ who: Who, amount: Naira, narration: z.string().trim().max(60).optional(), name: z.string().max(80).optional(), pin: z.string(), key: z.string().min(8).max(80) }).safeParse(input);
+  if (!b.success) return bad(b.error);
+  const stop = await withPin(c, b.data.pin);
+  if (stop) return stop;
+  const p = await person(c, b.data.who, b.data.amount);
+  if (!p.ok) return p;
+  if (b.data.name !== undefined && !sameName(b.data.name, p.name)) return no("That person's details have changed", "Go back and start again. Nothing was sent.");
+  const r = await call(c.g.partner.id, c.baseUrl, "POST", "/transfers/wallet", { customer_id: c.g.customer.id, to_customer_id: p.id, amount: b.data.amount, ...(b.data.narration ? { narration: b.data.narration } : {}), idempotency_key: key(c, b.data.key) });
+  const ended = done(r);
+  if (ended) return ended;
+  const known = PEOPLE_WORDS[String(r.data?.error ?? "")];
+  return known ? no(known[0], known[1]) : sorry(c, r, { amount: b.data.amount });
 }
 
 // ───── Thrift groups ─────
@@ -859,6 +913,7 @@ const ACTIONS: Record<string, { cap: string; run: (c: Ctx, input: unknown) => Pr
   "crypto.home": { cap: "crypto", run: cryptoHome }, "crypto.open": { cap: "crypto", run: cryptoOpen }, "crypto.address": { cap: "crypto", run: cryptoAddress }, "crypto.quote": { cap: "crypto", run: swapQuote }, "crypto.swap": { cap: "crypto", run: swap },
   "crypto.buy_quote": { cap: "crypto", run: buyQuote }, "crypto.buy": { cap: "crypto", run: buy },
   "crypto.sell_quote": { cap: "crypto", run: sellQuote }, "crypto.sell": { cap: "crypto", run: sell }, "crypto.sale": { cap: "crypto", run: saleNow }, "crypto.auto": { cap: "crypto", run: autoConvertNow }, "crypto.auto_set": { cap: "crypto", run: autoConvertSet }, "crypto.networks": { cap: "crypto", run: receiveNetworks }, "crypto.send_check": { cap: "crypto", run: sendCheck }, "crypto.send": { cap: "crypto", run: sendCrypto },
+  "people.find": { cap: "payments", run: peopleFind }, "people.send": { cap: "payments", run: peopleSend },
   "activity.list": { cap: "account", run: activityList },
   "activity.year": { cap: "account", run: activityYear },
   "beneficiaries.list": { cap: "account", run: beneficiariesList },
