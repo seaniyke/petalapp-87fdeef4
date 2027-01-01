@@ -55,8 +55,9 @@ export function embedOrigin(v: unknown): string | null {
   } catch { return null; }
 }
 /** The framing rule for a hosted page: only the partner's listed websites. With none listed, no site may frame it. */
+export const frameOrigins = (origins: unknown): string[] => [...new Set((Array.isArray(origins) ? origins : []).map(embedOrigin).filter((o): o is string => Boolean(o)))];
 export function frameAncestors(origins: unknown): string {
-  const ok = [...new Set((Array.isArray(origins) ? origins : []).map(embedOrigin).filter((o): o is string => Boolean(o)))];
+  const ok = frameOrigins(origins);
   return `frame-ancestors ${ok.length ? ok.join(" ") : "'none'"}`;
 }
 

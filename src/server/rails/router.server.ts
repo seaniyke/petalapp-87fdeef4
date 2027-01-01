@@ -234,6 +234,8 @@ const PartnerZ = z.object({
   support_agent_id: z.string().refine((v) => supportAgent(v) !== null, "letters, numbers and - _ . : only").nullable().optional(),
   brand_color: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'a colour like "#006B68"').nullable().optional(),
   embed_origins: z.array(z.string().refine((v) => embedSite(v) !== null, 'an https address with no path, e.g. "https://app.example.com"')).max(20).optional(),
+  /** Owner-set: the business also receives the ID number and picture links of its own customers' checks. */
+  identity_details: z.boolean().optional(),
 });
 const Amount = z.string().regex(/^\d+(\.\d{1,8})?$/, "decimal string, e.g. \"5000.00\"");
 const Idem = z.string().min(8).max(100).optional();

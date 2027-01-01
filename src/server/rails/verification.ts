@@ -158,10 +158,44 @@ export function publicVerification(v: any) {
   } : null;
 }
 
+const link = (v: unknown): string | null => (typeof v === "string" && /^https:\/\/[^\s]{1,2000}$/.test(v.trim()) ? v.trim() : null);
+export type DocumentDetails = {
+  number: string | null; personal_number: string | null;
+  images: { front: string | null; back: string | null; portrait: string | null; selfie: string | null };
+};
+/**
+ * The ID number and the provider's short-lived picture links for a check. Never stored: it is read from the
+ * provider each time, and handed only to a business the owner switched `identity_details` on for.
+ */
+export function documentDetails(decision: unknown): DocumentDetails | null {
+  const d = (decision && typeof decision === "object" ? decision : {}) as Record<string, unknown>;
+  const id = list(d["id_verifications"])[0];
+  if (!id) return null;
+  const live = list(d["liveness_checks"])[0] ?? {}, face = list(d["face_matches"])[0] ?? {};
+  const code = (v: unknown) => text(v)?.replace(/\s+/g, "").toUpperCase().slice(0, 60) ?? null;
+  return {
+    number: code(id["document_number"]), personal_number: code(id["personal_number"]),
+    images: {
+      front: link(id["full_front_image"]) ?? link(id["front_image"]), back: link(id["full_back_image"]) ?? link(id["back_image"]),
+      portrait: link(id["portrait_image"]), selfie: link(live["reference_image"]) ?? link(face["target_image"]),
+    },
+  };
+}
+
+/** Who the document says the person is, from the kept summary: what every business may know about its own customer. */
+function personOf(result: any) {
+  if (!result || typeof result !== "object") return null;
+  return {
+    first_name: result.first_name ?? null, last_name: result.last_name ?? null, full_name: result.full_name ?? null,
+    date_of_birth: result.date_of_birth ?? null, nationality: result.nationality ?? null,
+    document: { type: result.document?.type ?? null, issuing_country: result.document?.issuing_country ?? null, expires_on: result.document?.expires_on ?? null },
+  };
+}
+
 /** The alert a partner receives when a check reaches an outcome; nothing is sent while it is still pending. */
-export function identityEvent(v: any, level?: number | null) {
+export function identityEvent(v: any, level?: number | null, details?: DocumentDetails | null) {
   if (!v || v.status === "pending") return null;
-  return { type: `identity.${v.status}`, event_id: `${v.id}:${v.status}`, data: { verification_id: v.id, customer_id: v.customer_id, status: v.status, reason: v.reason ?? null, name_match: v.name_match ?? null, checks: v.result?.checks ?? null, decided_at: v.decided_at ?? null, ...(v.target_level ? { target_level: v.target_level } : {}), ...(typeof level === "number" ? { level } : {}) } };
+  return { type: `identity.${v.status}`, event_id: `${v.id}:${v.status}`, data: { verification_id: v.id, customer_id: v.customer_id, status: v.status, reason: v.reason ?? null, name_match: v.name_match ?? null, checks: v.result?.checks ?? null, person: personOf(v.result), decided_at: v.decided_at ?? null, ...(v.target_level ? { target_level: v.target_level } : {}), ...(typeof level === "number" ? { level } : {}), ...(details ? { document_details: details } : {}) } };
 }
 
 export type HostedState = "verify" | "in_review" | "verified" | "declined" | "expired" | "unavailable";

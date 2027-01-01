@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   sameIdentityName,
-  SessionInput, checkOf, customerKyc, decisionResult, diditSessionPayload, documentKey, freshTimestamp, hostedState, identityEvent, isDecision,
+  SessionInput, checkOf, customerKyc, decisionResult, diditSessionPayload, documentDetails, documentKey, freshTimestamp, hostedState, identityEvent, isDecision,
   mayApply, outcome, providerStatus, publicVerification, safeReturnUrl,
 } from "../rails/verification";
 
@@ -47,6 +47,18 @@ describe("identity check outcome", () => {
     expect(JSON.stringify(r)).not.toMatch(/1234567|media|hits/);
     expect(documentKey(approved())).toBe("NGA:A01234567");
     expect(documentKey({})).toBeNull();
+  });
+  it("reads the ID number and picture links apart from the kept summary, https links only", () => {
+    const d = documentDetails(approved({ liveness_checks: [{ status: "Approved", reference_image: "https://media/selfie.jpg" }], id_verifications: [{ ...approved().id_verifications[0], front_image: "https://media/front.jpg", back_image: "http://media/back.jpg" }] }));
+    expect(d).toEqual({ number: "A01234567", personal_number: null, images: { front: "https://media/front.jpg", back: null, portrait: "https://media/x.jpg", selfie: "https://media/selfie.jpg" } });
+    expect(documentDetails({})).toBeNull();
+  });
+  it("tells a business who the document names and their date of birth, and the ID number only when handed in", () => {
+    const row = { id: "v1", customer_id: "c1", status: "verified", result: decisionResult(approved()) };
+    const plain = identityEvent(row, 2)!;
+    expect(plain.data.person).toMatchObject({ full_name: "Ada Chidinma Okafor", date_of_birth: "1994-03-02", document: { type: "Passport" } });
+    expect(JSON.stringify(plain)).not.toMatch(/1234567|media/);
+    expect(identityEvent(row, 2, documentDetails(approved()))!.data).toMatchObject({ document_details: { number: "A01234567" } });
   });
   it("reports each kind of check from its parts", () => {
     expect(checkOf([])).toBe("not_run");
@@ -124,7 +136,7 @@ describe("hosted session", () => {
   it("tells the partner only about outcomes, and hides the result while pending", () => {
     expect(identityEvent({ id: "v1", customer_id: "c1", status: "pending" })).toBeNull();
     expect(identityEvent({ id: "v1", customer_id: "c1", status: "verified", name_match: true, result: { checks: { document: "passed" }, full_name: "Ada" }, decided_at: "t" }))
-      .toEqual({ type: "identity.verified", event_id: "v1:verified", data: { verification_id: "v1", customer_id: "c1", status: "verified", reason: null, name_match: true, checks: { document: "passed" }, decided_at: "t" } });
+      .toEqual({ type: "identity.verified", event_id: "v1:verified", data: { verification_id: "v1", customer_id: "c1", status: "verified", reason: null, name_match: true, checks: { document: "passed" }, person: { first_name: null, last_name: null, full_name: "Ada", date_of_birth: null, nationality: null, document: { type: null, issuing_country: null, expires_on: null } }, decided_at: "t" } });
     expect(publicVerification({ id: "v1", status: "pending", result: { full_name: "x" }, created_at: "t" })?.result).toBeNull();
     expect(publicVerification(null)).toBeNull();
   });

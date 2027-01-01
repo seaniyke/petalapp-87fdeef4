@@ -6,14 +6,14 @@
 import { computeFee, fromUnits, ruleFor, type FeeSchedule } from "./economics";
 import { levelRules, levelState } from "./levels.server";
 import { publicLevel, targetMet } from "./levels";
-import { sessionMinutes } from "./hosted";
+import { frameOrigins, sessionMinutes } from "./hosted";
 import { isPooled } from "./pooled";
 import { chargeCredit } from "./partner-credit.server";
 import { withPricing } from "./pricing.server";
 import { didit, diditConfigured, hmacHex, randomToken, safeEqual, sha256Hex } from "./providers.server";
 import {
-  MAX_CHECKS_PER_DAY, ResolveInput, SessionInput, customerKyc, diditSessionPayload, documentKey, freshTimestamp, hostedState, identityEvent,
-  isDecision, mayApply, outcome, publicVerification, type HostedState, type VerificationStatus,
+  MAX_CHECKS_PER_DAY, ResolveInput, SessionInput, customerKyc, diditSessionPayload, documentDetails, documentKey, freshTimestamp, hostedState, identityEvent,
+  isDecision, mayApply, outcome, publicVerification, type DocumentDetails, type HostedState, type VerificationStatus,
 } from "./verification";
 
 type Partner = { id: string; name?: string; fee_schedule: FeeSchedule };
@@ -38,17 +38,32 @@ async function chargeFor(sb: any, partnerId: string): Promise<string> {
 }
 
 /**
+ * The ID number and picture links of a check, for a business the owner switched `identity_details` on for. Read
+ * from the provider each time and never stored; anything that cannot be read, or is not this very check, is null.
+ */
+async function liveDetails(sb: any, row: any): Promise<DocumentDetails | null> {
+  try {
+    if (!row?.provider_session_id || row.status === "pending" || row.status === "expired") return null;
+    const { data: p } = await sb.from("rails_partners").select("identity_details").eq("id", row.partner_id).maybeSingle();
+    if (p?.identity_details !== true) return null;
+    const r = await didit("GET", `/session/${encodeURIComponent(row.provider_session_id)}/decision/`);
+    if (!r.ok || !r.data || typeof r.data !== "object" || r.data.vendor_data !== row.id) return null;
+    return documentDetails(r.data);
+  } catch { return null; }
+}
+
+/**
  * Tells the partner about a check's outcome once. The delivery is claimed in the database before sending, so two
  * requests handling the same outcome send one alert; a refused delivery releases the claim and is tried again later.
  */
 async function notify(sb: any, row: any, forward: VerificationDeps["forward"]): Promise<boolean> {
   if (row.status === "pending" || row.notified_status === row.status) return true;
   const { data: lc } = await sb.from("rails_customers").select("kyc_level").eq("id", row.customer_id).maybeSingle();
-  const event = identityEvent(row, typeof lc?.kyc_level === "number" ? lc.kyc_level : null);
-  if (!event) return true;
+  if (!identityEvent(row)) return true;
   const { data: claimed } = await sb.from("rails_verifications").update({ notified_status: row.status }).eq("id", row.id).eq("status", row.status)
     .or(`notified_status.is.null,notified_status.neq.${row.status}`).select("id").maybeSingle();
   if (!claimed) return true; // another request is delivering this outcome
+  const event = identityEvent(row, typeof lc?.kyc_level === "number" ? lc.kyc_level : null, await liveDetails(sb, row));
   const delivered = await forward(row.partner_id, event);
   if (!delivered) await sb.from("rails_verifications").update({ notified_status: null }).eq("id", row.id).eq("notified_status", row.status);
   return delivered;
@@ -172,8 +187,10 @@ export async function startSession(req: Request, p: Partner, d: VerificationDeps
   if (error || !s) return d.err(503, "session_store_unavailable");
   const after = await levelState(sb, c.id);
   const fresh = after?.customer ?? c;
+  // The websites that may show this page inside their own: an integrator sees at once why a frame stays blank.
+  const { data: look } = await sb.from("rails_partners").select("embed_origins").eq("id", p.id).maybeSingle();
   return d.json({
-    session: { ...s, url, level: target },
+    session: { ...s, url, level: target, frame_origins: frameOrigins(look?.embed_origins) },
     customer: { id: c.id, identity: { status: fresh.kyc_status ?? "unverified", verified_at: fresh.kyc_verified_at ?? null }, level: after ? publicLevel(after.customer, after.evidence, await levelRules(sb)) : null },
     verification: publicVerification(v),
   }, 201);
@@ -188,7 +205,8 @@ export async function readVerification(c: any, d: VerificationDeps): Promise<Res
   else if (v) await notify(sb, v, d.forward); // an outcome the partner did not accept earlier
   const state = await levelState(sb, c.id);
   const fresh = state?.customer ?? c;
-  return d.json({ customer_id: c.id, identity: { status: fresh.kyc_status ?? "unverified", verified_at: fresh.kyc_verified_at ?? null }, level: state ? publicLevel(state.customer, state.evidence, await levelRules(sb)) : null, verification: publicVerification(v) });
+  const details = v ? await liveDetails(sb, v) : null;
+  return d.json({ customer_id: c.id, identity: { status: fresh.kyc_status ?? "unverified", verified_at: fresh.kyc_verified_at ?? null }, level: state ? publicLevel(state.customer, state.evidence, await levelRules(sb)) : null, verification: publicVerification(v), ...(details ? { document_details: details } : {}) });
 }
 
 /** Didit alerts: signed over the exact body; the alert's own contents are never trusted, the decision is read again. */

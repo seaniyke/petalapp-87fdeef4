@@ -1,0 +1,2 @@
+ALTER TABLE public.rails_partners ADD COLUMN IF NOT EXISTS identity_details boolean NOT NULL DEFAULT false;
+COMMENT ON COLUMN public.rails_partners.identity_details IS 'Owner-set: this business also receives the ID number and short-lived picture links of its own customers'' identity checks, read live from the provider and never stored.';

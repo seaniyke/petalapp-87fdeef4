@@ -434,6 +434,23 @@ describe("the hosted wallet page", () => {
     expect((await startHostedUpgrade(TOKEN, "https://x", sb, d.forward)).error).toBe("nothing_to_do");
     expect(provider.didit).not.toHaveBeenCalled();
   });
+  it("sends the ID number only to a business the owner switched it on for, and names the allowed websites", async () => {
+    Object.assign(tables["rails_partners"]![0]!, { embed_origins: ["https://keshonline.com"] });
+    const out = await (await open()).json();
+    expect(out.session.frame_origins).toEqual(["https://keshonline.com"]);
+    const v = tables["rails_verifications"]![0]!;
+    provider.didit.mockImplementation(async () => decision("Approved", v["id"]));
+    await alert({ webhook_type: "status.updated", session_id: "ds1" });
+    expect(sent.at(-1).data.person).toMatchObject({ full_name: "Ada Okafor" });
+    expect(JSON.stringify(sent.at(-1))).not.toContain("document_details");
+    expect(JSON.stringify(await (await readVerification(tables["rails_customers"]![0], d)).json())).not.toContain("document_details");
+    Object.assign(tables["rails_partners"]![0]!, { identity_details: true });
+    Object.assign(v, { notified_status: null });
+    const read = await (await readVerification(tables["rails_customers"]![0], d)).json();
+    expect(read.document_details).toMatchObject({ number: "A1" });
+    expect(sent.at(-1).data.document_details).toMatchObject({ number: "A1" });
+    expect(JSON.stringify(tables["rails_verifications"])).not.toContain('"A1"');
+  });
   it("lets only the partner's listed websites frame the page", async () => {
     await open({ capabilities: ["account"] });
     expect(await framePolicyFor(TOKEN, sb)).toBe("frame-ancestors 'none'");

@@ -974,6 +974,13 @@
       "when": 1798784522622,
       "tag": "0138_quarter_credit_purchase_limit_5000",
       "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1798785324296,
+      "tag": "0139_rails_partner_identity_details",
+      "breakpoints": true
     }
   ]
 }
