@@ -24,7 +24,7 @@ const BUSINESS = "id, name, status, site_host, site_host_status, web_host, web_h
 const SHOWN_DAYS = 14;
 
 /** The seller's answer was an error or missing, so it says nothing about whether the name is free. */
-const unanswered = (reason: string | null | undefined) => typeof reason === "string" && /registrar error|no_response|not configured/i.test(reason);
+const unanswered = (r: { tier: unknown } | null | undefined) => !r || r.tier === null;
 
 const move = (sb: any, id: string, from: OrderState, patch: Record<string, unknown>) =>
   sb.from("quarter_domain_orders").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id).eq("state", from).select("id").maybeSingle();
@@ -36,7 +36,7 @@ const move = (sb: any, id: string, from: OrderState, patch: Record<string, unkno
 export async function sellerAnswers(): Promise<boolean> {
   try {
     const { checkOne } = await import("@/server/domain-name-api.server");
-    return await within(checkOne("quarter-availability-check.com").then((r) => !unanswered(r.reason)), false, 3000);
+    return await within(checkOne("quarter-availability-check.com").then((r) => !unanswered(r)), false, 3000);
   } catch { return false; }
 }
 
@@ -48,8 +48,8 @@ export async function searchNames(query: string) {
     const { searchDomains } = await import("@/server/domain-name-api.server");
     const found = await searchDomains(typed);
     // A seller that did not answer says nothing about a name: never show that as "taken".
-    if (found.length > 0 && found.every((r) => unanswered(r.reason))) return fail("unavailable", "We can't search for names right now. If you own one, choose I have one; otherwise decide later and add one once you're live.");
-    const names = found.filter((r) => r.tier !== "premium" && !unanswered(r.reason)).map((r) => ({ host: r.hostname, available: r.available && r.priceCents !== null, price: r.available && r.priceCents !== null ? usd(r.priceCents / 100) : null }));
+    if (found.length > 0 && found.every((r) => unanswered(r))) return fail("unavailable", "We can't search for names right now. If you own one, choose I have one; otherwise decide later and add one once you're live.");
+    const names = found.filter((r) => r.tier !== "premium" && !unanswered(r)).map((r) => ({ host: r.hostname, available: r.available && r.priceCents !== null, price: r.available && r.priceCents !== null ? usd(r.priceCents / 100) : null }));
     // The name as typed leads whether or not it is free; after it, only names that can be bought.
     const exact = names.find((n) => n.host === typed), rest = names.filter((n) => n.available && n.host !== typed);
     return { ok: true as const, names: [...(exact ? [exact] : []), ...rest].slice(0, 4) };
@@ -128,20 +128,29 @@ export async function advanceOrder(sb: any, row: Row): Promise<void> {
   }
   if (step.do === "register") {
     if (!row.wholesale_cents) { await stop(sb, row, "price_missing"); return; }
+    const api = await import("@/server/domain-name-api.server");
+    // The seller must be answering before the order is claimed; a seller that is not says nothing about the name.
+    const ahead = await api.checkOne(row.hostname).catch(() => null);
+    if (unanswered(ahead)) return;
     // Claimed first: only the caller that moved it out of "paid" asks the seller.
     const { data: mine } = await move(sb, row.id, "paid", { state: "registering", claimed_at: new Date().toISOString() });
     if (!mine) return;
+    const claimed = { ...row, state: "registering" as const };
     try {
-      const { registerDomain } = await import("@/server/domain-name-api.server");
-      const r = await registerDomain({ hostname: row.hostname, expectedWholesaleCents: row.wholesale_cents, years: row.years });
+      const r = await api.registerDomain({ hostname: row.hostname, expectedWholesaleCents: row.wholesale_cents, years: row.years });
       if (r.state === "succeeded" || r.state === "in_progress") await move(sb, row.id, "registering", { state: "registered", registrar_ref: r.links?.resource ?? null, expires_at: r.context?.registration?.expires_at ?? null, tries: 0 });
-      else await stop(sb, { ...row, state: "registering" }, `seller_${r.state}`);
+      else await stop(sb, claimed, `seller_${r.state}`);
     } catch (e) {
       const said = e instanceof Error ? e.message : "";
-      // These are refused before anything is sent to the seller, so nothing was bought.
-      if (/registrar error|not configured|confirm the price/i.test(said)) await move(sb, row.id, "registering", { state: "paid", claimed_at: null, tries: row.tries + 1 });
-      else if (/just taken|not registrable|Premium|number of years|Price changed/i.test(said)) await stop(sb, { ...row, state: "registering" }, /taken/i.test(said) ? "name_taken_after_payment" : /Price/i.test(said) ? "price_changed_after_payment" : "name_not_registrable");
-      // Anything else may have reached the seller: it stays claimed and is only looked up.
+      // Only these are raised before the seller is asked to register, so nothing was bought. Any other failure
+      // may have reached the seller: the order stays claimed and is only looked up.
+      if (!/just taken|not registrable|confirm the price|Premium|number of years|Price changed|Registrant contact/i.test(said)) return;
+      const release = () => move(sb, row.id, "registering", { state: "paid", claimed_at: null, tries: row.tries + 1 });
+      if (/confirm the price|Registrant contact/i.test(said)) { await release(); return; }
+      // A refusal counts only when the seller itself says so now; an answer lost on the way is tried again.
+      const seen = await api.checkOne(row.hostname).catch(() => null);
+      if (unanswered(seen)) await release();
+      else await stop(sb, claimed, /taken/i.test(said) ? "name_taken_after_payment" : /Price/i.test(said) ? "price_changed_after_payment" : "name_not_registrable");
     }
     return;
   }
@@ -183,9 +192,15 @@ export async function sweepDomainOrders(sb: any, now = new Date()): Promise<{ mo
   const since = new Date(now.getTime() - 60 * 86_400_000).toISOString();
   const { data: apps } = await sb.from("quarter_applications").select("partner_id").eq("status", "approved").in("answers->>domain_way", ["own", "buy"]).gte("decided_at", since).order("decided_at", { ascending: false }).limit(40);
   for (const a of apps ?? []) await queueChosenDomain(sb, String(a.partner_id)).catch(() => false);
-  const { data: open } = await sb.from("quarter_domain_orders").select(ORDER).in("state", ["waiting", "paid", "registering", "registered"]).order("updated_at", { ascending: true }).limit(20);
+  // Only orders that can move are read, so ones waiting on a payment never crowd the others out: every paid or
+  // registered name, and a name the business has once that business is live and has paid for its own address.
+  const [{ data: bought }, { data: owned }] = await Promise.all([
+    sb.from("quarter_domain_orders").select(ORDER).in("state", ["paid", "registering", "registered"]).order("updated_at", { ascending: true }).limit(20),
+    sb.from("quarter_domain_orders").select(`${ORDER}, rails_partners!inner(status, launch_paid_at)`).eq("state", "waiting").eq("way", "own")
+      .eq("rails_partners.status", "active").not("rails_partners.launch_paid_at", "is", null).order("updated_at", { ascending: true }).limit(20),
+  ]);
   let moved = 0;
-  for (const row of (open ?? []) as Row[]) { await advanceOrder(sb, row).then(() => { moved++; }, () => undefined); }
+  for (const row of [...(bought ?? []), ...(owned ?? [])] as Row[]) { await advanceOrder(sb, row).then(() => { moved++; }, () => undefined); }
   return { moved };
 }
 
@@ -208,6 +223,8 @@ export async function payForName(sb: any, partner: Business) {
   const open = async (price: number, wholesale: number) => {
     const { data, error } = await sb.rpc("quarter_open_name_invoice", { p_partner: partner.id, p_order: row.id, p_price: price, p_wholesale: wholesale });
     const done = (data ?? {}) as { status?: string; invoice_id?: string };
+    // One business pays for a name at a time.
+    if (error && String(error.code) === "23505") return fail("name_held", `Someone else is paying for ${row.hostname} right now. Nothing was charged. Try again later, or use another name under Set up, Domain.`);
     if (error || !done.status) return fail("unavailable", "Your invoice could not be opened just now. Nothing was charged. Try again.");
     if (done.status === "open" && typeof done.invoice_id === "string") return { ok: true as const, invoice: done.invoice_id };
     if (done.status === "already") return fail("already_paid", "That is already paid.");
@@ -218,7 +235,7 @@ export async function payForName(sb: any, partner: Business) {
   let found;
   try { found = await (await import("@/server/domain-name-api.server")).checkOne(row.hostname); }
   catch { return fail("unavailable", "We couldn't check that name just now. Nothing was charged. Try again."); }
-  if (unanswered(found.reason)) return fail("unavailable", "We couldn't check that name just now. Nothing was charged. Try again.");
+  if (unanswered(found)) return fail("unavailable", "We couldn't check that name just now. Nothing was charged. Try again.");
   if (!found.available || found.priceCents === null || found.wholesaleCents === null || found.tier === "premium") {
     await move(sb, row.id, row.state, { state: "closed", problem: "name_taken" });
     return fail("name_taken", `${row.hostname} has just been taken. Nothing was charged. Choose another under Set up, Domain.`);
