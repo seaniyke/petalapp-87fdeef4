@@ -1,13 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { BalanceInput, RefundInput, SpendInput, creditAnswer, isCreditAction, outcome, spendableCents } from "../rails/custard-credit";
 import { creditLine, supportCharge } from "../rails/partner-credit";
-import type { FeeRule } from "../rails/economics";
+import { platformRules, ruleFor, type FeeRule } from "../rails/economics";
+import { scheduleFromRows } from "../rails/pricing.server";
 
 const rule = { flat: "0", cost_markup_pct: 50 } as unknown as FeeRule;
 const atCost = { flat: "0" } as unknown as FeeRule;
 const WS = "5fc26afd-d92e-4be3-b57b-4039c345d40c";
 
 describe("one credit: Custard AI spends from Quarter's balance", () => {
+  it("charges provider cost plus 10% for everyone, with the same fallback and stored rule", () => {
+    const stored = platformRules(scheduleFromRows([{ operation: "support_resolution", rule: { flat: "0", cost_markup_pct: 10, free_per_month: 5 } }]));
+    for (const schedule of [null, stored]) {
+      const current = ruleFor("support_resolution", schedule);
+      expect(supportCharge(100, "USD", current)).toBe("1.1000");
+      expect(supportCharge(1, "USD", current)).toBe("0.0110");
+      expect(creditAnswer(20, current).available_cents).toBe(1818);
+    }
+  });
   it("offers only balance, spend and refund", () => {
     expect(["balance", "spend", "refund"].every(isCreditAction)).toBe(true);
     expect(isCreditAction("topup")).toBe(false);

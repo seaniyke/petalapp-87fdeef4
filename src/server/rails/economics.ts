@@ -150,8 +150,8 @@ export const DEFAULT_SCHEDULE: FeeSchedule = {
   // Charged to the partner's credit. A BVN/NIN lookup is priced in naira, a document check in dollars.
   kyc_lookup: { flat: "100" },
   kyc_verification: { flat: "0.75" },
-  // Assistant use is charged at what the provider's reserve covered plus a markup, after a free monthly allowance (17 Dec 2026).
-  support_resolution: { flat: "0", cost_markup_pct: 50, free_per_month: 5 },
+  // Assistant use: provider cost plus 10% for every business (1 Jan 2027); reserve notices keep their free allowance.
+  support_resolution: { flat: "0", cost_markup_pct: 10, free_per_month: 5 },
   // Free credit, in dollars, every new partner starts with.
   starting_credit: { flat: "2" },
   // Running a live business's app: dollars of credit for each day its customers use it; a quiet day is free (22 Dec 2026).

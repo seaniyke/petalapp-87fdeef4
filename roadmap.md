@@ -1,3 +1,7 @@
+# Assistant pricing and KeshPay compensation (1 Jan 2027)
+- [x] Shared live assistant markup reduced from 50% to 10%; fallback aligned and 43 pricing/credit tests passed.
+- [x] Added KeshPay's $20 compensation once; verified one credit entry and a $37.07 balance immediately afterward.
+
 # KeshPay hosted identity check (1 Jan 2027)
 - [x] Level 2 no longer uses the combined ID-plus-address form; Level 3 has its own proof-of-address-only workflow.
 - [x] KeshPay has separate white-labelled workflows, its orange logo and colours, and the check opens inside Quarter's branded page. The start screen no longer offers a premature return; Cancel appears only once the check is open.
