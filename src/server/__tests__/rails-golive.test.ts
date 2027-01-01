@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { docName, docType, missingDocs, offeredDocs, requiredDocs } from "@/lib/quarter-documents";
-import { Answers, REVIEW_HOURS, STEPS, answered, approvalOutcome, asksDomain, cleanDraft, firstOpen, questionsFor, stepOf } from "@/lib/quarter-golive";
+import { Answers, REVIEW_HOURS, STEPS, answered, approvalOutcome, asksDomain, cleanDraft, firstOpen, openKey, questionsFor, stepOf } from "@/lib/quarter-golive";
 import { MAX_TRIES, cleanName, domainStage, domainSummary, orderStep, stageWords, type Order } from "@/lib/quarter-domain";
 import { invoiceKind, invoiceLine, paidWords, usd } from "@/lib/quarter-invoice";
 import { InvoiceTopupInput, topupNaira } from "../rails/credit-topup";
@@ -57,6 +57,13 @@ describe("going live", () => {
     expect(firstOpen(cleanDraft(full))).toBe("documents");
     expect(firstOpen(cleanDraft(full), ["certificate", "status_report"])).toBe("documents");
     expect(firstOpen(cleanDraft(full), ["certificate", "status_report", "memorandum"])).toBeNull();
+  });
+
+  it("names the exact answer that stops the form, so the page can lead the person to it", () => {
+    expect(openKey("place", { ...full, city: "" } as never)).toBe("city");
+    expect(openKey("person", { ...full, phone: "12" } as never)).toBe("phone");
+    expect(openKey("number", { ...full, reg_number: "none" } as never)).toBe("reg_number");
+    expect(openKey("place", full as never)).toBeNull();
   });
 
   it("asks a registered company for its certificate, status report and memorandum, and a person for nothing", () => {

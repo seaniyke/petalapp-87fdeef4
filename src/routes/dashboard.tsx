@@ -484,7 +484,6 @@ function RegisterBusiness({ email, userId, onSignOut }: { email: string; userId:
                 <ul><li>Select the services that fit your business, from seller payment splits to customer accounts, virtual cards and rewards.</li><li>Your team connects the services using Quarter’s setup guides, hosted pages and secure webhooks. You retain control of your product and customer experience.</li></ul>
                 <p className="q-start-next">Start by selecting the services your product requires.</p>
               </>}
-              <p className="q-start-switch">You can change your starting path before going live.</p>
             </AccordionContent>
           </AccordionItem>)}
         </Accordion>

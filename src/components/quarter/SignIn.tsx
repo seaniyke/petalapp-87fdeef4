@@ -9,6 +9,7 @@ import { lovable } from "@/integrations/lovable";
 import ngn from "@/assets/quarter-coin-ngn.webp.asset.json";
 import btc from "@/assets/quarter-coin-btc.webp.asset.json";
 import { Logo } from "./brand";
+import { readIdea } from "@/lib/quarter-idea";
 import { PasswordInput } from "@/components/ui/password-input";
 
 /** The frame every signed-out Quarter screen shares: the form on the left, a card and coins on the right. */
@@ -65,7 +66,9 @@ export function QuarterSignIn({ initialMode = "signup" }: { initialMode?: "signi
       if (failure) setError("Wrong email or password.");
     } else {
       try {
-        const made = await createAccount({ data: { email: email.trim(), password } });
+        // What they typed on the front page goes with the account, so it is there on whichever device confirms the email.
+        const idea = readIdea();
+        const made = await createAccount({ data: { email: email.trim(), password, ...(idea ? { idea } : {}) } });
         if (made.ok) setSent("signup");
         else setError(made.code === "registered" ? "That email already has an account. Sign in instead." : made.code === "password" ? "The account could not be created. Use a longer password and try again." : made.code === "busy" ? "Too many emails were sent to that address. Try again in an hour." : "The account could not be created just now. Try again.");
       } catch { setError("The account could not be created. Check the email and use at least 8 characters."); }

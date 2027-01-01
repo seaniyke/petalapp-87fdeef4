@@ -105,6 +105,12 @@ export function answered(id: QuestionId, draft: Draft, docs: ReadonlyArray<strin
   return q.keys.every((key) => Fields.shape[key].safeParse(draft[key]).success);
 }
 
+/** The first answer of a question that still needs attention, so the page can lead the person straight to it. */
+export function openKey(id: QuestionId, draft: Draft): string | null {
+  const q = questionsFor(draft.party).find((x) => x.id === id);
+  return q?.keys.find((key) => !Fields.shape[key].safeParse(draft[key]).success) ?? null;
+}
+
 /** Going live is two steps: the business itself, then its domain name. */
 export const STEPS = ["business", "domain"] as const;
 export type Step = (typeof STEPS)[number];

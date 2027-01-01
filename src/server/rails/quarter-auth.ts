@@ -8,7 +8,8 @@ import { isQuarterHost } from "./console";
 
 const Email = z.string().trim().toLowerCase().max(200).regex(/^[^\s@<>,;"']+@[^\s@<>,;"']+\.[a-z]{2,24}$/, "an email address");
 export const ResetInput = z.object({ email: Email });
-export const SignUpInput = z.object({ email: Email, password: z.string().min(8).max(200) });
+/** `idea` is what the visitor typed on the front page, kept for their new account so it is there on any device. */
+export const SignUpInput = z.object({ email: Email, password: z.string().min(8).max(200), idea: z.string().trim().max(600).optional() });
 
 /**
  * A ceiling on what an open form can send in an hour: to one address, from one visitor, and in all. The count

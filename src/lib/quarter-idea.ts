@@ -6,6 +6,8 @@ const KEY = "quarter-idea";
 /** An idea older than this is forgotten. */
 export const IDEA_DAYS = 7;
 export const IDEA_MAX = 600;
+/** The fewest letters that say what to build: the front page and the dashboard ask for the same. */
+export const IDEA_MIN = 12;
 
 /** The idea in a saved value, or null when it is empty, broken or too old. */
 export function freshIdea(raw: string | null, now: number): string | null {

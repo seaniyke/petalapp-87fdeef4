@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowUp, ArrowUpRight, BatteryFull, Bell, Bitcoin, Camera, Check, Clock, Copy, CreditCard, Home, Image as Picture, Mic, Paperclip, Plus, Send, Signal, Wifi, X, Zap } from "lucide-react";
 import { LANDING_TARGETS, toolNames } from "@/lib/guide-bridge";
 import { FILE_ACCEPT, fileRefusal, keepFiles } from "@/lib/quarter-files";
-import { keepIdea } from "@/lib/quarter-idea";
+import { IDEA_MIN, keepIdea } from "@/lib/quarter-idea";
 import { heardText, speechListener, type Listener } from "@/lib/speech";
 import { useGuideBridge } from "@/lib/use-guide-bridge";
 import { QUARTER_LINKS } from "./brand";
@@ -173,7 +173,7 @@ function Hero() {
     <div className="q-hero-sky" aria-hidden="true"><i/><i/></div>
     <div className="q-hero-copy q-wrap">
       <h1>Build or embed<br/>financial products.</h1>
-      <IdeaComposer value={idea} onChange={setIdea} onSubmit={go} files={files} onFiles={setFiles} typed={writing ? typed : ""} onTouch={() => setAuto(false)} />
+      <IdeaComposer value={idea} onChange={setIdea} onSubmit={go} files={files} onFiles={setFiles} typed={writing ? typed : ""} onTouch={() => setAuto(false)} minLength={IDEA_MIN} short="Add a little more so we know what to build." />
       <div className="q-starters" role="group" aria-label="Ideas to start with">{STARTERS.map(x => <button key={x.label} type="button" onClick={() => { setIdea(x.idea); document.getElementById("quarter-product-idea")?.focus(); }}>{x.label}</button>)}</div>
       <p className="q-hero-or">Or</p>
       <Link to="/dashboard" className="q-hero-free">Start with a ready made app</Link>

@@ -19,5 +19,5 @@ export const quarterSignUp = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { signUp } = await import("@/server/rails/quarter-auth.server");
-    return signUp(supabaseAdmin as any, data.email, data.password, authOrigin(getRequest().url, process.env), await askedBy(visitor()));
+    return signUp(supabaseAdmin as any, data.email, data.password, authOrigin(getRequest().url, process.env), await askedBy(visitor()), data.idea ?? null);
   });

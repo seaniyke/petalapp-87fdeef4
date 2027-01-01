@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { ArrowUp, ArrowUpRight, Check, ChevronDown, ChevronUp, Landmark, Mic, Rocket } from "lucide-react";
 import { quarterProductBrief, quarterBuildProduct, quarterInvoiceOpen, quarterKeys, quarterProduct, quarterStudioSave } from "@/lib/quarter-console.functions";
 import { clearFiles, keepFiles, readFiles } from "@/lib/quarter-files";
-import { clearIdea, readIdea } from "@/lib/quarter-idea";
+import { IDEA_MIN, clearIdea, readIdea } from "@/lib/quarter-idea";
 import { useAuth } from "@/lib/auth";
 import { cleanText, textUntouched, type TextProgress } from "@/lib/saved-progress";
 import { useSavedProgress } from "@/lib/use-saved-progress";
@@ -103,7 +103,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
   }
   async function saveIdea() {
     const said = text.trim();
-    if (said.length < 12 || busy) return;
+    if (said.length < IDEA_MIN || busy) return;
     if (await save({ brief: said, parts: PARTS.filter((p) => shows(partner.parts, p)) })) { setText(""); setRewrite(false); }
   }
   // Launching opens the product's invoice and goes straight to its bank transfer; the product is launched when it is paid.
@@ -308,7 +308,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
         {writing ? <>
           {conversing ? <div className="qs-talkbox" ref={dock} data-testid="live-conversation" />
             : connecting ? <p className="qs-asked" role="status" data-testid="connecting">Getting your studio ready.</p>
-            : <IdeaComposer value={text} onChange={setText} onSubmit={() => { void saveIdea(); }} files={kept} onFiles={(files) => { setKept(files); void keepFiles(files); }} busy={busy} submitLabel="Save and continue" minLength={12} short="Add a little more so we know what to build." />}
+            : <IdeaComposer value={text} onChange={setText} onSubmit={() => { void saveIdea(); }} files={kept} onFiles={(files) => { setKept(files); void keepFiles(files); }} busy={busy} submitLabel="Save and continue" minLength={IDEA_MIN} short="Add a little more so we know what to build." />}
           {rewrite && partner.brief ? <button type="button" className="qs-quiet" onClick={() => { setRewrite(false); setText(""); }}>Keep my idea</button> : null}
         </> : null}
         {approved && !product ? <>
@@ -330,7 +330,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
           {writing ? (
             <div className="qs-box-row">
               {partner.brief ? <button type="button" className="qs-quiet" onClick={() => { setRewrite(false); setText(""); }}>Keep my idea</button> : null}
-              <button type="submit" className="qs-live" disabled={busy || text.trim().length < 12} data-testid="save-idea">Save idea</button>
+              <button type="submit" className="qs-live" disabled={busy || text.trim().length < IDEA_MIN} data-testid="save-idea">Save idea</button>
             </div>
           ) : (
             <div className="qs-box-row">

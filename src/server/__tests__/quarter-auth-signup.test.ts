@@ -46,4 +46,21 @@ describe("Quarter signup confirmation proof", () => {
     expect(await signUp(sb, "founder@example.com", "signup-password", "https://usequarter.com", null)).toEqual({ ok: false, code: "unavailable" });
     expect(send).not.toHaveBeenCalled();
   });
+
+  it("keeps what the visitor typed on the front page against the new, unconfirmed account", async () => {
+    const upsert = vi.fn().mockResolvedValue({ error: null });
+    const sb = { ...backend(), from: vi.fn().mockReturnValue({ upsert }) };
+    expect(await signUp(sb, "founder@example.com", "signup-password", "https://usequarter.com", null, "  A thrift app for market traders  ")).toEqual({ ok: true });
+    expect(sb.from).toHaveBeenCalledExactlyOnceWith("quarter_saved_progress");
+    expect(upsert.mock.calls[0]?.[0]).toMatchObject({ user_id: "new-user", place: "setup", data: { idea: "A thrift app for market traders", path: "build", picked: false } });
+  });
+
+  it("writes nothing to an account that is already confirmed, and a failed keep never fails the sign-up", async () => {
+    const confirmed = { ...backend(), from: vi.fn() };
+    confirmed.auth.admin.generateLink.mockResolvedValue({ data: { properties: { hashed_token: "proof" }, user: { id: "old-user", email_confirmed_at: "2026-12-01T00:00:00Z" } }, error: null });
+    await signUp(confirmed, "founder@example.com", "signup-password", "https://usequarter.com", null, "A thrift app for market traders");
+    expect(confirmed.from).not.toHaveBeenCalled();
+    const broken = { ...backend(), from: vi.fn(() => { throw new Error("down"); }) };
+    expect(await signUp(broken, "founder@example.com", "signup-password", "https://usequarter.com", null, "A thrift app for market traders")).toEqual({ ok: true });
+  });
 });

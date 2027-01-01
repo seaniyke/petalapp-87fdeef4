@@ -7,7 +7,7 @@ import { quarterApplication, quarterApplicationSave, quarterApplicationSubmit, q
 import { missingDocs, type PublicDoc } from "@/lib/quarter-documents";
 import { cleanName, type DomainWay } from "@/lib/quarter-domain";
 import { GoLiveDocuments } from "./GoLiveDocuments";
-import { BAND_WORDS, CUSTOMER_BANDS, REVIEW_HOURS, answered, firstOpen, questionsFor, stepOf, type ApplicantKind, type Draft, type QuestionId, type Step } from "@/lib/quarter-golive";
+import { BAND_WORDS, CUSTOMER_BANDS, REVIEW_HOURS, answered, firstOpen, openKey, questionsFor, stepOf, type ApplicantKind, type Draft, type QuestionId, type Step } from "@/lib/quarter-golive";
 
 type Scope = { partner?: string };
 type TextKey = Exclude<keyof Draft, "confirmed" | "customers" | "party" | "domain_way">;
@@ -40,6 +40,7 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Found[] | null>(null);
   const [searching, setSearching] = useState(false);
+  const [bad, setBad] = useState<{ at: string; n: number } | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const solo = draft.party === "individual";
 
@@ -69,15 +70,25 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft, editing]);
-  const change = (next: Draft) => { dirty.current = true; setDraft(next); setError(null); };
+  const change = (next: Draft) => { dirty.current = true; setDraft(next); setError(null); setBad(null); };
+  // The answer that stopped the form is brought into view with the reason beside it, never left to be hunted for.
+  const lead = (at: string) => setBad((was) => ({ at, n: (was?.n ?? 0) + 1 }));
+  const note = (at: string) => (bad?.at === at && error ? <em role="alert" className="qg-error qg-error-in">{error}</em> : null);
   const set = (key: TextKey, value: string) => change({ ...draft, [key]: value });
 
   useEffect(() => { stage.current?.scrollTo({ top: 0 }); }, [step, status]);
+  useEffect(() => {
+    if (!bad) return;
+    const at = stage.current?.querySelector<HTMLElement>(`[data-q="${bad.at}"]`);
+    if (!at) return;
+    at.scrollIntoView({ block: "center", behavior: "smooth" });
+    at.querySelector<HTMLElement>("input, textarea")?.focus({ preventScroll: true });
+  }, [bad, step]);
 
   function toDomain(e: FormEvent) {
     e.preventDefault();
     const open = questionsFor(draft.party).find((q) => q.id !== "domain" && !answered(q.id, draft, kinds));
-    if (open) { setError(MISSING[open.id]); return; }
+    if (open) { setError(MISSING[open.id]); lead(openKey(open.id, draft) ?? open.id); return; }
     if (!asks) { void send(e); return; }
     setError(null); setStep("domain");
   }
@@ -97,7 +108,7 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
     const { domain: _unasked, ...business } = draft;
     const ready: Draft = !asks ? { ...business, domain_way: "later" } : draft.domain_way === "own" ? { ...draft, domain: cleanName(draft.domain) ?? draft.domain ?? "" } : draft;
     const open = firstOpen(ready, kinds);
-    if (open) { if (stepOf(open) === "business") setStep("business"); setError(open === "domain" && ready.domain_way === "own" ? "Enter a domain name you own, such as yourbusiness.com." : open === "domain" && ready.domain_way === "buy" ? "Search, then pick a name." : MISSING[open]); return; }
+    if (open) { if (stepOf(open) === "business") setStep("business"); setError(open === "domain" && ready.domain_way === "own" ? "Enter a domain name you own, such as yourbusiness.com." : open === "domain" && ready.domain_way === "buy" ? "Search, then pick a name." : MISSING[open]); lead(open === "domain" ? (ready.domain_way ? "domain" : "domain_way") : openKey(open, ready) ?? open); return; }
     if (ready.confirmed !== true) { setError("Tick the box to confirm."); return; }
     setBusy(true); setError(null);
     try {
@@ -112,8 +123,9 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
   const owed = status === "submitted" && draft.party === "company" ? missingDocs("company", draft.reg_number, kinds).length : 0;
   const late = status === "submitted" && draft.party === "company" && (owed > 0 || (data?.status === "submitted" && data.documents.length < docs.length));
   const input = (key: TextKey, label: string, o: { placeholder?: string; type?: string; mode?: "tel" | "url" | "text"; auto?: string } = {}) => (
-    <label className="qg-field"><span>{label}</span>
-      <input value={draft[key] ?? ""} onChange={(e) => set(key, e.target.value)} placeholder={o.placeholder} type={o.type ?? "text"} inputMode={o.mode ?? "text"} autoComplete={o.auto ?? "off"} autoCapitalize={o.mode === "url" ? "none" : undefined} spellCheck={o.mode === "url" ? false : undefined} maxLength={key === "domain" ? 253 : 200} />
+    <label className="qg-field" data-q={key}><span>{label}</span>
+      <input aria-invalid={bad?.at === key ? true : undefined} value={draft[key] ?? ""} onChange={(e) => set(key, e.target.value)} placeholder={o.placeholder} type={o.type ?? "text"} inputMode={o.mode ?? "text"} autoComplete={o.auto ?? "off"} autoCapitalize={o.mode === "url" ? "none" : undefined} spellCheck={o.mode === "url" ? false : undefined} maxLength={key === "domain" ? 253 : 200} />
+      {note(key)}
     </label>
   );
   const way = draft.domain_way, name = cleanName(draft.domain);
@@ -169,38 +181,42 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
             {asks ? <p className="qg-n">Step 1 of 2</p> : null}
             <h1>Tell us about {business}.</h1>
             <p className="qg-hint">Saved as you go. Nothing to pay now.</p>
-            <div className="qg-picks qg-picks-row" role="radiogroup" aria-label="Applying as">
+            <div className="qg-picks qg-picks-row" role="radiogroup" aria-label="Applying as" data-q="party">
               {(["company", "individual"] as const).map((kind, i) => (
                 <button key={kind} type="button" role="radio" aria-checked={draft.party === kind} onClick={() => change({ ...draft, party: kind })}>
                   <kbd aria-hidden="true">{"AB"[i]}</kbd><span>{PARTY_WORDS[kind][0]}<small>{PARTY_WORDS[kind][1]}</small></span>{draft.party === kind ? <Check size={17} strokeWidth={2.6} aria-hidden="true" /> : null}
                 </button>
               ))}
             </div>
+            {note("party")}
             {draft.party ? <>
               {input("legal_name", solo ? "Your full legal name" : "Registered business name", { placeholder: solo ? "Ada Ngozi Okafor" : "Acme Technologies Limited", auto: solo ? "name" : "organization" })}
               {solo ? null : input("reg_number", "CAC number", { placeholder: "RC 1234567" })}
-              <label className="qg-field"><span>What {business} does</span>
-                <textarea rows={2} maxLength={600} value={draft.about ?? ""} onChange={(e) => set("about", e.target.value)} />
+              <label className="qg-field" data-q="about"><span>What {business} does</span>
+                <textarea rows={2} maxLength={600} aria-invalid={bad?.at === "about" ? true : undefined} value={draft.about ?? ""} onChange={(e) => set("about", e.target.value)} />
+                {note("about")}
               </label>
               {input("address_line", solo ? "Home address" : "Business address", { placeholder: "12 Allen Avenue", auto: "street-address" })}
               <div className="qg-two">{input("city", "City", { placeholder: "Ikeja", auto: "address-level2" })}{input("state", "State", { placeholder: "Lagos", auto: "address-level1" })}</div>
               {solo ? input("phone", "Phone number", { placeholder: "0803 000 0000", type: "tel", mode: "tel", auto: "tel" })
                 : <div className="qg-two">{input("director_name", "Director or owner", { placeholder: "Ada Okafor", auto: "name" })}{input("phone", "Their phone number", { placeholder: "0803 000 0000", type: "tel", mode: "tel", auto: "tel" })}</div>}
               <p className="qg-sub">Customers you expect in your first three months</p>
-              <div className="qg-picks qg-picks-row" role="radiogroup" aria-label="Customers expected">
+              <div className="qg-picks qg-picks-row" role="radiogroup" aria-label="Customers expected" data-q="customers">
                 {CUSTOMER_BANDS.map((band, i) => (
                   <button key={band} type="button" role="radio" aria-checked={draft.customers === band} onClick={() => change({ ...draft, customers: band })}>
                     <kbd aria-hidden="true">{"ABCD"[i]}</kbd>{BAND_WORDS[band]}{draft.customers === band ? <Check size={17} strokeWidth={2.6} aria-hidden="true" /> : null}
                   </button>
                 ))}
               </div>
+              {note("customers")}
               {input("website", "Website or social page (optional)", { placeholder: "instagram.com/yourbusiness", mode: "url", auto: "url" })}
               {solo ? null : <>
-                <p className="qg-sub">Company documents</p>
-                <GoLiveDocuments scope={scope} reg={draft.reg_number} docs={docs} onDocs={(next) => { setDocs(next); setError(null); }} />
+                <p className="qg-sub" data-q="documents">Company documents</p>
+                <GoLiveDocuments scope={scope} reg={draft.reg_number} docs={docs} onDocs={(next) => { setDocs(next); setError(null); setBad(null); }} />
+                {note("documents")}
               </>}
             </> : null}
-            {error ? <p role="alert" className="qg-error">{error}</p> : null}
+            {error && !bad ? <p role="alert" className="qg-error">{error}</p> : null}
             {!asks && draft.party ? <label className="qg-confirm"><input type="checkbox" checked={draft.confirmed === true} onChange={(e) => change({ ...draft, confirmed: e.target.checked })} /><span>Everything I've told Quarter is true, and I can act for {business}.</span></label> : null}
             {asks ? <div className="qg-go"><button type="submit" className="qg-ok">Continue<Check size={16} strokeWidth={2.6} aria-hidden="true" /></button><span>Next: your domain name</span></div>
               : <div className="qg-go"><button type="submit" className="qg-ok" disabled={busy || !draft.party}>{busy ? "Sending…" : "Send application"}</button><span>Nothing to pay now</span></div>}
@@ -210,7 +226,7 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
             <p className="qg-n">Step 2 of 2</p>
             <h1>Your domain name.</h1>
             <p className="qg-hint">Where customers find {business}. We connect it once you're live.</p>
-            <div className="qg-picks" role="radiogroup" aria-label="Your domain name">
+            <div className="qg-picks" role="radiogroup" aria-label="Your domain name" data-q="domain_way">
               {WAYS.filter((w) => w !== "buy" || data.can_buy || way === "buy").map((w, i) => (
                 <button key={w} type="button" role="radio" aria-checked={way === w} data-testid={`domain-${w}`}
                   onClick={() => { const { domain: _typed, ...rest } = draft; change({ ...rest, domain_way: w }); setFound(null); }}>
@@ -218,13 +234,15 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
                 </button>
               ))}
             </div>
+            {note("domain_way")}
+            {!data.can_buy && !way ? <p className="qg-fine" data-testid="domain-buy-off">Buying a name here isn't available right now. If you don't have one, choose Decide later and add it once you're live.</p> : null}
             {way === "own" ? <>
               {input("domain", "Your domain name", { placeholder: "yourbusiness.com", mode: "url", auto: "off" })}
               <p className="qg-fine">{data.built ? "Your website opens on this name and your app on app. in front of it. " : ""}{feeLine}</p>
             </> : null}
             {way === "buy" ? <>
               <div className="qg-search">
-                <label className="qg-field"><span>Name you'd like</span>
+                <label className="qg-field" data-q="domain"><span>Name you'd like</span>
                   <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="yourbusiness" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="url" maxLength={80} enterKeyHint="search"
                     onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void search(e); } }} />
                 </label>
@@ -242,11 +260,12 @@ export function GoLive({ scope, business }: { scope: Scope; business: string }) 
                   ))}
                 </ul>
               ) : <p className="qg-fine" role="status">Nothing free under that name. Try another.</p>) : name ? <p className="qg-fine" role="status">You picked {name}.</p> : null}
+              {note("domain")}
               <p className="qg-fine">You pay for the name once you're live, by bank transfer. We register it and connect it for you. {feeLine}</p>
             </> : null}
             {way === "later" ? <p className="qg-fine">You'll go live on your Quarter link and can add a domain name any time.</p> : null}
             {way ? <label className="qg-confirm"><input type="checkbox" checked={draft.confirmed === true} onChange={(e) => change({ ...draft, confirmed: e.target.checked })} /><span>Everything I've told Quarter is true, and I can act for {business}.</span></label> : null}
-            {error ? <p role="alert" className="qg-error">{error}</p> : null}
+            {error && !bad ? <p role="alert" className="qg-error">{error}</p> : null}
             <div className="qg-go">
               <button type="submit" className="qg-ok" disabled={busy || !way}>{busy ? "Sending…" : "Send application"}</button>
               <span>Nothing to pay now</span>

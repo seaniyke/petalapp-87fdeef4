@@ -5,6 +5,9 @@
 import * as React from "react";
 import { render } from "@react-email/components";
 import { QuarterAuthEmail, quarterAuthSubject } from "@/lib/email-templates/quarter-auth";
+import { IDEA_MAX } from "@/lib/quarter-idea";
+import { planFromBrief } from "@/lib/quarter-plan";
+import { SETUP_PLACE, SETUP_START } from "@/lib/saved-progress";
 import { AUTH_ALL_HOUR, AUTH_PER_ADDRESS_HOUR, AUTH_PER_VISITOR_HOUR, authLink, signUpRefusal, type AuthPage, type SignUpResult } from "./quarter-auth";
 
 /** Takes this email's place under the hourly limits, or says no. A count that cannot be read sends nothing. */
@@ -37,8 +40,19 @@ export async function requestReset(sb: any, email: string, origin: string, visit
   } catch (e) { console.error("[quarter-auth] reset failed", e instanceof Error ? e.name : "unknown"); }
 }
 
+/**
+ * Keeps what a visitor typed on the front page against their new account, so it is waiting on whichever device
+ * opens the confirmation email. Only ever for an account nobody has confirmed, and never a reason to fail a sign-up.
+ */
+async function keepIdea(sb: any, userId: string, idea: string): Promise<void> {
+  try {
+    const data = { ...SETUP_START, idea, path: planFromBrief(idea).kind === "existing" ? "embed" : "build" };
+    await sb.from("quarter_saved_progress").upsert({ user_id: userId, place: SETUP_PLACE, data, updated_at: new Date().toISOString() }, { onConflict: "user_id,place" });
+  } catch (e) { console.error("[quarter-auth] idea not kept", e instanceof Error ? e.name : "unknown"); }
+}
+
 /** Creates the account unconfirmed and emails its confirmation link. */
-export async function signUp(sb: any, email: string, password: string, origin: string, visitor: string | null): Promise<SignUpResult> {
+export async function signUp(sb: any, email: string, password: string, origin: string, visitor: string | null, idea: string | null = null): Promise<SignUpResult> {
   try {
     const reference = `quarter-signup-${crypto.randomUUID()}`;
     if (!(await reserve(sb, email, visitor, reference))) return { ok: false, code: "busy" };
@@ -55,6 +69,8 @@ export async function signUp(sb: any, email: string, password: string, origin: s
       const { data: final, error: notIssued } = await sb.auth.admin.generateLink({ type: "signup", email, password });
       hash = final?.properties?.hashed_token;
       if (notIssued || typeof hash !== "string" || !hash) return { ok: false, code: "unavailable" };
+      const said = (idea ?? "").trim().slice(0, IDEA_MAX);
+      if (said.length > 1) await keepIdea(sb, user.id, said);
     }
     return (await mail("signup", email, origin, "confirm-email", hash, reference)) ? { ok: true } : { ok: false, code: "unavailable" };
   } catch (e) {
