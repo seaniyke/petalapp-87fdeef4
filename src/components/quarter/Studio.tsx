@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowUp, ArrowUpRight, Check, ChevronDown, ChevronUp, Landmark, Mic, Rocket } from "lucide-react";
-import { quarterProductBrief, quarterBuildProduct, quarterInvoiceOpen, quarterKeys, quarterProduct, quarterStudioSave } from "@/lib/quarter-console.functions";
+import { quarterProductBrief, quarterBuildProduct, quarterChangeProduct, quarterInvoiceOpen, quarterKeys, quarterProduct, quarterRewardsDo, quarterStudioSave, quarterUndoChange } from "@/lib/quarter-console.functions";
 import { clearFiles, keepFiles, readFiles } from "@/lib/quarter-files";
 import { IDEA_MIN, clearIdea, readIdea } from "@/lib/quarter-idea";
 import { useAuth } from "@/lib/auth";
@@ -11,6 +11,7 @@ import { cleanText, textUntouched, type TextProgress } from "@/lib/saved-progres
 import { useSavedProgress } from "@/lib/use-saved-progress";
 import { BRIEF_MAX, PARTS, PART_WORDS, PATH_WORDS, PROGRAM_WORDS, connectionOf, ownProduct, programGuide, programOf, serviceAddress, standaloneOf, servicesLine, shows, type Part, type StartPath } from "@/lib/quarter-plan";
 import { toast } from "@/lib/notify";
+import { DESK_PART_NAME } from "@/lib/quarter-product-desk";
 import { readPractice } from "@/lib/bank-practice";
 import { BrandStep } from "./BrandStep";
 import { WorkspaceEntry } from "./WorkspaceEntry";
@@ -66,7 +67,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
   const [kept, setKept] = useState<File[]>([]);
   useEffect(() => { let here = true; void readFiles().then((f) => { if (here) setKept(f); }); return () => { here = false; }; }, []);
 
-  async function save(change: { brief?: string; parts?: Part[]; helper?: boolean; path?: StartPath }): Promise<boolean> {
+  async function save(change: { brief?: string; parts?: Part[]; helper?: boolean; savings?: boolean; akawo?: boolean; path?: StartPath }): Promise<boolean> {
     setBusy(true);
     try {
       const r = await saveFn({ data: { ...scope, ...change } });
@@ -145,17 +146,45 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
     finally { setBusy(false); }
   }
 
-  // The co-founder may suggest switching a part, or building the product. Nothing changes until the owner says yes here.
-  const answer = useProposal(["set_part", "build_product"], (p) => { fold(false); setSuggested(p); });
-  const part = suggested?.part ?? null, partName = part === "helper" ? "Customer helper" : part ? PART_WORDS[part].name : "";
+  // The co-founder may suggest switching a service, building the product, changing the finished one or undoing its
+  // last change. Nothing happens until the owner says yes here, and the server checks every rule again then.
+  const answer = useProposal(["set_part", "build_product", "change_product", "undo_change"], (p) => { fold(false); setSuggested(p); });
+  const part = suggested?.part ?? null, partName = part ? DESK_PART_NAME[part] : "";
+  const changeFn = useServerFn(quarterChangeProduct), undoFn = useServerFn(quarterUndoChange), rewardsDo = useServerFn(quarterRewardsDo);
   async function agree() {
     if (suggested?.change === "build_product") {
       if (await build()) { answer("completed", {}, { value: "Your product is being built" }); setSuggested(null); }
       return;
     }
+    if (suggested?.change === "change_product" || suggested?.change === "undo_change") {
+      if (busy) return;
+      const undoing = suggested.change === "undo_change";
+      setBusy(true);
+      try {
+        const r = undoing ? await undoFn({ data: scope }) : await changeFn({ data: { ...scope, words: suggested.words ?? "" } });
+        await queryClient.invalidateQueries({ queryKey: ["quarter-product", partner.id] });
+        if (!r.ok) { toast.error(r.message); answer("rejected", { reason: "refused" }, { note: r.message.slice(0, 120) }); setSuggested(null); return; }
+        // A change is only accepted here: it is being made, and the version online stays until it passes.
+        answer("completed", undoing ? {} : { outcome: "pending" }, { value: undoing ? "The last change was undone" : "The change is being made; the version online stays until it passes" });
+        setSuggested(null);
+      } catch { toast.error("That could not be sent. Try again."); }
+      finally { setBusy(false); }
+      return;
+    }
     if (!suggested || !part) return;
     const on = suggested.on === true;
-    const ok = await save(part === "helper" ? { helper: on } : { parts: PARTS.filter((p) => (p === part ? on : shows(partner.parts, p))) });
+    let ok: boolean;
+    if (part === "cashback" || part === "referrals") {
+      // Rewards keep their own two switches; the amounts and the pool stay under Money.
+      setBusy(true);
+      try {
+        const r = await rewardsDo({ data: { ...scope, action: "switch", body: part === "cashback" ? { cashback: on } : { referral: on } } });
+        if (!r.ok) toast.error(r.message);
+        ok = r.ok;
+        await queryClient.invalidateQueries({ queryKey: ["quarter-rewards"] });
+      } catch { toast.error("That could not be saved. Try again."); ok = false; }
+      finally { setBusy(false); }
+    } else ok = await save(part === "helper" ? { helper: on } : part === "savings" ? { savings: on } : part === "akawo" ? { akawo: on } : { parts: PARTS.filter((p) => (p === part ? on : shows(partner.parts, p))) });
     if (ok) { answer("completed", {}, { value: `${partName} switched ${on ? "on" : "off"}` }); setSuggested(null); }
   }
   function decline() { answer("cancelled"); setSuggested(null); }
@@ -396,6 +425,20 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
             <div>
               <button type="button" className="qs-quiet" disabled={busy} onClick={decline}>Not now</button>
               <button type="button" className="qs-live" disabled={busy} onClick={() => { void agree(); }}>Build it</button>
+            </div>
+          </div>
+        ) : null}
+        {(suggested?.change === "change_product" && suggested.words) || suggested?.change === "undo_change" ? (
+          <div className="qs-suggest" role="group" aria-label="A suggestion from your business intelligence" data-testid="suggestion">
+            <p>
+              <small>{cofounder?.name ?? "Your business intelligence"} suggests</small>
+              <b>{suggested.change === "undo_change" ? "Undo your last change" : "Change your product"}</b>
+              {suggested.change === "change_product" ? <span className="qs-suggest-words">{suggested.words}</span> : null}
+              <span className="qs-suggest-note">{suggested.change === "undo_change" ? "Your website goes back to the version before." : "Your website stays as it is until the change is ready."}</span>
+            </p>
+            <div>
+              <button type="button" className="qs-quiet" disabled={busy} onClick={decline}>Not now</button>
+              <button type="button" className="qs-live" disabled={busy} onClick={() => { void agree(); }}>{suggested.change === "undo_change" ? "Undo" : "Make this change"}</button>
             </div>
           </div>
         ) : null}

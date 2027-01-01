@@ -4,10 +4,10 @@ import { quarterChangeProduct, quarterUndoChange } from "@/lib/quarter-console.f
 import { cleanText, textUntouched, type TextProgress } from "@/lib/saved-progress";
 import { useSavedProgress } from "@/lib/use-saved-progress";
 import { toast } from "@/lib/notify";
+import { ASK_MAX as MAX, ASK_MIN as MIN } from "@/lib/quarter-product-desk";
 
 type Change = { latest: { state: "working" | "done" | "kept" | "undone"; words: string; note: string | null; at: string } | null; can_undo: boolean; left: number };
 const NO_TEXT: TextProgress = { text: "" };
-const MIN = 8, MAX = 600;
 
 /**
  * Where a business's owner asks for a change to their finished website, and sees how the last one ended. The

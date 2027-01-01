@@ -1,11 +1,14 @@
 import { createContext, useContext, useEffect, useRef } from "react";
 import type { Detail, Figures, Stage, Tell } from "@/lib/guide-bridge";
+import type { DeskPart } from "@/lib/quarter-product-desk";
 
 /** A change the assistant was asked to prepare on the dashboard. The form it belongs to fills itself in; the owner saves. */
 export type Proposal = {
-  seq: number; change: "update_fee" | "request_payout" | "update_brand_color" | "update_payout_account" | "set_part" | "build_product"; value?: string; amount?: string; fee_percent?: number;
-  /** For `set_part`: which part of the bank, and whether to switch it on. The owner says yes or no in the studio. */
-  part?: "cards" | "crypto" | "dollars" | "helper"; on?: boolean;
+  seq: number; change: "update_fee" | "request_payout" | "update_brand_color" | "update_payout_account" | "set_part" | "build_product" | "change_product" | "undo_change"; value?: string; amount?: string; fee_percent?: number;
+  /** For `set_part`: which service, and whether to switch it on. The owner says yes or no in the studio. */
+  part?: DeskPart; on?: boolean;
+  /** For `change_product`: what the owner asked to have changed, for them to read and confirm. */
+  words?: string;
 };
 /** `report` names the request it is about, so a form never answers for a request that went to another form. */
 type Desk = { proposal: Proposal | null; report: (seq: number, stage: Stage, detail?: Detail, figures?: Figures) => void; done: (seq: number) => void };

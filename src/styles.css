@@ -1941,6 +1941,8 @@ button.qd-step-row:focus-visible { outline: 2px solid var(--ring); outline-offse
 .qs-suggest b { font-size: 16px; font-weight: 650; color: var(--q-white); }
 .qs-suggest div { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .qs-suggest .qs-quiet { margin-right: 0; }
+.qs-suggest-words { margin-top: 6px; font-size: 15px; line-height: 1.45; color: oklch(1 0 0 / .86); overflow-wrap: anywhere; }
+.qs-suggest-note { margin-top: 4px; font-size: 13px; line-height: 1.4; color: oklch(1 0 0 / .55); }
 .qs-helped { margin-top: 9px; font-size: 12px; line-height: 1.4; color: oklch(1 0 0 / .45); }
 .qs-chief:focus-visible { outline: 2px solid var(--q-white); outline-offset: 3px; }
 .qc { position: fixed; z-index: 90; top: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); display: grid; grid-template-rows: auto minmax(0, 1fr); width: min(440px, calc(100vw - 24px)); border: 1px solid oklch(1 0 0 / .14); border-radius: 30px; background: oklch(.17 .008 264 / .86); backdrop-filter: blur(30px) saturate(1.4); box-shadow: 0 40px 90px -30px oklch(0 0 0 / .7); color: oklch(.99 .002 85); overflow: hidden; transition: transform .5s cubic-bezier(.22, 1, .36, 1), opacity .35s ease, width .45s cubic-bezier(.22, 1, .36, 1), visibility 0s; }

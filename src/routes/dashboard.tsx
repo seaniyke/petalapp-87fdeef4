@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { Building2, House, LifeBuoy, LogOut, MessageSquare, Mic, SlidersHorizontal, Users, Wallet, type LucideIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
-import { quarterActivity, quarterCofounder, quarterCofounderSetup, quarterCredit, quarterCustomer, quarterCustomers, quarterEarnings, quarterEmailReport, quarterRewards, quarterSignUp } from "@/lib/quarter-console.functions";
+import { quarterActivity, quarterCofounder, quarterCofounderSetup, quarterCredit, quarterCustomer, quarterCustomers, quarterEarnings, quarterEmailReport, quarterProduct, quarterRewards, quarterSignUp } from "@/lib/quarter-console.functions";
 import { isMonth, isPeriod, isService, type When } from "@/lib/quarter-earnings";
 import { customerFigures, customerName, earningsFigures, paymentsFigures, rewardsFigures, type Customer } from "@/lib/quarter-report";
 import { AuthFrame, QuarterSignIn } from "@/components/quarter/SignIn";
@@ -16,6 +16,7 @@ import { Cofounder } from "@/components/quarter/Cofounder";
 import { GUIDE_GO_TAB, QUARTER_SUPPORT_AGENT, landsOn, tabsOpenFor, toolNames, type PartnerTab, type Tell } from "@/lib/guide-bridge";
 import { PARTS, START_PATHS, dashboardMenusFor, ownProduct, planFromBrief, programFromBrief, programOf, shows, type Program, type StartPath } from "@/lib/quarter-plan";
 import { clearIdea, readIdea } from "@/lib/quarter-idea";
+import { DESK_PART_NAME, askWords, changeBar, productStanding, undoBar, type DeskFacts, type DeskPart } from "@/lib/quarter-product-desk";
 import { SETUP_PLACE, SETUP_START, cleanSetup, setupUntouched } from "@/lib/saved-progress";
 import { useSavedProgress } from "@/lib/use-saved-progress";
 import { isStaff, pathAllowed, roleMay } from "@/lib/quarter-team";
@@ -83,8 +84,8 @@ const GUIDE_PART: Record<string, string> = { keys: "developers" };
 type Place = { to: To; hash?: string; tab?: "services" | "prices" | "team" };
 /** Where the assistant's names for the screens lead (`PARTNER_TAB_MEANS`). Cards has no screen of its own to open. */
 const ASSISTANT_TAB: Partial<Record<PartnerTab, Place>> = { overview: { to: "/dashboard" }, inbox: { to: "/dashboard/inbox" }, customers: { to: "/dashboard/customers" }, earnings: { to: "/dashboard/earnings" }, payments: { to: "/dashboard/payments" }, credit: { to: "/dashboard/credit" }, invoices: { to: "/dashboard/invoices" }, prices: { to: "/dashboard/settings", tab: "prices" }, team: { to: "/dashboard/settings", tab: "team" }, go_live: { to: "/dashboard/go-live" }, payouts: { to: "/dashboard/cashout", hash: "payouts-h" }, get_paid: { to: "/dashboard/connect" }, rewards: { to: "/dashboard/rewards" }, services: { to: "/dashboard/settings", tab: "services" }, integration: { to: "/dashboard/install" }, settings: { to: "/dashboard/settings" } };
-const ASSISTANT_STEP: Record<string, Place> = { copy_key: { to: "/dashboard/install", hash: "developers" }, open_custom_domain: { to: "/dashboard/install", hash: "address" }, view_payout: { to: "/dashboard/cashout", hash: "payouts-h" } };
-const ASSISTANT_CHANGE: Record<Proposal["change"], Place> = { update_fee: { to: "/dashboard/settings", hash: "fee-h" }, update_brand_color: { to: "/dashboard/settings", hash: "bank-h" }, request_payout: { to: "/dashboard/cashout", hash: "out-h" }, update_payout_account: { to: "/dashboard/cashout", hash: "acct-h" }, set_part: { to: "/dashboard" }, build_product: { to: "/dashboard" } };
+const ASSISTANT_STEP: Record<string, Place> = { copy_key: { to: "/dashboard/install", hash: "developers" }, open_custom_domain: { to: "/dashboard/install", hash: "address" }, view_payout: { to: "/dashboard/cashout", hash: "payouts-h" }, open_app_look: { to: "/dashboard/settings", hash: "look-h" } };
+const ASSISTANT_CHANGE: Record<Proposal["change"], Place> = { update_fee: { to: "/dashboard/settings", hash: "fee-h" }, update_brand_color: { to: "/dashboard/settings", hash: "bank-h" }, request_payout: { to: "/dashboard/cashout", hash: "out-h" }, update_payout_account: { to: "/dashboard/cashout", hash: "acct-h" }, set_part: { to: "/dashboard" }, build_product: { to: "/dashboard" }, change_product: { to: "/dashboard" }, undo_change: { to: "/dashboard" } };
 const SCREEN: Record<string, string> = { "/dashboard": "overview", "/dashboard/customers": "customers", "/dashboard/groups": "customers", "/dashboard/install": "integration", "/dashboard/settings": "settings", "/dashboard/businesses": "businesses", "/dashboard/earnings": "earnings", "/dashboard/payments": "payments", "/dashboard/credit": "credit", "/dashboard/cashout": "payouts", "/dashboard/connect": "get_paid", "/dashboard/rewards": "rewards", "/dashboard/inbox": "inbox", "/dashboard/invoices": "invoices", "/dashboard/go-live": "go_live" };
 function DashboardLayout() {
   const { user } = useAuth();
@@ -165,7 +166,7 @@ function DashboardLayout() {
   }, [adminHome]);
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const count = useRef(0), asked = useRef<number | null>(null);
-  const readEarnings = useServerFn(quarterEarnings), findCustomers = useServerFn(quarterCustomers), readCustomer = useServerFn(quarterCustomer), readCredit = useServerFn(quarterCredit), readActivity = useServerFn(quarterActivity), readEmail = useServerFn(quarterEmailReport), readRewards = useServerFn(quarterRewards);
+  const readEarnings = useServerFn(quarterEarnings), findCustomers = useServerFn(quarterCustomers), readCustomer = useServerFn(quarterCustomer), readCredit = useServerFn(quarterCredit), readActivity = useServerFn(quarterActivity), readEmail = useServerFn(quarterEmailReport), readRewards = useServerFn(quarterRewards), readProduct = useServerFn(quarterProduct);
   // A report only reads: the screen opens with the same figures the assistant is told.
   const reportFor = async (p: Record<string, string | number>): Promise<First> => {
     const kind = String(p["report"]);
@@ -239,11 +240,36 @@ function DashboardLayout() {
       if (req.tool === "quarter_partner_action") { const tab = String(p["tab"]) as PartnerTab; return show(ASSISTANT_TAB[tab], tab); }
       if (req.tool === "partner_step") return show(ASSISTANT_STEP[String(p["step"])], String(p["step"]));
       if (req.tool === "partner_report") return reportFor(p);
+      if (req.tool === "product_status" || req.tool === "product_change" || req.tool === "product_undo") {
+        // Read fresh each time, so the assistant is told where the product really stands and never a remembered state.
+        let facts: DeskFacts;
+        try { facts = await readProduct({ data: c.scope }); } catch { return { stage: "rejected", reason: "unavailable" }; }
+        if (req.tool === "product_status") {
+          await navigate({ to: "/dashboard", search: c.scope });
+          return { stage: "shown", figures: { screen: "overview", ...productStanding(facts) } };
+        }
+        // A suggestion only: Home shows it and the owner confirms. The server checks every rule again at that moment.
+        const words = req.tool === "product_change" ? askWords(p["words"]) : null;
+        if (req.tool === "product_change" && !words) return { stage: "rejected", reason: "invalid_request", figures: { note: "Say what to change in a sentence or two." } };
+        const bar = req.tool === "product_change" ? changeBar(facts) : undoBar(facts);
+        if (bar) return { stage: "rejected", reason: "unavailable", figures: { note: bar } };
+        count.current += 1; asked.current = count.current;
+        setProposal(words ? { seq: count.current, change: "change_product", words } : { seq: count.current, change: "undo_change" });
+        await navigate({ to: "/dashboard", search: c.scope });
+        return { stage: "prepared" };
+      }
       if (req.tool === "studio_part") {
         // A suggestion only: the studio shows it and the owner says yes or no.
-        const part = String(p["part"]) as NonNullable<Proposal["part"]>, on = p["state"] === "on";
-        const now = part === "helper" ? business?.assistant_enabled === true : shows(business?.parts ?? null, part);
-        if (now === on) return { stage: "shown", figures: { screen: "overview", value: `${part} is already ${on ? "on" : "off"}` } };
+        const part = String(p["part"]) as DeskPart, on = p["state"] === "on";
+        // Akawo is a whole first screen, so it is offered only to a business with no other product of its own.
+        if (part === "akawo" && business?.product_type && business.product_type !== "akawo") return { stage: "rejected", reason: "not_offered", figures: { note: "Akawo is for a business with no other product of its own." } };
+        let now: boolean;
+        if (part === "cashback" || part === "referrals") {
+          const r = await readRewards({ data: c.scope }).catch(() => null);
+          if (!r?.ok) return { stage: "rejected", reason: "unavailable" };
+          now = part === "cashback" ? r.desk.program.cashback.on : r.desk.program.referral.on;
+        } else now = part === "helper" ? business?.assistant_enabled === true : part === "savings" ? business?.savings === true : part === "akawo" ? business?.akawo === true : shows(business?.parts ?? null, part);
+        if (now === on) return { stage: "shown", figures: { screen: "overview", value: `${DESK_PART_NAME[part]} is already ${on ? "on" : "off"}` } };
         count.current += 1; asked.current = count.current;
         setProposal({ seq: count.current, change: "set_part", part, on });
         await navigate({ to: "/dashboard", search: c.scope });

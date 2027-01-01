@@ -8,6 +8,7 @@
  * in either direction.
  */
 import { z } from "zod";
+import { ASK_MAX, DESK_PARTS } from "./quarter-product-desk";
 
 export const BRIDGE = { action: "quarter:action", result: "quarter:action_result", state: "quarter:state_update" } as const;
 export const SURFACES = ["landing", "partner_dashboard", "customer_bank"] as const;
@@ -77,7 +78,7 @@ export function tabsOpenFor(menus: "full" | "embed_setup" | "home_only", path: "
 export function landsOn(tool: string, p: Record<string, string | number>): PartnerTab {
   const word = (k: string) => String(p[k] ?? "");
   if (tool === "quarter_partner_action") return (PARTNER_TABS as readonly string[]).includes(word("tab")) ? (word("tab") as PartnerTab) : "overview";
-  if (tool === "partner_step") return word("step") === "view_payout" ? "payouts" : "integration";
+  if (tool === "partner_step") return word("step") === "view_payout" ? "payouts" : word("step") === "open_app_look" ? "settings" : "integration";
   if (tool === "partner_report") {
     const r = word("report");
     return r === "earnings" ? "earnings" : r === "payments" ? (p["query"] ? "customers" : "payments") : r === "customer" ? "customers" : r === "credit" ? "credit" : r === "rewards" ? "rewards" : "settings";
@@ -102,14 +103,19 @@ export const TOOLS = {
   },
   partner_dashboard: {
     quarter_partner_action: z.object({ tab: need(oneOf(PARTNER_TABS)) }),
-    partner_step: z.object({ step: need(oneOf(["copy_key", "open_custom_domain", "view_payout"])) }),
-    // The co-founder suggests switching one of the parts customers see on or off; the owner says yes or no in the studio.
+    partner_step: z.object({ step: need(oneOf(["copy_key", "open_custom_domain", "view_payout", "open_app_look"])) }),
+    // The co-founder suggests switching one of the services customers get on or off; the owner says yes or no in the studio.
     studio_part: z.object({
-      part: need(oneOf(["cards", "crypto", "dollars", "helper"])),
+      part: need(oneOf(DESK_PARTS)),
       state: need(z.preprocess((v) => (v === true || v === "true" || v === "on" || v === "enabled" ? "on" : v === false || v === "false" || v === "off" || v === "disabled" ? "off" : blank(v)), z.enum(["on", "off"]).optional())),
     }),
     // The co-founder suggests building the business's own product; the owner says yes or no in the studio.
     studio_build: z.object({}),
+    // The co-founder suggests a change to the finished website or app in the owner's words, or undoing the last one;
+    // the owner confirms on Home and the server decides again. Reading where the product stands changes nothing.
+    product_change: z.object({ words: need(text(ASK_MAX)) }),
+    product_undo: z.object({}),
+    product_status: z.object({}),
     partner_change: z.object({
       change: need(oneOf(["update_fee", "request_payout", "update_brand_color", "update_payout_account"])),
       fee_type: oneOf(["crypto_exchange", "transfer", "card", "bills"]), fee_percent: z.preprocess((v) => (typeof v === "string" && /^\d{1,2}(\.\d{1,2})?$/.test(v.trim()) ? Number(v.trim()) : blank(v)), z.number().min(0).max(100).optional()),

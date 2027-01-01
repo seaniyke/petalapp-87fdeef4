@@ -5,13 +5,29 @@
  */
 import { BRIDGE, PARTNER_TABS, PARTNER_TAB_MEANS } from "@/lib/guide-bridge";
 import { ARCHETYPE_ASKS } from "@/lib/quarter-archetypes";
+import { ASK_MAX, DESK_PARTS } from "@/lib/quarter-product-desk";
 
-export const GUIDANCE_VERSION = 18;
+export const GUIDANCE_VERSION = 19;
 
-/** Custard AI's allowance for what a co-founder or receptionist can say aloud: everything Quarter sends must fit in it. */
-export const VOICE_ALLOWANCE = 6000;
+/**
+ * Custard AI's share for a linked platform's entries on a live call (its `VOICE_FACTS_BUDGET`, read 1 Jan 2027):
+ * everything Quarter sends a co-founder must fit in it, counted the way Custard AI counts (`spokenSize`). An entry
+ * that does not fit is not cut there: the co-founder is told to look it up, which is slower, so nothing is left to that.
+ */
+export const VOICE_ALLOWANCE = 8000;
+/** Quarter's own staff on Custard AI (the receptionist and support) keep the earlier, smaller room. */
+export const RECEPTION_ALLOWANCE = 6000;
+/** What Custard AI keeps of an action: longer words are cut without a word, so nothing here may be longer. */
+export const ACTION_LIMITS = { description: 300, field: 160, fields: 8, options: 20, option: 40, actions: 20, text: 600 } as const;
 
 type Entry = { key: string; title: string; content: string };
+/** The room a list takes in a co-founder's spoken brief: one "- title: content" line each, as Custard AI writes it. */
+export const spokenSize = (list: readonly Entry[]): number => list.reduce((n, g) => n + `- ${g.title}: ${g.content.replace(/\s+/g, " ")}`.length + 1, 0);
+
+/** Screens whose name already says what they are; the rest are explained, so a word an owner uses has one screen it belongs to. */
+export const PLAIN_TABS: readonly string[] = ["overview", "inbox", "customers", "team", "invoices", "go_live", "credit"];
+/** One sentence per screen that needs one, from the same list the dashboard answers to. */
+const SCREEN_WORDS = PARTNER_TABS.filter((t) => !PLAIN_TABS.includes(t)).map((t) => `${t}: ${PARTNER_TAB_MEANS[t]}`).join(". ");
 
 /** Co-founder only. Send every entry in full; Custard AI controls its own knowledge allowance. */
 export const GUIDANCE: readonly Entry[] = [
@@ -31,7 +47,7 @@ Referrals: inviter and friend are rewarded once, after the friend's confirmed ba
 Promo codes: once per customer, use-limited.
 Rewards come from the business's own Rewards Pool: filled free from earnings or by bank transfer, where Quarter keeps 1%. An empty pool skips the reward, never the payment. Undone payments take rewards back. Customers move rewards to their balance. Not on payment links.` },
   { key: "quarter-venture", title: "Build conversation and approval", content: `Build founders start in venture mode. Shape the product in conversation and keep the brief: audience, money in/out, launch scope. Unbuilt wishes stay open questions, never promises or a refusal. The founder reads the brief and taps Approve on screen; a spoken yes never approves. Then name the next step: tap Build my product on Home; building and testing are free. A revision needs approval again. Never start a build or say one is running. While shaping, open no tab: fees and commission go in the brief. If voice ends or credit runs low, never stop at a top-up: say what is saved and the next tap.` },
-  { key: "quarter-products", title: "Product combinations", content: `Launch: branded ready-made financial app. Build: its own website and signed-in app led by what it does, not carts, orders, inventory or bookings. Embed adds money services to an existing app: Set up, Connect has the prompt, keys, alerts and allowed websites; the owner's coding tool does the work and only Quarter's result proves connection.
+  { key: "quarter-products", title: "Product combinations", content: `Launch: branded ready-made financial app. Build: its own website and signed-in app led by what it does, not carts, orders, inventory or bookings. Embed adds money services to an existing app from Set up, Connect; the owner's coding tool does the work and only Quarter's result proves connection.
 Keys: Launch and Build need none; developer access is off until the owner turns it on, read-only first, with an optional daily sending limit.` },
   { key: "quarter-uses", title: "What can be built", content: `Say yes to any business that moves, collects, holds, shares or rewards money. Name it by what it does, not one service.
 Always in: sign-in, identity checks, accounts, transfers, bills, support. Add-ons: cards, crypto, dollars, rewards; ask, never assume.
@@ -44,9 +60,12 @@ Remittance is stablecoin-powered: a sender abroad pays the customer's link in di
 Launch and Embed go live once the business buys a first $20 of credit (200 credits). Build launches from $199.99 by size, phone app included. An own domain name is $199.99 plus the domain. Invoices are bank transfer only, never paid from credit.
 Go live is two steps: the business, then its domain name (one it has, one bought through Quarter, or decide later). Once live, Quarter connects the name and emails the live links. A bought name is its own invoice; renewal each year is the business's. Names ending .ng are not sold: bring one.` },
   { key: "quarter-earnings", title: "Earnings and dashboard", content: `Businesses add their own price on Quarter's floor and keep it. Crypto adds an exchange fee; airtime/data share commission, no surcharge. Never guarantee earnings or count pending money. Cash-out goes to the registered business or verified owner's account.
-Inbox: support. Customers: people/levels. Money: earnings, Get paid, Rewards, invoices, credit. Set up: brand, services, prices, team, Connect.
 Commission, fee, markup or price = what the business charges: Set up, Prices, never Rewards.
-Use partner_report for figures, customers, rewards and email delivery. Tools open/prefill; owners save. Unconfirmed money stays being processed: check, never resend.` },
+Tools open/prefill; owners save. Unconfirmed money stays being processed: check, never resend.` },
+  { key: "quarter-product-changes", title: "Changing a built product", content: `You shape only the website and the customer app. Never an admin or back office: the owner's admin is this dashboard. Never sign-in, PIN, identity, money, card or savings screens: those are Quarter's own, reused in every product, never rebuilt. Asked for one, say so and name what the dashboard or app already does.
+A finished website changes by asking: the owner types it on Home, Change something, or you pass their words on with product_change. The owner confirms on Home; you never change a product yourself. The version online stays until the change passes Quarter's check; if it cannot, nothing changes and the owner reads why. product_undo returns to the version before. Ten changes a day, free. Use product_status before saying where a build or change stands; never guess.
+The app's look: open_app_look. Services: studio_part; the owner taps yes or no. Thrift groups are set at build.` },
+  { key: "quarter-screens", title: "Dashboard screens", content: `${SCREEN_WORDS}.` },
   { key: "not-offered", title: "Boundaries", content: `Coming soon, undated: dollar cards, multicurrency wallets.
 Not offered: loans, interest on savings, insurance, card machines, physical cards, investing, rewards tiers. Saving and thrift themselves are supported. Offer an alternative.` },
 ];
@@ -127,31 +146,32 @@ export function knowledgeMatches(current: unknown, expected: { items: Record<str
   return true;
 }
 
-type Field = { type: "string" | "number" | "boolean"; description: string; enum?: readonly string[] };
+type Field = { type: "string" | "number" | "boolean"; description: string; enum?: readonly string[]; maxLength?: number };
 const f = (description: string, values?: readonly string[], type: Field["type"] = "string"): Field => ({ type, description, ...(values ? { enum: values } : {}) });
 type Tool = { name: string; description: string; confirm: boolean; parameters: { type: "object"; properties: Record<string, Field>; required: string[] } };
 const tool = (name: string, description: string, confirm: boolean, properties: Record<string, Field>, required: string[]): Tool => ({ name, description, confirm, parameters: { type: "object", properties, required } });
 
 /**
- * One sentence per screen, from the same list the dashboard answers to. An owner describing the business ("I will
- * take a commission") has not asked for a screen, and a word about what the business charges is never Rewards.
+ * Custard AI keeps 300 characters of an action's words (`ACTION_LIMITS`), so each says only when to use it; what every
+ * screen means is in the guidance (`quarter-screens`). An owner describing the business ("I will take a commission")
+ * has not asked for a screen, and a word about what the business charges is never Rewards.
  */
-const TAB_WORDS = `Open one screen of the partner dashboard, only when the owner asks to see or go to it. A plan, an idea or a statement about the business is never a request: answer in words. ${PARTNER_TABS.map((t) => `${t}: ${PARTNER_TAB_MEANS[t]}`).join(". ")}. What the business charges or keeps is prices, never rewards. If no screen fits, or the result is not completed, say so; never open a different screen instead. For figures, a customer, payments or emails use partner_report. Partner dashboard only.`;
+const TAB_WORDS = "Open one dashboard screen, only when the owner asks to see or go to it. A plan, an idea or a statement about the business is never a request: answer in words. What the business charges or keeps is prices, never rewards. If no screen fits, say so; never open a different screen instead.";
 
 /** The co-founder's dashboard actions, as the dashboard really accepts them (`TOOLS.partner_dashboard`). Numbers are `number`: Custard AI drops `integer`. */
 export const COFOUNDER_TOOLS: readonly Tool[] = [
   tool("quarter_partner_action", TAB_WORDS, false,
     { tab: f("The tab to open", PARTNER_TABS) }, ["tab"]),
-  tool("partner_change", "Fill in a change in the partner dashboard, only when the owner asks for that change, for the owner to check and press Save or Confirm: the crypto exchange fee, a cash-out of earnings, the brand colour or the payout account. Cash-out and payout account need an approved business. Partner dashboard only.", true, {
+  tool("partner_change", "Fill in a change for the owner to check and save, only when the owner asks for it: the crypto exchange fee, a cash-out of earnings, the brand colour or the payout account. Cash-out and payout account need an approved business.", true, {
     change: f("The change to fill in", ["update_fee", "request_payout", "update_brand_color", "update_payout_account"]),
     fee_type: f("For update_fee: the crypto exchange fee, the one fee set here", ["crypto_exchange"]),
     fee_percent: f("For update_fee: the new fee in percent, 0 to 100", undefined, "number"),
     amount_kobo: f("For request_payout: the amount in kobo, a whole number", undefined, "number"),
     value: f("For update_brand_color the colour; for update_payout_account the account number"),
   }, ["change"]),
-  tool("partner_step", "Run one named step in the partner dashboard, only when the person asked for exactly that step. Partner dashboard only.", false,
-    { step: f("The step to run", ["copy_key", "open_custom_domain", "view_payout"]) }, ["step"]),
-  tool("partner_report", "Answers on the partner dashboard: what was earned, payments (also one customer's), one customer's record, the credit balance, the rewards pool with cashback and referrals, and whether emails or codes reached customers. Always use it for these, never a tab, a search or a case. What the business earned, its commission included, is earnings; rewards is only what it gave customers. Only when the owner asks for a figure. Read only. Money is naira as written. No figure before its result.", false, {
+  tool("partner_step", "Open one named place, only when the owner asked for exactly that: copy_key, open_custom_domain, view_payout, or open_app_look (the customer app's look, for the owner to choose).", false,
+    { step: f("The step to run", ["copy_key", "open_custom_domain", "view_payout", "open_app_look"]) }, ["step"]),
+  tool("partner_report", "Read-only figures, only when the owner asks: what was earned, payments, one customer, credit, rewards, email delivery. What the business earned, its commission included, is earnings; rewards is only what it gave customers. Naira as written. No figure before its result.", false, {
     report: f("What to read", ["earnings", "payments", "customer", "credit", "email", "rewards"]),
     period: f("The time covered", ["today", "this_week", "last_week", "this_month", "last_month", "all"]),
     month: f("A named month such as 2026-11; when given it replaces period"),
@@ -160,9 +180,13 @@ export const COFOUNDER_TOOLS: readonly Tool[] = [
     query: f("A customer's name, email or phone, for customer and for one customer's payments; their email, for email"),
     download: f("yes also starts the statement download, for earnings and payments", ["yes"]),
   }, ["report"]),
-  tool("studio_build", "Suggest building a new financial product under this business’s own brand, using its Quarter services. Only when the owner asks for a new product, never to edit an existing app. Quarter shows the build for the owner to approve; never claim it has started or finished before Quarter reports it.", false, {}, []),
-  tool("studio_part", "Suggest switching one part of this business's bank on or off: cards, crypto, dollars, or the customer helper. Quarter shows the suggestion in the studio and the owner taps yes or no; nothing changes before that. Partner dashboard only.", false,
-    { part: f("The part", ["cards", "crypto", "dollars", "helper"]), state: f("Switch it on or off", ["on", "off"]) }, ["part", "state"]),
+  tool("studio_build", "Suggest building this business's own product under its brand. Only when the owner asks for a new product; to change a finished one use product_change. Quarter shows it for the owner to approve; never claim it has started or finished before Quarter reports it.", false, {}, []),
+  tool("studio_part", "Suggest switching one service on or off. Quarter shows the suggestion on Home and the owner taps yes or no; nothing changes before that. Rewards amounts stay under Money, Rewards.", false,
+    { part: f("The service: helper is the customer helper, savings is savings goals, akawo is Akawo daily savings", DESK_PARTS), state: f("Switch it on or off", ["on", "off"]) }, ["part", "state"]),
+  tool("product_change", "Suggest a change to this business's finished website, only when the owner asks for one. Quarter shows it on Home for the owner to confirm; the version online stays until the change passes Quarter's check. Never say it is made before Quarter reports it.", true,
+    { words: { ...f("What to change, as the owner said it, in one or two sentences"), maxLength: ASK_MAX } }, ["words"]),
+  tool("product_undo", "Suggest returning the website to the version before its last change, only when the owner asks. Quarter shows it on Home for the owner to confirm; nothing is undone before that.", true, {}, []),
+  tool("product_status", "Read where this business's product stands: being built, ready, a change being made, or how the last change ended. Use it before saying anything about a build or a change; never guess. Read only.", false, {}, []),
 ];
 
 /** The reasons a co-founder may speak first. Unchanged: it does not offer to watch for anything else. */
