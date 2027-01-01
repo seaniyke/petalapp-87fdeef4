@@ -1066,7 +1066,7 @@ Everything discussed 21 Dec, in the order a founder meets it.
 - [x] Builder now told to mark a drawn product picture; corrections carry how each finding is measured; corrections counted per website, not per business
 - [x] Built websites: nothing after the copyright line, told to the builder and checked on every build
 - [x] Ready card: Go live sits right under "View your product", the assistant below it, Services off that card
-- [ ] Queens Savers sent back with the new correction note; confirm it is delivered
+- [x] Queens Savers corrected with the new note, passed the check and delivered (01:44 UTC)
 - [x] Akawo.ng: the sentence after its copyright line is gone from the live website
 - [ ] Go live in one or two steps with the domain name inside it (buy or bring one, "we'll tell you when it's connected", then an email with the live links): discussed, not built
 - [ ] Owner: publish so the live site has all of this
