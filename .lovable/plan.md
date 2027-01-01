@@ -87,24 +87,23 @@ This keeps your 30 Dec decision intact: generated code never runs on the address
 
 ### Phase 6: After the pilot
 - What your reference videos showed and is still missing now becomes ordinary builder work: purpose chips, an own keypad, "balance after this", a limit bar on a card, promo banners, a year in review.
-- Engines for the remaining kinds, one at a time.
 
 ## Decisions I made so you don't have to answer now (say if any is wrong)
 
 1. The generated app lives with the website at the business's main address; `app.theirname.com` stays Quarter's sealed address for sign-in and approvals.
 2. Every change, even a small one, goes through Quarter's approval step. Simple rule, nothing to get wrong.
 3. Changes are free to the business, limited to ten a day each, with the cost recorded for you. Charging for changes can be added later without rework.
-4. The launch price rule stays as it is. Because an app is more work than a website, I will show you what the two pilot builds cost before anything about price is touched.
+4. The launch price rule stays as it is. I will show you what the two pilot builds cost before anything about price is touched.
 5. The owner confirms every change John proposes. John never changes a live product on his own.
 
 ## Technical details
 
 - `rails/product.ts`: `productPrompt` gains a house-rules block and, from Phase 5, the catalogue for the business's kind; new `editPrompt`; `HOW_MEASURED` entries for contrast, admin, own forms. `productLook` and the `LOOKS` table are replaced by a per-business design package derived in code (still the single colour and font authority, as the project rule requires).
-- `rails/product.server.ts`: new edit path beside `mendHeld` (from `ready`, claim the row, send a follow-up turn to the same project); counted in `quarter_owner_actions` per project; daily cap.
+- `rails/product.server.ts`: new edit path beside `mendHeld` (from `ready`, claim the row, follow-up turn on the same project), counted per project, daily cap.
 - New table for change requests (partner, words, state, build, previous build, cost), service role only, with grants and policies in the same migration.
 - New pure catalogue in `src/lib` feeding the prompt, the helper file, the allow-list and `custard-guidance.ts`; `GUIDANCE_VERSION` raised.
 - New public route under `src/routes/api/public/` for the view-only pass: bearer pass hashed at rest, origin limited to `productHosts` plus the business's own address, read actions only, mapped onto the existing `bankAction` catalogue by allow-list; sign-in handed over as a one-time code, the session cookie staying on the sealed address. Proposals are stored pending and executed only by the sealed approval screen through the existing action with the PIN.
 - Response headers on the built product (the injected Pages worker) restrict scripts, connections and form targets; file checks after each build look for admin routes, password, PIN or card inputs, outside requests and stored passes; contrast is computed from rendered colours in the review's browser.
 - Any change under `src/server/` used by generation: rebuild the agent bundle and raise `AGENT_CORE_VERSION`.
-- Tests with each rule: the gate (admin, own forms), contrast pairs, edit states (live stays until pass, undo), pass is read-only, a proposal cannot execute without the sealed approval, cross-business and cross-customer reads refused. A safety review after Phases 2, 4 and 5.
-- To verify before relying on it: that a newer build on the same project never replaces the address of the one currently live until Quarter accepts it; how practice data reaches a generated app; whether approval as a full page feels right on a phone or needs a sealed sheet instead.
+- A test for each rule (gate, contrast, live stays until pass, undo, read-only pass, no execution without sealed approval, no cross-business or cross-customer read), and a safety review after Phases 2, 4 and 5.
+- To verify first: a newer build never replaces the live address until Quarter accepts it; how practice data reaches a generated app; whether approval as a full page feels right on a phone.
