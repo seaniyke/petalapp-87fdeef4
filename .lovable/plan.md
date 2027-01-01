@@ -13,16 +13,14 @@ Launch stays the ready-made app. Embed is untouched.
 
 ## What I confirmed in the code today
 
-- The builder is told to write the public website only; its buttons link out to the shared customer app.
+- The builder is told to write the public website only, starting from a fixed table of eight looks and five layouts; its buttons link out to the shared customer app.
 - After sign-in every Build business gets Quarter's shared screens (Thrift, Akawo, Savings, Remit, Crypto, Neobank), reordered by product kind and tinted by nine design switches. That is the sameness you see.
-- The website's starting look is picked from a fixed table of eight looks and five layouts.
 - Colour contrast is only judged by eye from screenshots. Nothing measures it, which is how a red button with black text can pass.
 - Nothing tells the builder "never build an admin", and nothing checks for one.
 - There is no edit path. A finished product can only be corrected by Quarter's own review findings, or rebuilt from nothing by you under Businesses.
 - John has six actions. His build action is worded "never to edit an existing app", and he can switch only cards, crypto, dollars and the helper.
 - John's written guidance is already over its 6,000 character allowance, so new guidance has to replace words, not add them.
 - The customer app already runs on one list of named actions (about 90, each tied to a permission). This is the sealed foundation the new app will call.
-- "Your phone app" sits inside the ready card on the home screen.
 
 Not yet confirmed: exactly where the red and black button came from. Finding it on the real Queens Savers website is step one of Phase 1.
 
@@ -58,7 +56,6 @@ This keeps your 30 Dec decision intact: generated code never runs on the address
   - no provider named; the remittance, savings and thrift wording rules
   - lists of four lines that page; payments shown as "being processed", never failed
   - no demo notice, no light and dark switch unless asked, a real name and logo, nothing after the copyright line
-- Every new check is told to the builder in the same terms it is measured in, so a correction can pass.
 
 ### Phase 2: Editing by chat (website)
 - A "Change something" box on the ready card and in Set up. The owner types or says what they want.
@@ -79,16 +76,13 @@ This keeps your 30 Dec decision intact: generated code never runs on the address
 - One catalogue: for each product kind, what the app may read, what it may ask for, which customer level each needs, and whether the business has it switched on. The builder's instructions, the app's helper file, the checks and John's guidance are all produced from it.
 - The view-only pass and the customer service that answers it, limited to the product's own addresses.
 - Sign-in handed over from Quarter's sealed screen to the generated app without the app touching it.
-- The approval step for every change, wearing the business's design, returning the customer to the exact screen they left.
-- Practice mode works the same way for a business still testing, with practice money and nothing real.
-- The lock on what the built product may talk to.
+- The approval step for every change, wearing the business's design, returning the customer to the exact screen they left; the same in practice mode, with practice money and nothing real.
 
 ### Phase 5: The builder writes the customer app
 - The builder now produces website and customer app as one product, designed around the kind: an Akawo app is built around the daily card, a thrift app around the group and whose turn it is, and so on.
 - It uses only what the catalogue offers. For a kind Quarter has no engine for yet (marketplace, cooperative, payroll) it builds nothing pretend and John says so.
 - The review signs in as a practice customer and walks the app: opens each screen, proposes a payment, checks the approval step appears, checks contrast and the house rules on signed-in screens too.
-- Editing by chat now covers the app as well as the website.
-- The phone app wraps the new product.
+- Editing by chat and the phone app now cover the whole product.
 - Pilot: rebuild Queens Savers (thrift), then Akawo.ng (Akawo). Their current websites stay online until the new ones pass.
 
 ### Phase 6: After the pilot
@@ -102,11 +96,6 @@ This keeps your 30 Dec decision intact: generated code never runs on the address
 3. Changes are free to the business, limited to ten a day each, with the cost recorded for you. Charging for changes can be added later without rework.
 4. The launch price rule stays as it is. Because an app is more work than a website, I will show you what the two pilot builds cost before anything about price is touched.
 5. The owner confirms every change John proposes. John never changes a live product on his own.
-
-## What this does not include
-- No partner admin of any kind.
-- No new money feature. Every action already exists.
-- No change to Launch or Embed.
 
 ## Technical details
 
