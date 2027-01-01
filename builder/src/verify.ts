@@ -342,6 +342,11 @@ export function contrastProblems(): string[] {
       const s = getComputedStyle(n);
       if (s.backgroundImage && s.backgroundImage !== 'none') return null;
       if (Number(s.opacity) < 1) return null;
+      // A layer drawn by ::before or ::after (a scrim, a tint) is not the element's own fill.
+      for (const pseudo of ['::before', '::after']) {
+        const ps = getComputedStyle(n, pseudo);
+        if (ps.content && ps.content !== 'none' && ((ps.backgroundImage && ps.backgroundImage !== 'none') || parse(ps.backgroundColor).a > 0)) return null;
+      }
       const c = parse(s.backgroundColor);
       if (c.a > 0) { stack.push(c); if (c.a >= 1) break; }
     }
@@ -349,6 +354,31 @@ export function contrastProblems(): string[] {
     for (const c of stack.reverse()) base = over(c, base);
     return base;
   };
+  // True only when the ancestors' fills are what is really painted under the text: nothing that is not an
+  // ancestor (a picture, a video, a coloured layer placed behind or over it) sits at the text's own spot.
+  // Asked only of text that measured too low, which is first brought into view, because the browser answers
+  // "what is at this point" only for what is on screen.
+  const onOwnFill = (el: Element): boolean => {
+    el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' as ScrollBehavior });
+    const r = el.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) return false;
+    const at = document.elementsFromPoint(x, y);
+    if (!at.length || !at.some((e) => e === el || el.contains(e) || e.contains(el))) return false;
+    for (const e of at) {
+      if (e === el || el.contains(e)) continue;
+      if (e.contains(el)) {
+        // An ancestor with a solid fill hides everything under it: nothing further down matters.
+        if (parse(getComputedStyle(e).backgroundColor).a >= 1) return true;
+        continue;
+      }
+      const s = getComputedStyle(e);
+      if (/^(img|video|canvas|svg|picture|iframe)$/i.test(e.tagName) || e.closest('svg')) return false;
+      if ((s.backgroundImage && s.backgroundImage !== 'none') || parse(s.backgroundColor).a > 0) return false;
+    }
+    return true;
+  };
+  const scrollX0 = window.scrollX, scrollY0 = window.scrollY;
   const found: Array<{ ratio: number; need: number; key: string; said: string; fg: string; bg: string }> = [];
   const seen = new Set<string>();
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -375,9 +405,11 @@ export function contrastProblems(): string[] {
     if (ratio >= need - 0.05) continue;
     const key = hex(fg) + ' on ' + hex(bg);
     if (seen.has(key)) continue;
+    if (!onOwnFill(el)) continue;
     seen.add(key);
     found.push({ ratio, need, key, said: said.slice(0, 40), fg: hex(fg), bg: hex(bg) });
   }
+  window.scrollTo(scrollX0, scrollY0);
   return found
     .sort((x, y) => x.ratio / x.need - y.ratio / y.need)
     .slice(0, 3)
