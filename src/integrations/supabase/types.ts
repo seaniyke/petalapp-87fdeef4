@@ -5260,6 +5260,88 @@ export type Database = {
           },
         ]
       }
+      quarter_domain_orders: {
+        Row: {
+          app_dns_at: string | null
+          claimed_at: string | null
+          created_at: string
+          dns_at: string | null
+          expires_at: string | null
+          hostname: string
+          id: string
+          invoice_id: string | null
+          partner_id: string
+          price_usd: number | null
+          problem: string | null
+          registrar_ref: string | null
+          state: string
+          told_at: string | null
+          tries: number
+          updated_at: string
+          way: string
+          wholesale_cents: number | null
+          years: number
+        }
+        ComputedFields: never
+        Insert: {
+          app_dns_at?: string | null
+          claimed_at?: string | null
+          created_at?: string
+          dns_at?: string | null
+          expires_at?: string | null
+          hostname: string
+          id?: string
+          invoice_id?: string | null
+          partner_id: string
+          price_usd?: number | null
+          problem?: string | null
+          registrar_ref?: string | null
+          state?: string
+          told_at?: string | null
+          tries?: number
+          updated_at?: string
+          way: string
+          wholesale_cents?: number | null
+          years?: number
+        }
+        Update: {
+          app_dns_at?: string | null
+          claimed_at?: string | null
+          created_at?: string
+          dns_at?: string | null
+          expires_at?: string | null
+          hostname?: string
+          id?: string
+          invoice_id?: string | null
+          partner_id?: string
+          price_usd?: number | null
+          problem?: string | null
+          registrar_ref?: string | null
+          state?: string
+          told_at?: string | null
+          tries?: number
+          updated_at?: string
+          way?: string
+          wholesale_cents?: number | null
+          years?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quarter_domain_orders_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "quarter_invoices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quarter_domain_orders_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       quarter_email_campaigns: {
         Row: {
           accepted_count: number
@@ -11496,6 +11578,15 @@ export type Database = {
       }
       quarter_open_invoice: {
         Args: { p_amount?: number; p_kind: string; p_partner: string }
+        Returns: Json
+      }
+      quarter_open_name_invoice: {
+        Args: {
+          p_order: string
+          p_partner: string
+          p_price: number
+          p_wholesale: number
+        }
         Returns: Json
       }
       quarter_product_price_ok: { Args: { p_price: string }; Returns: boolean }

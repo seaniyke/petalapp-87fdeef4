@@ -11,7 +11,7 @@ import * as React from "react";
 import { Answers, REVIEW_HOURS, approvalOutcome, cleanDraft, type GoLiveStatus } from "@/lib/quarter-golive";
 import { DOC_WORDS, missingDocs } from "@/lib/quarter-documents";
 import { documentsOf, listDocuments } from "./documents.server";
-import { invoiceFile, invoiceKind, invoiceLine, paidWords, usd, type InvoiceKind } from "@/lib/quarter-invoice";
+import { DOMAIN_PRICE_USD, invoiceFile, invoiceKind, invoiceLine, paidWords, usd, type InvoiceKind } from "@/lib/quarter-invoice";
 import { QuarterApplicationReceivedEmail, QuarterApplicationReplyEmail, receivedSubject, replySubject } from "@/lib/email-templates/quarter-golive";
 import { QuarterInvoiceEmail, QuarterInvoicePaidEmail, invoiceSubject } from "@/lib/email-templates/quarter-invoice";
 import { QuarterGoLiveEmail, goLiveSubject } from "@/lib/email-templates/quarter-account";
@@ -37,7 +37,7 @@ const STATUS = (s: unknown): GoLiveStatus | "none" => (s === "draft" || s === "s
 export function publicInvoice(row: any) {
   const kind = invoiceKind(row.kind);
   return {
-    id: String(row.id), number: String(row.number), kind, description: invoiceLine(kind, row.amount_usd).title,
+    id: String(row.id), number: String(row.number), kind, description: invoiceLine(kind, row.amount_usd, row.description).title,
     amount_usd: Number(row.amount_usd ?? 0).toFixed(2), status: row.status === "paid" ? ("paid" as const) : row.status === "void" ? ("void" as const) : ("open" as const),
     issued_at: String(row.issued_at ?? ""), paid_at: typeof row.paid_at === "string" ? row.paid_at : null, went_live: row.went_live === true,
   };
@@ -83,7 +83,12 @@ export async function applicationOf(sb: any, partner: Partner) {
   if (!draft.about && partner.brief && partner.brief.length >= 10) draft.about = partner.brief.slice(0, 600);
   const documents = await listDocuments(sb, partner.id);
   if (!documents) return fail("not_read", "Your application could not be loaded. Refresh to try again.");
-  return { ok: true as const, documents, status: STATUS(data?.status), answers: draft, note: typeof data?.note === "string" ? data.note : null, submitted_at: typeof data?.submitted_at === "string" ? data.submitted_at : null, hours: REVIEW_HOURS };
+  // A built product's launch includes its own domain name; a ready-made app pays for one once.
+  const { data: product } = await sb.from("quarter_products").select("id").eq("partner_id", partner.id).maybeSingle();
+  // Buying a name is offered only while the seller answers; an application already in is not asked again.
+  const open = !data?.status || data.status === "draft" || data.status === "changes";
+  const can_buy = open ? await (await import("./domain-order.server")).sellerAnswers() : false;
+  return { ok: true as const, documents, built: Boolean(product), can_buy, domain_fee: usd(DOMAIN_PRICE_USD), status: STATUS(data?.status), answers: draft, note: typeof data?.note === "string" ? data.note : null, submitted_at: typeof data?.submitted_at === "string" ? data.submitted_at : null, hours: REVIEW_HOURS };
 }
 
 /** Keeps what was typed so far. An application already with Quarter, or already decided, is not changed. */
@@ -245,7 +250,7 @@ function invoiceDoc(row: any, business: string): InvoiceDoc {
   return {
     number: String(row.number), issued: day(row.issued_at), status: row.status === "paid" ? "paid" : "open", paidOn: row.status === "paid" ? day(row.paid_at) : null,
     billedTo: { name: text(to["name"]) ?? business, lines: [text(to["address_line"]), place || null, "Nigeria"].filter((x): x is string => Boolean(x)) },
-    items: [{ ...invoiceLine(invoiceKind(row.kind), row.amount_usd), amount }],
+    items: [{ ...invoiceLine(invoiceKind(row.kind), row.amount_usd, row.description), amount }],
     total: amount, payUrl: payUrl(String(row.id)),
   };
 }
@@ -265,7 +270,7 @@ export async function emailInvoice(sb: any, partnerId: string, invoiceId: string
       if (await sent(sb, reference)) return false;
       const [owner, { data: row }] = await Promise.all([ownerAddress(sb, partnerId), sb.from("quarter_invoices").select("*").eq("id", invoiceId).maybeSingle()]);
       if (!owner || !row) return false;
-      const data = { businessName: owner.name, amount: usd(row.amount_usd), number: String(row.number), issued: day(row.issued_at), payUrl: payUrl(invoiceId), item: invoiceLine(invoiceKind(row.kind), row.amount_usd).title };
+      const data = { businessName: owner.name, amount: usd(row.amount_usd), number: String(row.number), issued: day(row.issued_at), payUrl: payUrl(invoiceId), item: invoiceLine(invoiceKind(row.kind), row.amount_usd, row.description).title };
       const file = { filename: invoiceFile(data.number), content: toBase64(invoicePdf(invoiceDoc(row, owner.name))) };
       return await deliver(owner.to, partnerId, reference, invoiceSubject(data), React.createElement(QuarterInvoiceEmail, data), "billing", [file]);
     })(), false, 10_000);
@@ -280,7 +285,7 @@ async function emailPaid(sb: any, partnerId: string, invoiceId: string): Promise
       const [owner, { data: row }] = await Promise.all([ownerAddress(sb, partnerId), sb.from("quarter_invoices").select("*").eq("id", invoiceId).maybeSingle()]);
       if (!owner || !row || row.status !== "paid") return false;
       const kind = invoiceKind(row.kind), words = paidWords(kind, row.amount_usd, owner.name, row.went_live === true);
-      const data = { businessName: owner.name, amount: usd(row.amount_usd), number: String(row.number), paidOn: day(row.paid_at), url: `${origin()}/dashboard`, item: invoiceLine(kind, row.amount_usd).title, title: words.title, detail: words.detail };
+      const data = { businessName: owner.name, amount: usd(row.amount_usd), number: String(row.number), paidOn: day(row.paid_at), url: `${origin()}/dashboard`, item: invoiceLine(kind, row.amount_usd, row.description).title, title: words.title, detail: words.detail };
       const file = { filename: invoiceFile(data.number), content: toBase64(invoicePdf(invoiceDoc(row, owner.name))) };
       return await deliver(owner.to, partnerId, reference, words.subject, React.createElement(QuarterInvoicePaidEmail, data), "billing", [file]);
     })(), false, 10_000);
@@ -294,7 +299,11 @@ async function emailPaid(sb: any, partnerId: string, invoiceId: string): Promise
 export async function settleFromTopup(sb: any, topup: { invoice_id?: unknown; partner_id?: unknown }): Promise<void> {
   if (typeof topup.invoice_id !== "string" || typeof topup.partner_id !== "string") return;
   const row = await latestInvoice(sb, topup.partner_id, topup.invoice_id);
-  if (row && row.status === "paid") await emailPaid(sb, String(row.partner_id), String(row.id));
+  if (row && row.status === "paid") {
+    await emailPaid(sb, String(row.partner_id), String(row.id));
+    // Whatever this payment opened for the business's domain name starts now: connecting it, or registering one just paid for.
+    try { await within((await import("./domain-order.server")).advanceFor(sb, String(row.partner_id)), undefined, 12_000); } catch { /* the scheduled pass carries on */ }
+  }
 }
 
 /** What the payment screen shows: the invoice, and a bank transfer still waiting for it. */

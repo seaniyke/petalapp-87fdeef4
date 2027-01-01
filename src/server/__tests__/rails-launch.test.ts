@@ -73,10 +73,12 @@ describe("invoices paid by bank transfer, in PostgreSQL", () => {
     await db.exec(readFileSync("drizzle/migrations/0079_quarter_invoices_one_payment_path.sql", "utf8"));
     // The price rule that replaced the four fixed amounts; this database holds one of the three functions it rewrites.
     await db.exec(readFileSync("drizzle/migrations/0116_product_price_by_work.sql", "utf8").replace("if v_seen <> 3", "if v_seen < 1"));
+    // Domain names bought through Quarter, and the payment step as it stands with them.
+    await db.exec(readFileSync("drizzle/migrations/0137_quarter_domain_orders.sql", "utf8"));
   }, 60000);
   afterAll(async () => { await db?.close(); });
   beforeEach(async () => {
-    await db.exec("delete from rails_credit_topups; delete from quarter_invoices; delete from quarter_applications; delete from quarter_products; delete from rails_partner_credits; delete from rails_partners; delete from turn_economics;");
+    await db.exec("delete from quarter_domain_orders; delete from rails_credit_topups; delete from quarter_invoices; delete from quarter_applications; delete from quarter_products; delete from rails_partner_credits; delete from rails_partners; delete from turn_economics;");
     await db.query("insert into rails_partners(id) values($1)", [partner]);
   });
   type Opened = { status: string; invoice_id?: string };
@@ -93,6 +95,40 @@ describe("invoices paid by bank transfer, in PostgreSQL", () => {
   const invoice = async (id: string) => (await db.query<{ status: string; amount_usd: string; kind: string; went_live: boolean }>("select status, amount_usd, kind, went_live from quarter_invoices where id=$1", [id])).rows[0];
   const credit = async () => (await db.query<{ n: string }>("select coalesce(sum(amount_usd),0)::text as n from rails_partner_credits")).rows[0]?.n;
 
+  it("invoices a bought domain name at the price read from the seller, and paying it marks the order paid and unlocks nothing else", async () => {
+    const order = (await db.query<{ id: string }>("insert into quarter_domain_orders(partner_id,hostname,way) values($1,'acme.com','buy') returning id", [partner])).rows[0]?.id;
+    const ask = async (price: number) => (await db.query<{ v: Opened }>("select quarter_open_name_invoice($1,$2,$3,$4) as v", [partner, order, price, 1199])).rows[0]?.v as Opened;
+    const state = async () => (await db.query<{ state: string; price_usd: string }>("select state, price_usd::text from quarter_domain_orders where id=$1", [order])).rows[0];
+    const first = await ask(14.99);
+    expect(first.status).toBe("open");
+    expect(await invoice(first.invoice_id!)).toMatchObject({ kind: "name", amount_usd: "14.99", status: "open" });
+    expect(await state()).toEqual({ state: "invoiced", price_usd: "14.99" });
+    // Asking again, even at another price, returns the invoice already open.
+    expect((await ask(19.99)).invoice_id).toBe(first.invoice_id);
+    expect((await invoice(first.invoice_id!))?.amount_usd).toBe("14.99");
+    expect((await transfer(first.invoice_id!))?.status).toBe("paid");
+    expect((await state())?.state).toBe("paid");
+    expect(await invoice(first.invoice_id!)).toMatchObject({ status: "paid", went_live: false });
+    // Paying for a name is not paying for the right to use an own domain name, and adds no credit.
+    expect((await db.query<{ launch_paid_at: string | null }>("select launch_paid_at from rails_partners where id=$1", [partner])).rows[0]?.launch_paid_at).toBeNull();
+    expect(await credit()).toBe("0");
+    // A second transfer is held for Quarter, and the order is not paid twice or reopened.
+    expect(await transfer(first.invoice_id!, 300000, "s2")).toMatchObject({ status: "review", review_reason: "invoice_already_paid" });
+    expect((await ask(14.99)).status).toBe("already");
+    expect((await state())?.state).toBe("paid");
+  });
+  it("opens a domain name's invoice only for a live business, only for a name it is buying, and only at a real price", async () => {
+    const own = (await db.query<{ id: string }>("insert into quarter_domain_orders(partner_id,hostname,way) values($1,'mine.ng','own') returning id", [partner])).rows[0]?.id;
+    const buy = (await db.query<{ id: string }>("insert into quarter_domain_orders(partner_id,hostname,way) values($1,'acme.com','buy') returning id", [partner])).rows[0]?.id;
+    const ask = async (order: string | undefined, price: number | null) => (await db.query<{ v: Opened }>("select quarter_open_name_invoice($1,$2,$3,1199) as v", [partner, order, price])).rows[0]?.v as Opened;
+    expect((await ask(own, 14.99)).status).toBe("not_found");
+    expect((await ask(buy, 0)).status).toBe("invalid_amount");
+    expect((await ask(buy, 14.999)).status).toBe("invalid_amount");
+    expect((await ask(buy, 900)).status).toBe("invalid_amount");
+    await db.query("update rails_partners set status='testing' where id=$1", [partner]);
+    expect((await ask(buy, 14.99)).status).toBe("not_live");
+    expect((await db.query<{ n: number }>("select count(*)::int as n from quarter_invoices")).rows[0]?.n).toBe(0);
+  });
   it("no longer has a way to pay anything out of a business's credit", async () => {
     const left = (await db.query<{ n: number }>("select count(*)::int as n from pg_proc where proname in ('settle_quarter_launch','settle_quarter_invoice')")).rows[0]?.n;
     expect(left).toBe(0);

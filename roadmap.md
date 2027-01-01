@@ -1068,5 +1068,16 @@ Everything discussed 21 Dec, in the order a founder meets it.
 - [x] Ready card: Go live sits right under "View your product", the assistant below it, Services off that card
 - [x] Queens Savers corrected with the new note, passed the check and delivered (01:44 UTC)
 - [x] Akawo.ng: the sentence after its copyright line is gone from the live website
-- [ ] Go live in one or two steps with the domain name inside it (buy or bring one, "we'll tell you when it's connected", then an email with the live links): discussed, not built
+- [x] Go live in one or two steps with the domain name inside it: built 1 Jan 2027 (see below)
+- [ ] Owner: publish so the live site has all of this
+
+## Quarter: go live in two steps with the domain name (1 Jan 2027)
+- [x] Application in two steps: your business, then your domain name (have one, need one, decide later)
+- [x] A name the business already has connects by itself once it is live
+- [x] A name bought through Quarter: search and price, own invoice, registered once after payment, connected with nothing to add (built and tested against the database rules; never run against the real seller)
+- [x] Home card: what is happening with the domain name, then the live website and app links
+- [x] Email when it is live: website link, app link, what to do next
+- [ ] Blocked: the domain seller refuses the live site (needs a fixed, allow-listed address). Until then "I need one" stays hidden. Needs the seller's calls sent through the relay, the relay updated on its server, and 138.68.133.213 allow-listed in the reseller panel
+- [ ] Yearly renewal of a bought name by invoice (owner: the business pays): decided, not built
+- [ ] Not checked on screen: the two steps, the Home card (they need a signed-in owner)
 - [ ] Owner: publish so the live site has all of this

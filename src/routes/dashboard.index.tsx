@@ -5,6 +5,8 @@ import { naira, useQuarterConsole } from "@/components/quarter/use-console";
 import { TellQuarter } from "@/components/quarter/TellQuarter";
 import { Studio, type GoLiveFacts } from "@/components/quarter/Studio";
 import { Notes, type Note } from "@/components/quarter/Notes";
+import { DomainCard } from "@/components/quarter/DomainCard";
+import type { DomainView } from "@/lib/quarter-domain";
 import { PageHead } from "@/components/quarter/Shell";
 
 export const Route = createFileRoute("/dashboard/")({ component: HomePage });
@@ -48,6 +50,7 @@ function HomePage() {
           <Link to="/dashboard/agreement" search={c.scope}>Review and sign</Link>
         </section>
       ) : null}
+      {live && c.data?.role !== "support" && c.data?.role !== "operations" && c.data?.domain ? <DomainCard domain={c.data.domain as DomainView} scope={c.scope} /> : null}
       {live ? <div className="qd-bento">
         <section aria-labelledby="cash-h" className="qd-wallet">
           <div className="qd-wallet-top">

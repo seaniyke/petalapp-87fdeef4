@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { docName, docType, missingDocs, offeredDocs, requiredDocs } from "@/lib/quarter-documents";
-import { Answers, REVIEW_HOURS, answered, approvalOutcome, cleanDraft, firstOpen, questionsFor } from "@/lib/quarter-golive";
-import { invoiceLine, paidWords, usd } from "@/lib/quarter-invoice";
+import { Answers, REVIEW_HOURS, STEPS, answered, approvalOutcome, cleanDraft, firstOpen, questionsFor, stepOf } from "@/lib/quarter-golive";
+import { MAX_TRIES, cleanName, domainStage, domainSummary, orderStep, stageWords, type Order } from "@/lib/quarter-domain";
+import { invoiceKind, invoiceLine, paidWords, usd } from "@/lib/quarter-invoice";
 import { InvoiceTopupInput, topupNaira } from "../rails/credit-topup";
 import { invoicePdf, plain } from "../rails/invoice-pdf";
 
-const full = { party: "company", legal_name: "Acme Technologies Limited", reg_number: "RC 1234567", about: "We lend to market traders in Enugu.", address_line: "12 Allen Avenue", city: "Ikeja", state: "Lagos", director_name: "Ada Okafor", phone: "0803 000 0000", customers: "100_1000", confirmed: true };
+const full = { party: "company", legal_name: "Acme Technologies Limited", reg_number: "RC 1234567", about: "We lend to market traders in Enugu.", address_line: "12 Allen Avenue", city: "Ikeja", state: "Lagos", director_name: "Ada Okafor", phone: "0803 000 0000", customers: "100_1000", domain_way: "later", confirmed: true };
 
 describe("going live", () => {
   it("promises a review within 48 hours", () => { expect(REVIEW_HOURS).toBe(48); });
@@ -65,7 +66,7 @@ describe("going live", () => {
     expect(requiredDocs("individual")).toEqual([]);
     expect(offeredDocs("individual")).toEqual([]);
     expect(questionsFor("individual").map((q) => q.id)).not.toContain("documents");
-    expect(questionsFor("company").map((q) => q.id).at(-1)).toBe("documents");
+    expect(questionsFor("company").map((q) => q.id).at(-2)).toBe("documents");
     // A registered business name has no memorandum to give.
     expect(requiredDocs("company", "BN 445566")).toEqual(["certificate", "status_report"]);
   });
@@ -83,9 +84,9 @@ describe("going live", () => {
   });
 
   it("lets a person with no company apply: no CAC number, no director, everything else the same", () => {
-    const me = { party: "individual", legal_name: "Ada Ngozi Okafor", about: "I run a savings group for traders.", address_line: "4 Park Lane", city: "Enugu", state: "Enugu", phone: "0803 000 0000", customers: "under_100", confirmed: true };
+    const me = { domain_way: "later", party: "individual", legal_name: "Ada Ngozi Okafor", about: "I run a savings group for traders.", address_line: "4 Park Lane", city: "Enugu", state: "Enugu", phone: "0803 000 0000", customers: "under_100", confirmed: true };
     expect(Answers.safeParse(me).success).toBe(true);
-    expect(questionsFor("individual").map((q) => q.id)).toEqual(["party", "name", "about", "place", "person", "customers", "website"]);
+    expect(questionsFor("individual").map((q) => q.id)).toEqual(["party", "name", "about", "place", "person", "customers", "website", "domain"]);
     expect(firstOpen(cleanDraft({ party: "individual", legal_name: "Ada Ngozi Okafor" }))).toBe("about");
     expect(firstOpen(cleanDraft(me))).toBeNull();
     // A company is still asked for both.
@@ -133,3 +134,78 @@ describe("the invoice", () => {
     expect(usd("1999.99")).toBe("$1,999.99");
   });
 });
+
+describe("going live in two steps, with the domain name", () => {
+  const docs = ["certificate", "status_report", "memorandum"];
+  it("is the business first, then its domain name", () => {
+    expect(STEPS).toEqual(["business", "domain"]);
+    expect(stepOf("documents")).toBe("business");
+    expect(stepOf("domain")).toBe("domain");
+    const { domain_way: _none, ...business } = full;
+    expect(firstOpen(cleanDraft(business), docs)).toBe("domain");
+  });
+
+  it("is sent only with a name the business has, a name to buy, or a choice to decide later", () => {
+    const { domain_way: _none, ...business } = full;
+    expect(Answers.safeParse(business).success).toBe(false);
+    expect(Answers.safeParse({ ...business, domain_way: "later" }).success).toBe(true);
+    expect(Answers.safeParse({ ...business, domain_way: "own" }).success).toBe(false);
+    expect(Answers.safeParse({ ...business, domain_way: "own", domain: "not a name" }).success).toBe(false);
+    expect(Answers.safeParse({ ...business, domain_way: "own", domain: "akawo.ng" }).success).toBe(true);
+    expect(Answers.safeParse({ ...business, domain_way: "buy", domain: "acme.com" }).success).toBe(true);
+  });
+
+  it("keeps a typed name as it will be used, and drops it when the owner decides later", () => {
+    expect(cleanName("https://WWW.Akawo.ng/")).toBe("akawo.ng");
+    expect(cleanName("akawo")).toBeNull();
+    expect(cleanName("a b.com")).toBeNull();
+    expect(cleanDraft({ domain_way: "own", domain: "HTTPS://www.Acme.com/home" })).toEqual({ domain_way: "own", domain: "acme.com" });
+    expect(cleanDraft({ domain_way: "later", domain: "acme.com" })).toEqual({ domain_way: "later" });
+    expect(domainSummary("buy", "acme.com")).toBe("acme.com (buying through Quarter)");
+  });
+
+  const order = (o: Partial<Order>): Order => ({ way: "own", state: "waiting", tries: 0, claimed_at: null, dns_at: null, app_dns_at: null, ...o });
+  const facts = { live: true, paid: true, built: true, host: null, nowMs: Date.parse("2027-01-01T10:00:00Z") };
+  it("does nothing with a domain name until the business is live and has paid for its own address", () => {
+    expect(orderStep(order({}), { ...facts, live: false })).toEqual({ do: "wait" });
+    expect(orderStep(order({}), { ...facts, paid: false })).toEqual({ do: "wait" });
+    expect(orderStep(order({ way: "buy", state: "paid" }), { ...facts, live: false })).toEqual({ do: "wait" });
+  });
+
+  it("connects a name the business has, and never over one its owner already set", () => {
+    expect(orderStep(order({}), facts)).toEqual({ do: "connect" });
+    expect(orderStep(order({}), { ...facts, host: "other.com" })).toEqual({ do: "close" });
+    expect(orderStep(order({ state: "connected" }), facts)).toEqual({ do: "wait" });
+  });
+
+  it("registers a bought name only once it is paid for, and only looks up an ask with no answer", () => {
+    expect(orderStep(order({ way: "buy" }), facts)).toEqual({ do: "wait" });
+    expect(orderStep(order({ way: "buy", state: "invoiced" }), facts)).toEqual({ do: "wait" });
+    expect(orderStep(order({ way: "buy", state: "paid" }), facts)).toEqual({ do: "register" });
+    expect(orderStep(order({ way: "buy", state: "registering", claimed_at: "2027-01-01T09:59:30Z" }), facts)).toEqual({ do: "wait" });
+    expect(orderStep(order({ way: "buy", state: "registering", claimed_at: "2027-01-01T09:55:00Z" }), facts)).toEqual({ do: "lookup" });
+    expect(orderStep(order({ way: "buy", state: "registered" }), facts)).toEqual({ do: "point" });
+    expect(orderStep(order({ way: "buy", state: "problem" }), facts)).toEqual({ do: "wait" });
+    expect(orderStep(order({ way: "buy", state: "registered", tries: MAX_TRIES }), facts)).toEqual({ do: "stuck" });
+  });
+
+  it("tells the owner where the name stands: to pay, on its way, records to add, or live", () => {
+    expect(domainStage(order({}), { paid: false, host: null, hostLive: false })).toBe("fee");
+    expect(domainStage(order({ way: "buy" }), { paid: true, host: null, hostLive: false })).toBe("pay");
+    expect(domainStage(order({ way: "buy", state: "paid" }), { paid: true, host: null, hostLive: false })).toBe("registering");
+    expect(domainStage(order({ state: "connected" }), { paid: true, host: "app.acme.com", hostLive: false })).toBe("records");
+    expect(domainStage(order({ way: "buy", state: "connected" }), { paid: true, host: "app.acme.com", hostLive: false })).toBe("connecting");
+    expect(domainStage(order({ state: "connected" }), { paid: true, host: "app.acme.com", hostLive: true })).toBe("live");
+    expect(domainStage(null, { paid: true, host: "app.acme.com", hostLive: false })).toBe("records");
+    expect(domainStage(null, { paid: true, host: null, hostLive: false })).toBeNull();
+    expect(domainStage(order({ way: "buy", state: "problem" }), { paid: true, host: null, hostLive: false })).toBe("problem");
+    expect(stageWords("pay", "acme.com", "$14.99", "$199.99").line).toBe("$14.99 for the first year. We register and connect it for you.");
+  });
+
+  it("invoices a bought name as its own line, and paying it promises only what follows", () => {
+    expect(invoiceKind("name")).toBe("name");
+    expect(invoiceLine("name", "14.99", "acme.com").title).toBe("Domain name: acme.com");
+    expect(paidWords("name", "14.99", "Acme", false).title).toBe("Paid. Thank you.");
+  });
+});
+

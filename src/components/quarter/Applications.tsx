@@ -7,6 +7,7 @@ import { toast } from "@/lib/notify";
 import { DOC_WORDS, type PublicDoc } from "@/lib/quarter-documents";
 import { useOpenDocument } from "./GoLiveDocuments";
 import { BAND_WORDS, type CustomerBand, type Draft } from "@/lib/quarter-golive";
+import { domainSummary } from "@/lib/quarter-domain";
 import { usd } from "@/lib/quarter-invoice";
 import { Choices, Empty } from "./Shell";
 import { field, heading, panel, primaryBtn, when } from "./use-console";
@@ -33,7 +34,7 @@ function Application({ row }: { row: ApplicationRow }) {
   const facts: [string, string][] = [
     ["Applying as", solo ? "An individual, no company" : "A registered company"], [solo ? "Full legal name" : "Registered name", a.legal_name ?? ""], ["CAC number", solo ? "" : a.reg_number ?? ""], ["What they do", a.about ?? ""],
     [solo ? "Home address" : "Based at", [a.address_line, a.city, a.state].filter(Boolean).join(", ")], [solo ? "Phone" : "Run by", (solo ? [a.phone] : [a.director_name, a.phone]).filter(Boolean).join(", ")],
-    ["Customers expected", a.customers && a.customers in BAND_WORDS ? BAND_WORDS[a.customers as CustomerBand] : ""], ["Website", a.website ?? ""], ["Signs in as", row.owner_email ?? ""],
+    ["Customers expected", a.customers && a.customers in BAND_WORDS ? BAND_WORDS[a.customers as CustomerBand] : ""], ["Website", a.website ?? ""], ["Domain name", domainSummary(a.domain_way, a.domain)], ["Signs in as", row.owner_email ?? ""],
   ];
   const says = row.outcome.kind === "invoice" ? `Signs its agreement first, then gets an invoice for ${usd(row.outcome.amount)} and goes live when it's paid.` : row.outcome.kind === "free" ? "Signs its agreement, then goes live when its first $20 of credit is paid." : "Its product is still being built. Approve it once the product is ready.";
   const blocked = to === "approved" ? row.outcome.kind === "wait" || row.missing.length > 0 || share === "" || !(Number(share) <= 100) : note.trim().length < 5;

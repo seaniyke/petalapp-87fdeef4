@@ -71,7 +71,7 @@ export const getQuarterConsole = createServerFn({ method: "POST" })
     await claimInvites(supabaseAdmin, context.userId);
     const { consolePartner } = await import("@/server/rails/console.server");
     const { access, partner, role } = await consolePartner(supabaseAdmin, context.userId, data.partner ?? null);
-    const none = { wallet: null, payouts: [], payouts_total: null, earnings: [], insights: [], prices: [], launch: null, golive: null };
+    const none = { wallet: null, payouts: [], payouts_total: null, earnings: [], insights: [], prices: [], launch: null, golive: null, domain: null };
     if (!partner) return { access, partner: null, role: null, inbox_waiting: null, ...none };
     const { waitingCount } = await import("@/server/rails/support.server");
     const { priceList, staffPartner, mayCall } = await import("@/server/rails/console");
@@ -80,14 +80,17 @@ export const getQuarterConsole = createServerFn({ method: "POST" })
     const { platformSchedule } = await import("@/server/rails/pricing.server");
     const { launchFacts } = await import("@/server/rails/launch.server");
     const { goLiveFacts } = await import("@/server/rails/golive.server");
-    const [wallet, payouts, statement, launch, golive] = await Promise.all([
+    const { domainFacts } = await import("@/server/rails/domain-order.server");
+    const [wallet, payouts, statement, launch, golive, domain] = await Promise.all([
       asPartner(partner.id, "GET", "/wallet"), asPartner(partner.id, "GET", `/payouts?limit=${PAYOUT_PAGE}`), asPartner(partner.id, "GET", "/statement"),
       launchFacts(supabaseAdmin, partner),
       // Only a business still in test mode, or one with an invoice, has anything to show here.
       goLiveFacts(supabaseAdmin, partner.id).catch(() => null),
+      // A live business's own domain name: what is still to do, or its links once it is live.
+      domainFacts(supabaseAdmin, partner).catch(() => null),
     ]);
     return {
-      access, partner, launch, golive, role, inbox_waiting: await waitingCount(supabaseAdmin, partner.id),
+      access, partner, launch, golive, domain, role, inbox_waiting: await waitingCount(supabaseAdmin, partner.id),
       prices: priceList(await platformSchedule(supabaseAdmin)),
       insights: await insightsFor(supabaseAdmin, partner, wallet.status === 200 ? wallet.data : null),
       wallet: wallet.status === 200 ? wallet.data : null,
@@ -1007,6 +1010,7 @@ export const quarterInboxClose = createServerFn({ method: "POST" })
 const GoLiveDraft = z.object({
   party: z.enum(["company", "individual"]), legal_name: z.string().max(600), reg_number: z.string().max(600), about: z.string().max(600), address_line: z.string().max(600), city: z.string().max(600),
   state: z.string().max(600), director_name: z.string().max(600), phone: z.string().max(600), customers: z.string().max(40), website: z.string().max(600), confirmed: z.boolean(),
+  domain_way: z.enum(["own", "buy", "later"]), domain: z.string().max(260),
 }).partial();
 
 /** A business's go-live application: what it has told Quarter so far and where the review stands. */
@@ -1029,6 +1033,28 @@ export const quarterApplicationSave = createServerFn({ method: "POST" })
     if (!partner) return refusal ?? NOT_YOURS;
     const { saveDraft } = await import("@/server/rails/golive.server");
     return saveDraft(sb, partner, data.answers);
+  });
+
+/** Names a business could buy, with what the first year costs. Owner only; nothing is bought or held here. */
+export const quarterDomainSearch = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ q: z.string().trim().min(2).max(80) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { searchNames } = await import("@/server/rails/domain-order.server");
+    return searchNames(data.q);
+  });
+
+/** Opens the invoice for the domain name a live business is buying through Quarter. Paid by bank transfer only. */
+export const quarterDomainPay = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner, true);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { payForName } = await import("@/server/rails/domain-order.server");
+    return payForName(sb, partner);
   });
 
 /** Sends the application to Quarter for review. */

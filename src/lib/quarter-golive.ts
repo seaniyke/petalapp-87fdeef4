@@ -9,6 +9,7 @@
 import { isProductPrice } from "./quarter-product-price";
 import { z } from "zod";
 import { missingDocs } from "./quarter-documents";
+import { cleanName, domainAnswered, domainWay, DOMAIN_WAYS, type DomainWay } from "./quarter-domain";
 
 /** The longest a review takes, as every screen and email promises it. */
 export const REVIEW_HOURS = 48;
@@ -36,6 +37,9 @@ const Fields = z.object({
   phone: z.string().trim().regex(/^\+?\d[\d\s]{7,16}$/),
   customers: z.enum(CUSTOMER_BANDS),
   website: z.string().trim().max(200).optional(),
+  /** The domain name to go live on: one the business has, one to buy through Quarter, or none yet. */
+  domain_way: z.enum(DOMAIN_WAYS),
+  domain: z.string().trim().max(253).optional(),
   confirmed: z.literal(true),
 });
 /**
@@ -45,10 +49,10 @@ const Fields = z.object({
 export const Answers = z.discriminatedUnion("party", [
   Fields.extend({ party: z.literal("company") }),
   Fields.omit({ reg_number: true, director_name: true }).extend({ party: z.literal("individual") }),
-]);
+]).refine((a) => domainAnswered(a.domain_way, a.domain), { path: ["domain"], message: "Choose a domain name, or decide later." });
 export type GoLiveAnswers = z.infer<typeof Answers>;
 export type AnswerKey = keyof z.infer<typeof Fields>;
-export type Draft = Partial<Record<Exclude<AnswerKey, "confirmed" | "party">, string>> & { party?: ApplicantKind; confirmed?: boolean };
+export type Draft = Partial<Record<Exclude<AnswerKey, "confirmed" | "party" | "domain_way">, string>> & { party?: ApplicantKind; confirmed?: boolean; domain_way?: DomainWay };
 
 const KEYS = ["legal_name", "reg_number", "about", "address_line", "city", "state", "director_name", "phone", "customers", "website"] as const;
 /** What was typed so far, kept as it is: only known answers, trimmed to a safe length. Nothing is judged yet. */
@@ -62,11 +66,15 @@ export function cleanDraft(input: unknown): Draft {
   if (from["party"] === "company" || from["party"] === "individual") out.party = from["party"];
   // What an individual does not give is dropped, so a switch from company leaves nothing behind.
   if (out.party === "individual") { delete out.reg_number; delete out.director_name; }
+  // The domain name is kept as it will be used, and only with the way that needs one.
+  const way = domainWay(from["domain_way"]), name = cleanName(from["domain"]);
+  if (way) out.domain_way = way;
+  if (name && way !== "later") out.domain = name;
   if (from["confirmed"] === true) out.confirmed = true;
   return out;
 }
 
-type Question = { id: "party" | "name" | "number" | "about" | "place" | "person" | "customers" | "website" | "documents"; keys: ReadonlyArray<Exclude<AnswerKey, "confirmed">> };
+type Question = { id: "party" | "name" | "number" | "about" | "place" | "person" | "customers" | "website" | "documents" | "domain"; keys: ReadonlyArray<Exclude<AnswerKey, "confirmed">> };
 const ALL: ReadonlyArray<Question> = [
   { id: "party", keys: ["party"] },
   { id: "name", keys: ["legal_name"] },
@@ -78,6 +86,8 @@ const ALL: ReadonlyArray<Question> = [
   { id: "website", keys: ["website"] },
   // A company's CAC papers: files, not typed answers, so there is nothing here to parse.
   { id: "documents", keys: [] },
+  // The second step: the domain name to go live on, judged by `domainAnswered`.
+  { id: "domain", keys: [] },
 ];
 export type QuestionId = Question["id"];
 /** The questions, in the order they are asked. A person with no company is not asked for a CAC number, a director or documents. */
@@ -91,8 +101,14 @@ export function answered(id: QuestionId, draft: Draft, docs: ReadonlyArray<strin
   const q = questionsFor(draft.party).find((x) => x.id === id);
   if (!q) return false;
   if (q.id === "documents") return missingDocs(draft.party, draft.reg_number, docs).length === 0;
+  if (q.id === "domain") return domainAnswered(draft.domain_way, draft.domain);
   return q.keys.every((key) => Fields.shape[key].safeParse(draft[key]).success);
 }
+
+/** Going live is two steps: the business itself, then its domain name. */
+export const STEPS = ["business", "domain"] as const;
+export type Step = (typeof STEPS)[number];
+export const stepOf = (id: QuestionId): Step => (id === "domain" ? "domain" : "business");
 
 /** The first question still to answer, or null when the application is ready to send. */
 export function firstOpen(draft: Draft, docs: ReadonlyArray<string> = []): QuestionId | null {

@@ -6,7 +6,7 @@
 import { BRIDGE, PARTNER_TABS, PARTNER_TAB_MEANS } from "@/lib/guide-bridge";
 import { ARCHETYPE_ASKS } from "@/lib/quarter-archetypes";
 
-export const GUIDANCE_VERSION = 17;
+export const GUIDANCE_VERSION = 18;
 
 /** Custard AI's allowance for what a co-founder or receptionist can say aloud: everything Quarter sends must fit in it. */
 export const VOICE_ALLOWANCE = 6000;
@@ -41,7 +41,8 @@ Built: target savings (locked in their own account to a set day); Akawo (marked 
 Remittance is stablecoin-powered: a sender abroad pays the customer's link in digital dollars by card, bank or wallet; naira lands in their bank. Never claim foreign bank transfers, rates or times.` },
   { key: "get-paid", title: "Getting paid", content: `Branded links/QR collect whole-naira transfers; bank records prove receipt. Money, Get paid manages splits, holds (24 hours by default), payouts and refunds. Refunds return to the verified payer; sellers cover their share after payout, the business the rest.` },
   { key: "quarter-start", title: "Going live and prices", content: `Practice mode: no real money. Apply in Studio, Go live. Companies upload their incorporation documents; individuals need none. Review aims for 48 hours; approval is not guaranteed. After approval the owner signs on screen.
-Launch and Embed go live once the business buys a first $20 of credit (200 credits). Build launches from $199.99 by size, phone app included. An own domain name is $199.99 plus the domain. Invoices are bank transfer only, never paid from credit.` },
+Launch and Embed go live once the business buys a first $20 of credit (200 credits). Build launches from $199.99 by size, phone app included. An own domain name is $199.99 plus the domain. Invoices are bank transfer only, never paid from credit.
+Go live is two steps: the business, then its domain name (one it has, one bought through Quarter, or decide later). Once live, Quarter connects the name and emails the live links. A bought name is its own invoice; renewal each year is the business's. Names ending .ng are not sold: bring one.` },
   { key: "quarter-earnings", title: "Earnings and dashboard", content: `Businesses add their own price on Quarter's floor and keep it. Crypto adds an exchange fee; airtime/data share commission, no surcharge. Never guarantee earnings or count pending money. Cash-out goes to the registered business or verified owner's account.
 Inbox: support. Customers: people/levels. Money: earnings, Get paid, Rewards, invoices, credit. Set up: brand, services, prices, team, Connect.
 Commission, fee, markup or price = what the business charges: Set up, Prices, never Rewards.
@@ -78,7 +79,7 @@ An idea not listed: map it to the services and invite a free try. Refuse only wh
 Rewards come from the business's own rewards pool, filled from its earnings or by bank transfer.` },
   { key: "get-paid", title: "Getting paid: payment links, QR codes and Quarter Connect", content: `Payment links and QR codes: a payment page in the business's own name and colours, paid by bank transfer in whole naira.
 Quarter Connect: each payment is shared between the business and its sellers, hosts or creators, held for a day unless the business chooses otherwise, then paid out. Refunds go back to the person who paid.` },
-  { key: "quarter-start", title: "How a business starts and goes live", content: `Create an account, name the business and pick Launch, Build or Embed. Everything can be tried in practice mode with no real money. To go live, apply from the dashboard: a registered company uploads its company documents, an individual needs none. Quarter reviews within 48 hours, the owner signs the agreement on screen, pays the invoice by bank transfer and is live.
+  { key: "quarter-start", title: "How a business starts and goes live", content: `Create an account, name the business and pick Launch, Build or Embed. Everything can be tried in practice mode with no real money. To go live, apply from the dashboard: a registered company uploads its company documents, an individual needs none. Quarter reviews within 48 hours, the owner signs the agreement on screen, pays the invoice by bank transfer and is live. The application also asks for a domain name: one the business has, one to buy through Quarter, or later; Quarter connects it once the business is live.
 Existing owners sign in from the top of the page.` },
   { key: "quarter-page", title: "Showing visitors around", content: `Use quarter_navigate to bring what you are talking about into view, with these targets: ways (the three ways), paid (getting paid), cards, crypto, tour (the app and its helper), prompt (the setup prompt for an existing app), launch, build and embed (their own pages), hero (the top), signup (create an account). When a visitor is ready, open signup. No target fits? Answer in words. Never say something was shown unless the result says completed.` },
   { key: "quarter-dashboard", title: "Inside a business's dashboard", content: `When the page says partner_dashboard, the person is a signed-in business owner and you are Quarter's support, not sales: help them find and finish things. Open a screen with quarter_partner_action; read earnings, payments, a customer, credit, rewards and email delivery with partner_report; prepare a change with partner_change for the owner to save. Use only what the page lists. Never give a figure before its result or say something was done unless the result says completed.

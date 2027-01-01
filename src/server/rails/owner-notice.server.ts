@@ -27,7 +27,10 @@ export async function emailAddressLive(sb: any, partnerId: string, host: string)
       if (await sent(sb, reference)) return false;
       const owner = await ownerAddress(sb, partnerId);
       if (!owner) return false;
-      const data = { businessName: owner.name, host, url: `https://${host}` };
+      // A business with a built website has two addresses on its name: the website, and its app beside it.
+      const { data: at } = await sb.from("rails_partners").select("site_host, web_host").eq("id", partnerId).maybeSingle();
+      const appUrl = at?.web_host && at.site_host && at.web_host === host ? `https://${at.site_host}` : null;
+      const data = { businessName: owner.name, host, url: `https://${host}`, appUrl };
       return await deliver(owner.to, partnerId, reference, addressLiveSubject(data), React.createElement(QuarterAddressLiveEmail, data), "account");
     })(), false);
   } catch (e) { quiet("address", e); return false; }
@@ -207,6 +210,8 @@ export async function sweepOwnerNotices(sb: any, now = new Date()): Promise<{ ad
   await (await import("./float-notice.server")).sweepFloatNotices(sb, now);
   await (await import("./trial.server")).sweepTrialNotices(sb, now);
   const minute = now.getUTCMinutes();
+  // Domain names chosen while going live: connected, or registered once paid for, without anyone watching.
+  await (await import("./domain-order.server")).sweepDomainOrders(sb, now).catch(() => { console.warn("quarter domain orders unavailable"); });
   if (minute % 5 === 0) {
     const { data } = await sb.from("rails_partners").select("id, site_host, site_host_status, web_host, web_host_status").not("site_host", "is", null).or("site_host_status.is.null,site_host_status.neq.active,and(web_host.not.is.null,web_host_status.is.null),and(web_host.not.is.null,web_host_status.neq.active)")
       .gte("updated_at", new Date(now.getTime() - HOST_DAYS * 86_400_000).toISOString()).order("updated_at", { ascending: false }).limit(MAX_HOSTS);

@@ -8,16 +8,31 @@ import { Action, Figure, Lead, Note, QuarterEmail, Rows, Title } from "./quarter
 
 const owns = (name: string) => `You are getting this because you own the ${name} account on Quarter.`;
 
-export type AddressLive = { businessName: string; host: string; url: string };
+export type AddressLive = { businessName: string; host: string; url: string; appUrl?: string | null };
 export const addressLiveSubject = (d: Pick<AddressLive, "host">) => `${d.host} is live`;
 export function QuarterAddressLiveEmail(d: AddressLive) {
+  const app = d.appUrl && d.appUrl !== d.url ? d.appUrl : null;
+  const bare = (u: string) => u.replace(/^https:\/\//, "");
   return (
-    <QuarterEmail preview={`${d.businessName}'s app now opens at ${d.host}.`} footnote={owns(d.businessName)}>
+    <QuarterEmail preview={`${d.businessName} is live at ${d.host}.`} footnote={owns(d.businessName)}>
       <Title>Your domain name is live.</Title>
-      <Lead>{`${d.businessName}'s app now opens at ${d.host}, with a secure connection. You can share it with your customers.`}</Lead>
-      <Rows rows={[["Domain name", d.host], ["Status", "Live and secure"]]} />
-      <Action href={d.url}>Open your app</Action>
-      <Note>Your Quarter link keeps working too, so nothing you already shared breaks.</Note>
+      <Lead>{app ? `${d.businessName}'s website and app are open on your own domain name, with a secure connection. Here are your links.` : `${d.businessName}'s app now opens at ${d.host}, with a secure connection. You can share it with your customers.`}</Lead>
+      <Rows rows={app ? [["Your website", bare(d.url)], ["Your app", bare(app)], ["Status", "Live and secure"]] : [["Domain name", d.host], ["Status", "Live and secure"]]} />
+      <Action href={d.url}>{app ? "Open your website" : "Open your app"}</Action>
+      <Note>What to do next: share your link with your customers, add your payout account under Money, and invite your team under Set up. Your Quarter link keeps working too, so nothing you already shared breaks.</Note>
+    </QuarterEmail>
+  );
+}
+
+export type DomainStuck = { businessName: string; businessId: string; host: string; paid: string | null; reason: string; url: string };
+export const domainStuckSubject = (d: Pick<DomainStuck, "host">) => `${d.host} needs you`;
+export function QuarterDomainStuckEmail(d: DomainStuck) {
+  return (
+    <QuarterEmail preview={`${d.businessName}'s domain name could not be finished automatically.`} footnote="You are getting this because you run Quarter.">
+      <Title>A domain name needs you.</Title>
+      <Lead>{`${d.businessName}'s domain name could not be finished automatically. Its owner only sees that it is being sorted out.`}</Lead>
+      <Rows rows={[["Business", d.businessName], ["Business ID", d.businessId], ["Domain name", d.host], ...(d.paid ? [["Already paid", d.paid] as [string, string]] : []), ["Where it stopped", d.reason]]} />
+      <Action href={d.url}>Open businesses</Action>
     </QuarterEmail>
   );
 }
