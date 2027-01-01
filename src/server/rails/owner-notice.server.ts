@@ -11,7 +11,7 @@ import { deliver, sent } from "./credit-email.server";
 import { statementLine } from "./earnings";
 import { rewardsLowKey, addressLiveKey, custardAccountKey, cashOutFailedKey, cashOutFailure, cashOutKey, goLiveKey, keyChangeKey, statementDue, statementFigures, statementKey, statementMonth } from "./owner-notice";
 import { ownerAddress } from "./owner-email.server";
-import { productReadyKey, productStartedKey, productStuckKey } from "./product";
+import { productChangeKey, productReadyKey, productStartedKey, productStuckKey } from "./product";
 import { maskNumber } from "./partner-wallet";
 import { within } from "./time-box";
 
@@ -99,6 +99,21 @@ export async function emailProductReady(sb: any, partnerId: string, url: string)
       return await deliver(owner.to, partnerId, reference, productReadySubject(data), React.createElement(QuarterProductReadyEmail, data), "account");
     })(), false);
   } catch (e) { quiet("product ready", e); return false; }
+}
+
+/** How a change the owner asked for ended: online, or not made with the website as it was. Once per change. */
+export async function emailProductChange(sb: any, partnerId: string, changeId: string, words: string, made: boolean, reason: string | null): Promise<boolean> {
+  try {
+    return await within((async () => {
+      const reference = productChangeKey(changeId);
+      if (await sent(sb, reference)) return true;
+      const owner = await ownerAddress(sb, partnerId);
+      if (!owner) return false;
+      const { productChangeSubject, QuarterProductChangeEmail } = await import("@/lib/email-templates/quarter-account");
+      const data = { businessName: owner.name, words, made, reason, dashboard: dashboard("") };
+      return await deliver(owner.to, partnerId, reference, productChangeSubject(data), React.createElement(QuarterProductChangeEmail, data), "account");
+    })(), false);
+  } catch (e) { quiet("product change", e); return false; }
 }
 
 /** A build stopped after every try. Quarter's own owner hears, once per business; the business's owner is not alarmed. */

@@ -781,9 +781,31 @@ export const quarterProduct = createServerFn({ method: "POST" })
   .inputValidator((d) => Partner.parse(d))
   .handler(async ({ data, context }) => {
     const { sb, partner } = await open(context.userId, data.partner);
-    if (!partner) return { product: null, can_build: false };
+    if (!partner) return { product: null, can_build: false, change: null };
     const [{ productFacts }, { trustedAppOrigin }, { getRequest }] = await Promise.all([import("@/server/rails/product.server"), import("@/server/public-origin"), import("@tanstack/react-start/server")]);
     return productFacts(sb, partner.id, trustedAppOrigin(getRequest().url));
+  });
+
+/** Asks for a change to the business's finished website. The live version stays online until the change passes. */
+export const quarterChangeProduct = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.extend({ words: z.string().min(1).max(2000) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const [{ changeProduct }, { trustedAppOrigin }, { getRequest }] = await Promise.all([import("@/server/rails/product.server"), import("@/server/public-origin"), import("@tanstack/react-start/server")]);
+    return changeProduct(sb, partner.id, context.userId, data.words, trustedAppOrigin(getRequest().url));
+  });
+
+/** Returns the business's website to the version before its last change. */
+export const quarterUndoChange = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => Partner.parse(d))
+  .handler(async ({ data, context }) => {
+    const { sb, partner, refusal } = await manage(context.userId, data.partner);
+    if (!partner) return refusal ?? NOT_YOURS;
+    const { undoChange } = await import("@/server/rails/product.server");
+    return undoChange(sb, partner.id);
   });
 
 /** Starts building the business's own product from what its owner said. One per business. */

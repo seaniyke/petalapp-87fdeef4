@@ -5656,6 +5656,97 @@ export type Database = {
         }
         Relationships: []
       }
+      quarter_product_changes: {
+        Row: {
+          asked_by: string | null
+          attempts: number
+          before_files: Json | null
+          brief: string
+          build_id: string | null
+          created_at: string
+          credits: number | null
+          findings: Json | null
+          finished_at: string | null
+          from_build_id: string
+          from_url: string
+          id: string
+          note: string | null
+          partner_id: string
+          product_id: string
+          project_id: string
+          state: string
+          to_url: string | null
+          turn_id: string | null
+          updated_at: string
+          words: string
+          work_before: number
+        }
+        ComputedFields: never
+        Insert: {
+          asked_by?: string | null
+          attempts?: number
+          before_files?: Json | null
+          brief: string
+          build_id?: string | null
+          created_at?: string
+          credits?: number | null
+          findings?: Json | null
+          finished_at?: string | null
+          from_build_id: string
+          from_url: string
+          id?: string
+          note?: string | null
+          partner_id: string
+          product_id: string
+          project_id: string
+          state?: string
+          to_url?: string | null
+          turn_id?: string | null
+          updated_at?: string
+          words: string
+          work_before?: number
+        }
+        Update: {
+          asked_by?: string | null
+          attempts?: number
+          before_files?: Json | null
+          brief?: string
+          build_id?: string | null
+          created_at?: string
+          credits?: number | null
+          findings?: Json | null
+          finished_at?: string | null
+          from_build_id?: string
+          from_url?: string
+          id?: string
+          note?: string | null
+          partner_id?: string
+          product_id?: string
+          project_id?: string
+          state?: string
+          to_url?: string | null
+          turn_id?: string | null
+          updated_at?: string
+          words?: string
+          work_before?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quarter_product_changes_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "rails_partners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quarter_product_changes_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "quarter_products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       quarter_products: {
         Row: {
           attempts: number

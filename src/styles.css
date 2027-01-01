@@ -1916,6 +1916,11 @@ button.qd-step-row:focus-visible { outline: 2px solid var(--ring); outline-offse
 .qs-asked { margin-top: 14px; padding: 12px 14px; border: 1px solid oklch(1 0 0 / .1); border-radius: 15px; background: oklch(1 0 0 / .04); font-size: 13.5px; line-height: 1.4; color: oklch(1 0 0 / .72); }
 .qs-launch { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding: 12px 14px; border: 1px solid oklch(1 0 0 / .1); border-radius: 16px; background: oklch(1 0 0 / .05); }
 .qs-launch p { display: grid; gap: 3px; min-width: 0; }
+.qs-change { margin-top: 4px; }
+.qs-change .qs-box { margin-top: 12px; }
+.qs-change-open { display: inline-flex; align-items: center; margin: 6px 0 0; padding: 0 2px; }
+.qs-change-done { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.qs-change-done .qs-quiet { margin-right: 0; min-height: 0; padding: 0; }
 .qs-launch b { font-size: 14px; font-weight: 650; color: oklch(1 0 0 / .9); }
 .qs-launch small { font-size: 12.5px; line-height: 1.35; color: oklch(1 0 0 / .5); }
 .qs-tracks { display: grid; gap: 8px; margin-top: 8px; }

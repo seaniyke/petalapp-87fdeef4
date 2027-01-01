@@ -141,6 +141,17 @@ async function probe(url: string): Promise<{ status: number | null; error: strin
  *    On timeout we return `ready: false` and let verification treat an
  *    unreachable deployment as inconclusive instead of broken app code.
  */
+const OWN_ADDRESS_GRACE_MS = 3 * 60_000;
+/** Waits, for a short while, until an upload's own address answers. Never fails: the upload already succeeded. */
+async function settle(url: string): Promise<void> {
+  const until = Date.now() + OWN_ADDRESS_GRACE_MS;
+  while (Date.now() < until) {
+    const { status } = await probe(url);
+    if (status !== null && status >= 200 && status < 400) return;
+    await new Promise((resolve) => setTimeout(resolve, DEPLOY_READY_POLL_MS));
+  }
+}
+
 async function waitForDeploymentReady(
   url: string,
   fallbackUrl: string,
@@ -153,7 +164,11 @@ async function waitForDeploymentReady(
     for (const candidate of candidates) {
       const { status, error } = await probe(candidate);
       if (status !== null && status >= 200 && status < 400) {
-        return { url: candidate, ready: true, detail: `HTTP ${status}` };
+        // The address that is reported is always this upload's own. The project's lasting address shows
+        // whichever upload is newest, so recording it would let a later build replace a version that is
+        // live. When the lasting one answers first, the upload's own is given a little longer to appear.
+        if (candidate !== url) await settle(url);
+        return { url, ready: true, detail: `HTTP ${status}` };
       }
       if (status !== null && !isTransientDeploymentStatus(status)) {
         throw new BuildError(
@@ -508,7 +523,7 @@ export async function buildAndDeploy(
   const hostname = new URL(url).hostname;
 
   return {
-    url: readiness.ready ? readiness.url : url,
+    url,
     deploymentId: hostname.endsWith(`.${projectName}.pages.dev`)
       ? hostname.split(".")[0]
       : undefined,

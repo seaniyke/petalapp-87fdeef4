@@ -16,10 +16,14 @@ import { archetype } from "@/lib/quarter-archetypes";
 import { isProductPrice } from "@/lib/quarter-product-price";
 import { cleanParts, ownWords } from "@/lib/quarter-plan";
 import { partitionVerificationDefects } from "@/lib/verification-report";
-import { AUTO_FIXES, DAILY_BUILDS, MAX_ATTEMPTS, fixableFindings, fixesItself, NO_REVIEW, bankAddress, holdNote, leakedWording, nextStep, priceFor, pricingFor, productColor, productStyle, forbiddenParts, productPrompt, publicProduct, isHeld, needsApproval, polishPrompt, type Step } from "./product";
+import { AUTO_FIXES, DAILY_BUILDS, DAILY_CHANGES, MAX_ATTEMPTS, changeFixPrompt, changeNote, changeWorking, cleanAsk, editPrompt, fixedAddress, nextChangeStep, publicChange, undoable, CHANGE_NOTES, type ChangeNote, fixableFindings, fixesItself, NO_REVIEW, bankAddress, holdNote, leakedWording, nextStep, priceFor, pricingFor, productColor, productStyle, forbiddenParts, productPrompt, publicProduct, isHeld, needsApproval, polishPrompt, type Step } from "./product";
 
 const BUILDER_EMAIL = "builds@usequarter.com";
 const COLS = "id, partner_id, project_id, turn_id, build_id, state, url, brief, credits, price_usd, attempts, note, told_at, created_at, updated_at, paid_at, trial_started_at, live_project_id, live_url, price_fixed";
+/** A change a business asked for on its finished website. It runs beside the product's own row, never on it. */
+const CHANGES = "quarter_product_changes";
+const CHANGE_COLS = "id, partner_id, product_id, project_id, words, brief, state, turn_id, build_id, attempts, from_build_id, from_url, work_before, to_url, note, created_at, updated_at, finished_at";
+const WORKING = ["building", "shipping"];
 let builderId: string | null = null;
 
 /** Quarter's own building account. It owns every built product, apart from any other customer of the builder. */
@@ -46,7 +50,7 @@ async function fund(sb: any, userId: string): Promise<void> {
 const internal = (userId: string) => ({ "Content-Type": "application/json", "x-petal-internal-secret": process.env["BUILDER_SHARED_SECRET"] ?? "", "x-petal-internal-user": userId });
 
 /** Hands the writing to the build server, which keeps going after this request ends. True when it was accepted. */
-async function send(sb: any, row: { id: string; partner_id: string; project_id: string; brief: string }, userId: string, origin: string): Promise<boolean> {
+async function send(sb: any, row: { id: string; partner_id: string; project_id: string; brief: string }, userId: string, origin: string, table = "quarter_products"): Promise<boolean> {
   const turnId = crypto.randomUUID();
     const { data: business } = await sb.from("rails_partners").select("parts, app_design, brand_color").eq("id", row.partner_id).maybeSingle();
   // The website starts from the look that fits the app's own design, so the two read as one product.
@@ -62,13 +66,13 @@ async function send(sb: any, row: { id: string; partner_id: string; project_id: 
     // 409: a run for this project is already going, which is what was wanted.
     if (res.status === 409) return true;
     if (!res.ok) { console.error("quarter product not started", res.status); return false; }
-    await sb.from("quarter_products").update({ turn_id: turnId }).eq("id", row.id);
+    await sb.from(table).update({ turn_id: turnId }).eq("id", row.id);
     return true;
   } catch (e) { console.error("quarter product not started", e instanceof Error ? e.name : "unknown"); return false; }
 }
 
 /** Starts putting the written product online. The trigger gives the same run back for the same code. */
-async function ship(sb: any, row: { id: string; project_id: string }, userId: string, origin: string): Promise<void> {
+async function ship(sb: any, row: { id: string; project_id: string }, userId: string, origin: string, table = "quarter_products"): Promise<void> {
   try {
     const { data: project } = await sb.from("projects").select("revision").eq("id", row.project_id).maybeSingle();
     const res = await fetch(new URL("/api/builds/trigger", origin), {
@@ -77,14 +81,19 @@ async function ship(sb: any, row: { id: string; project_id: string }, userId: st
     });
     const out = (await res.json().catch(() => null)) as { buildId?: unknown } | null;
     if (!res.ok || typeof out?.buildId !== "string") { console.error("quarter product not put online", res.status); return; }
-    await sb.from("quarter_products").update({ build_id: out.buildId, state: "shipping" }).eq("id", row.id);
+    await sb.from(table).update({ build_id: out.buildId, state: "shipping" }).eq("id", row.id);
   } catch (e) { console.error("quarter product not put online", e instanceof Error ? e.name : "unknown"); }
 }
 
-/** The latest facts about a product's project, and what they mean should happen next. */
-async function look(sb: any, row: any): Promise<Step> {
+/**
+ * The latest facts about a product's project, and what they mean should happen next. For a change (`since`, when
+ * it was asked for) only writing begun after that moment counts: an older run belongs to an earlier version.
+ */
+async function look(sb: any, row: any, since?: string): Promise<Step> {
+  let turns = sb.from("turns").select("status, committed_revision, ended_at").eq("project_id", row.project_id);
+  if (since) turns = turns.gte("started_at", since);
   const [{ data: turn }, { data: build }] = await Promise.all([
-    sb.from("turns").select("status, committed_revision, ended_at").eq("project_id", row.project_id).order("started_at", { ascending: false }).limit(1).maybeSingle(),
+    turns.order("started_at", { ascending: false }).limit(1).maybeSingle(),
     row.build_id ? sb.from("project_builds").select("status, dist_path, project_revision, verification, ready_at").eq("id", row.build_id).eq("project_id", row.project_id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
   const { data: current } = await sb.from("projects").select("revision").eq("id", row.project_id).maybeSingle();
@@ -104,7 +113,7 @@ async function look(sb: any, row: any): Promise<Step> {
     findings.push(...leakedWording(files ?? []), ...forbiddenParts(files ?? []));
   }
   const rev = (v: unknown) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
-  return nextStep(row, turn ? { status: String(turn.status), committed: turn.committed_revision != null, ended_at: turn.ended_at ?? null, revision: rev(turn.committed_revision) } : null, build ? { status: String(build.status), url, revision: rev(build.project_revision), findings, reviewed, ready_at: typeof build.ready_at === "string" ? build.ready_at : null } : null);
+  return (since ? nextChangeStep : nextStep)(row, turn ? { status: String(turn.status), committed: turn.committed_revision != null, ended_at: turn.ended_at ?? null, revision: rev(turn.committed_revision) } : null, build ? { status: String(build.status), url, revision: rev(build.project_revision), findings, reviewed, ready_at: typeof build.ready_at === "string" ? build.ready_at : null } : null);
 }
 
 const AUTO_FIX = "product_auto_repair";
@@ -112,14 +121,16 @@ const AUTO_FIX = "product_auto_repair";
  * How many times Quarter has already corrected this website by itself. Counted for the website as it stands
  * now (its project), so one built again starts with its corrections unused. Unknown counts as used up.
  */
-async function fixesDone(sb: any, row: { partner_id: string; project_id: string }): Promise<number> {
-  const { count, error } = await sb.from("quarter_owner_actions").select("id", { count: "exact", head: true }).eq("partner_id", row.partner_id).eq("action", AUTO_FIX).eq("detail->>project_id", row.project_id);
+async function fixesDone(sb: any, row: { partner_id: string; project_id: string }, changeId?: string): Promise<number> {
+  // A change has its own corrections, counted apart from the build's: neither uses up the other's.
+  const q = sb.from("quarter_owner_actions").select("id", { count: "exact", head: true }).eq("partner_id", row.partner_id).eq("action", AUTO_FIX);
+  const { count, error } = await (changeId ? q.eq("detail->>change_id", changeId) : q.eq("detail->>project_id", row.project_id).is("detail->>change_id", null));
   return error || typeof count !== "number" ? AUTO_FIXES : count;
 }
 
 /** Writes down one correction Quarter made by itself. False when it could not be written, so it must not be sent. */
-async function counted(sb: any, userId: string, row: any, findings: string[]): Promise<boolean> {
-  const { error } = await sb.from("quarter_owner_actions").insert({ actor_user_id: userId, partner_id: row.partner_id, action: AUTO_FIX, detail: { product_id: row.id, project_id: row.project_id, build_id: row.build_id, findings } });
+async function counted(sb: any, userId: string, row: any, findings: string[], changeId?: string): Promise<boolean> {
+  const { error } = await sb.from("quarter_owner_actions").insert({ actor_user_id: userId, partner_id: row.partner_id, action: AUTO_FIX, detail: { product_id: changeId ? row.product_id : row.id, project_id: row.project_id, build_id: row.build_id, findings, ...(changeId ? { change_id: changeId } : {}) } });
   if (error) console.error("quarter product correction not counted", String(error.code ?? "unknown"));
   return !error;
 }
@@ -172,6 +183,166 @@ export async function advance(sb: any, row: any, origin: string): Promise<void> 
   if (step.do === "send") { await fund(sb, userId); await send(sb, row, userId, origin); } else await ship(sb, row, userId, origin);
 }
 
+/** What a project's writing has cost so far, in build credits. Null when it could not be read. */
+async function workOf(sb: any, projectId: string): Promise<number | null> {
+  const { data, error } = await sb.rpc("quarter_product_work", { p_project: projectId });
+  const n = Number(data);
+  return error || data === null || data === undefined || !Number.isFinite(n) ? null : n;
+}
+
+/** Puts a website's files back as they were saved. True only when the saved copy was written. */
+async function restoreFiles(sb: any, projectId: string, files: unknown): Promise<boolean> {
+  if (!Array.isArray(files) || files.length === 0) return false;
+  const { error } = await sb.rpc("replace_project_files", { _project_id: projectId, _files: files });
+  if (error) console.error("quarter product files not restored", String(error.code ?? "unknown"));
+  return !error;
+}
+
+/** Saved copies are kept only where they can still be used: the named changes. The rest are let go. */
+async function letGo(sb: any, partnerId: string, keep: string[]): Promise<void> {
+  let q = sb.from(CHANGES).update({ before_files: null }).eq("partner_id", partnerId).not("before_files", "is", null);
+  for (const id of keep) q = q.neq("id", id);
+  await q;
+}
+
+/**
+ * A change the check would not pass, or that could not be made: the website's files go back to how they were and
+ * the owner is told why in plain words. The product's own row was never touched, so the live website never moved.
+ */
+async function keepOld(sb: any, ch: any, note: ChangeNote, findings: string[]): Promise<void> {
+  const { data: saved } = await sb.from(CHANGES).select("before_files").eq("id", ch.id).maybeSingle();
+  // Not restored means not finished: the next look tries again rather than leaving half a change in the files.
+  if (!(await restoreFiles(sb, ch.project_id, saved?.before_files))) return;
+  const work = await workOf(sb, ch.project_id);
+  const { data: mine } = await sb.from(CHANGES).update({ state: "kept", note, findings, before_files: null, credits: work === null ? null : Math.max(0, work - Number(ch.work_before)), finished_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+    .eq("id", ch.id).in("state", WORKING).select("id").maybeSingle();
+  if (!mine) return;
+  await (await import("./owner-notice.server")).emailProductChange(sb, ch.partner_id, ch.id, ch.words, false, CHANGE_NOTES[note]);
+}
+
+/** A change that passed the check goes online: the product now points at the new version's own address. */
+async function finishChange(sb: any, ch: any, url: string): Promise<void> {
+  const now = new Date().toISOString();
+  const { data: mine } = await sb.from(CHANGES).update({ state: "done", to_url: url, finished_at: now, updated_at: now }).eq("id", ch.id).eq("updated_at", ch.updated_at).in("state", WORKING).select("id").maybeSingle();
+  if (!mine) return;
+  // Only the version this change started from is replaced: a product that moved meanwhile keeps what it has.
+  const { data: moved } = await sb.from("quarter_products").update({ url, build_id: ch.build_id, updated_at: now }).eq("id", ch.product_id).eq("state", "ready").eq("project_id", ch.project_id).eq("build_id", ch.from_build_id).select("id").maybeSingle();
+  if (!moved) {
+    const { data: saved } = await sb.from(CHANGES).select("before_files").eq("id", ch.id).maybeSingle();
+    await restoreFiles(sb, ch.project_id, saved?.before_files);
+    await sb.from(CHANGES).update({ state: "kept", note: "later", to_url: null }).eq("id", ch.id);
+    await (await import("./owner-notice.server")).emailProductChange(sb, ch.partner_id, ch.id, ch.words, false, CHANGE_NOTES.later);
+    return;
+  }
+  const work = await workOf(sb, ch.project_id);
+  if (work !== null) await sb.from(CHANGES).update({ credits: Math.max(0, work - Number(ch.work_before)) }).eq("id", ch.id);
+  await letGo(sb, ch.partner_id, [ch.id]);
+  await (await import("./custard-api.server")).syncProductAddress(sb, ch.partner_id, ch.from_url, url);
+  await (await import("./owner-notice.server")).emailProductChange(sb, ch.partner_id, ch.id, ch.words, true, null);
+}
+
+/** Moves one change on by at most one step. Safe to call from anywhere, as often as wanted. */
+export async function advanceChange(sb: any, ch: any, origin: string): Promise<void> {
+  const step = await look(sb, ch, ch.created_at);
+  if (step.do === "wait") return;
+  if (step.do === "ready") return finishChange(sb, ch, step.url);
+  if (step.do === "fail") return keepOld(sb, ch, "later", [step.note]);
+  const claim = async (patch: Record<string, unknown>) => Boolean((await sb.from(CHANGES).update({ ...patch, updated_at: new Date().toISOString() }).eq("id", ch.id).eq("updated_at", ch.updated_at).in("state", WORKING).select("id").maybeSingle()).data);
+  if (step.do === "hold") {
+    // Quarter corrects what its own check found, as it does for a build; what it cannot correct leaves the website as it was.
+    const fix = fixesItself(step.findings, await fixesDone(sb, ch, ch.id)) ? changeFixPrompt(fixableFindings(step.findings)) : null;
+    if (!fix) return keepOld(sb, ch, changeNote(step), step.findings);
+    const userId = await builder(sb);
+    if (!userId || !(await claim({ state: "building", brief: fix, attempts: 0 }))) return;
+    if (!(await counted(sb, userId, ch, step.findings, ch.id))) return keepOld(sb, ch, "later", step.findings);
+    await fund(sb, userId);
+    await send(sb, { ...ch, brief: fix }, userId, origin, CHANGES);
+    return;
+  }
+  // Every send after the first, and every second try at putting it online, counts towards the limit.
+  const retry = step.do === "send" || (step.do === "ship" && ch.build_id !== ch.from_build_id);
+  const userId = await builder(sb);
+  if (!userId || !(await claim(retry ? { attempts: ch.attempts + 1 } : {}))) return;
+  if (step.do === "send") { await fund(sb, userId); await send(sb, ch, userId, origin, CHANGES); } else await ship(sb, ch, userId, origin, CHANGES);
+}
+
+type Asked = { ok: true } | { ok: false; message: string };
+/**
+ * A business's owner asks for a change to their finished website. The change is written and checked beside the
+ * live version, which stays online until the changed one passes. Free to the business; ten a day.
+ */
+export async function changeProduct(sb: any, partnerId: string, actor: string, words: unknown, origin: string): Promise<Asked> {
+  const no = (message: string) => ({ ok: false as const, message });
+  const said = cleanAsk(words);
+  if (!said) return no("Say what you'd like changed, in a sentence or two.");
+  const { durableAgentEnabled } = await import("@/server/durable-agent.server");
+  if (!durableAgentEnabled() || !process.env["BUILDER_SHARED_SECRET"]) return no("Changes are made on Quarter's live site. Open your dashboard at usequarter.com and ask there.");
+  const { data: row } = await sb.from("quarter_products").select(COLS).eq("partner_id", partnerId).maybeSingle();
+  if (!row || row.state !== "ready" || !row.build_id) return no("Your product isn't ready for changes yet.");
+  const { data: build } = await sb.from("project_builds").select("status, dist_path").eq("id", row.build_id).eq("project_id", row.project_id).maybeSingle();
+  // The version online must sit at its own fixed address, or the new build would replace it before it is checked.
+  const from = fixedAddress(row.url) ? row.url : build?.status === "ready" && fixedAddress(build.dist_path) ? build.dist_path : null;
+  if (!from) {
+    await (await import("./owner-notice.server")).emailProductStuck(sb, partnerId, "changes cannot open: this website has no fixed address, build it again");
+    return no("Changes aren't open for this website yet. Quarter has been told and will open them for you.");
+  }
+  if (from !== row.url) {
+    const { data: healed } = await sb.from("quarter_products").update({ url: from, updated_at: new Date().toISOString() }).eq("id", row.id).eq("updated_at", row.updated_at).select("id").maybeSingle();
+    if (!healed) return no("Your product changed a moment ago. Try again.");
+  }
+  const { data: going } = await sb.from(CHANGES).select("id").eq("partner_id", partnerId).in("state", WORKING).limit(1);
+  if (going?.length) return no("A change is already being made. It won't be long.");
+  const { count } = await sb.from(CHANGES).select("id", { count: "exact", head: true }).eq("partner_id", partnerId).gt("created_at", new Date(Date.now() - 86_400_000).toISOString());
+  if (typeof count !== "number") return no("That could not be started just now. Try again in a moment.");
+  if (count >= DAILY_CHANGES) return no("That's ten changes today. You can ask for more tomorrow.");
+  const { data: p } = await sb.from("rails_partners").select("id, name, status, site_slug, site_host, site_host_status").eq("id", partnerId).maybeSingle();
+  if (!p || (p.status !== "testing" && p.status !== "active")) return no("This business cannot make changes just now.");
+  const bank = bankAddress(p, process.env["QUARTER_DASHBOARD_ORIGIN"] || "https://usequarter.com");
+  if (!bank) return no("Your financial services are still being set up. Try again in a moment.");
+  // The files as they are now are saved with the change: they are what undo, or a change that does not pass, returns to.
+  const [{ data: files, error: unread }, work, userId] = await Promise.all([sb.from("project_files").select("path, content").eq("project_id", row.project_id).order("path"), workOf(sb, row.project_id), builder(sb)]);
+  if (unread || !files?.length || work === null || !userId) return no("That could not be started just now. Try again in a moment.");
+  const brief = editPrompt({ name: String(p.name), words: said, bank });
+  const { data: ch, error } = await sb.from(CHANGES).insert({ partner_id: partnerId, product_id: row.id, project_id: row.project_id, words: said, brief, build_id: row.build_id, from_build_id: row.build_id, from_url: from, before_files: files, work_before: work, asked_by: actor }).select(CHANGE_COLS).single();
+  if (error || !ch) return no(String(error?.code) === "23505" ? "A change is already being made. It won't be long." : "That could not be started just now. Try again in a moment.");
+  // Only the copies that can still be used are kept: this one, and the one behind the version online now.
+  const { data: online } = await sb.from(CHANGES).select("id").eq("partner_id", partnerId).eq("state", "done").eq("build_id", row.build_id).limit(1);
+  await letGo(sb, partnerId, [ch.id, ...(online ?? []).map((o: { id: string }) => o.id)]);
+  await fund(sb, userId);
+  // A send that is not accepted is sent again by the next look.
+  await send(sb, ch, userId, origin, CHANGES);
+  return { ok: true };
+}
+
+/** Returns a business's website to the version before its last change. At once: that version is still online at its own address. */
+export async function undoChange(sb: any, partnerId: string): Promise<Asked> {
+  const no = (message: string) => ({ ok: false as const, message });
+  const { data: row } = await sb.from("quarter_products").select(COLS).eq("partner_id", partnerId).maybeSingle();
+  const { data: going } = await sb.from(CHANGES).select("id").eq("partner_id", partnerId).in("state", WORKING).limit(1);
+  if (!row || going?.length) return no("A change is being made. Undo opens again when it has finished.");
+  const { data: ch } = await sb.from(CHANGES).select(`${CHANGE_COLS}, before_files`).eq("partner_id", partnerId).eq("state", "done").eq("build_id", row.build_id).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (!undoable(ch, row) || !Array.isArray(ch.before_files)) return no("There is nothing to undo.");
+  if (!(await restoreFiles(sb, ch.project_id, ch.before_files))) return no("That could not be undone just now. Try again in a moment.");
+  const now = new Date().toISOString();
+  const { data: moved } = await sb.from("quarter_products").update({ url: ch.from_url, build_id: ch.from_build_id, updated_at: now }).eq("id", row.id).eq("updated_at", row.updated_at).eq("state", "ready").eq("build_id", ch.build_id).select("id").maybeSingle();
+  if (!moved) return no("Your product changed a moment ago. Try again.");
+  await sb.from(CHANGES).update({ state: "undone", before_files: null, finished_at: now, updated_at: now }).eq("id", ch.id);
+  await (await import("./custard-api.server")).syncProductAddress(sb, partnerId, ch.to_url ?? null, ch.from_url);
+  return { ok: true };
+}
+
+/** What the owner sees of their changes: the latest one, whether the version online can be undone, how many are left today. */
+async function changeFacts(sb: any, partnerId: string, row: any) {
+  const [{ data: latest }, { count }] = await Promise.all([
+    sb.from(CHANGES).select(CHANGE_COLS).eq("partner_id", partnerId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    sb.from(CHANGES).select("id", { count: "exact", head: true }).eq("partner_id", partnerId).gt("created_at", new Date(Date.now() - 86_400_000).toISOString()),
+  ]);
+  const online = row?.build_id && latest ? (latest.state === "done" && latest.build_id === row.build_id ? latest
+    : (await sb.from(CHANGES).select(CHANGE_COLS).eq("partner_id", partnerId).eq("state", "done").eq("build_id", row.build_id).order("created_at", { ascending: false }).limit(1).maybeSingle()).data ?? null) : null;
+  // Unread counts as none left, so a limit that cannot be checked is never passed.
+  return { raw: latest ?? null, shown: publicChange(latest ?? null, online, row ?? null, typeof count === "number" ? count : DAILY_CHANGES) };
+}
+
 /** What a business's owner sees of their product, moved on first when it is still being built. */
 export async function productFacts(sb: any, partnerId: string, origin: string | null) {
   const { durableAgentEnabled } = await import("@/server/durable-agent.server");
@@ -179,7 +350,11 @@ export async function productFacts(sb: any, partnerId: string, origin: string | 
   if (row && origin && (row.state === "building" || row.state === "shipping")) {
     try { await advance(sb, row, origin); ({ data: row } = await sb.from("quarter_products").select(COLS).eq("partner_id", partnerId).maybeSingle()); } catch { console.error("quarter product not moved on"); }
   }
-  return { product: publicProduct(row ?? null), can_build: durableAgentEnabled() };
+  let change = await changeFacts(sb, partnerId, row);
+  if (origin && changeWorking(change.raw)) {
+    try { await advanceChange(sb, change.raw, origin); ({ data: row } = await sb.from("quarter_products").select(COLS).eq("partner_id", partnerId).maybeSingle()); change = await changeFacts(sb, partnerId, row); } catch { console.error("quarter product change not moved on"); }
+  }
+  return { product: publicProduct(row ?? null), can_build: durableAgentEnabled(), change: change.shown };
 }
 
 /** True within the hour after a build began, the only time "it has started" is still news. */
@@ -300,6 +475,9 @@ export async function sweepProducts(sb: any, origin: string, limit = 5): Promise
   // A build whose owner was never told it started (the mail service was down) is told now; once each, by its key.
   // Only a build begun within the hour: a correction to an older product is not a new start.
   for (const row of data ?? []) if (startedLately(row.created_at)) await (await import("./owner-notice.server")).emailProductStarted(sb, row.partner_id);
+  // Changes being made beside a live website, least recently looked at first.
+  const { data: changes } = await sb.from(CHANGES).select(CHANGE_COLS).in("state", WORKING).order("updated_at", { ascending: true }).limit(limit);
+  for (const ch of changes ?? []) { try { await advanceChange(sb, ch, origin); } catch { console.error("quarter product change not moved on"); } }
   // A website held before Quarter corrected them itself (or while the count could not be read) is corrected now.
   const { data: held } = await sb.from("quarter_products").select(COLS).eq("state", "failed").like("note", "Held for your review:%").order("updated_at", { ascending: false }).limit(limit);
   for (const row of held ?? []) { try { await mendHeld(sb, row, origin); } catch { console.error("quarter product not corrected"); } }
@@ -350,6 +528,9 @@ export async function rebuildProduct(sb: any, actor: string, partnerId: string, 
   const online = row.state === "ready" && typeof row.url === "string" ? { live_project_id: row.project_id, live_url: row.url }
     : row.state === "failed" && row.live_project_id ? { live_project_id: row.live_project_id, live_url: row.live_url } : null;
   if (!online && !isHeld(row)) return no("This product is still being built. Wait until it has finished.");
+  // A change being made is written on the project this would replace: it finishes first.
+  const { data: going } = await sb.from(CHANGES).select("id").eq("partner_id", partnerId).in("state", WORKING).limit(1);
+  if (going?.length) return no("A change is being made to this website. Wait until it has finished.");
   const { durableAgentEnabled } = await import("@/server/durable-agent.server");
   if (!durableAgentEnabled() || !process.env["BUILDER_SHARED_SECRET"]) return no("Building runs on Quarter's live site. Open the dashboard at usequarter.com and start it there.");
   const { data: p } = await sb.from("rails_partners").select("id, name, status, brief, parts, site_slug, site_host, site_host_status, product_type, app_design, brand_color").eq("id", partnerId).maybeSingle();

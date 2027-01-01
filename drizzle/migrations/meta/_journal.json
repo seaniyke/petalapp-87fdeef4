@@ -1002,6 +1002,13 @@
       "when": 1798800468173,
       "tag": "0142_rails_test_objects",
       "breakpoints": true
+    },
+    {
+      "idx": 143,
+      "version": "7",
+      "when": 1798805904977,
+      "tag": "0143_quarter_product_changes",
+      "breakpoints": true
     }
   ]
 }

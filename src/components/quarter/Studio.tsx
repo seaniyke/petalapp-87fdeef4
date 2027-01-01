@@ -15,6 +15,7 @@ import { readPractice } from "@/lib/bank-practice";
 import { BrandStep } from "./BrandStep";
 import { WorkspaceEntry } from "./WorkspaceEntry";
 import { IdeaComposer } from "./IdeaComposer";
+import { ProductChange } from "./ProductChange";
 import { useDeskTalk, useProposal, type Proposal } from "./desk-guide";
 
 type Business = { id: string; name: string; status: string; site_slug: string | null; brief: string | null; parts: Part[] | null; assistant_enabled: boolean; asked_live_at: string | null; launch_paid_at: string | null; card_float?: boolean; path: StartPath; logo_url: string | null; brand_color: string | null; venture?: boolean; webhook_url: string | null; embed_origins: string[]; support_agent_id: string | null };
@@ -121,7 +122,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
   const productFn = useServerFn(quarterProduct), buildFn = useServerFn(quarterBuildProduct);
   const built = useQuery({
     queryKey: ["quarter-product", partner.id], queryFn: () => productFn({ data: scope }),
-    refetchInterval: (q) => (q.state.data?.product?.state === "building" ? 20_000 : false),
+    refetchInterval: (q) => (q.state.data?.product?.state === "building" || q.state.data?.change?.latest?.state === "working" ? 20_000 : false),
   });
   const product = built.data?.product ?? null;
   const briefFn = useServerFn(quarterProductBrief);
@@ -243,6 +244,10 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
       <a className="qs-live" href={ready.url} target="_blank" rel="noreferrer">{ready.paid || paused ? "Open" : "View your product"}</a>
     </div>
   ) : null;
+  // Asking for a change sits right under the finished product. The website online stays until the change passes.
+  const changeBox = ready?.url && !paused && built.data?.change ? (
+    <ProductChange partnerId={partner.id} user={user?.id} scope={scope} change={built.data.change} refresh={() => queryClient.invalidateQueries({ queryKey: ["quarter-product", partner.id] })} />
+  ) : null;
   // The phone app is a step after going live, not part of "your product is ready": it is offered once the owner has applied.
   const phoneApp = ready?.url && !paused && (ready.paid || (stage !== "none" && stage !== "draft")) ? (
     <div className="qs-tracks" data-testid="launch-tracks">
@@ -294,7 +299,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
       <div className="qs-desk">
         <h2>{title}</h2>
         <p className="qs-intro">{intro}</p>
-        {building ? productCard : null}
+        {building ? <>{productCard}{changeBox}</> : null}
         {builtReady ? <div className="qs-go-live" data-testid="go-live-first">{goLiveState}</div> : null}
         {building ? phoneApp : null}
         {!live && standalone ? <p className="qs-said" data-testid="program-guide"><span>How it works</span>{programGuide(partner.parts, partner.card_float, own)}</p> : null}
@@ -424,7 +429,7 @@ export function Studio({ partner, scope, launch, golive }: { partner: Business; 
           </Link>
         ) : null}
 
-        {building ? null : productCard}
+        {building ? null : <>{productCard}{changeBox}</>}
         {mayLaunch ? pricing ? (
           <div className="qs-suggest" role="group" aria-label="Launch your product" data-testid="launch-price">
             <p><small>One payment, by bank transfer</small><b>Launch for ${launch.fee_usd}</b></p>
